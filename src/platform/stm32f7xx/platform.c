@@ -58,6 +58,8 @@ static void platform_clock_config(
      * /P - 2 -> 216MHz
      *
      * AHB Prescaler - 1 ->216MHz
+     * APB1 Prescaler - 4 -> 54MHz
+     * APB2 Prescaler - 2 -> 108MHz
      */
 
     status = LL_PLL_ConfigSystemClock_HSE(8000000, LL_UTILS_HSEBYPASS_ON, &(LL_UTILS_PLLInitTypeDef) {
@@ -67,13 +69,17 @@ static void platform_clock_config(
     }, &(LL_UTILS_ClkInitTypeDef) {
         .AHBCLKDivider = LL_RCC_SYSCLK_DIV_1,
         .APB1CLKDivider = LL_RCC_APB1_DIV_4,
-        .APB1CLKDivider = LL_RCC_APB2_DIV_2
+        .APB2CLKDivider = LL_RCC_APB2_DIV_2
     });
 
     if (status != SUCCESS) {
         asm ("bkpt 255");
     }
     LL_PWR_EnableOverDriveMode();
+
+    /* Keep all timers at HCLK with APB1 and APB2 divided: the timer code
+     * calculates its prescalers from SystemCoreClock */
+    LL_RCC_SetTIMPrescaler(LL_RCC_TIM_PRESCALER_FOUR_TIMES);
 
     /* Setup clock sources for all UARTs/USARTs */
     LL_RCC_SetUSARTClockSource(LL_RCC_USART1_CLKSOURCE_PCLK2);
