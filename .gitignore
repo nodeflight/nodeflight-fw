@@ -1,5 +1,6 @@
 # Prerequisites
 *.d
+.cache
 
 # Object files
 *.o
@@ -23,6 +24,7 @@
 *.hex
 
 # Build output
+/assets
 /build
 /out
 /build.ninja

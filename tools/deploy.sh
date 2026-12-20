@@ -5,6 +5,7 @@ DEPLOYMENT_BUILD=build/deployments/$(basename $DEPLOYMENT)
 
 mkdir -p $DEPLOYMENT_BUILD
 
+source tools/atfe.sh
 source $DEPLOYMENT/hwinfo.cfg
 
 ELF_FILE=out/$TARGET/nodeflight.elf
@@ -13,11 +14,11 @@ ELF_FILE=out/$TARGET/nodeflight.elf
 ninja $ELF_FILE
 
 L1CONF_ADDR_START=$( \
-    arm-none-eabi-readelf -s $ELF_FILE | \
+    $ATFE_DIR/bin/llvm-readelf -s $ELF_FILE | \
     sed -n -E 's/^.*: ([0-9a-f]+) .*__l1conf_start.*$/\1/p'
 )
 L1CONF_ADDR_END=$( \
-    arm-none-eabi-readelf -s $ELF_FILE | \
+    $ATFE_DIR/bin/llvm-readelf -s $ELF_FILE | \
     sed -n -E 's/^.*: ([0-9a-f]+) .*__l1conf_end.*$/\1/p'
 )
 L1CONF_SIZE=$(( 16#$L1CONF_ADDR_END - 16#$L1CONF_ADDR_START ))
@@ -31,10 +32,10 @@ L1CONF_IMG=$DEPLOYMENT_BUILD/l1conf.img
 
 ./tools/dir2exfat.sh $L1CONF_SIZE NFL1CONF $DEPLOYMENT $L1CONF_IMG
 
-arm-none-eabi-objcopy -O ihex $ELF_FILE \
+$ATFE_DIR/bin/llvm-objcopy -O ihex $ELF_FILE \
     $DEPLOYMENT_BUILD/prog.hex
-arm-none-eabi-objcopy -I binary -O ihex \
-    --change-addresses 0x$L1CONF_ADDR_START \
+$ATFE_DIR/bin/llvm-objcopy -I binary -O ihex \
+    --change-section-address .data+0x$L1CONF_ADDR_START \
     $L1CONF_IMG $DEPLOYMENT_BUILD/l1conf.hex
 
 # TODO: is it possible to use one single write?

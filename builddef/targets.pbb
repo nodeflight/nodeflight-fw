@@ -1,6 +1,7 @@
-|_ { paths }|
+|_ { paths, arm_clang }|
 # The targets, by name: the chip, its toolchain and its flags. The toolchain
-# is arm-none-eabi-gcc from PATH, and gcc from PATH for the native target.
+# is the Arm Toolchain for Embedded (clang) in the directory `arm_clang`, and
+# gcc from PATH for the native target.
 # Which sources a chip builds is not decided here: the modules select them by
 # config.arch and config.variant.
 let
@@ -12,8 +13,9 @@ let
     # variant, `core` the flags of its core
     stm32_target = |chip core|
     let
-        # For the compiler and the link: the core and the C library
-        common_flags = core ++ ["-mthumb", "--specs=nano.specs", "-g", "-O3",];
+        # For the compiler and the link. The C library follows from the target
+        # and the core. Without --target, clang builds for a hosted aarch64.
+        common_flags = ["--target=arm-none-eabi",] ++ core ++ ["-mthumb", "-g", "-O3",];
     in
     |_| {
         config = {
@@ -22,8 +24,9 @@ let
         } // paths chip;
 
         c = {
-            cmd_cc = "arm-none-eabi-gcc";
-            cmd_ld = "arm-none-eabi-gcc";
+            cmd_cc = "${arm_clang}/bin/clang";
+            cmd_ld = "${arm_clang}/bin/clang";
+            cmd_ld_reloc = "${arm_clang}/bin/ld.lld";
             # A program is linked again when its linker script changes
             link_depfile = true;
             cflags = common_flags ++ [
@@ -31,11 +34,19 @@ let
                 "-Wall",
                 "-Werror",
                 "-Wpedantic",
-                "--short-enums",
+                # The startup files (.s) get the same flags, and use few of them
+                "-Wno-unused-command-line-argument",
+                # -Wpedantic of clang rejects asm, which FreeRTOS needs
+                "-Wno-language-extension-token",
+                # Not the default of clang for arm-none-eabi
+                "-fshort-enums",
                 "-fno-builtin",
                 "-fdata-sections",
                 "-ffunction-sections",
-                "-fsingle-precision-constant",
+                # -fsingle-precision-constant of gcc, which the driver of clang
+                # does not support
+                "-Xclang",
+                "-cl-single-precision-constant",
                 "-fno-strict-aliasing",
             ];
             # What a program does not use is left out
@@ -46,7 +57,7 @@ let
             };
         };
 
-        outfmt = { cmd_objcopy = "arm-none-eabi-objcopy"; };
+        outfmt = { cmd_objcopy = "${arm_clang}/bin/llvm-objcopy"; };
     };
 
     # The target of the build machine, x86_64 Linux: nodeflight as a

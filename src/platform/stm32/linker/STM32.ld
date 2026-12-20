@@ -123,8 +123,9 @@ SECTIONS
     __bss_end__ = _ebss;
   } >RAM
 
-  /* Allocate space for heap */
-  ._user_heap_stack :
+  /* Allocate space for heap. NOLOAD: lld otherwise stores the section in the
+     ELF file, and the .bin image spans from flash to RAM */
+  ._user_heap_stack (NOLOAD) :
   {
     . = ALIGN(8);
     PROVIDE ( __heap_start = . );

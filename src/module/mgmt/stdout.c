@@ -106,10 +106,10 @@ static void stdout_log_handler(
         out_if->buffer,
         STDOUT_LINE_LENGTH,
         "%3lu:%02lu:%02lu.%03lu  %-16s: %s\n",
-        tick / (60 * 60 * 1000),
-        (tick / (60 * 1000)) % 60,
-        (tick / 1000) % 60,
-        tick % 1000,
+        (unsigned long)(tick / (60 * 60 * 1000)),
+        (unsigned long)((tick / (60 * 1000)) % 60),
+        (unsigned long)((tick / 1000) % 60),
+        (unsigned long)(tick % 1000),
         pcTaskGetName(task),
         message
     );

@@ -3,14 +3,16 @@
 Recommened using a GNU/linux based system or MacOS. No support given for installing software. The software is well documented on the internet.
 
 Following programs are required:
-- `arm-none-eabi-gcc` - gcc for embedded arm - up to date
+- `curl` and `tar` with xz support - `configure.sh` downloads the [Arm Toolchain for Embedded](https://github.com/arm/arm-toolchain) (ATfE) with them
 - `pb` - [Lead Build System](https://github.com/lead-build/lead-build), generates `build.ninja`
 - `ninja`
 - `gcc` - for the native target, which runs on the build machine (Linux)
 - `mtools` - `mformat` and `mcopy`, for the images of the internal disk
 
 Following programs are recommedned:
-- `arm-none-eabi-gdb` - debugger
+- `arm-none-eabi-gdb` - debugger, not part of ATfE
+
+ATfE builds the firmware of the STM32 targets. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
 
 For loading to a devboard, use an ARM programmer of choice. For ST-link, install:
 - `stlink` - programmer and debugger interface
