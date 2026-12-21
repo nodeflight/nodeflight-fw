@@ -1,0 +1,30 @@
+|{ cwd, include, pb, ... } { lib, ... }|
+# TinyUSB, the USB device stack, with the driver of the Synopsys OTG core.
+# Only for the chips that src/usb supports. Its configuration, tusb_config.h, is
+# in src/usb.
+lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/tinyusb/src/tusb.c",
+            "${cwd}/tinyusb/src/common/tusb_fifo.c",
+            "${cwd}/tinyusb/src/class/cdc/cdc_device.c",
+            "${cwd}/tinyusb/src/device/usbd.c",
+            "${cwd}/tinyusb/src/portable/synopsys/dwc2/dcd_dwc2.c",
+            "${cwd}/tinyusb/src/portable/synopsys/dwc2/dwc2_common.c",
+        ];
+        defines = { CFG_TUSB_MCU = "OPT_MCU_STM32F7"; };
+    }),
+    (lib.lang.c.config {
+        cflags = [
+            # System headers: no warnings of -Wpedantic from them
+            "-isystem",
+            "${cwd}/tinyusb/src",
+            # The sources use __COUNTER__, attributes of C23 and variadic
+            # macros without arguments. The flags are of the target, not of a
+            # file.
+            "-Wno-c2y-extensions",
+            "-Wno-c23-extensions",
+            "-Wno-gnu-zero-variadic-macro-arguments",
+        ];
+    }),
+])

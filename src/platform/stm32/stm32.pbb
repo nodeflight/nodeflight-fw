@@ -1,7 +1,8 @@
-|{ cwd, include, ... } { lib, ... }|
+|{ cwd, include, pb, ... } { lib, ... }|
 # What all STM32 chips share: the peripherals and resources on the LL
 # drivers, the fault handlers, the configuration of FreeRTOS, and the linker
-# scripts, one for each chip in linker/.
+# scripts, one for each chip in linker/. The chips that src/usb supports also
+# get its port.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -10,7 +11,6 @@ lib.merge [
             "${cwd}/peripheral/spi.c",
             "${cwd}/peripheral/timer.c",
             "${cwd}/peripheral/uart.c",
-            "${cwd}/peripheral/usb_vcp.c",
             "${cwd}/resource/dma.c",
             "${cwd}/resource/gpio.c",
             "${cwd}/fault_irq.c",
@@ -22,6 +22,9 @@ lib.merge [
             HSE_VALUE = 8000000;
         };
     }),
+    (lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (lib.lang.c.mod {
+        src = ["${cwd}/usb/usb_port.c",];
+    })),
     (lib.lang.c.config { ldflags = ["-Wl,-L${cwd}/linker",]; }),
     (lib.gate (|self| self.config.variant == "stm32f405xg") (lib.lang.c.config {
         ldflags = ["-TSTM32F405xG.ld",];

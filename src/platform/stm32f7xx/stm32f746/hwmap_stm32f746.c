@@ -22,8 +22,8 @@
 #include "platform/stm32/peripheral/gpio.h"
 #include "platform/stm32/peripheral/spi.h"
 #include "platform/stm32/peripheral/uart.h"
-#include "platform/stm32/peripheral/usb_vcp.h"
 #include "platform/stm32/peripheral/timer.h"
+#include "usb/usb_vcp.h"
 
 #include "stm32.h"
 

@@ -40,6 +40,31 @@ The example registers a configuration for an _interface_ in the first line, and 
 
 Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation.
 
+## Log over USB
+
+`usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.
+
+The following lines send the log to it:
+
+```
+per usb_log usb_vcp
+mod - stdout usb_log
+```
+
+`stdout` can be loaded several times, so a log over UART continues in parallel. Each log starts with the configuration line after its own `mod` line.
+
+The baud rate has no effect. The log never stops the firmware:
+
+| Terminal on the host                          | Log                                                                                                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Closed, cable disconnected, or host suspended | The newest 4 KiB are kept, and sent when a terminal opens. The first line can be incomplete                                                        |
+| Open and reading                              | Sent immediately                                                                                                                                   |
+| Open but not reading                          | Once 4 KiB are waiting, a line waits up to 100 ms and is then dropped. The following lines are dropped without waiting, until the host reads again |
+
+A terminal is open while DTR is set. Linux sets DTR when a program opens the port. If a program disables hang-up on close (`stty -hupcl`), DTR remains set after it closes the port, and the terminal counts as open.
+
+The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://pid.codes/1209/0001/). It is for development only, and must not be used in a product.
+
 ## Boot sequence
 
 1. NodeFlight mounts internal flash storage as `/int`

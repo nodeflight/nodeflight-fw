@@ -56,11 +56,15 @@ static void platform_clock_config(
      * /M - 8 -> 1MHz
      * *N - 432 -> 432MHz
      * /P - 2 -> 216MHz
+     * /Q - 9 -> 48MHz, for USB and the random number generator
      *
      * AHB Prescaler - 1 ->216MHz
      * APB1 Prescaler - 4 -> 54MHz
      * APB2 Prescaler - 2 -> 108MHz
      */
+
+    /* LL_PLL_ConfigSystemClock_HSE leaves PLLQ as is, and enables the PLL, which locks it */
+    LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_8, 432, LL_RCC_PLLQ_DIV_9);
 
     status = LL_PLL_ConfigSystemClock_HSE(8000000, LL_UTILS_HSEBYPASS_ON, &(LL_UTILS_PLLInitTypeDef) {
         .PLLM = LL_RCC_PLLM_DIV_8,
@@ -80,6 +84,8 @@ static void platform_clock_config(
     /* Keep all timers at HCLK with APB1 and APB2 divided: the timer code
      * calculates its prescalers from SystemCoreClock */
     LL_RCC_SetTIMPrescaler(LL_RCC_TIM_PRESCALER_FOUR_TIMES);
+
+    LL_RCC_SetCK48MClockSource(LL_RCC_CK48M_CLKSOURCE_PLL);
 
     /* Setup clock sources for all UARTs/USARTs */
     LL_RCC_SetUSARTClockSource(LL_RCC_USART1_CLKSOURCE_PCLK2);
