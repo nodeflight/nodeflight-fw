@@ -18,16 +18,22 @@
 
 #include "core/config.h"
 #include "core/module.h"
+#include "core/peripheral.h"
 #include "core/scheduler.h"
+#include "core/log.h"
+#include "integration/sys_allocation.h"
 #include "lib/strops.h"
 #include "lib/map.h"
 
 #include "ff.h"
+#include "tinyprintf.h"
+
+#include <stdarg.h>
+#include <stdbool.h>
 
 #define DEBUG_CONFIG                1
 
 #if DEBUG_CONFIG
-#include "core/log.h"
 #define D_CONFIG_PRINTLN(...) log_println(__VA_ARGS__);
 #else
 #define D_CONFIG_PRINTLN(...) do {} while(0)
@@ -35,80 +41,258 @@
 
 #define CONFIG_PATH_QUEUE_LENGTH 16
 
-#define LINEBUF_SIZE 256
+/* Static: the heap never frees, so a buffer allocated for loading would stay allocated */
+#define LINEBUF_SIZE 512
+/* f_gets() keeps 2 bytes free for a multi-byte character (FF_LFN_UNICODE 2), beside the terminator */
+#define LINEBUF_MAX (LINEBUF_SIZE - 3)
 #define LINEBUF_NUM_ARGS 32
 
 static const char *cf_path_queue[CONFIG_PATH_QUEUE_LENGTH];
 static int cf_queue_head;
 static int cf_queue_tail;
 
+/* Location of the line being loaded, for cf_error() */
+static const char *cf_cur_path;
+static int cf_cur_line;
+
 static char cf_linebuf[LINEBUF_SIZE];
 static map_t *cf_peripherals;
+
+void cf_error(
+    const char *fmt,
+    ...)
+{
+    char reason[LOG_MAX_LEN + 1];
+    va_list ap;
+
+    va_start(ap, fmt);
+    tfp_vsnprintf(reason, sizeof(reason), fmt, ap);
+    va_end(ap);
+
+    log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+}
+
+/**
+ * Rejects a line of other than need words; the message counts the words after the instruction
+ */
+static int cf_check_argc(
+    int argc,
+    int need)
+{
+    if (argc != need) {
+        cf_error("Args %d, need %d", argc - 1, need - 1);
+        return -1;
+    }
+    return 0;
+}
+
+static int cf_process_per(
+    int argc,
+    char **argv)
+{
+    const pp_inst_decl_t *pp;
+    int i;
+
+    if (argc < 3) {
+        return cf_check_argc(argc, 3);
+    }
+    pp = pp_get_by_tag(argv[2]);
+    if (pp == NULL) {
+        cf_error("Unknown peripheral %s", argv[2]);
+        return -1;
+    }
+    if (cf_check_argc(argc, 3 + pp->decl->num_rscs) < 0) {
+        return -1;
+    }
+    for (i = 3; i < argc; i++) {
+        if (pp_get_rs_by_tag(pp, i - 3, argv[i]) == NULL) {
+            cf_error("Bad resource %s", argv[i]);
+            return -1;
+        }
+    }
+
+    /* A later line with the same tag replaces the template */
+    map_set(cf_peripherals, argv[1], strops_argv_dup(&argv[2]));
+    return 0;
+}
+
+static int cf_process_sch(
+    int argc,
+    char **argv)
+{
+    int32_t prio;
+
+    if (cf_check_argc(argc, 3) < 0) {
+        return -1;
+    }
+    if (strops_parse_int(argv[2], &prio) < 0) {
+        cf_error("Bad int %s", argv[2]);
+        return -1;
+    }
+    if (prio < 0 || prio >= SYS_ALLOCATION_SC_PRIORITY_COUNT) {
+        cf_error("Prio %d, 0<=x<%d", (int) prio, SYS_ALLOCATION_SC_PRIORITY_COUNT);
+        return -1;
+    }
+    /* Fails only for a name in use, after the check of the priority */
+    if (sc_define(argv[1], prio) == NULL) {
+        cf_error("Dup sch %s", argv[1]);
+        return -1;
+    }
+    return 0;
+}
+
+static int cf_process_mod(
+    int argc,
+    char **argv)
+{
+    char *name = argv[1];
+
+    if (argc < 3) {
+        return cf_check_argc(argc, 3);
+    }
+
+    /* Name is optional */
+    if (strops_cmp("-", name) == 0) {
+        name = NULL;
+    }
+    return md_init(argv[2], name, argc - 3, &argv[3]);
+}
+
+static int cf_process_inc(
+    int argc,
+    char **argv)
+{
+    int next_tail = (cf_queue_tail + 1) % CONFIG_PATH_QUEUE_LENGTH;
+
+    if (cf_check_argc(argc, 2) < 0) {
+        return -1;
+    }
+    if (next_tail == cf_queue_head) {
+        cf_error("Inc queue full");
+        return -1;
+    }
+
+    /* Push config file path to queue */
+    cf_path_queue[cf_queue_tail] = strops_dup(argv[1]);
+    cf_queue_tail = next_tail;
+    return 0;
+}
 
 static int cf_process_line(
     int argc,
     char **argv)
 {
     if (argc == 0) {
-        /* Ignore empty lines and comments */
-    } else {
+        /* Ignore empty lines */
+        return 0;
+    }
+
 #if DEBUG_CONFIG
-        /* Log config line. Debug output should be loaded as early as possible if available. Anything before that will
-         * be discarded from output */
-        /* Don't use D_CONFIG_PRINTF, since it won't handle multiple writes on single line */
-        {
-            int i;
-            log_line_t line;
-            log_begin_line(&line);
-            for (i = 0; i < argc; i++) {
-                log_printf(&line, " %s", argv[i]);
-            }
-            log_finish_line(&line);
+    /* Log config line. Debug output should be loaded as early as possible if available. Anything before that will
+     * be discarded from output */
+    /* Don't use D_CONFIG_PRINTF, since it won't handle multiple writes on single line */
+    {
+        int i;
+        log_line_t line;
+        log_begin_line(&line);
+        for (i = 0; i < argc; i++) {
+            log_printf(&line, " %s", argv[i]);
         }
+        log_finish_line(&line);
+    }
 #endif
 
-        if (argv[0][0] == '#') {
-            /* Comment, ignore */
+    if (argv[0][0] == '#') {
+        /* Comment, ignore */
+        return 0;
+    } else if (0 == strops_cmp("per", argv[0])) {
+        return cf_process_per(argc, argv);
+    } else if (0 == strops_cmp("sch", argv[0])) {
+        return cf_process_sch(argc, argv);
+    } else if (0 == strops_cmp("mod", argv[0])) {
+        return cf_process_mod(argc, argv);
+    } else if (0 == strops_cmp("inc", argv[0])) {
+        return cf_process_inc(argc, argv);
+    }
 
-        } else if (argc >= 2 && 0 == strops_cmp("per", argv[0])) {
-            /* Load peripheral definition */
-            map_set(cf_peripherals, argv[1], strops_argv_dup(&argv[2]));
+    cf_error("Unknown instr %s", argv[0]);
+    return -1;
+}
 
-        } else if (argc == 3 && 0 == strops_cmp("sch", argv[0])) {
-            if (NULL == sc_define(argv[1], strops_word_to_int(argv[2]))) {
-                /* TODO: Error handling */
-                return -1;
+/**
+ * Checks the line that f_gets() read last
+ *
+ * f_gets() stops at a newline, at the end of the file or at a full buffer. At a full buffer the line fits only if its
+ * newline follows. A read error leaves next unread; the next f_gets() reports it.
+ */
+static bool cf_line_too_long(
+    FIL *f)
+{
+    int len;
+    char next;
+    UINT num_read;
+
+    for (len = 0; cf_linebuf[len] != '\0'; len++) {
+    }
+    if (cf_linebuf[len - 1] == '\n' || f_eof(f)) {
+        return false;
+    }
+    f_read(f, &next, 1, &num_read);
+    return num_read == 1 && next != '\n';
+}
+
+static int cf_load_file(
+    const char *path)
+{
+    FIL f;
+    FRESULT res;
+    char *argv[LINEBUF_NUM_ARGS + 1];
+    int argc;
+    int status = 0;
+
+    D_CONFIG_PRINTLN("%s", path);
+
+    /* Line 0 stands for the file itself */
+    cf_cur_path = path;
+    cf_cur_line = 0;
+
+    res = f_open(&f, path, FA_READ);
+    if (res != FR_OK) {
+        cf_error("Cannot open, FR %d", (int) res);
+        return -1;
+    }
+
+    while (status == 0) {
+        cf_cur_line++;
+        if (f_gets(cf_linebuf, sizeof(cf_linebuf), &f) == NULL) {
+            if (f_error(&f)) {
+                cf_error("Cannot read");
+                status = -1;
             }
-
-        } else if (argc >= 3 && 0 == strops_cmp("mod", argv[0])) {
-            /* Load module */
-            char *name = argv[1];
-
-            /* Name is optional */
-            if (strops_cmp("-", name) == 0) {
-                name = NULL;
-            }
-            if (md_init(argv[2], name, argc - 3, &argv[3]) != 0) {
-                /* TODO: Error handling */
-                return -1;
-            }
-        } else if (argc == 2 && 0 == strops_cmp("inc", argv[0])) {
-            /* Push config file path to queue */
-            cf_path_queue[cf_queue_tail] = strops_dup(argv[1]);
-            cf_queue_tail = (cf_queue_tail + 1) % CONFIG_PATH_QUEUE_LENGTH;
+            break;
+        }
+        if (cf_line_too_long(&f)) {
+            cf_error("Line >%dB", LINEBUF_MAX);
+            status = -1;
         } else {
-            /* TODO: Error handling */
-            return -1;
+            argc = strops_split_argv(cf_linebuf, argv, LINEBUF_NUM_ARGS);
+            if (argc < 0) {
+                cf_error("Words >%d", LINEBUF_NUM_ARGS);
+                status = -1;
+            } else {
+                status = cf_process_line(argc, argv);
+            }
         }
     }
-    return 0;
+    f_close(&f);
+
+    return status;
 }
 
 int cf_init(
     const char *path)
 {
-    FIL f;
-    FRESULT res;
+    const char *cur;
 
     cf_peripherals = map_create();
 
@@ -119,26 +303,13 @@ int cf_init(
     cf_path_queue[cf_queue_tail] = strops_dup(path);
     cf_queue_tail = (cf_queue_tail + 1) % CONFIG_PATH_QUEUE_LENGTH;
 
-    /* Load config files */
+    /* An included file loads after the current one ends; its queue slot is free from the start of its load */
     while (cf_queue_head != cf_queue_tail) {
-        D_CONFIG_PRINTLN("%s", cf_path_queue[cf_queue_head]);
-        res = f_open(&f, cf_path_queue[cf_queue_head], FA_READ);
-        if (res != FR_OK) {
+        cur = cf_path_queue[cf_queue_head];
+        cf_queue_head = (cf_queue_head + 1) % CONFIG_PATH_QUEUE_LENGTH;
+        if (cf_load_file(cur) < 0) {
             return -1;
         }
-
-        cf_queue_head = (cf_queue_head + 1) % CONFIG_PATH_QUEUE_LENGTH;
-
-        /* Read every line and display it */
-        while (f_gets(cf_linebuf, sizeof(cf_linebuf), &f)) {
-            char *argv[LINEBUF_NUM_ARGS];
-            int argc = strops_split_argv(cf_linebuf, argv);
-            if (cf_process_line(argc, argv) < 0) {
-                f_close(&f);
-                return -1;
-            }
-        }
-        f_close(&f);
     }
 
     return 0;

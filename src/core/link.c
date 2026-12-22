@@ -69,14 +69,14 @@ static int lk_resolve(
 
     src = map_get(lk_sources, req->module);
     if (src == NULL) {
-        log_println("[link error]: Unknown link %s.%s", req->module, req->output);
+        log_println("[link error]: Unknown %s.%s", req->module, req->output);
         return -1;
     }
 
     for (i = 0; i < lk_output_count(src->outputs); i++) {
         if (strops_cmp(src->outputs[i].name, req->output) == 0) {
             if (src->outputs[i].type != req->type) {
-                log_println("[link error]: Type mismatch, link %s.%s", req->module, req->output);
+                log_println("[link error]: Bad type %s.%s", req->module, req->output);
                 return -1;
             }
             *req->target = src->storage[i];
@@ -84,7 +84,7 @@ static int lk_resolve(
         }
     }
 
-    log_println("[link error]: Unknown link %s.%s", req->module, req->output);
+    log_println("[link error]: Unknown %s.%s", req->module, req->output);
     return -1;
 }
 
@@ -126,7 +126,7 @@ int lk_register(
         return 0;
     }
     if (map_get(lk_sources, name) != NULL) {
-        log_println("[link error]: Duplicate link source %s", name);
+        log_println("[link error]: Dup source %s", name);
         return -1;
     }
 
@@ -157,7 +157,7 @@ int lk_request(
     for (dot = 0; name[dot] != '\0' && name[dot] != '.'; dot++) {
     }
     if (name[dot] == '\0' || dot == 0 || name[dot + 1] == '\0') {
-        log_println("[link error]: Invalid link name %s, expected <module>.<output>", name);
+        log_println("[link error]: Bad name %s", name);
         return -1;
     }
 

@@ -95,8 +95,9 @@ char *strops_dup(
     return dest;
 }
 
-int32_t strops_word_to_int(
-    const char *word)
+int strops_parse_int(
+    const char *word,
+    int32_t *value)
 {
     bool neg = false;
     int32_t res = 0;
@@ -106,22 +107,33 @@ int32_t strops_word_to_int(
         neg = true;
     }
 
+    if (*word < '0' || *word > '9') {
+        return -1;
+    }
+
     while (*word >= '0' && *word <= '9') {
-        res = (res * 10L) + (*word - '0');
+        int32_t digit = *word - '0';
+        if (res > (INT32_MAX - digit) / 10) {
+            return -1;
+        }
+        res = (res * 10) + digit;
         word++;
     }
 
-    if (neg) {
-        return -res;
-    } else {
-        return res;
+    if (*word != '\0') {
+        return -1;
     }
+
+    *value = neg ? -res : res;
+    return 0;
 }
 
-float strops_word_to_float(
-    const char *word)
+int strops_parse_float(
+    const char *word,
+    float *value)
 {
     bool neg = false;
+    bool has_digits = false;
     float res = 0.0f;
 
     if (*word == '-') {
@@ -132,6 +144,7 @@ float strops_word_to_float(
     while (*word >= '0' && *word <= '9') {
         res = (res * 10.0f) + (*word - '0');
         word++;
+        has_digits = true;
     }
 
     if (*word == '.') {
@@ -141,14 +154,16 @@ float strops_word_to_float(
             res += fact * (*word - '0');
             word++;
             fact *= 0.1f;
+            has_digits = true;
         }
     }
 
-    if (neg) {
-        return -res;
-    } else {
-        return res;
+    if (!has_digits || *word != '\0') {
+        return -1;
     }
+
+    *value = neg ? -res : res;
+    return 0;
 }
 
 char **strops_argv_dup(
@@ -204,7 +219,8 @@ int strops_get_argc(
 
 int strops_split_argv(
     char *src,
-    char **argv)
+    char **argv,
+    int max_argc)
 {
     char *in_ptr = src;
     char *out_ptr = src;
@@ -219,6 +235,10 @@ int strops_split_argv(
         /* Exit if end of string */
         if (*in_ptr == '\n' || *in_ptr == '\0') {
             break;
+        }
+
+        if (argc == max_argc) {
+            return -1;
         }
 
         /* Is the argument quoted? */

@@ -18,8 +18,29 @@
 
 #pragma once
 
+/**
+ * Loads a configuration file and the files it includes
+ *
+ * Loading stops at the first rejected line, which is logged with file, line and reason.
+ *
+ * @return 0, or -1 after a rejected line
+ */
 int cf_init(
     const char *path);
 
+/**
+ * Looks up the words of a `per` line after its tag: the peripheral instance, then one resource per slot, terminated
+ * by NULL
+ */
 char *const *cf_get_pp_config(
     const char *tag);
+
+/**
+ * Logs the rejection of the line being loaded, as `[config error]: <file>:<line>: <reason>`
+ *
+ * A function in the load path calls it once before it returns a failure, so a rejected line logs its location and
+ * reason in one line. A module may log details of its own before.
+ */
+void cf_error(
+    const char *fmt,
+    ...);

@@ -32,11 +32,23 @@ int strops_line_copy(
 char *strops_dup(
     const char *source);
 
-int32_t strops_word_to_int(
-    const char *word);
+/**
+ * Parses a decimal integer, optionally negative
+ *
+ * @return 0, or -1 for a word that is not an integer in the range of int32_t
+ */
+int strops_parse_int(
+    const char *word,
+    int32_t *value);
 
-float strops_word_to_float(
-    const char *line);
+/**
+ * Parses a decimal number with an optional fraction, such as -1.25
+ *
+ * @return 0, or -1 for a word that is not a number
+ */
+int strops_parse_float(
+    const char *word,
+    float *value);
 
 char **strops_argv_dup(
     char *const *argv);
@@ -44,7 +56,13 @@ char **strops_argv_dup(
 int strops_get_argc(
     char *const *argv);
 
-/* TODO: limit argv length */
+/**
+ * Splits a line in place into words, separated by spaces; a word in double quotes may contain spaces
+ *
+ * @param argv receives the words and a terminating NULL, so it holds max_argc + 1 entries
+ * @return number of words, or -1 for a line of more than max_argc words
+ */
 int strops_split_argv(
     char *src,
-    char **argv);
+    char **argv,
+    int max_argc);

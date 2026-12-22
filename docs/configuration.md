@@ -24,10 +24,17 @@ No intefaces or modules is created without configuration.
 
 The configuration is stored as text, and is intended to be updated without updating nodeflight.
 
-Each line contains an instruction:
-- `per <tag> <configuration>` - peripheral, defines a template for the peripheral configuration.
-- `mod <name> <type> <configuration>` - Load a module. Modules names are optional, and can be skipped by `-`
-- `inc <file>` - Add file to a configuration read queue. Files are loaded one at a time, and is read in order.
+Each line holds one instruction. Words are separated by spaces; a word in double quotes may contain spaces. Arguments are positional. A line holds at most 509 bytes, excluding its newline, and at most 32 words.
+
+| Instruction                       | Description                                                                                                                      |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `per <tag> <peripheral> <res>...` | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
+| `mod <name> <type> <arg>...`      | Loads a module. Arguments in the declaration order of the module type (`MD_ARG_DECL`). `-` as `<name>` gives an unnamed instance |
+| `sch <name> <prio>`               | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
+| `inc <file>`                      | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
+| `# ...`                           | Comment                                                                                                                          |
+
+A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out.
 
 Example:
 
@@ -38,7 +45,72 @@ mod - stdout uart_st
 
 The example registers a configuration for an _interface_ in the first line, and creates an stdout _module_ using the an _interface_ defined in the previous line, connecting stdout to uart3. (adding debug output functionality)
 
-Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation.
+Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation. A later `per` line with the same tag replaces the template.
+
+### Resource slots
+
+The resources of a `per` line follow the slot order of the peripheral type. A slot that is not used takes `pin_none` or `dma_none`, where the peripheral allows it.
+
+| Peripheral type | Peripherals (STM32F7)       | Slots                                     |
+| --------------- | --------------------------- | ----------------------------------------- |
+| `uart`          | `uart1` to `uart8`          | `tx`, `rx`, `dma_tx`, `dma_rx`            |
+| `spi`           | `spi1` to `spi5`            | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
+| `gpio`          | `gpio_a00`, `gpio_a01`, ... | `pin`                                     |
+| `timer`         | `tim1_ch1`, `tim1_ch2`, ... | `pin`, `dma`                              |
+| `usb_vcp`       | `usb_vcp`                   | none                                      |
+| `host_stdio`    | `host_stdio` (native only)  | none                                      |
+
+The resources each slot accepts are listed per peripheral in the hardware map of the chip (`src/platform/*/*/hwmap_*.c`).
+
+### Errors
+
+Loading stops at the first rejected line. No schedule starts; tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason:
+
+```
+[config error]: /int/boot.cfg:5: Args 3, need 4
+[load error]: Cannot load config
+```
+
+A module whose initialization fails may log a line of its own before:
+
+```
+[link error]: Dup source rx
+[config error]: /int/boot.cfg:6: Cannot init fport
+```
+
+The log shows lines only once a `stdout` module is loaded, so the log output is best defined first.
+
+| Message                  | Meaning                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `Cannot open, FR <n>`    | File cannot be opened; `<n>` is the FatFs `FRESULT`. Reported as line 0        |
+| `Cannot read`            | Read error in the file                                                         |
+| `Line >509B`             | Line longer than 509 bytes                                                     |
+| `Words >32`              | Line of more than 32 words                                                     |
+| `Unknown instr <word>`   | First word is not an instruction                                               |
+| `Args <n>, need <m>`     | `<n>` words after the instruction, `<m>` required                              |
+| `Unknown peripheral <p>` | `per`: no peripheral `<p>` on this chip                                        |
+| `Bad resource <r>`       | `per`: resource `<r>` cannot fill its slot of the peripheral                   |
+| `Bad int <word>`         | Not a decimal integer in the range of `int32_t`                                |
+| `Bad float <word>`       | Not a decimal number                                                           |
+| `Bad bool <word>`        | Neither `true` nor `false`                                                     |
+| `Prio <n>, 0<=x<8`       | `sch`: priority out of range                                                   |
+| `Dup sch <name>`         | `sch`: schedule `<name>` defined before                                        |
+| `Inc queue full`         | `inc`: 15 files wait in the queue                                              |
+| `Unknown type <type>`    | `mod`: no module type `<type>`                                                 |
+| `Unknown per <tag>`      | `mod`: no `per` line with tag `<tag>`                                          |
+| `Unknown sch <name>`     | `mod`: no `sch` line with name `<name>`                                        |
+| `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
+| `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
+| `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
+
+`[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. A failed resolution logs `[load error]: Cannot connect links` and no schedule starts.
+
+| Message                      | Meaning                                               |
+| ---------------------------- | ----------------------------------------------------- |
+| `Bad name <name>`            | Link name not of the form `<module>.<output>`         |
+| `Dup source <name>`          | Instance name `<name>` registered before              |
+| `Unknown <module>.<output>`  | No instance `<module>`, or no output `<output>` of it |
+| `Bad type <module>.<output>` | Output type differs from the type of the argument     |
 
 ## Links
 
@@ -51,7 +123,7 @@ mod sum add_f fast rx.ch1 rx.ch2
 mod acc int_f fast sum.out
 ```
 
-Links are resolved after every configuration file is read, so a `mod` line may refer to an instance defined further down. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown link rx.chan2`.
+Links are resolved after every configuration file is read, so a `mod` line may refer to an instance defined further down. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
 
 ## Log over USB
 

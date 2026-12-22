@@ -69,21 +69,14 @@ struct md_decl_s {
 #define _MD_SECTION(_name) VARSECTION_ATTR(nf_module, _name)
 
 /**
- * Declare a module
+ * Declares a module
  *
- * _args is a string defining the types each arg to the module:
- *
- *  prefix with '?': Argument is optional. In config, put a '-'
- *
- * - 'p' = peripheral
- * - 's' = scheduler
- * - 'n' - name (string)
- * - 'ci' = const int32
- * - 'cf' = const float
+ * A `mod` line gives the arguments in the order of MD_ARG_DECL(); `-` leaves out an optional argument, which the init
+ * function receives as zero (NULL).
  *
  * @param _name name of the module, and section name. Unique, without quotes
  * @param _init init function for the module
- * @param ... list of arguments, as MD_ARG_DECL()
+ * @param ... MD_DECL_ARGS() and MD_DECL_OUTPUTS()
  */
 #define MD_DECL(_name, _init, ...) \
     const md_decl_t md_ ## _name ## _decl _MD_SECTION(_name) = { \
@@ -130,6 +123,12 @@ struct md_decl_s {
         .type = _type, \
 }
 
+/**
+ * Creates a module instance from the arguments of a `mod` line
+ *
+ * @param name instance name, or NULL for an unnamed instance
+ * @return 0, or -1 after reporting the reason with cf_error()
+ */
 int md_init(
     const char *mdname,
     const char *name,

@@ -31,15 +31,17 @@
 VARSECTION_ACCESS(md_decl_t, nf_module)
 
 static if_header_t *md_load_interface(
-    const char *tag)
+    const char *tag,
+    pp_type_t type)
 {
     char *const *pp_argv = cf_get_pp_config(tag);
     if (pp_argv == NULL) {
+        cf_error("Unknown per %s", tag);
         return NULL;
     }
     int pp_argc = strops_get_argc(pp_argv);
 
-    return if_create(pp_argc, pp_argv, PP_NONE);
+    return if_create(pp_argc, pp_argv, type);
 }
 
 static int md_init_mod(
@@ -49,21 +51,28 @@ static int md_init_mod(
     char **argv)
 {
     md_arg_t args[MD_MAX_ARGS];
+    int num_args = 0;
+    int curarg;
 
-    int curarg = 0;
+    /* A module without MD_DECL_ARGS takes no arguments */
+    while (md->args != NULL && md->args[num_args].name != NULL) {
+        num_args++;
+    }
+    if (argc != num_args) {
+        /* Counts the words after `mod`, as cf_init() does for every instruction */
+        cf_error("Args %d, need %d", argc + 2, num_args + 2);
+        return -1;
+    }
 
-    for (curarg = 0; md->args != NULL && md->args[curarg].name != NULL && curarg < argc; curarg++) {
+    for (curarg = 0; curarg < argc; curarg++) {
         const md_arg_decl_t *argdecl = &md->args[curarg];
         if (argdecl->mode == MD_ARG_MODE_OPTIONAL && strops_cmp("-", argv[curarg]) == 0) {
             args[curarg].iface = NULL; /* Union, all optionals are pointers, everything will be NULL */
         } else {
             switch (argdecl->type) {
             case MD_ARG_TYPE_PERIPHERAL:
-                args[curarg].iface = md_load_interface(argv[curarg]);
+                args[curarg].iface = md_load_interface(argv[curarg], argdecl->subtype);
                 if (args[curarg].iface == NULL) {
-                    return -1;
-                }
-                if (args[curarg].iface->peripheral->decl->type != argdecl->subtype) {
                     return -1;
                 }
                 break;
@@ -71,6 +80,7 @@ static int md_init_mod(
             case MD_ARG_TYPE_SCHEDULER:
                 args[curarg].sched = sc_get(argv[curarg]);
                 if (args[curarg].sched == NULL) {
+                    cf_error("Unknown sch %s", argv[curarg]);
                     return -1;
                 }
                 break;
@@ -86,11 +96,17 @@ static int md_init_mod(
             case MD_ARG_TYPE_CONST:
                 switch (argdecl->subtype) {
                 case LK_TYPE_INT:
-                    args[curarg].const_int = strops_word_to_int(argv[curarg]);
+                    if (strops_parse_int(argv[curarg], &args[curarg].const_int) < 0) {
+                        cf_error("Bad int %s", argv[curarg]);
+                        return -1;
+                    }
                     break;
 
                 case LK_TYPE_FLOAT:
-                    args[curarg].const_float = strops_word_to_float(argv[curarg]);
+                    if (strops_parse_float(argv[curarg], &args[curarg].const_float) < 0) {
+                        cf_error("Bad float %s", argv[curarg]);
+                        return -1;
+                    }
                     break;
 
                 case LK_TYPE_BOOL:
@@ -99,6 +115,7 @@ static int md_init_mod(
                     } else if (strops_cmp(argv[curarg], "false") == 0) {
                         args[curarg].const_int = 0;
                     } else {
+                        cf_error("Bad bool %s", argv[curarg]);
                         return -1;
                     }
                     break;
@@ -108,11 +125,11 @@ static int md_init_mod(
         }
     }
 
-    if (curarg != argc || md->args[curarg].name != NULL) {
+    if (md->init(md, name, args) < 0) {
+        cf_error("Cannot init %s", md->name);
         return -1;
     }
-
-    return md->init(md, name, args);
+    return 0;
 }
 
 int md_init(
@@ -127,6 +144,7 @@ int md_init(
             return md_init_mod(md, name, argc, argv);
         }
     }
+    cf_error("Unknown type %s", mdname);
     return -1;
 }
 

@@ -17,6 +17,7 @@
  */
 
 #include "core/interface.h"
+#include "core/config.h"
 #include "lib/strops.h"
 #include "integration/rtos.h"
 
@@ -28,6 +29,7 @@ static if_rs_t *if_rs_allocate(
     int rsc_count = peripheral->decl->num_rscs;
     int i;
 
+    /* cf_init() rejects a per line of another count */
     if (rsc_count != argc) {
         return NULL;
     }
@@ -40,6 +42,7 @@ static if_rs_t *if_rs_allocate(
         rsc->decl = rs_get_by_tag(argv[i]);
         rsc->inst = pp_get_rs_by_tag(peripheral, i, argv[i]);
         if (rsc->decl == NULL || rsc->inst == NULL) {
+            cf_error("Bad resource %s", argv[i]);
             return NULL;
         }
     }
@@ -48,7 +51,8 @@ static if_rs_t *if_rs_allocate(
     for (i = 0; i < rsc_count; i++) {
         if_rs_t *rsc = &rscs[i];
         if (!rs_allocate(rsc->decl)) {
-            /* TODO: Properly handle if resources could not be allocated... */
+            /* TODO: Release the resources claimed before */
+            cf_error("Resource busy %s", argv[i]);
             return NULL;
         }
     }
@@ -66,14 +70,11 @@ if_header_t *if_create(
     }
     const pp_inst_decl_t *decl = pp_get_by_tag(argv[0]);
     if (decl == NULL) {
-        /* TODO: error handling */
-        RTOS_ASSERT(0);
+        cf_error("Unknown peripheral %s", argv[0]);
         return NULL;
     }
     if (type != PP_NONE && type != decl->decl->type) {
-        /* Not the correct type, error */
-        /* TODO: error handling */
-        RTOS_ASSERT(0);
+        cf_error("Bad type %s", argv[0]);
         return NULL;
     }
 
@@ -81,13 +82,10 @@ if_header_t *if_create(
     iface->peripheral = decl;
     iface->rscs = if_rs_allocate(decl, argc - 1, &argv[1]);
     if (iface->rscs == NULL) {
-        /* TODO: error handling */
-        RTOS_ASSERT(0);
         return NULL;
     }
     if (decl->decl->init(iface) < 0) {
-        /* TODO: error handling */
-        RTOS_ASSERT(0);
+        cf_error("Cannot init %s", argv[0]);
         return NULL;
     }
 

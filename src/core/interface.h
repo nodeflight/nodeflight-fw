@@ -43,6 +43,13 @@ struct if_header_s {
     if_rs_t *rscs; /* resources in use */
 };
 
+/**
+ * Creates the interface of a peripheral instance and claims its resources
+ *
+ * @param argv the peripheral instance, then one resource per slot
+ * @param type expected peripheral type, or PP_NONE for any
+ * @return the interface, or NULL after reporting the reason with cf_error()
+ */
 if_header_t *if_create(
     int argc,
     char *const *argv,

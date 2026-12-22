@@ -88,7 +88,7 @@ static void main_task(
     task_trace_init();
 
     if (0 != cf_init("/int/boot.cfg")) {
-        log_println("Error: processing config");
+        log_println("[load error]: Cannot load config");
         rtos_task_suspend_self();
         for (;;) {
         }
