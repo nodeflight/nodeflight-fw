@@ -23,14 +23,13 @@
 
 #include "integration/rtos.h"
 
+#include "module/nfcp/nfcp_pkt.h"
+
 #define NFCP_MAX_PACKET_LENGTH        128
 /* Add 16bit CRC + frame delimiter */
 #define NFCP_PACKET_BUFFER_SIZE       (NFCP_MAX_PACKET_LENGTH * 2 + 3)
 
 #define NFCP_MAX_CLASSES              4
-
-#define NFCP_HDR_BIT_IS_CALL          0x02
-#define NFCP_HDR_BIT_IS_RESP          0x01
 
 typedef struct nfcp_s nfcp_t;
 typedef struct nfcp_operation_s nfcp_operation_t;
@@ -136,9 +135,9 @@ void nfcp_refresh_session(
     nfcp_t *nfcp);
 
 /**
- * Update header in tx_buf
+ * Writes the packet header to tx_buf
  *
- * Assumes rx_buf contains a valid call request
+ * A call header carries seq_nr; an information header has none.
  *
  * @return length of header
  */
@@ -150,12 +149,13 @@ static inline int nfcp_set_header(
     bool is_resp,
     uint8_t seq_nr)
 {
-    tx_buf[0] = (cls << 2) | (is_call ? NFCP_HDR_BIT_IS_CALL : 0) | (is_resp ? NFCP_HDR_BIT_IS_RESP : 0);
-    tx_buf[1] = op;
     if (is_call) {
-        tx_buf[2] = seq_nr;
-        return 3;
+        return nfcp_pkt_hdr_call_pack(tx_buf, NFCP_PKT_HDR_CALL_LEN, &(const nfcp_pkt_hdr_call_t) {
+            .cls = cls, .is_call = 1, .is_resp = is_resp, .op = op, .seq_nr = seq_nr
+        });
     } else {
-        return 2;
+        return nfcp_pkt_hdr_info_pack(tx_buf, NFCP_PKT_HDR_INFO_LEN, &(const nfcp_pkt_hdr_info_t) {
+            .cls = cls, .is_call = 0, .is_resp = is_resp, .op = op
+        });
     }
 }

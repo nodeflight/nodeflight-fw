@@ -1,0 +1,86 @@
+# Payloads of the class CAP, see docs/nfcp.md. Strings at the end of a
+# packet are written by hand after the packed part, in nfcp_cls_cap.c.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# The response of GET_INFO; the target name follows it, to the end of the
+# packet
+[struct.info_resp]
+name = "nfcp_cls_cap_pkt_info_resp"
+field = [
+    { name = "rs_count", bytes = 2, type = "uint" },
+    { name = "pp_count", bytes = 2, type = "uint" },
+    { name = "md_count", bytes = 2, type = "uint" },
+    # CPU clock in MHz
+    { name = "cpu_mhz", bytes = 2, type = "uint" },
+]
+
+# The request of GET_RESOURCE, GET_PERIPHERAL and GET_MODULE, and the start
+# of their responses, which repeat it
+[struct.obj_ref]
+name = "nfcp_cls_cap_pkt_obj_ref"
+field = [
+    { name = "obj_id", bytes = 2, type = "uint" },
+    # Which field of the object: 0 is the object info, others by class
+    { name = "field_type", bytes = 1, type = "uint" },
+    # Index of the field, 0 if not indexable
+    { name = "field_idx", bytes = 2, type = "uint" },
+]
+
+# The response of GET_RESOURCE, field 0, after obj_ref; the resource name
+# follows it, to the end of the packet
+[struct.rs_info]
+name = "nfcp_cls_cap_pkt_rs_info"
+field = [
+    # Platform dependent
+    { name = "type", bytes = 2, type = "uint" },
+    { name = "count_avail", bytes = 2, type = "uint" },
+]
+
+# The response of GET_PERIPHERAL, field 0, after obj_ref; the peripheral tag
+# follows it, to the end of the packet
+[struct.pp_info]
+name = "nfcp_cls_cap_pkt_pp_info"
+field = [
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "num_rscs", bytes = 2, type = "uint" },
+    # Number of resource options, the indexes of field 1
+    { name = "num_arg_opts", bytes = 2, type = "uint" },
+]
+
+# The response of GET_PERIPHERAL, field 1, after obj_ref: one resource
+# option; its resource tag follows it, to the end of the packet
+[struct.pp_arg]
+name = "nfcp_cls_cap_pkt_pp_arg"
+field = [
+    { name = "arg_nr", bytes = 2, type = "uint" },
+]
+
+# The response of GET_MODULE, field 0, after obj_ref; the module name
+# follows it, to the end of the packet
+[struct.md_info]
+name = "nfcp_cls_cap_pkt_md_info"
+field = [
+    # Number of arguments, the indexes of field 1
+    { name = "num_args", bytes = 2, type = "uint" },
+    # Number of outputs, the indexes of field 2
+    { name = "num_outputs", bytes = 2, type = "uint" },
+]
+
+# The response of GET_MODULE, field 1, after obj_ref: one argument; its name
+# follows it, to the end of the packet
+[struct.md_arg]
+name = "nfcp_cls_cap_pkt_md_arg"
+field = [
+    { name = "mode", bytes = 1, type = "uint" },
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "subtype", bytes = 1, type = "uint" },
+]
+
+# The response of GET_MODULE, field 2, after obj_ref: one output; its name
+# follows it, to the end of the packet
+[struct.md_output]
+name = "nfcp_cls_cap_pkt_md_output"
+field = [
+    { name = "type", bytes = 1, type = "uint" },
+]

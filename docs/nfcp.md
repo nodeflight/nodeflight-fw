@@ -130,13 +130,13 @@ Upper layer registers classes for which to handle packets. A special class 0 is 
 
 ### Packet format
 
-Request and response packets start with 3 byte header header:
+Request and response packets start with a 3 byte header: the header of an information packet, then the sequence number. `src/module/nfcp/nfcp_pkt.toml` defines both headers for structpack.
 ```
 |         |      7 |      6 |      5 |      4 |      3 |      2 |     1  |      0 |
 |---------+-----------------------------------------------------------------------|
 | Byte 0  | class                                               | call=1 | resp   |
-| Byte 1  | seq nr                                                                |
-| Byte 2  | operation                                                             |
+| Byte 1  | operation                                                             |
+| Byte 2  | seq nr                                                                |
 | ...     | packet payload                                                        |
 ```
 
@@ -210,6 +210,8 @@ In case of lost link, upper layer should be notified and all ongoing operations 
 ## Layer 4 - Application
 
 Defines different funcationlity. Each operation may have its own format.
+
+The fixed part of each payload is defined for structpack in `src/module/nfcp/nfcp_cls_mgmt_pkt.toml` (MGMT) and `src/module/nfcp/nfcp_cls_cap_pkt.toml` (CAP). A string at the end of a payload is not part of these definitions; it runs to the end of the packet.
 
 Note that special class 0 - MGMT is described as application packets, but is handled used by Layer 3 - Transport.
 

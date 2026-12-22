@@ -1,0 +1,27 @@
+# The header of an NFCP packet, see docs/nfcp.md, layer 3. A call (request
+# or response) is the header of an information packet followed by the
+# sequence number. The payload follows the header.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# The header of an information packet (is_call = 0, is_resp = 0)
+[struct.hdr_info]
+name = "nfcp_pkt_hdr_info"
+field = [
+    { name = "cls", bits = 6, type = "uint" },
+    { name = "is_call", bits = 1, type = "uint" },
+    { name = "is_resp", bits = 1, type = "uint" },
+    { name = "op", bytes = 1, type = "uint" },
+]
+
+# The header of a request (is_call = 1, is_resp = 0) or a response
+# (is_call = 1, is_resp = 1)
+[struct.hdr_call]
+name = "nfcp_pkt_hdr_call"
+field = [
+    { name = "cls", bits = 6, type = "uint" },
+    { name = "is_call", bits = 1, type = "uint" },
+    { name = "is_resp", bits = 1, type = "uint" },
+    { name = "op", bytes = 1, type = "uint" },
+    { name = "seq_nr", bytes = 1, type = "uint" },
+]

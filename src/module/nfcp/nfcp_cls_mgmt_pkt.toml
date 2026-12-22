@@ -1,0 +1,22 @@
+# Payloads of the class MGMT, see docs/nfcp.md. Strings at the end of a
+# packet are written by hand after the packed part, in nfcp_cls_mgmt.c.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# The request of SESSION_ID. The response is the firmware string for a new
+# session, empty for a refresh of the current one.
+[struct.session_id_req]
+name = "nfcp_cls_mgmt_pkt_session_id_req"
+field = [
+    # Chosen by the host; 0 is no session
+    { name = "session_id", bytes = 4, type = "uint" },
+]
+
+# The start of LOG_MESSAGE; the task name, a tab and the message follow it,
+# to the end of the packet
+[struct.log_message]
+name = "nfcp_cls_mgmt_pkt_log_message"
+field = [
+    # Always 0
+    { name = "context", bytes = 1, type = "uint" },
+]

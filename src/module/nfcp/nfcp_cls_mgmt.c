@@ -18,10 +18,10 @@
 
 #include "module/nfcp/nfcp_cls_mgmt.h"
 #include "module/nfcp/nfcp.h"
+#include "module/nfcp/nfcp_cls_mgmt_pkt.h"
 
 #include "core/log.h"
 
-#include "lib/pack.h"
 #include "integration/rtos.h"
 
 #define NFCP_SESSION_ID_NONE       0x00000000
@@ -142,11 +142,13 @@ nfcp_op_status_t nfcp_cls_op_session_id(
 {
     nfcp_cls_mgmt_t *mgmt = cls_storage;
     bool send_version;
-    if (length != 4 || !is_call) {
+    nfcp_cls_mgmt_pkt_session_id_req_t req;
+    if (length != NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN || !is_call
+        || nfcp_cls_mgmt_pkt_session_id_req_unpack(&req, payload, length) < 0) {
         return NFCP_OP_STATUS_ERROR;
     }
 
-    uint32_t pkt_session_id = pack_to_u32(payload);
+    uint32_t pkt_session_id = req.session_id;
     if (pkt_session_id == NFCP_SESSION_ID_NONE) {
         return NFCP_OP_STATUS_ERROR;
     }
@@ -170,10 +172,7 @@ nfcp_op_status_t nfcp_cls_op_session_id(
     }
 
     if (0 == nfcp_tx_take(nfcp)) {
-        int resp_len = 0;
-        nfcp->tx_buffer[resp_len++] = NFCP_CLS_MGMT << 2 | NFCP_HDR_BIT_IS_CALL | NFCP_HDR_BIT_IS_RESP;
-        nfcp->tx_buffer[resp_len++] = NFCP_CLS_MGMT_OP_SESSION_ID;
-        nfcp->tx_buffer[resp_len++] = seq_nr;
+        int resp_len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_SESSION_ID, true, true, seq_nr);
         if (send_version) {
             const char version_tag[] = "NodeFlight test";
             const char *cur;
@@ -239,13 +238,12 @@ void nfcp_cls_mgmt_log_handler(
 
     if (mgmt->session_id != NFCP_SESSION_ID_NONE) {
         if (0 == nfcp_tx_take(nfcp)) {
-            int len = 0;
-            /* Header */
-            nfcp->tx_buffer[len++] = NFCP_CLS_MGMT << 2;
-            nfcp->tx_buffer[len++] = NFCP_CLS_MGMT_OP_LOG_MESSAGE;
-
-            /* log context */
-            nfcp->tx_buffer[len++] = 0;
+            int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_LOG_MESSAGE, false, false, 0);
+            len += nfcp_cls_mgmt_pkt_log_message_pack(&nfcp->tx_buffer[len],
+                NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN,
+                &(const nfcp_cls_mgmt_pkt_log_message_t) {
+                .context = 0
+            });
 
             /* TODO: Better packing */
             /* TODO: Include Tick */
