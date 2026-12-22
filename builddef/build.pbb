@@ -9,11 +9,9 @@
 {
     main = |{ arm_clang }|
     let
-        # lead-lib, with the language outfmt for the images of a program (.bin
-        # and .hex)
-        lib = include "${repo}/vendor/lead-lib/lead-lib.pbb" {
-            languages = { outfmt = include "${cwd}/languages/outfmt/outfmt.pbb"; };
-        };
+        # lead-lib, with the languages outfmt (the images of a program, .bin and
+        # .hex) and sp (packets from TOML files), see lib/lib.pbb
+        lib = include "${cwd}/lib/lib.pbb" { repo; };
 
         # Where the build of a target goes, as the config of the target: objects
         # to build/<target>/, programs to out/<target>/

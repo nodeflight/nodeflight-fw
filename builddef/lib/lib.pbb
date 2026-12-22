@@ -1,0 +1,14 @@
+|{ cwd, include, ... } { repo }|
+# lead-lib, with the languages that nodeflight-fw is built with beside those
+# of its own: the packets of structpack (sp) and the images of a program
+# (outfmt, .bin and .hex).
+#
+#   repo  The repository, which has lead-lib in vendor/lead-lib
+#
+# Returns lead-lib with the languages `lang.sp` and `lang.outfmt` added.
+include "${repo}/vendor/lead-lib/lead-lib.pbb" {
+    languages = {
+        sp = include "${cwd}/structpack/structpack.pbb";
+        outfmt = include "${cwd}/outfmt/outfmt.pbb";
+    };
+}

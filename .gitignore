@@ -33,3 +33,5 @@
 
 # Common IDE files
 .vscode
+# Python
+__pycache__

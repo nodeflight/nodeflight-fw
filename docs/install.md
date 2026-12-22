@@ -36,6 +36,26 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
+### Packet definitions
+
+A packet definition is a TOML file beside the C sources of a module. The language `sp` (structpack, `builddef/lib/structpack/`) generates a C header `<file>.h` from it, with the codec of each packet. A module registers it in its `.pbb` file, merged with the `lib.lang.c.mod` of the module:
+```
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/foo.c"]; },
+    lib.lang.sp.mod {
+        inc = ["${cwd}"];
+        src = ["${cwd}/foo.toml"];
+    },
+]
+```
+
+`inc` lists the directories of the generated headers, `src` the TOML files. The header is written to the build directory of the target (`build/<target>/nodeflight/<path of the TOML file, .toml replaced by .h>`) and is included as `#include "foo.h"` from the C files of the module. Touching the TOML file or `structpack.py` regenerates the header and recompiles the C files that include it.
+
+To run the tests of the generator:
+```
+python3 builddef/lib/structpack/structpack_tests.py
+```
+
 To flash, using st-link:
 ```
 st-flash --reset --format ihex write out/stm32f722xe/nodeflight.hex
