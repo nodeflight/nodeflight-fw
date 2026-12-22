@@ -313,7 +313,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
 
     /* Count outputs */
     uint16_t num_outputs = 0;
-    while (md->outputs && md->outputs[num_outputs].type != VR_TYPE_NULL) {
+    while (md->outputs && md->outputs[num_outputs].type != LK_TYPE_NULL) {
         num_outputs++;
     }
 
@@ -339,7 +339,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
             *(ptr++) = arg->name[i];
         }
     } else if (field_type == 2 && field_idx < num_outputs) {
-        const vr_named_type_t *output = &md->outputs[field_idx];
+        const lk_named_type_t *output = &md->outputs[field_idx];
         ptr += nfcp_cls_cap_pkt_md_output_pack(ptr,
             NFCP_CLS_CAP_PKT_MD_OUTPUT_LEN,
             &(const nfcp_cls_cap_pkt_md_output_t) {

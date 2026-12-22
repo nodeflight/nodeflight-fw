@@ -37,7 +37,7 @@ typedef enum md_arg_type_s {
 
 #include "core/interface.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "lib/varsection.h"
 
@@ -59,7 +59,7 @@ struct md_arg_decl_s {
 struct md_decl_s {
     const char *name;
     const md_arg_decl_t *args;
-    const vr_named_type_t *outputs;
+    const lk_named_type_t *outputs;
     int (*init)(
         const md_decl_t *md,
         const char *name,
@@ -115,13 +115,15 @@ struct md_decl_s {
  * Declare a list of outputs
  */
 #define MD_DECL_OUTPUTS(...) \
-    .outputs = (const vr_named_type_t[]) { \
+    .outputs = (const lk_named_type_t[]) { \
         __VA_ARGS__, \
-        VR_NULL_TYPE \
+        LK_NULL_TYPE \
     }
 
 /**
- * Declare a module argument, as part of MD_DECL
+ * Declares a module output, as part of MD_DECL_OUTPUTS
+ *
+ * A link names the output of an instance as <instance>.<_name>.
  */
 #define MD_OUTPUT_DECL(_name, _type) { \
         .name = _name, \

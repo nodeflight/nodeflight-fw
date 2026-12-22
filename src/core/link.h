@@ -1,0 +1,82 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+typedef struct lk_named_type_s lk_named_type_t;
+typedef struct md_decl_s md_decl_t;
+
+typedef enum lk_type_s {
+    LK_TYPE_NULL = 0,
+    LK_TYPE_FLOAT,
+    LK_TYPE_BOOL,
+    LK_TYPE_INT
+} lk_type_t;
+
+struct lk_named_type_s {
+    const char *name;
+    lk_type_t type;
+};
+
+#define LK_NULL_TYPE {.name = NULL, .type = LK_TYPE_NULL}
+
+/**
+ * Initializes the link registry
+ */
+void lk_init(
+    void);
+
+/**
+ * Resolves every requested link to a pointer into the storage of its source
+ *
+ * Runs once, after all configuration is loaded. Logs each link that has no
+ * registered source, or whose type differs from the request.
+ *
+ * @return 0 on success, negative on error
+ */
+int lk_connect(
+    void);
+
+/**
+ * Registers the outputs of a module instance as link sources
+ *
+ * The outputs are named <name>.<output>, where <output> is the name of the
+ * corresponding entry of md->outputs. Takes one pointer argument per entry of
+ * md->outputs, in declaration order.
+ *
+ * @param md declaration of the module, gives the output names and types
+ * @param name name of the module instance, copied
+ * @return 0 on success, negative on error
+ */
+int lk_register(
+    const md_decl_t *md,
+    const char *name,
+    ...);
+
+/**
+ * Requests a link, resolved by lk_connect()
+ *
+ * @param name name of the link, as <module>.<output>, copied
+ * @param type expected type of the link
+ * @param target receives the pointer to the source storage in lk_connect()
+ * @return 0 on success, negative on error
+ */
+int lk_request(
+    const char *name,
+    lk_type_t type,
+    void **target);

@@ -21,7 +21,7 @@
 #include "core/config.h"
 #include "core/interface_types.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "integration/rtos.h"
 
@@ -65,7 +65,7 @@ MD_DECL(servo, servo_init,
     MD_DECL_ARGS(
         MD_ARG_DECL("pwm_out", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_PWM),
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("value", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("value", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     )
 );
 
@@ -98,7 +98,9 @@ int servo_init(
 
     servo->raw_value = (3 * PWM_MS) / 2;
 
-    vr_request(args[2].name, VR_TYPE_FLOAT, (void **) &servo->f_value);
+    if (lk_request(args[2].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
+        return -1;
+    }
 
     sc_register_client(
         args[1].sched,

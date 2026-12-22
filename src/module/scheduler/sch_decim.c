@@ -18,7 +18,7 @@
 
 #include "core/scheduler.h"
 #include "core/module.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "integration/rtos.h"
 #include <stddef.h>
@@ -48,8 +48,8 @@ MD_DECL(sch_decim, sch_decim_init,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule_in", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
         MD_ARG_DECL("schedule_out", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT),
-        MD_ARG_DECL("decimation_factor", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, VR_TYPE_INT),
-        MD_ARG_DECL("out_frequency", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, VR_TYPE_INT)
+        MD_ARG_DECL("decimation_factor", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, LK_TYPE_INT),
+        MD_ARG_DECL("out_frequency", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, LK_TYPE_INT)
     )
 );
 

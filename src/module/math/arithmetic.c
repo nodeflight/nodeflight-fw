@@ -18,7 +18,7 @@
 
 #include "core/scheduler.h"
 #include "core/module.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "integration/rtos.h"
 
@@ -49,9 +49,13 @@ static int arith_init(
 
     arith = rtos_malloc(sizeof(arith_t));
 
-    vr_register(name, md->outputs, &arith->out);
+    if (lk_register(md, name, &arith->out) < 0) {
+        return -1;
+    }
     for (i = 0; i < num_args; i++) {
-        vr_request(args[1 + i].name, VR_TYPE_FLOAT, (void **) &arith->in[i]);
+        if (lk_request(args[1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
+            return -1;
+        }
     }
 
     sc_register_client(args[0].sched, arith_sch_init, op, arith);
@@ -75,11 +79,11 @@ static int arith_init_add(
 MD_DECL(add_f, arith_init_add,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
+        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );
 
@@ -100,11 +104,11 @@ static int arith_init_sub(
 MD_DECL(sub_f, arith_init_sub,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
+        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );
 
@@ -125,11 +129,11 @@ static int arith_init_mul(
 MD_DECL(mul_f, arith_init_mul,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
+        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );
 
@@ -150,11 +154,11 @@ static int arith_init_div(
 MD_DECL(div_f, arith_init_div,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
+        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );
 
@@ -175,9 +179,9 @@ static int arith_init_neg(
 MD_DECL(neg_f, arith_init_neg,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );

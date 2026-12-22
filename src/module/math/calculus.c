@@ -18,7 +18,7 @@
 
 #include "core/scheduler.h"
 #include "core/module.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "integration/rtos.h"
 
@@ -52,8 +52,12 @@ static int integrate_init(
 {
     integrate_t *integrate = rtos_malloc(sizeof(integrate_t));
 
-    vr_register(name, md->outputs, &integrate->out);
-    vr_request(args[1].name, VR_TYPE_FLOAT, (void **) &integrate->in);
+    if (lk_register(md, name, &integrate->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[1].name, LK_TYPE_FLOAT, (void **) &integrate->in) < 0) {
+        return -1;
+    }
 
     sc_register_client(args[0].sched, integrate_sch_init, integrate_sch_run, integrate);
     return 0;
@@ -61,9 +65,9 @@ static int integrate_init(
 MD_DECL(int_f, integrate_init,
     MD_DECL_ARGS(
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, VR_TYPE_FLOAT)
+        MD_ARG_DECL("in", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
     )
 );

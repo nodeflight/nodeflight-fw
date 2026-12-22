@@ -40,6 +40,19 @@ The example registers a configuration for an _interface_ in the first line, and 
 
 Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation.
 
+## Links
+
+A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (`MD_OUTPUT_DECL` in its source). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
+
+```
+sch fast 0
+mod rx fport rc fast
+mod sum add_f fast rx.ch1 rx.ch2
+mod acc int_f fast sum.out
+```
+
+Links are resolved after every configuration file is read, so a `mod` line may refer to an instance defined further down. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown link rx.chan2`.
+
 ## Log over USB
 
 `usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.

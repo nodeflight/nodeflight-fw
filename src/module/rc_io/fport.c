@@ -21,7 +21,7 @@
 #include "core/interface_types.h"
 #include "core/config.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 #include "lib/hdlc.h"
 #include "integration/rtos.h"
 
@@ -75,7 +75,7 @@ struct fport_s {
     sc_t *target_scheduler;
     rtos_task_t *task;
 
-    /* Output variables */
+    /* Outputs */
     float f_chn[18];
     float f_rssi;
     bool failsafe;
@@ -96,27 +96,27 @@ MD_DECL(fport, fport_init,
         MD_ARG_DECL("schedule", MD_ARG_MODE_OPTIONAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("ch1", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch2", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch3", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch4", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch5", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch6", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch7", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch8", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch9", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch10", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch11", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch12", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch13", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch14", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch15", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch16", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch17", VR_TYPE_FLOAT), /* bool mapped to float */
-        MD_OUTPUT_DECL("ch18", VR_TYPE_FLOAT), /* bool mapped to float */
-        MD_OUTPUT_DECL("rssi", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("failsafe", VR_TYPE_BOOL),
-        MD_OUTPUT_DECL("signal_loss", VR_TYPE_BOOL)
+        MD_OUTPUT_DECL("ch1", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch2", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch3", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch4", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch5", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch6", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch7", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch8", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch9", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch10", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch11", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch12", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch13", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch14", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch15", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch16", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("ch17", LK_TYPE_FLOAT), /* bool mapped to float */
+        MD_OUTPUT_DECL("ch18", LK_TYPE_FLOAT), /* bool mapped to float */
+        MD_OUTPUT_DECL("rssi", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("failsafe", LK_TYPE_BOOL),
+        MD_OUTPUT_DECL("signal_loss", LK_TYPE_BOOL)
     )
 );
 
@@ -126,6 +126,7 @@ int fport_init(
     md_arg_t *args)
 {
     fport_t *fport_if;
+    int status;
 
     fport_if = rtos_malloc(sizeof(fport_t));
 
@@ -156,13 +157,16 @@ int fport_init(
         .storage = fport_if
     });
 
-    vr_register(name, md->outputs,
+    status = lk_register(md, name,
         &fport_if->f_chn[0], &fport_if->f_chn[1], &fport_if->f_chn[2], &fport_if->f_chn[3],
         &fport_if->f_chn[4], &fport_if->f_chn[5], &fport_if->f_chn[6], &fport_if->f_chn[7],
         &fport_if->f_chn[8], &fport_if->f_chn[9], &fport_if->f_chn[10], &fport_if->f_chn[11],
         &fport_if->f_chn[12], &fport_if->f_chn[13], &fport_if->f_chn[14], &fport_if->f_chn[15],
         &fport_if->f_chn[16], &fport_if->f_chn[17], &fport_if->f_rssi,
         &fport_if->failsafe, &fport_if->signal_loss);
+    if (status < 0) {
+        return -1;
+    }
 
     RTOS_TASK_MODULE(FPORT, name, &fport_if->task, fport_task, fport_if);
 

@@ -20,7 +20,7 @@
 #include "core/config.h"
 #include "core/interface.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 #include "lib/strops.h"
 #include "lib/varsection.h"
 
@@ -85,15 +85,15 @@ static int md_init_mod(
 
             case MD_ARG_TYPE_CONST:
                 switch (argdecl->subtype) {
-                case VR_TYPE_INT:
+                case LK_TYPE_INT:
                     args[curarg].const_int = strops_word_to_int(argv[curarg]);
                     break;
 
-                case VR_TYPE_FLOAT:
+                case LK_TYPE_FLOAT:
                     args[curarg].const_float = strops_word_to_float(argv[curarg]);
                     break;
 
-                case VR_TYPE_BOOL:
+                case LK_TYPE_BOOL:
                     if (strops_cmp(argv[curarg], "true") == 0) {
                         args[curarg].const_int = 1;
                     } else if (strops_cmp(argv[curarg], "false") == 0) {

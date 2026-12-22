@@ -24,7 +24,7 @@
 #include "core/resource.h"
 #include "core/peripheral.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 #include "core/random.h"
 #include "core/log.h"
 
@@ -80,7 +80,7 @@ static void main_task(
 
     random_init();
 
-    vr_init();
+    lk_init();
     sc_init();
 
     disk_int_init();
@@ -94,8 +94,8 @@ static void main_task(
         }
     }
 
-    if (0 != vr_connect()) {
-        log_println("Error: connecting variables");
+    if (0 != lk_connect()) {
+        log_println("[load error]: Cannot connect links");
         rtos_task_suspend_self();
         for (;;) {
         }

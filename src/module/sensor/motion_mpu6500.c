@@ -20,7 +20,7 @@
 #include "core/peripheral.h"
 #include "core/interface_types.h"
 #include "core/scheduler.h"
-#include "core/variable.h"
+#include "core/link.h"
 
 #include "integration/rtos.h"
 
@@ -78,13 +78,13 @@ MD_DECL(motion_mpu6500, mpu6500_init,
         MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT)
     ),
     MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("gyro_x", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("gyro_y", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("gyro_z", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_x", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_y", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_z", VR_TYPE_FLOAT),
-        MD_OUTPUT_DECL("temperature", VR_TYPE_FLOAT)
+        MD_OUTPUT_DECL("gyro_x", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("gyro_y", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("gyro_z", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("accel_x", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("accel_y", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("accel_z", LK_TYPE_FLOAT),
+        MD_OUTPUT_DECL("temperature", LK_TYPE_FLOAT)
     )
 );
 
@@ -124,11 +124,14 @@ int mpu6500_init(
         return -1;
     }
 
-    vr_register(name, md->outputs,
+    status = lk_register(md, name,
         &mpu->out_gyro[0], &mpu->out_gyro[1], &mpu->out_gyro[2],
         &mpu->out_acc[0], &mpu->out_acc[1], &mpu->out_acc[2],
         &mpu->out_temp
     );
+    if (status < 0) {
+        return -1;
+    }
 
     RTOS_TASK_MODULE(MPU6500, name, &mpu->task, mpu6500_task, mpu);
 
