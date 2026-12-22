@@ -17,11 +17,11 @@
  */
 
 #include "core/task_trace.h"
+#include "integration/rtos.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "core/log.h"
 #include "systime.h"
-#include <string.h>
 #include <stdlib.h>
 
 #define TASK_TRACE_NUM_TASKS 32
@@ -48,8 +48,8 @@ static configRUN_TIME_COUNTER_TYPE task_trace_last_runtime;
 void task_trace_init(
     void)
 {
-    task_trace_task_status = pvPortMalloc(sizeof(TaskStatus_t) * TASK_TRACE_NUM_TASKS);
-    task_trace_task_sorted_status = pvPortMalloc(sizeof(TaskStatus_t *) * TASK_TRACE_NUM_TASKS);
+    task_trace_task_status = rtos_malloc(sizeof(TaskStatus_t) * TASK_TRACE_NUM_TASKS);
+    task_trace_task_sorted_status = rtos_malloc(sizeof(TaskStatus_t *) * TASK_TRACE_NUM_TASKS);
     task_trace_last_runtime = systime_get_runtime();
 }
 
@@ -97,8 +97,7 @@ void task_trace_print(
         task_trace_task_info_t *ti;
         ti = pvTaskGetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
         if (ti == NULL) {
-            ti = pvPortMalloc(sizeof(task_trace_task_info_t));
-            memset(ti, 0, sizeof(task_trace_task_info_t));
+            ti = rtos_malloc(sizeof(task_trace_task_info_t));
             vTaskSetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX, ti);
         }
 
@@ -131,6 +130,16 @@ void task_trace_print(
         );
     }
 }
+
+void task_trace_run(
+    void)
+{
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    for (;;) {
+        task_trace_print();
+        vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+}
 #else
 
 void task_trace_init(
@@ -140,6 +149,12 @@ void task_trace_init(
 }
 
 void task_trace_print(
+    void)
+{
+
+}
+
+void task_trace_run(
     void)
 {
 

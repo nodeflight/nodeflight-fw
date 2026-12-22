@@ -19,7 +19,10 @@
 /*
  * Integration for freertos heap.
  *
- * Quite similar to heap_1, but uses symbols from linker to allocate memory for the buffer
+ * Quite similar to heap_1, but uses symbols from linker to allocate memory for the buffer.
+ *
+ * heap_alloc() serves both rtos_malloc() (integration/rtos.h) and pvPortMalloc(), which FreeRTOS uses for its own
+ * objects (task stacks, queues). Nothing is ever freed.
  */
 
 #define MPU_WRAPPERS_INCLUDED_FROM_API_FILE
@@ -46,7 +49,7 @@ extern uint8_t __heap_end[];
 
 static uint8_t *cur_alloc;
 
-void *pvPortMalloc(
+void *heap_alloc(
     size_t xWantedSize)
 {
     uint8_t *block = NULL;
@@ -69,13 +72,21 @@ void *pvPortMalloc(
 
     xTaskResumeAll();
 
+    return (void *) block;
+}
+
+void *pvPortMalloc(
+    size_t xWantedSize)
+{
+    void *block = heap_alloc(xWantedSize);
+
 #if configUSE_MALLOC_FAILED_HOOK
     if (block == NULL) {
         vApplicationMallocFailedHook();
     }
 #endif
 
-    return (void *) block;
+    return block;
 }
 
 void vPortFree(

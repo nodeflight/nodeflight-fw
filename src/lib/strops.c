@@ -19,7 +19,7 @@
 #include "lib/strops.h"
 #include <stddef.h>
 #include <stdbool.h>
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 /* TODO: unit test */
 int strops_cmp(
@@ -87,10 +87,7 @@ char *strops_dup(
     while (source[len] != '\0') {
         len++;
     }
-    dest = pvPortMalloc(len + 1);
-    if (dest == NULL) {
-        return NULL;
-    }
+    dest = rtos_malloc(len + 1);
     for (i = 0; i < len; i++) {
         dest[i] = source[i];
     }
@@ -176,8 +173,8 @@ char **strops_argv_dup(
     char **out_argv;
     char *out_buf;
 
-    out_argv = pvPortMalloc(sizeof(char *) * (argc + 1));
-    out_buf = pvPortMalloc(sizeof(char) * buflen);
+    out_argv = rtos_malloc(sizeof(char *) * (argc + 1));
+    out_buf = rtos_malloc(sizeof(char) * buflen);
 
     /* Copy */
     argc = 0;

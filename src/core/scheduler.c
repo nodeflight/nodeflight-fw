@@ -20,20 +20,13 @@
 #include "lib/strops.h"
 #include <stddef.h>
 
-#include "FreeRTOS.h"
-#include "task.h"
-#include "semphr.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
-#include "tinyprintf.h"
 
 #define SCHEDULER_CLIENTS_PER_POOL    32
-#define SCHEDULER_TASK_BASE_PRIORITY  8
-#define SCHEDULER_NUM_PRIORITIES      8
 #define SCHEDULER_NOTIFY_EXECUTE      (1 << 0)
-#define SCHEDULER_TIMEOUT             (1000 * portTICK_PERIOD_MS)
-
-#define SCHEDULER_STACK_WORDS         256
+#define SCHEDULER_TIMEOUT_MS          1000
 
 typedef struct sc_client_pool_s sc_client_pool_t;
 
@@ -52,14 +45,14 @@ struct sc_s {
     sc_t *next;
     sc_client_pool_t *clients;
     char *name;
-    TaskHandle_t task;
+    rtos_task_t *task;
     volatile int clients_initialized;
     float period_sec;
 };
 
 static sc_t *sc_schedulers;
-static SemaphoreHandle_t sc_mutex;
-static volatile BaseType_t sc_is_enabled;
+static rtos_mutex_t *sc_mutex;
+static volatile bool sc_is_enabled;
 
 static void sc_task(
     void *storage);
@@ -70,7 +63,7 @@ sc_t *sc_get(
     sc_t *cur;
     sc_t *sched;
 
-    if (pdFALSE == xSemaphoreTake(sc_mutex, portMAX_DELAY)) {
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     sched = NULL;
@@ -80,7 +73,7 @@ sc_t *sc_get(
         }
     }
 
-    xSemaphoreGive(sc_mutex);
+    rtos_mutex_give(sc_mutex);
     return sched;
 }
 
@@ -88,14 +81,14 @@ void sc_init(
     void)
 {
     sc_schedulers = NULL;
-    sc_mutex = xSemaphoreCreateMutex();
-    sc_is_enabled = pdFALSE;
+    sc_mutex = rtos_mutex_create();
+    sc_is_enabled = false;
 }
 
 void sc_enable(
     void)
 {
-    sc_is_enabled = pdTRUE;
+    sc_is_enabled = true;
 }
 
 sc_client_t *sc_register_client(
@@ -107,7 +100,7 @@ sc_client_t *sc_register_client(
     int i;
     sc_client_pool_t *pool;
     sc_client_pool_t *last_pool;
-    if (pdFALSE == xSemaphoreTake(sc_mutex, portMAX_DELAY)) {
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
 
@@ -120,7 +113,7 @@ sc_client_t *sc_register_client(
                 cli->init = init;
                 cli->run = run;
                 cli->storage = storage;
-                xSemaphoreGive(sc_mutex);
+                rtos_mutex_give(sc_mutex);
                 return cli;
             }
         }
@@ -128,17 +121,7 @@ sc_client_t *sc_register_client(
     }
 
     /* No space left, add pool at end */
-    pool = pvPortMalloc(sizeof(sc_client_pool_t));
-    if (pool == NULL) {
-        xSemaphoreGive(sc_mutex);
-        return NULL;
-    }
-    for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
-        pool->clients[i].init = NULL;
-        pool->clients[i].run = NULL;
-        pool->clients[i].storage = NULL;
-    }
-    pool->next = NULL;
+    pool = rtos_malloc(sizeof(sc_client_pool_t));
     pool->clients[0].init = init;
     pool->clients[0].run = run;
     pool->clients[0].storage = storage;
@@ -152,7 +135,7 @@ sc_client_t *sc_register_client(
         last_pool->next = pool;
     }
 
-    xSemaphoreGive(sc_mutex);
+    rtos_mutex_give(sc_mutex);
     return &pool->clients[0];
 }
 
@@ -163,11 +146,11 @@ sc_t *sc_define(
     sc_t *cur;
     sc_t *sched;
 
-    if (priority < 0 || priority >= SCHEDULER_NUM_PRIORITIES) {
+    if (priority < 0 || priority >= SYS_ALLOCATION_SC_PRIORITY_COUNT) {
         return NULL;
     }
 
-    if (pdFALSE == xSemaphoreTake(sc_mutex, portMAX_DELAY)) {
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
 
@@ -176,44 +159,21 @@ sc_t *sc_define(
     /* Protect against concurrent double creation */
     for (cur = sc_schedulers; cur != NULL && sched == NULL; cur = cur->next) {
         if (strops_cmp(cur->name, name) == 0) {
-            xSemaphoreGive(sc_mutex);
+            rtos_mutex_give(sc_mutex);
             return NULL;
         }
     }
 
-    sched = pvPortMalloc(sizeof(sc_t));
-    if (sched == NULL) {
-        xSemaphoreGive(sc_mutex);
-        return NULL;
-    }
-    sched->clients = NULL;
+    sched = rtos_malloc(sizeof(sc_t));
     sched->name = strops_dup(name);
-    if (sched->name == NULL) {
-        xSemaphoreGive(sc_mutex);
-        return NULL;
-    }
-    sched->clients_initialized = 0;
     sched->period_sec = -1.0f;
-    sched->next = NULL;
 
-    /* Generate traceable name for debug/stats */
-    char taskname[configMAX_TASK_NAME_LEN];
-    tfp_snprintf(taskname, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
-
-    if (pdFAIL == xTaskCreate(sc_task,
-        taskname,
-        SCHEDULER_STACK_WORDS,
-        sched,
-        SCHEDULER_TASK_BASE_PRIORITY + priority,
-        &sched->task)) {
-        xSemaphoreGive(sc_mutex);
-        return NULL;
-    }
+    RTOS_TASK_SCHEDULE(name, priority, &sched->task, sc_task, sched);
 
     sched->next = sc_schedulers;
     sc_schedulers = sched;
 
-    xSemaphoreGive(sc_mutex);
+    rtos_mutex_give(sc_mutex);
     return sched;
 }
 
@@ -231,15 +191,13 @@ int sc_configure_source(
 void sc_trigger_from_isr(
     sc_t *sched)
 {
-    BaseType_t should_switch = pdFALSE;
-    xTaskNotifyFromISR(sched->task, SCHEDULER_NOTIFY_EXECUTE, eSetBits, &should_switch);
-    portYIELD_FROM_ISR(should_switch);
+    rtos_task_notify_from_isr(sched->task, SCHEDULER_NOTIFY_EXECUTE);
 }
 
 void sc_trigger(
     sc_t *sched)
 {
-    xTaskNotify(sched->task, SCHEDULER_NOTIFY_EXECUTE, eSetBits);
+    rtos_task_notify(sched->task, SCHEDULER_NOTIFY_EXECUTE);
 }
 
 int sc_init_clients(
@@ -250,13 +208,13 @@ int sc_init_clients(
     int cur_client;
     int i;
 
-    if (pdFALSE == xSemaphoreTake(sc_mutex, portMAX_DELAY)) {
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return -1;
     }
 
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         if (sched->period_sec < 0.0f) {
-            xSemaphoreGive(sc_mutex);
+            rtos_mutex_give(sc_mutex);
             return -1;
         }
         cur_client = 0;
@@ -271,7 +229,7 @@ int sc_init_clients(
         }
     }
 
-    xSemaphoreGive(sc_mutex);
+    rtos_mutex_give(sc_mutex);
     return 0;
 }
 
@@ -287,7 +245,7 @@ void sc_task(
     uint32_t notify_value;
 
     for (;;) {
-        xTaskNotifyWait(0, 0x00ffffff, &notify_value, SCHEDULER_TIMEOUT);
+        rtos_task_notify_wait(0x00ffffff, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sc_is_enabled) {
             /*
              * Should not be an issue with races... Any registered client will always be registered, so

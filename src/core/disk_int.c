@@ -22,7 +22,7 @@
 #include "ff.h"
 #include "diskio.h"
 
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 #include <string.h>
 
@@ -56,17 +56,13 @@ int disk_int_init(
     void)
 {
     disk_access_t *dacc_int;
-    dacc_int = pvPortMalloc(sizeof(disk_access_t));
-    if (dacc_int == NULL) {
-        return -1;
-    }
+    dacc_int = rtos_malloc(sizeof(disk_access_t));
     dacc_int->name = "int";
     dacc_int->initialize = disk_int_initialize;
     dacc_int->status = disk_int_status;
     dacc_int->read = disk_int_read;
     dacc_int->write = disk_int_write;
     dacc_int->ioctl = disk_int_ioctl;
-    dacc_int->storage = NULL;
     if (0 != disk_access_register(dacc_int)) {
         return -1;
     }

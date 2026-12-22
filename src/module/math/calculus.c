@@ -20,8 +20,7 @@
 #include "core/module.h"
 #include "core/variable.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 typedef struct integrate_s integrate_t;
 
@@ -51,16 +50,9 @@ static int integrate_init(
     const char *name,
     md_arg_t *args)
 {
-    integrate_t *integrate = pvPortMalloc(sizeof(integrate_t));
-    if (integrate == NULL) {
-        return -1;
-    }
+    integrate_t *integrate = rtos_malloc(sizeof(integrate_t));
 
-    integrate->out = 0.0f;
-    integrate->period_sec = 0.0f;
     vr_register(name, md->outputs, &integrate->out);
-
-    integrate->in = NULL;
     vr_request(args[1].name, VR_TYPE_FLOAT, (void **) &integrate->in);
 
     sc_register_client(args[0].sched, integrate_sch_init, integrate_sch_run, integrate);

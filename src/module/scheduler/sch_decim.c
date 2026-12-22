@@ -20,7 +20,7 @@
 #include "core/module.h"
 #include "core/variable.h"
 
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 #include <stddef.h>
 
 typedef struct sch_decim_s sch_decim_t;
@@ -60,10 +60,7 @@ int sch_decim_init(
 {
     sch_decim_t *decim;
 
-    decim = pvPortMalloc(sizeof(sch_decim_t));
-    if (decim == NULL) {
-        return -1;
-    }
+    decim = rtos_malloc(sizeof(sch_decim_t));
 
     decim->src_sched = args[0].sched;
     decim->tgt_sched = args[1].sched;

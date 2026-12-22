@@ -30,6 +30,8 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 
+#include "integration/rtos.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -59,13 +61,13 @@ static int host_stdio_tx_write(
 
 static void host_stdio_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 static int host_stdio_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 PP_TYPE_DECL(host_stdio, PP_SERIAL, 0, host_stdio_init, sizeof(host_stdio_if_t));
 
@@ -126,7 +128,7 @@ int host_stdio_tx_write(
 
 void host_stdio_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     /* Writes are synchronous, nothing to wait for */
 }
@@ -135,7 +137,7 @@ int host_stdio_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     /* Nothing is received: wait out the timeout, so a reader does not spin */
     vTaskDelay(timeout);

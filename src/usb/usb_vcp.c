@@ -36,6 +36,8 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 
+#include "integration/rtos.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -89,13 +91,13 @@ static int usb_vcp_tx_write(
 
 static void usb_vcp_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 static int usb_vcp_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 static void usb_vcp_write_desc(
     uint8_t *desc,
@@ -137,17 +139,6 @@ int usb_vcp_init(
     vcp->header.tx_write = usb_vcp_tx_write;
     vcp->header.tx_wait_done = usb_vcp_tx_wait_done;
     vcp->header.rx_read = usb_vcp_rx_read;
-
-    vcp->config = (if_serial_cf_t) {
-        0
-    };
-
-    vcp->tx_first = 0;
-    vcp->tx_next = 0;
-    vcp->tx_end = 0;
-    vcp->tx_stalled = false;
-    vcp->tx_task = NULL;
-    vcp->rx_task = NULL;
 
     usb_vcp_if = vcp;
     return usb_device_register(&usb_vcp_function);
@@ -258,14 +249,15 @@ int usb_vcp_tx_write(
 
 void usb_vcp_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     usb_vcp_if_t *vcp = (usb_vcp_if_t *) iface;
+    TickType_t left = timeout;
     TimeOut_t start;
 
     vTaskSetTimeOutState(&start);
     for (;;) {
-        bool expired = pdFALSE != xTaskCheckForTimeOut(&start, &timeout);
+        bool expired = pdFALSE != xTaskCheckForTimeOut(&start, &left);
         uint32_t notify_value;
         bool done;
 
@@ -278,7 +270,7 @@ void usb_vcp_tx_wait_done(
         if (done) {
             return;
         }
-        xTaskNotifyWait(0, USB_VCP_TX_NOTIFY_FLAG, &notify_value, timeout);
+        xTaskNotifyWait(0, USB_VCP_TX_NOTIFY_FLAG, &notify_value, left);
     }
 }
 
@@ -286,18 +278,19 @@ int usb_vcp_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     usb_vcp_if_t *vcp = (usb_vcp_if_t *) iface;
+    TickType_t left = timeout;
     TimeOut_t start;
     int out_size = 0;
 
     vcp->rx_task = xTaskGetCurrentTaskHandle();
 
     vTaskSetTimeOutState(&start);
-    while (tud_cdc_available() == 0 && pdFALSE == xTaskCheckForTimeOut(&start, &timeout)) {
+    while (tud_cdc_available() == 0 && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
         uint32_t notify_value;
-        xTaskNotifyWait(0, USB_VCP_RX_NOTIFY_FLAG, &notify_value, timeout);
+        xTaskNotifyWait(0, USB_VCP_RX_NOTIFY_FLAG, &notify_value, left);
     }
 
     if (!(vcp->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER)) {

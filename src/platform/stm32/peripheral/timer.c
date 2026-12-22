@@ -24,7 +24,7 @@
 #include "platform/stm32/peripheral/timer.h"
 #include "platform/stm32/resource/gpio.h"
 
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 #include <stddef.h>
 
@@ -117,7 +117,6 @@ int timer_configure(
 {
     timer_if_t *if_pwm = (timer_if_t *) iface;
     if_rs_t *rscs = if_pwm->header.header.rscs;
-    int i;
 
     if (if_pwm->timer->reg == NULL) {
         if_pwm->timer->reg = if_pwm->def.reg;
@@ -133,18 +132,11 @@ int timer_configure(
     if_pwm->update_values_cb = config->update_values_cb;
     if_pwm->storage = config->storage;
 
-    if_pwm->pulses = pvPortMalloc(sizeof(uint32_t) * config->pulses_count);
-    if (if_pwm->pulses == NULL) {
-        return -1;
-    }
+    if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * config->pulses_count);
 
     /* No DMA is only allowed for software controlled pulse width */
     if (config->pulses_count != 1 && if_pwm->dma == NULL) {
         return -1;
-    }
-
-    for (i = 0; i < if_pwm->pulses_count; i++) {
-        if_pwm->pulses[i] = 0;
     }
 
     if (rscs[TIMER_ARG_PIN].decl->ref != GPIO_ID_NONE) {

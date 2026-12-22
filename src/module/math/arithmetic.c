@@ -20,8 +20,7 @@
 #include "core/module.h"
 #include "core/variable.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 typedef struct arith_s arith_t;
 
@@ -48,16 +47,10 @@ static int arith_init(
     arith_t *arith;
     int i;
 
-    arith = pvPortMalloc(sizeof(arith_t));
-    if (arith == NULL) {
-        return -1;
-    }
-
-    arith->out = 0.0f;
+    arith = rtos_malloc(sizeof(arith_t));
 
     vr_register(name, md->outputs, &arith->out);
     for (i = 0; i < num_args; i++) {
-        arith->in[i] = NULL;
         vr_request(args[1 + i].name, VR_TYPE_FLOAT, (void **) &arith->in[i]);
     }
 

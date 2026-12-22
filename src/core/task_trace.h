@@ -36,3 +36,12 @@ void task_trace_init(
  */
 void task_trace_print(
     void);
+
+/**
+ * Prints a task trace every 10 seconds, starting after 1 second
+ *
+ * Never returns while the trace facility of FreeRTOS is enabled; returns at
+ * once otherwise.
+ */
+void task_trace_run(
+    void);

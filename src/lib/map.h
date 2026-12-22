@@ -46,7 +46,7 @@ struct map_iter_s {
 /**
  * Create a new map
  *
- * @return storage for a new map, or NULL on error
+ * @return storage for a new map
  */
 map_t *map_create(
     void);

@@ -29,11 +29,7 @@
 #include "core/log.h"
 
 #include "integration/heap.h"
-
-#include "FreeRTOS.h"
-#include "task.h"
-
-#include "core/log.h"
+#include "integration/rtos.h"
 
 #include "ff.h"
 
@@ -67,13 +63,13 @@ static void main_task(
 int main(
     void)
 {
-    vPortInitialiseBlocks();
+    rtos_init();
     platform_init();
     systime_init();
 
-    xTaskCreate(main_task, "main", 1024, NULL, 1, NULL);
+    RTOS_TASK_SYSTEM(MAIN, NULL, main_task, NULL);
 
-    vTaskStartScheduler();
+    rtos_start();
     return 0;
 }
 
@@ -89,27 +85,25 @@ static void main_task(
 
     disk_int_init();
 
-#if configUSE_TRACE_FACILITY
     task_trace_init();
-#endif
 
     if (0 != cf_init("/int/boot.cfg")) {
         log_println("Error: processing config");
-        vTaskSuspend(NULL);
+        rtos_task_suspend_self();
         for (;;) {
         }
     }
 
     if (0 != vr_connect()) {
         log_println("Error: connecting variables");
-        vTaskSuspend(NULL);
+        rtos_task_suspend_self();
         for (;;) {
         }
     }
 
     if (0 != sc_init_clients()) {
         log_println("Error: initializing scheduler clients");
-        vTaskSuspend(NULL);
+        rtos_task_suspend_self();
         for (;;) {
         }
     }
@@ -118,14 +112,6 @@ static void main_task(
 
     sc_enable();
 
-#if configUSE_TRACE_FACILITY
-    {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        for (;;) {
-            task_trace_print();
-            vTaskDelay(pdMS_TO_TICKS(10000));
-        }
-    }
-#endif
-    vTaskSuspend(NULL);
+    task_trace_run();
+    rtos_task_suspend_self();
 }

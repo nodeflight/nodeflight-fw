@@ -20,16 +20,9 @@
 
 #include "core/log.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
-
 #include "tinyprintf.h"
 
 #define LOG_QUEUE_LEN          8
-
-#define LOG_STACK_WORDS      128
-#define LOG_TASK_PRIORITY      2
 
 typedef struct log_handler_node_s log_handler_node_t;
 
@@ -43,21 +36,16 @@ static void log_task(
     void *storage);
 
 static log_handler_node_t *log_handlers;
-static QueueHandle_t log_queue;
+static rtos_queue_t *log_queue;
 
 void log_init(
     void)
 {
     log_handlers = NULL;
 
-    log_queue = xQueueCreate(LOG_QUEUE_LEN, sizeof(log_line_t));
+    log_queue = rtos_queue_create(LOG_QUEUE_LEN, sizeof(log_line_t));
 
-    xTaskCreate(log_task,
-        "sys log",
-        LOG_STACK_WORDS,
-        NULL,
-        LOG_TASK_PRIORITY,
-        NULL);
+    RTOS_TASK_SYSTEM(LOG, NULL, log_task, NULL);
 }
 
 void log_register(
@@ -65,18 +53,15 @@ void log_register(
     void *storage)
 {
     log_handler_node_t *new_handler;
-    new_handler = pvPortMalloc(sizeof(log_handler_node_t));
-    if (new_handler == NULL) {
-        return;
-    }
+    new_handler = rtos_malloc(sizeof(log_handler_node_t));
     new_handler->handler = handler;
     new_handler->storage = storage;
 
     /* Don't make it more complicated that it is for a simple task like swapping a pointer */
-    vTaskSuspendAll();
+    rtos_critical_enter();
     new_handler->next = log_handlers;
     log_handlers = new_handler;
-    xTaskResumeAll();
+    rtos_critical_exit();
 }
 
 void log_println(
@@ -91,15 +76,15 @@ void log_println(
     tfp_vsnprintf(log_line.buffer, LOG_MAX_LEN, fmt, ap);
     va_end(ap);
 
-    xQueueSendToBack(log_queue, &log_line, portMAX_DELAY);
+    rtos_queue_send(log_queue, &log_line, RTOS_WAIT_FOREVER);
 }
 
 void log_begin_line(
     log_line_t *log_line)
 {
-    log_line->task = xTaskGetCurrentTaskHandle();
+    log_line->task = rtos_task_current();
     log_line->len = 0;
-    log_line->tick = xTaskGetTickCount();
+    log_line->tick = rtos_tick_count();
 }
 
 void log_printf(
@@ -127,7 +112,7 @@ void log_printf(
 void log_finish_line(
     log_line_t *log_line)
 {
-    xQueueSendToBack(log_queue, log_line, portMAX_DELAY);
+    rtos_queue_send(log_queue, log_line, RTOS_WAIT_FOREVER);
 }
 
 static void log_task(
@@ -136,7 +121,7 @@ static void log_task(
     log_line_t log_line;
     log_handler_node_t *handler;
     for (;;) {
-        if (pdTRUE == xQueueReceive(log_queue, &log_line, portMAX_DELAY)) {
+        if (rtos_queue_receive(log_queue, &log_line, RTOS_WAIT_FOREVER)) {
             for (handler = log_handlers; handler != NULL; handler = handler->next) {
                 handler->handler(log_line.task, log_line.tick, log_line.buffer, handler->storage);
             }

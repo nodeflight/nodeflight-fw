@@ -22,6 +22,7 @@
 #include "core/log.h"
 
 #include "lib/pack.h"
+#include "integration/rtos.h"
 
 #define NFCP_SESSION_ID_NONE       0x00000000
 
@@ -81,8 +82,8 @@ static nfcp_op_status_t nfcp_cls_op_invalid_operation(
     int length);
 
 static void nfcp_cls_mgmt_log_handler(
-    TaskHandle_t task,
-    TickType_t tick,
+    rtos_task_t *task,
+    rtos_tick_t tick,
     const char *message,
     void *storage);
 
@@ -116,11 +117,7 @@ const nfcp_cls_t nfcp_cls_mgmt = {
 void *nfcp_cls_mgmt_init(
     nfcp_t *nfcp)
 {
-    nfcp_cls_mgmt_t *mgmt = pvPortMalloc(sizeof(nfcp_cls_mgmt_t));
-    if (mgmt == NULL) {
-        /* TODO: Error handling */
-        return NULL;
-    }
+    nfcp_cls_mgmt_t *mgmt = rtos_malloc(sizeof(nfcp_cls_mgmt_t));
 
     log_register(nfcp_cls_mgmt_log_handler, nfcp);
     return mgmt;
@@ -231,8 +228,8 @@ nfcp_op_status_t nfcp_cls_op_invalid_operation(
 }
 
 void nfcp_cls_mgmt_log_handler(
-    TaskHandle_t task,
-    TickType_t tick,
+    rtos_task_t *task,
+    rtos_tick_t tick,
     const char *message,
     void *storage)
 {
@@ -254,7 +251,7 @@ void nfcp_cls_mgmt_log_handler(
             /* TODO: Include Tick */
 
             /* message - task name */
-            task_name = pcTaskGetName(task);
+            task_name = rtos_task_name(task);
             while (*task_name != '\0' && len < NFCP_MAX_PACKET_LENGTH - 1) {
                 nfcp->tx_buffer[len++] = *(task_name++);
             }

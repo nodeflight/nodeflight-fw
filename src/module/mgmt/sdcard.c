@@ -23,20 +23,15 @@
 #include "core/disk_access.h"
 #include "lib/strops.h"
 #include "lib/crc.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "queue.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
-#include "tinyprintf.h"
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 #define SDCARD_SPI_STARTUP_BAUD_RATE    1000000UL
 #define SDCARD_SPI_RUNNING_BAUD_RATE    20000000UL
-#define SDCARD_TASK_PRIORITY            2
-#define SDCARD_TASK_STACK_WORDS         256
 #define SDCARD_INIT_RETRIES             10
 
 #define SDCARD_TIMEOUT_ITERATIONS       50000
@@ -80,8 +75,8 @@ struct sdcard_s {
     if_spi_t *if_spi;
     if_gpio_t *if_cs;
 
-    TaskHandle_t task;
-    QueueHandle_t jobs;
+    rtos_task_t *task;
+    rtos_queue_t *jobs;
 
     bool card_available;
     uint32_t reg_ocr;
@@ -90,7 +85,7 @@ struct sdcard_s {
 };
 
 struct sdcard_job_s {
-    TaskHandle_t calling_task;
+    rtos_task_t *calling_task;
     sdcard_job_id_t job_id;
 
     union {
@@ -201,10 +196,7 @@ int sdcard_init(
     sdcard_t *sdc;
     disk_access_t *dacc;
 
-    sdc = pvPortMalloc(sizeof(sdcard_t));
-    if (sdc == NULL) {
-        return -1;
-    }
+    sdc = rtos_malloc(sizeof(sdcard_t));
 
     sdc->if_spi = IF_SPI(args[0].iface);
     sdcard_spi_configure_statup(sdc);
@@ -216,17 +208,9 @@ int sdcard_init(
     });
     sdc->if_cs->set_value(sdc->if_cs, true);
 
-    sdc->card_available = false;
+    sdc->jobs = rtos_queue_create(SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
 
-    sdc->jobs = xQueueCreate(SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
-    if (sdc->jobs == NULL) {
-        return -1;
-    }
-
-    dacc = pvPortMalloc(sizeof(disk_access_t));
-    if (dacc == NULL) {
-        return -1;
-    }
+    dacc = rtos_malloc(sizeof(disk_access_t));
     dacc->name = strops_dup(name);
     dacc->initialize = sdcard_dacc_initialize;
     dacc->status = sdcard_dacc_status;
@@ -239,11 +223,7 @@ int sdcard_init(
         return -1;
     }
 
-    /* Generate traceable name for debug/stats */
-    char taskname[configMAX_TASK_NAME_LEN];
-    tfp_snprintf(taskname, configMAX_TASK_NAME_LEN, "md sdcard %s", name);
-
-    xTaskCreate(sdcard_task, taskname, SDCARD_TASK_STACK_WORDS, sdc, SDCARD_TASK_PRIORITY, &sdc->task);
+    RTOS_TASK_MODULE(SDCARD, name, &sdc->task, sdcard_task, sdc);
     return 0;
 }
 
@@ -537,7 +517,7 @@ void sdcard_task(
     uint8_t result;
 
     for (;;) {
-        if (pdFALSE != xQueueReceive(sdc->jobs, &job, portMAX_DELAY)) {
+        if (rtos_queue_receive(sdc->jobs, &job, RTOS_WAIT_FOREVER)) {
             result = 0;
             switch (job.job_id) {
             case SDCARD_JOB_ID_INITIALIZE:
@@ -599,7 +579,7 @@ void sdcard_task(
             }
             break;
             }
-            xTaskNotify(job.calling_task, 0x01000000 | (((uint32_t) result) << 25), eSetBits);
+            rtos_task_notify(job.calling_task, 0x01000000 | (((uint32_t) result) << 25));
         }
     }
 
@@ -611,11 +591,11 @@ uint8_t sdcard_dacc_exec_job(
     sdcard_job_t *job)
 {
     uint32_t notify_value;
-    job->calling_task = xTaskGetCurrentTaskHandle();
+    job->calling_task = rtos_task_current();
 
-    ulTaskNotifyValueClear(NULL, 0xff000000);
-    if (pdFALSE != xQueueSendToBack(sdc->jobs, job, portMAX_DELAY)) {
-        xTaskNotifyWait(0, 0xff000000, &notify_value, portMAX_DELAY);
+    rtos_task_notify_clear(0xff000000);
+    if (rtos_queue_send(sdc->jobs, job, RTOS_WAIT_FOREVER)) {
+        rtos_task_notify_wait(0xff000000, &notify_value, RTOS_WAIT_FOREVER);
         uint8_t result = notify_value >> 25;
         return result;
     } else {

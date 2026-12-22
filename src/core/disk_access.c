@@ -19,7 +19,7 @@
 #include "disk_access.h"
 
 #include "ff.h"
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 #include <stddef.h>
 
@@ -63,10 +63,7 @@ int disk_access_register(
     VolumeStr[disk_id] = dacc->name;
 
     /* Allocate FATFS */
-    ffs = pvPortMalloc(sizeof(FATFS));
-    if (ffs == NULL) {
-        return -1;
-    }
+    ffs = rtos_malloc(sizeof(FATFS));
 
     /* Mount via disk id */
     id_string[0] = '0' + disk_id;

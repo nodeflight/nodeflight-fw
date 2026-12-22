@@ -28,7 +28,7 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 #include "core/config.h"
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
 
@@ -53,8 +53,8 @@ static int stdout_init(
     md_arg_t *args);
 
 static void stdout_log_handler(
-    TaskHandle_t task,
-    TickType_t tick,
+    rtos_task_t *task,
+    rtos_tick_t tick,
     const char *message,
     void *storage);
 
@@ -71,10 +71,7 @@ int stdout_init(
 {
     stdout_t *out_if;
 
-    out_if = pvPortMalloc(sizeof(stdout_t));
-    if (out_if == NULL) {
-        return -1;
-    }
+    out_if = rtos_malloc(sizeof(stdout_t));
 
     out_if->iface = IF_SERIAL(args[0].iface);
 
@@ -92,8 +89,8 @@ int stdout_init(
 }
 
 static void stdout_log_handler(
-    TaskHandle_t task,
-    TickType_t tick,
+    rtos_task_t *task,
+    rtos_tick_t tick,
     const char *message,
     void *storage)
 {
@@ -110,7 +107,7 @@ static void stdout_log_handler(
         (unsigned long)((tick / (60 * 1000)) % 60),
         (unsigned long)((tick / 1000) % 60),
         (unsigned long)(tick % 1000),
-        pcTaskGetName(task),
+        rtos_task_name(task),
         message
     );
     if (len >= STDOUT_LINE_LENGTH - 1) {

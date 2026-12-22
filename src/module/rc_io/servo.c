@@ -23,8 +23,7 @@
 #include "core/scheduler.h"
 #include "core/variable.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
 
@@ -38,8 +37,6 @@ typedef struct servo_s servo_t;
 
 struct servo_s {
     if_pwm_t *if_pwm;
-
-    TaskHandle_t task;
 
     /* Value for output buffer */
     uint32_t raw_value;
@@ -80,11 +77,8 @@ int servo_init(
     servo_t *servo;
     int status;
 
-    servo = pvPortMalloc(
+    servo = rtos_malloc(
         sizeof(servo_t));
-    if (servo == NULL) {
-        return -1;
-    }
 
     servo->if_pwm = IF_PWM(
         args[0].iface);
@@ -103,7 +97,6 @@ int servo_init(
     }
 
     servo->raw_value = (3 * PWM_MS) / 2;
-    servo->f_value = NULL;
 
     vr_request(args[2].name, VR_TYPE_FLOAT, (void **) &servo->f_value);
 

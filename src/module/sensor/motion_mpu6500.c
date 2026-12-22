@@ -22,6 +22,8 @@
 #include "core/scheduler.h"
 #include "core/variable.h"
 
+#include "integration/rtos.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -29,7 +31,6 @@
 #include <math.h>
 
 #include "core/log.h"
-#include "tinyprintf.h"
 
 /* Specificataions from datasheet */
 #define MPU6500_SPI_FREQ_STARTUP_HZ  1000000UL
@@ -38,10 +39,6 @@
 
 /* mpu6500 configuration */
 #define MPU6500_SAMPLE_RATE          8000
-
-/* Implementation specific parameter */
-#define MPU6500_TASK_PRIORITY        15
-#define MPU6500_TASK_STACK_WORDS     256
 
 #define MPU6500_NOTIFY_INT           0x00000001
 #define MPU6500_NOTIFY_TIMEOUT       pdMS_TO_TICKS(2)
@@ -53,7 +50,7 @@ struct mpu6500_s {
     if_gpio_t *pin_cs;
     if_gpio_t *pin_int;
 
-    TaskHandle_t task;
+    rtos_task_t *task;
 
     sc_t *sched;
 
@@ -99,10 +96,7 @@ int mpu6500_init(
     mpu6500_t *mpu;
     int status;
 
-    mpu = pvPortMalloc(sizeof(mpu6500_t));
-    if (mpu == NULL) {
-        return -1;
-    }
+    mpu = rtos_malloc(sizeof(mpu6500_t));
 
     mpu->spi = IF_SPI(args[0].iface);
     mpu->pin_cs = IF_GPIO(args[1].iface);
@@ -136,17 +130,7 @@ int mpu6500_init(
         &mpu->out_temp
     );
 
-    /* Generate traceable name for debug/stats */
-    char taskname[configMAX_TASK_NAME_LEN];
-    tfp_snprintf(taskname, configMAX_TASK_NAME_LEN, "md mpu6500 %s", name == NULL ? "-" : name);
-
-    xTaskCreate(
-        mpu6500_task,
-        taskname,
-        MPU6500_TASK_STACK_WORDS,
-        mpu,
-        MPU6500_TASK_PRIORITY,
-        &mpu->task);
+    RTOS_TASK_MODULE(MPU6500, name, &mpu->task, mpu6500_task, mpu);
 
     /* Configure interrupt pin after task is started, to reduce risk of early interrupt triggers */
     status = mpu->pin_int->configure(mpu->pin_int, &(const if_gpio_cf_t) {
@@ -167,7 +151,7 @@ static void mpu6500_wakeup(
 {
     mpu6500_t *mpu = storage;
     BaseType_t should_switch = pdFALSE;
-    xTaskNotifyFromISR(mpu->task, MPU6500_NOTIFY_INT, eSetBits, &should_switch);
+    xTaskNotifyFromISR(rtos_freertos_task(mpu->task), MPU6500_NOTIFY_INT, eSetBits, &should_switch);
     portYIELD_FROM_ISR(should_switch);
 }
 

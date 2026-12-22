@@ -26,6 +26,8 @@
 #include "platform/stm32/resource/gpio.h"
 #include "platform/stm32/resource/dma.h"
 
+#include "integration/rtos.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -94,13 +96,13 @@ static int uart_tx_write_irq(
 
 static void uart_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 static int uart_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout);
+    rtos_tick_t timeout);
 
 static void uart_tx_tc_irq(
     const dma_stream_def_t *def,
@@ -131,20 +133,6 @@ int uart_init(
     if_uart->header.rx_read = uart_rx_read;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
-
-    if_uart->tx_task = NULL;
-    if_uart->tx_buf = NULL;
-    if_uart->tx_buf_size = 0;
-    if_uart->tx_dma = NULL;
-    if_uart->tx_buf_head = 0;
-    if_uart->tx_buf_tail = 0;
-
-    if_uart->rx_task = NULL;
-    if_uart->rx_buf = NULL;
-    if_uart->rx_buf_size = 0;
-    if_uart->rx_dma = NULL;
-    if_uart->rx_buf_head = 0;
-    if_uart->rx_buf_tail = 0;
 
     if (uart_ifs[if_uart->def.id] != NULL) {
         /* Already created - error */
@@ -185,7 +173,7 @@ int uart_configure(
     /* TX */
     if (tx_en) {
         if_uart->tx_dma = dma_get(rscs[UART_ARG_DMA_TX].decl->ref);
-        if_uart->tx_buf = pvPortMalloc(config->tx_buf_size);
+        if_uart->tx_buf = rtos_malloc(config->tx_buf_size);
         if_uart->tx_buf_size = config->tx_buf_size;
         if_uart->tx_buf_head = 0;
         if_uart->tx_buf_tail = 0;
@@ -234,7 +222,7 @@ int uart_configure(
     /* RX */
     if (rx_en) {
         if_uart->rx_dma = dma_get(rscs[UART_ARG_DMA_RX].decl->ref);
-        if_uart->rx_buf = pvPortMalloc(config->rx_buf_size);
+        if_uart->rx_buf = rtos_malloc(config->rx_buf_size);
         if_uart->rx_buf_size = config->rx_buf_size;
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
@@ -326,7 +314,7 @@ int uart_tx_write_irq(
 
 void uart_tx_wait_done(
     if_serial_t *iface,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
     uint32_t notify_value;
@@ -341,7 +329,7 @@ int uart_rx_read(
     if_serial_t *iface,
     uint8_t *dst,
     int dst_size,
-    TickType_t timeout)
+    rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
     uint32_t notify_value;

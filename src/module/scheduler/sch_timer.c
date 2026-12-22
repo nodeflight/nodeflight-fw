@@ -21,8 +21,7 @@
 #include "core/interface_types.h"
 #include "core/variable.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #define SCH_TIMER_PERIOD_TICKS 1000UL
 
@@ -58,10 +57,7 @@ int sch_timer_init(
     sch_timer_t *schtm;
     int status;
 
-    schtm = pvPortMalloc(sizeof(sch_timer_t));
-    if (schtm == NULL) {
-        return -1;
-    }
+    schtm = rtos_malloc(sizeof(sch_timer_t));
 
     schtm->if_timer = IF_PWM(args[0].iface);
     schtm->scheduler = args[1].sched;

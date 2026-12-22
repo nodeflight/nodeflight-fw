@@ -18,7 +18,17 @@
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
+
+/**
+ * Allocates memory from the bump heap, aligned to portBYTE_ALIGNMENT
+ *
+ * Returns NULL when the heap is exhausted. Memory is neither cleared nor ever
+ * freed.
+ */
+void *heap_alloc(
+    size_t size);
 
 uint32_t heap_get_size(
     void);

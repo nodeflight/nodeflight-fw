@@ -23,11 +23,9 @@
 #include "core/scheduler.h"
 #include "core/variable.h"
 #include "lib/hdlc.h"
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
-#include "tinyprintf.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -46,7 +44,7 @@
 #define FPORT_FLAG_CH18            0x02
 #define FPORT_FLAG_CH17            0x04
 
-#define FPORT_TIMEOUT              pdMS_TO_TICKS(50)
+#define FPORT_TIMEOUT_MS           50
 
 #define FPORT_RAW_VALUE_MIN        192
 #define FPORT_RAW_VALUE_MAX        1792
@@ -70,15 +68,12 @@
  */
 #define FPORT_TX_BUFFER_SIZE       32
 
-#define FPORT_TASK_PRIORITY        7
-#define FPORT_STACK_WORDS          256
-
 typedef struct fport_s fport_t;
 
 struct fport_s {
     if_serial_t *if_ser;
     sc_t *target_scheduler;
-    TaskHandle_t task;
+    rtos_task_t *task;
 
     /* Output variables */
     float f_chn[18];
@@ -131,21 +126,12 @@ int fport_init(
     md_arg_t *args)
 {
     fport_t *fport_if;
-    int i;
 
-    fport_if = pvPortMalloc(sizeof(fport_t));
-    if (fport_if == NULL) {
-        return -1;
-    }
+    fport_if = rtos_malloc(sizeof(fport_t));
 
     fport_if->if_ser = IF_SERIAL(args[0].iface);
     fport_if->target_scheduler = args[1].sched;
 
-    /* initialize output channels */
-    for (i = 0; i < 18; i++) {
-        fport_if->f_chn[i] = 0.0f;
-    }
-    fport_if->f_rssi = 0.0;
     fport_if->failsafe = true;
     fport_if->signal_loss = true;
 
@@ -178,16 +164,7 @@ int fport_init(
         &fport_if->f_chn[16], &fport_if->f_chn[17], &fport_if->f_rssi,
         &fport_if->failsafe, &fport_if->signal_loss);
 
-    /* Generate traceable name for debug/stats */
-    char taskname[configMAX_TASK_NAME_LEN];
-    tfp_snprintf(taskname, configMAX_TASK_NAME_LEN, "md fport %s", name == NULL ? "-" : name);
-
-    xTaskCreate(fport_task,
-        taskname,
-        FPORT_STACK_WORDS,
-        fport_if,
-        FPORT_TASK_PRIORITY,
-        &fport_if->task);
+    RTOS_TASK_MODULE(FPORT, name, &fport_if->task, fport_task, fport_if);
 
     return 0;
 }
@@ -224,7 +201,8 @@ void fport_task(
                 /* TODO: Error handling. For now, wrap around, the packet will get bad checksum anyway */
                 len = 0;
             }
-            res = fport_if->if_ser->rx_read(fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len, FPORT_TIMEOUT);
+            res = fport_if->if_ser->rx_read(fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len,
+                rtos_ms_to_ticks(FPORT_TIMEOUT_MS));
             if (res < 0) {
                 /* TODO: error handling */
             } else if (res == 0) {

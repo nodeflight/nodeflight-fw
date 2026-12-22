@@ -20,7 +20,7 @@
 #include "lib/map.h"
 #include "lib/strops.h"
 
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
 
@@ -54,18 +54,14 @@ static vr_reloc_t *vr_free_reloc;
 static vr_reloc_t *vr_reloc_alloc(
     void)
 {
-    vr_reloc_t *rlc = NULL;
-    if (vr_free_reloc != NULL) {
-        rlc = vr_free_reloc;
-        vr_free_reloc = vr_free_reloc->next;
-    }
-    if (rlc == NULL) {
-        rlc = pvPortMalloc(sizeof(vr_reloc_t));
-    }
-    if (rlc == NULL) {
-        return NULL;
+    vr_reloc_t *rlc;
+    if (vr_free_reloc == NULL) {
+        return rtos_malloc(sizeof(vr_reloc_t));
     }
 
+    /* A reused relocation still holds the fields of its previous use */
+    rlc = vr_free_reloc;
+    vr_free_reloc = vr_free_reloc->next;
     rlc->next = NULL;
     rlc->dst = NULL;
     rlc->index = 0;
@@ -87,13 +83,7 @@ static vr_source_t *vr_get_source(
 
     src = map_get(vr_sources, name);
     if (src == NULL) {
-        src = pvPortMalloc(sizeof(vr_source_t));
-        if (src == NULL) {
-            return NULL;
-        }
-        src->types = NULL;
-        src->vars = NULL;
-        src->reloc = NULL;
+        src = rtos_malloc(sizeof(vr_source_t));
         map_set(vr_sources, name, src);
     }
 
@@ -175,10 +165,7 @@ int vr_register(
     }
 
     src->types = types;
-    src->vars = pvPortMalloc(sizeof(void *) * num_args);
-    if (src->vars == NULL) {
-        return -1;
-    }
+    src->vars = rtos_malloc(sizeof(void *) * num_args);
 
     va_list ap;
     va_start(ap, types);

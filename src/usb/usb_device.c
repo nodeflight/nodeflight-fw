@@ -21,6 +21,8 @@
 
 #include "core/log.h"
 
+#include "integration/rtos.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -29,10 +31,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
-
-/* Above the log, below the tasks of the control loop */
-#define USB_TASK_PRIORITY    4
-#define USB_TASK_STACK_WORDS 256
 
 #define USB_MAX_FUNCTIONS    4
 #define USB_CONFIG_DESC_SIZE 256
@@ -63,7 +61,7 @@ static void usb_device_task(
 /* Written by usb_device_register() only */
 static const usb_function_t *usb_functions[USB_MAX_FUNCTIONS];
 static volatile int usb_num_functions;
-static TaskHandle_t usb_task;
+static rtos_task_t *usb_task;
 
 /* Valid while the device is connected */
 static uint8_t usb_config_desc[USB_CONFIG_DESC_SIZE];
@@ -121,12 +119,9 @@ int usb_device_register(
     taskEXIT_CRITICAL();
 
     if (usb_task == NULL) {
-        if (pdPASS != xTaskCreate(usb_device_task, "sys usb", USB_TASK_STACK_WORDS, NULL, USB_TASK_PRIORITY,
-            &usb_task)) {
-            return -1;
-        }
+        RTOS_TASK_SYSTEM(USB, &usb_task, usb_device_task, NULL);
     } else {
-        xTaskNotify(usb_task, USB_NOTIFY_REGISTER, eSetBits);
+        xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_REGISTER, eSetBits);
     }
     return 0;
 }
@@ -134,7 +129,7 @@ int usb_device_register(
 void usb_device_wakeup(
     void)
 {
-    xTaskNotify(usb_task, USB_NOTIFY_WAKEUP, eSetBits);
+    xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_WAKEUP, eSetBits);
 }
 
 static void usb_device_build_config(
@@ -246,10 +241,10 @@ void tud_event_hook_cb(
 {
     if (in_isr) {
         BaseType_t should_switch = pdFALSE;
-        xTaskNotifyFromISR(usb_task, USB_NOTIFY_EVENT, eSetBits, &should_switch);
+        xTaskNotifyFromISR(rtos_freertos_task(usb_task), USB_NOTIFY_EVENT, eSetBits, &should_switch);
         portYIELD_FROM_ISR(should_switch);
     } else {
-        xTaskNotify(usb_task, USB_NOTIFY_EVENT, eSetBits);
+        xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_EVENT, eSetBits);
     }
 }
 

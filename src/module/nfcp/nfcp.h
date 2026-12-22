@@ -21,9 +21,7 @@
 #include <stdint.h>
 #include "core/interface_types.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
-#include "semphr.h"
+#include "integration/rtos.h"
 
 #define NFCP_MAX_PACKET_LENGTH        128
 /* Add 16bit CRC + frame delimiter */
@@ -61,11 +59,11 @@ typedef void (*nfcp_cls_reset_t)(
 
 struct nfcp_s {
     if_serial_t *if_ser;
-    TaskHandle_t task;
-    TickType_t session_end_time;
+    rtos_task_t *task;
+    rtos_tick_t session_end_time;
 
     /* Recursive sempaphore. Can be taken from the same task prior to transmission, to also guard tx_buffer */
-    SemaphoreHandle_t tx_mutex;
+    rtos_recursive_mutex_t *tx_mutex;
 
     uint8_t rx_buffer[NFCP_PACKET_BUFFER_SIZE];
     uint8_t tx_buffer[NFCP_PACKET_BUFFER_SIZE];

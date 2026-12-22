@@ -18,7 +18,7 @@
 
 #include "lib/map.h"
 #include "lib/strops.h"
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -39,17 +39,7 @@ struct map_s {
 map_t *map_create(
     void)
 {
-    map_t *map = pvPortMalloc(sizeof(map_t));
-    int i;
-    if (map == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < MAP_ELEMS_PER_CHUNK; i++) {
-        map->elems[i].tag = NULL;
-        map->elems[i].ptr = NULL;
-    }
-    map->next = NULL;
-    return map;
+    return rtos_malloc(sizeof(map_t));
 }
 
 int map_set(
@@ -64,9 +54,6 @@ int map_set(
                 /* New element */
                 map->elems[i].tag = strops_dup(tag);
                 map->elems[i].ptr = new_value;
-                if (map->elems[i].tag == NULL) {
-                    return -1;
-                }
                 return 0;
             } else if (0 == strops_cmp(map->elems[i].tag, tag)) {
                 /* Replace old */
@@ -78,7 +65,6 @@ int map_set(
             /* At end of chain, need more space */
             map->next = map_create();
         }
-        /* If allocation fails, map will be NULL, and function will exit with error. */
         map = map->next;
     }
     return -1;

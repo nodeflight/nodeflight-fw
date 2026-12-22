@@ -18,12 +18,11 @@
 
 #include "core/resource.h"
 #include "lib/strops.h"
-#include "FreeRTOS.h"
+#include "integration/rtos.h"
 #include "lib/varsection.h"
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <string.h>
 
 VARSECTION_ACCESS(rs_decl_t, nf_resource)
 
@@ -37,13 +36,7 @@ static void rs_init_state(
     if (rs_states == NULL) {
         rs_count = __nf_resource_end - __nf_resource_start;
         int mem_size = sizeof(rs_state_t) * rs_count;
-        rs_states = pvPortMalloc(mem_size);
-        if (rs_states == NULL) {
-            /* TODO: error handling */
-            for (;;) {
-            }
-        }
-        memset(rs_states, 0, mem_size);
+        rs_states = rtos_malloc(mem_size);
     }
 }
 

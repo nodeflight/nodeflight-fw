@@ -28,11 +28,9 @@
 #include "core/config.h"
 #include "lib/crc.h"
 #include "lib/hdlc.h"
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #include "core/log.h"
-#include "tinyprintf.h"
 
 #include "module/nfcp/nfcp.h"
 
@@ -43,18 +41,11 @@
 #include <stddef.h>
 #include <stdbool.h>
 
-#if configTICK_TYPE_WIDTH_IN_BITS != TICK_TYPE_WIDTH_32_BITS
-#error [config error]: Expected 32-bit FreeRTOS tick type in nfcp.c
-#endif
-
 #define NFCP_IF_BUFFER_SIZE           128
-
-#define NFCP_TASK_PRIORITY            2
-#define NFCP_TASK_STACK_WORDS         256
 
 #define NFCP_SERIAL_BAUDRATE          230400
 
-#define NFCP_SESSION_TIMEOUT_TICKS    pdMS_TO_TICKS(5000)
+#define NFCP_SESSION_TIMEOUT_MS       5000
 
 #define NFCP_DEBUG                    0
 #define NFCP_DEBUG_DISABLE_CRC_CHECK  0
@@ -80,7 +71,7 @@ static int nfcp_rx_packet(
     nfcp_t *nfcp,
     uint8_t *buf,
     int size,
-    TickType_t tick_end);
+    rtos_tick_t tick_end);
 
 static void nfcp_task(
     void *storage);
@@ -107,10 +98,7 @@ int nfcp_init(
 {
     nfcp_t *nfcp;
 
-    nfcp = pvPortMalloc(sizeof(nfcp_t));
-    if (nfcp == NULL) {
-        return -1;
-    }
+    nfcp = rtos_malloc(sizeof(nfcp_t));
 
     nfcp->if_ser = IF_SERIAL(args[0].iface);
 
@@ -123,13 +111,9 @@ int nfcp_init(
         .frame_delimiter = HDLC_FRAME_BOUNDARY
     });
 
-    nfcp->tx_mutex = xSemaphoreCreateRecursiveMutex();
+    nfcp->tx_mutex = rtos_recursive_mutex_create();
 
-    /* Generate traceable name for debug/stats */
-    char taskname[configMAX_TASK_NAME_LEN];
-    tfp_snprintf(taskname, configMAX_TASK_NAME_LEN, "md nfcp %s", name == NULL ? "-" : name);
-
-    xTaskCreate(nfcp_task, taskname, NFCP_TASK_STACK_WORDS, nfcp, NFCP_TASK_PRIORITY, &nfcp->task);
+    RTOS_TASK_MODULE(NFCP, name, &nfcp->task, nfcp_task, nfcp);
     return 0;
 }
 
@@ -165,7 +149,7 @@ int nfcp_tx_abort(
 int nfcp_tx_take(
     nfcp_t *nfcp)
 {
-    if (pdTRUE == xSemaphoreTakeRecursive(nfcp->tx_mutex, portMAX_DELAY)) {
+    if (rtos_recursive_mutex_take(nfcp->tx_mutex, RTOS_WAIT_FOREVER)) {
         return 0;
     }
     return -1;
@@ -177,20 +161,20 @@ int nfcp_tx_take(
 void nfcp_tx_give(
     nfcp_t *nfcp)
 {
-    xSemaphoreGiveRecursive(nfcp->tx_mutex);
+    rtos_recursive_mutex_give(nfcp->tx_mutex);
 }
 
 int nfcp_rx_packet(
     nfcp_t *nfcp,
     uint8_t *buf,
     int size,
-    TickType_t tick_end)
+    rtos_tick_t tick_end)
 {
     int len;
     len = 0;
 
     while (len < size && (len == 0 || buf[len - 1] != HDLC_FRAME_BOUNDARY)) {
-        TickType_t diff = tick_end - xTaskGetTickCount();
+        rtos_tick_t diff = tick_end - rtos_tick_count();
         D_PRINTLN("nfcp_rx_packet for %lu ticks", diff);
         if (((int32_t) diff) <= 0) {
             return -1;
@@ -238,7 +222,7 @@ void nfcp_task(
         len = nfcp_rx_packet(nfcp, nfcp->rx_buffer, NFCP_PACKET_BUFFER_SIZE, nfcp->session_end_time);
 
         /* Check for timeout */
-        if ((int32_t) (xTaskGetTickCount() - nfcp->session_end_time) >= 0) {
+        if ((int32_t) (rtos_tick_count() - nfcp->session_end_time) >= 0) {
             nfcp_reset(nfcp);
         }
 
@@ -330,5 +314,5 @@ void nfcp_reset(
 void nfcp_refresh_session(
     nfcp_t *nfcp)
 {
-    nfcp->session_end_time = xTaskGetTickCount() + NFCP_SESSION_TIMEOUT_TICKS;
+    nfcp->session_end_time = rtos_tick_count() + rtos_ms_to_ticks(NFCP_SESSION_TIMEOUT_MS);
 }

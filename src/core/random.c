@@ -18,26 +18,25 @@
 
 #include "platform/platform.h"
 #include "core/random.h"
-#include "FreeRTOS.h"
-#include "semphr.h"
+#include "integration/rtos.h"
 
-static SemaphoreHandle_t random_mutex;
+static rtos_mutex_t *random_mutex;
 
 void random_init(
     void)
 {
-    random_mutex = xSemaphoreCreateMutex();
+    random_mutex = rtos_mutex_create();
 }
 
 uint32_t random_get(
     void)
 {
     uint32_t random = 0;
-    if (pdFALSE == xSemaphoreTake(random_mutex, portMAX_DELAY)) {
+    if (!rtos_mutex_take(random_mutex, RTOS_WAIT_FOREVER)) {
         /* Should never happen */
         return 0;
     }
     random = platform_random_get();
-    xSemaphoreGive(random_mutex);
+    rtos_mutex_give(random_mutex);
     return random;
 }
