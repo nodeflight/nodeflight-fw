@@ -26,7 +26,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 
 NodeFlight is implemented on top of FreeRTOS, which means FreeRTOS terminology is used for FreeRTOS specific functionality.
 
-NodeFlight is built up of a set of main compoonents:
+NodeFlight is built up of a set of main components:
 
 | Component  | Short | Description                                                           | Comment                             |
 | ---------- | ----- | --------------------------------------------------------------------- | ----------------------------------- |
@@ -35,8 +35,10 @@ NodeFlight is built up of a set of main compoonents:
 | Interface  | if    | An instance of a peripheral, for example UART3 with given pins        | Created by configuration            |
 | Module     | md    | A type of node, which adds functionality to an instance               |                                     |
 | Schedule   | sc    | A set of operations, added by modules, to be executed at a given rate |                                     |
-| Variables  | vr    | Shared variables/links between modules                                |                                     |
-| Config     | cf    | Manages the overall configuration                                     |                                     |
+| Links      | lk    | Pointers from module inputs to module outputs, `<module>.<output>`    |                                     |
+| Config     | cf    | Loads the configuration files and reports rejected lines              |                                     |
+
+For the declaration macros and how the parts interact, see [Module structure](module_structure.md).
 
 ## Configuration
 
