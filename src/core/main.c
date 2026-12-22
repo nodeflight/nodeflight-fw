@@ -25,6 +25,7 @@
 #include "core/peripheral.h"
 #include "core/scheduler.h"
 #include "core/link.h"
+#include "core/param.h"
 #include "core/random.h"
 #include "core/log.h"
 
@@ -81,6 +82,7 @@ static void main_task(
     random_init();
 
     lk_init();
+    param_init();
     sc_init();
 
     disk_int_init();

@@ -94,31 +94,9 @@ static int md_init_mod(
                 break;
 
             case MD_ARG_TYPE_CONST:
-                switch (argdecl->subtype) {
-                case LK_TYPE_INT:
-                    if (strops_parse_int(argv[curarg], &args[curarg].const_int) < 0) {
-                        cf_error("Bad int %s", argv[curarg]);
-                        return -1;
-                    }
-                    break;
-
-                case LK_TYPE_FLOAT:
-                    if (strops_parse_float(argv[curarg], &args[curarg].const_float) < 0) {
-                        cf_error("Bad float %s", argv[curarg]);
-                        return -1;
-                    }
-                    break;
-
-                case LK_TYPE_BOOL:
-                    if (strops_cmp(argv[curarg], "true") == 0) {
-                        args[curarg].const_int = 1;
-                    } else if (strops_cmp(argv[curarg], "false") == 0) {
-                        args[curarg].const_int = 0;
-                    } else {
-                        cf_error("Bad bool %s", argv[curarg]);
-                        return -1;
-                    }
-                    break;
+                /* A pointer to the union points to each member: const_float, const_int or const_bool */
+                if (cf_parse_value(argdecl->subtype, argv[curarg], &args[curarg]) < 0) {
+                    return -1;
                 }
                 break;
             }

@@ -69,9 +69,11 @@ int lk_register(
     ...);
 
 /**
- * Requests a link, resolved by lk_connect()
+ * Requests a link, resolved by lk_connect(), or a parameter, resolved at once
  *
- * @param name name of the link, as <module>.<output>, copied
+ * @<param> names the parameter of a `var` line before the request; target receives a pointer to its value.
+ *
+ * @param name name of the link, as <module>.<output>, or @<param>; copied
  * @param type expected type of the link
  * @param target receives the pointer to the source storage in lk_connect()
  * @return 0 on success, negative on error

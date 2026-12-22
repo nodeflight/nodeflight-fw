@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "core/link.h"
+
 /**
  * Loads a configuration file and the files it includes
  *
@@ -44,3 +46,14 @@ char *const *cf_get_pp_config(
 void cf_error(
     const char *fmt,
     ...);
+
+/**
+ * Parses a word of a configuration line as a value of a link type
+ *
+ * @param value receives a float, int32_t or bool, by type
+ * @return 0, or -1 after reporting the reason with cf_error()
+ */
+int cf_parse_value(
+    lk_type_t type,
+    const char *word,
+    void *value);

@@ -41,12 +41,15 @@ typedef enum md_arg_type_s {
 
 #include "lib/varsection.h"
 
+#include <stdbool.h>
+
 union md_arg_u {
     if_header_t *iface;
     sc_t *sched;
     char *name;
     int32_t const_int;
     float const_float;
+    bool const_bool;
 };
 
 struct md_arg_decl_s {

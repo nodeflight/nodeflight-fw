@@ -18,6 +18,7 @@
 
 #include "core/config.h"
 #include "core/module.h"
+#include "core/param.h"
 #include "core/peripheral.h"
 #include "core/scheduler.h"
 #include "core/log.h"
@@ -70,6 +71,37 @@ void cf_error(
     va_end(ap);
 
     log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+}
+
+int cf_parse_value(
+    lk_type_t type,
+    const char *word,
+    void *value)
+{
+    switch (type) {
+    case LK_TYPE_FLOAT:
+        if (strops_parse_float(word, value) < 0) {
+            cf_error("Bad float %s", word);
+            return -1;
+        }
+        return 0;
+
+    case LK_TYPE_INT:
+        if (strops_parse_int(word, value) < 0) {
+            cf_error("Bad int %s", word);
+            return -1;
+        }
+        return 0;
+
+    default:
+        /* LK_TYPE_BOOL, the only other type of a value */
+        if (strops_cmp(word, "true") != 0 && strops_cmp(word, "false") != 0) {
+            cf_error("Bad bool %s", word);
+            return -1;
+        }
+        *(bool *) value = word[0] == 't';
+        return 0;
+    }
 }
 
 /**
@@ -211,6 +243,8 @@ static int cf_process_line(
         return cf_process_sch(argc, argv);
     } else if (0 == strops_cmp("mod", argv[0])) {
         return cf_process_mod(argc, argv);
+    } else if (0 == strops_cmp("var", argv[0])) {
+        return param_define(argc - 1, &argv[1]);
     } else if (0 == strops_cmp("inc", argv[0])) {
         return cf_process_inc(argc, argv);
     }

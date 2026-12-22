@@ -18,6 +18,7 @@
 
 #include "core/link.h"
 #include "core/module.h"
+#include "core/param.h"
 #include "lib/map.h"
 #include "lib/strops.h"
 
@@ -152,7 +153,23 @@ int lk_request(
     void **target)
 {
     lk_request_t *req;
+    param_t *param;
     int dot;
+
+    if (name[0] == '@') {
+        /* A var line comes before its first use, so a parameter resolves at once */
+        param = param_get(&name[1]);
+        if (param == NULL) {
+            log_println("[link error]: Unknown %s", name);
+            return -1;
+        }
+        if (param_get_type(param) != type) {
+            log_println("[link error]: Bad type %s", name);
+            return -1;
+        }
+        *target = param_get_value_ptr(param);
+        return 0;
+    }
 
     for (dot = 0; name[dot] != '\0' && name[dot] != '.'; dot++) {
     }

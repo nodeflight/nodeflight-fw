@@ -26,13 +26,14 @@ The configuration is stored as text, and is intended to be updated without updat
 
 Each line holds one instruction. Words are separated by spaces; a word in double quotes may contain spaces. Arguments are positional. A line holds at most 509 bytes, excluding its newline, and at most 32 words.
 
-| Instruction                       | Description                                                                                                                      |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `per <tag> <peripheral> <res>...` | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
-| `mod <name> <type> <arg>...`      | Loads a module. Arguments in the declaration order of the module type (`MD_ARG_DECL`). `-` as `<name>` gives an unnamed instance |
-| `sch <name> <prio>`               | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
-| `inc <file>`                      | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
-| `# ...`                           | Comment                                                                                                                          |
+| Instruction                               | Description                                                                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
+| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the declaration order of the module type (`MD_ARG_DECL`). `-` as `<name>` gives an unnamed instance |
+| `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
+| `var <name> <type> <value> [<min> <max>]` | Defines a parameter, see [Parameters](#parameters)                                                                               |
+| `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
+| `# ...`                                   | Comment                                                                                                                          |
 
 A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out.
 
@@ -96,12 +97,14 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Prio <n>, 0<=x<8`       | `sch`: priority out of range                                                   |
 | `Dup sch <name>`         | `sch`: schedule `<name>` defined before                                        |
 | `Inc queue full`         | `inc`: 15 files wait in the queue                                              |
-| `Unknown type <type>`    | `mod`: no module type `<type>`                                                 |
+| `Unknown type <type>`    | `mod`: no module type `<type>`; `var`: no parameter type `<type>`              |
 | `Unknown per <tag>`      | `mod`: no `per` line with tag `<tag>`                                          |
 | `Unknown sch <name>`     | `mod`: no `sch` line with name `<name>`                                        |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
+| `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
+| `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
 `[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. A failed resolution logs `[load error]: Cannot connect links` and no schedule starts.
 
@@ -111,6 +114,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Dup source <name>`          | Instance name `<name>` registered before              |
 | `Unknown <module>.<output>`  | No instance `<module>`, or no output `<output>` of it |
 | `Bad type <module>.<output>` | Output type differs from the type of the argument     |
+| `Unknown @<name>`            | No `var` line `<name>` before the `mod` line          |
+| `Bad type @<name>`           | Parameter type differs from the type of the argument  |
 
 ## Links
 
@@ -124,6 +129,27 @@ mod acc int_f fast sum.out
 ```
 
 Links are resolved after every configuration file is read, so a `mod` line may refer to an instance defined further down. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
+
+## Parameters
+
+A `var` line defines a parameter: a named value that modules read like a link, and that can change at run time.
+
+| Type    | `<value>`, `<min>`, `<max>` | Range                                    |
+| ------- | --------------------------- | ---------------------------------------- |
+| `float` | Decimal number              | `<min> <max>`, optional, both or neither |
+| `int`   | Decimal integer, `int32_t`  | `<min> <max>`, optional, both or neither |
+| `bool`  | `true` or `false`           | None                                     |
+
+`<value>` is the initial value. Without `<min> <max>` the range is the limits of the type.
+
+A module argument of type link takes `@<name>` in place of a link name. The module receives a pointer to the value at initialization and reads every later write through it. The parameter type equals the argument type.
+
+```
+var roll_kp float 0.42 0 2
+mod roll_p mul_f fast roll_err.out @roll_kp
+```
+
+`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A value is one word, written in place without synchronization with the schedules. A write checks type and range. No interface writes parameters yet.
 
 ## Log over USB
 

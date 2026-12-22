@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The core: startup, configuration, the registries of interfaces, modules,
-# peripherals, resources and links, the scheduler, logging and the
-# internal disk.
+# peripherals, resources, links and parameters, the scheduler, logging and
+# the internal disk.
 lib.lang.c.mod {
     src = [
         "${cwd}/config.c",
@@ -12,6 +12,7 @@ lib.lang.c.mod {
         "${cwd}/log.c",
         "${cwd}/main.c",
         "${cwd}/module.c",
+        "${cwd}/param.c",
         "${cwd}/peripheral.c",
         "${cwd}/random.c",
         "${cwd}/resource.c",
