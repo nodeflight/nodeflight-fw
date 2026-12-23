@@ -241,35 +241,25 @@ int strops_split_argv(
             return -1;
         }
 
-        /* Is the argument quoted? */
-        if (*in_ptr == '"') {
-            /* Quoted string */
-            in_ptr++;
-
-            /* Copy and unescape argument content */
-            argv[argc++] = out_ptr;
-            while (*in_ptr != '"' && *in_ptr != '\0') {
-                /* TODO: unescape */
+        /* A quote anywhere in a word opens or closes a quoted part, as in a shell: a"b c"d gives "ab cd". An
+         * unterminated quote runs to the end of the string, the newline included. */
+        argv[argc++] = out_ptr;
+        bool quoted = false;
+        while (*in_ptr != '\0') {
+            if (*in_ptr == '"') {
+                quoted = !quoted;
+                in_ptr++;
+            } else if (!quoted && (*in_ptr == ' ' || *in_ptr == '\n')) {
+                break;
+            } else {
                 *(out_ptr++) = *(in_ptr++);
             }
-            if (*in_ptr != '\0') {
-                in_ptr++;
-            }
-            *(out_ptr)++ = '\0';
-        } else {
-            /* Not quited string */
-
-            /* Copy argument content */
-            argv[argc++] = out_ptr;
-            while (*in_ptr != ' ' && *in_ptr != '\n' && *in_ptr != '\0') {
-                *(out_ptr++) = *(in_ptr++);
-            }
-            if (*in_ptr != '\0') {
-                /* Make sure to skip null-byte written by out_ptr on next line, if overlaps */
-                in_ptr++;
-            }
-            *(out_ptr)++ = '\0';
         }
+        if (*in_ptr != '\0') {
+            /* Make sure to skip null-byte written by out_ptr on next line, if overlaps */
+            in_ptr++;
+        }
+        *(out_ptr)++ = '\0';
     }
     argv[argc] = NULL;
     return argc;

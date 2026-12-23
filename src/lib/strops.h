@@ -57,7 +57,7 @@ int strops_get_argc(
     char *const *argv);
 
 /**
- * Splits a line in place into words, separated by spaces; a word in double quotes may contain spaces
+ * Splits a line in place into words, separated by spaces; double quotes anywhere in a word enclose spaces and are dropped, as in a shell
  *
  * @param argv receives the words and a terminating NULL, so it holds max_argc + 1 entries
  * @return number of words, or -1 for a line of more than max_argc words

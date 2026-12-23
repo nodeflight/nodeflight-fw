@@ -24,7 +24,7 @@ No intefaces or modules is created without configuration.
 
 The configuration is stored as text, and is intended to be updated without updating nodeflight.
 
-Each line holds one instruction. Words are separated by spaces; a word in double quotes may contain spaces. Arguments are positional. A line holds at most 509 bytes, excluding its newline, and at most 32 words.
+Each line holds one instruction. Words are separated by spaces. A double quote anywhere in a word encloses spaces and is dropped, as in a shell: `key="a b"` gives the word `key=a b`. A quote without its closing quote runs to the end of the line. Arguments are positional. A line holds at most 509 bytes, excluding its newline, and at most 32 words.
 
 | Instruction                               | Description                                                                                                                      |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

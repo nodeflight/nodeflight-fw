@@ -56,9 +56,10 @@ class DigestError(Exception):
 def split_argv(line):
     """Splits a line into words as strops_split_argv() does.
 
-    Words are separated by spaces only. A word that starts with a double
-    quote runs to the next double quote or to the end of the line, the
-    newline included; a quote inside a word is an ordinary character.
+    Words are separated by spaces only. A double quote anywhere in a word
+    opens or closes a quoted part and is dropped; inside it spaces and
+    newlines belong to the word. An unterminated quote runs to the end of
+    the line, the newline included.
     """
     words = []
     pos = 0
@@ -73,16 +74,17 @@ def split_argv(line):
             break
         if len(words) == NUM_ARGS:
             raise DigestError(f"Words >{NUM_ARGS}")
-        if char(pos) == '"':
+        word = []
+        quoted = False
+        while char(pos) != "\0":
+            if char(pos) == '"':
+                quoted = not quoted
+            elif not quoted and char(pos) in " \n":
+                break
+            else:
+                word.append(char(pos))
             pos += 1
-            start = pos
-            while char(pos) not in '"\0':
-                pos += 1
-        else:
-            start = pos
-            while char(pos) not in " \n\0":
-                pos += 1
-        words.append(line[start:pos])
+        words.append("".join(word))
         # The character that ended the word is skipped, unless it is the end
         if char(pos) != "\0":
             pos += 1

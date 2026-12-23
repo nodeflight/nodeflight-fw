@@ -45,8 +45,8 @@ The words are split as `strops_split_argv()` in `src/lib/strops.c` does:
 
 - Words are separated by spaces (0x20) only. A tab or a carriage return is part of a word.
 - A line ends at its newline. A line holds at most 509 bytes without the newline and at most 32 words.
-- A word that starts with `"` runs to the next `"`, without the quotes, and may contain spaces. Without a closing quote it runs to the end of the line, the newline included. A word that starts after a closing quote, with no space between, is a word of its own: `"a b"c` gives `a b` and `c`.
-- A `"` inside a word is an ordinary character: `key="a b"` gives `key="a` and `b"`.
+- A `"` anywhere in a word opens or closes a quoted part, as in a shell, and is dropped. Spaces inside a quoted part belong to the word: `key="a b"` gives `key=a b`, `a"b c"d` gives `ab cd`, `""` gives an empty word.
+- Without a closing quote the quoted part runs to the end of the line, the newline included.
 
 Examples of lines and their part of the stream:
 
