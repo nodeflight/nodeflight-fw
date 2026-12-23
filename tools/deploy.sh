@@ -41,5 +41,5 @@ $ATFE_DIR/bin/llvm-objcopy -I binary -O ihex \
 # Connect under reset: the flash loader of st-flash faults on the STM32F746 when
 # the firmware is running.
 # TODO: is it possible to use one single write?
-st-flash --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/prog.hex
-st-flash --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/l1conf.hex
+st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/prog.hex
+st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/l1conf.hex
