@@ -23,6 +23,25 @@
 
 #include "platform/platform.h"
 
+/*
+ * The clocks, the same on the F722, F745, F746 and F765: SYSCLK 216 MHz from the main PLL on the HSE, which the
+ * ST-LINK of the NUCLEO boards feeds with its 8 MHz MCO (HSE_VALUE of stm32.pbb) as an external clock, hence the
+ * bypass. VCO input 1 MHz (PLLM 8), VCO 432 MHz (PLLN 432), PLLP 2, PLLQ 9 for 48 MHz. AHB 216 MHz, APB1 54 MHz,
+ * APB2 108 MHz, the maximum (RM0431 rev 5, 5.3.3, page 148; RM0385 rev 9, 5.3.3, page 151). These need the
+ * over-drive mode: without it 45 and 90 MHz (DS11532 rev 9, 6.3.1, table 17, page 109, also the PPRE cautions of
+ * RM0410 rev 5, 5.3.3, page 170). Above 180 MHz the over-drive mode is required, and 210 to 216 MHz at 2.7 to 3.6 V
+ * takes 7 wait states (RM0431 rev 5, 3.3.2, table 5, page 71; RM0385 rev 9, 3.3.2, table 5, page 80; RM0410 rev 5,
+ * 3.3.2, table 7, page 91).
+ */
+#define PLATFORM_LATENCY    LL_FLASH_LATENCY_7
+
+/*
+ * Polls of one clock step before it counts as failed. Each poll takes at least one CPU cycle on the 16 MHz HSI: at
+ * least 65 ms, against a PLL lock time of at most 300 us and an over-drive switch of at most 100 us (DS11853 rev 10,
+ * tables 44 and 23, pages 136 and 111).
+ */
+#define PLATFORM_CLOCK_POLLS (UINT32_C(1) << 20)
+
 static void platform_clock_config(
     void);
 
@@ -32,6 +51,15 @@ void platform_init(
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
 
+    /*
+     * Only the clock of PWR during the clock setup: no peripheral clock may be enabled during the switch to the
+     * over-drive mode (RM0431 rev 5, 4.1.4, page 104; RM0385 rev 9, 4.1.4, page 107; RM0410 rev 5, 4.1.6, page 125)
+     */
+    RCC->APB1ENR = RCC_APB1ENR_PWREN;
+    __DSB();
+
+    platform_clock_config();
+
     /* Enable all peripheral clocks. Current consumption can be optimized later */
     RCC->AHB1ENR = 0xffffffff;
     RCC->AHB2ENR = 0xffffffff;
@@ -40,46 +68,76 @@ void platform_init(
     RCC->APB2ENR = 0xffffffff;
     __DSB();
 
-    platform_clock_config();
-
     LL_RNG_Enable(RNG);
 }
 
+/*
+ * Waits for (*reg & mask) == value, and stops at a breakpoint after PLATFORM_CLOCK_POLLS polls: a missing HSE (no
+ * MCO from the ST-LINK) or a failed PLL or regulator stops here instead of hanging silently. Without a debugger the
+ * breakpoint escalates to a HardFault. A debugger that resumes continues the wait. Not inlined: at -O3 the six inlined
+ * waits take about 100 bytes more.
+ */
+static __attribute__((noinline)) void platform_clock_wait(
+    const volatile uint32_t *reg,
+    uint32_t mask,
+    uint32_t value)
+{
+    uint32_t polls = PLATFORM_CLOCK_POLLS;
+    while ((*reg & mask) != value) {
+        if (--polls == 0) {
+            asm ("bkpt 255");
+        }
+    }
+}
+
+/*
+ * Sets the clocks in the order of the over-drive entry sequence (RM0431 rev 5, 4.1.4, page 104; RM0385 rev 9, 4.1.4,
+ * page 107; RM0410 rev 5, 4.1.6, page 125): PLL on with SYSCLK on HSI, over-drive while the PLL locks, flash wait
+ * states and bus prescalers, wait for the lock, then SYSCLK from the PLL. The wait states are read back before the
+ * switch (RM0431 rev 5, 3.3.2, page 71; RM0385 rev 9, 3.3.2, page 80; RM0410 rev 5, 3.3.2, page 91).
+ */
 static void platform_clock_config(
     void)
 {
-    ErrorStatus status;
-    /*
-     * Configure system clock as:
-     *
-     * HSE - user clock -> 8MHz on nucleo f722ze
-     * /M - 8 -> 1MHz
-     * *N - 432 -> 432MHz
-     * /P - 2 -> 216MHz
-     * /Q - 9 -> 48MHz, for USB and the random number generator
-     *
-     * AHB Prescaler - 1 ->216MHz
-     * APB1 Prescaler - 4 -> 54MHz
-     * APB2 Prescaler - 2 -> 108MHz
-     */
-
-    /* LL_PLL_ConfigSystemClock_HSE leaves PLLQ as is, and enables the PLL, which locks it */
-    LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_8, 432, LL_RCC_PLLQ_DIV_9);
-
-    status = LL_PLL_ConfigSystemClock_HSE(8000000, LL_UTILS_HSEBYPASS_ON, &(LL_UTILS_PLLInitTypeDef) {
-        .PLLM = LL_RCC_PLLM_DIV_8,
-        .PLLN = 432,
-        .PLLP = LL_RCC_PLLP_DIV_2
-    }, &(LL_UTILS_ClkInitTypeDef) {
-        .AHBCLKDivider = LL_RCC_SYSCLK_DIV_1,
-        .APB1CLKDivider = LL_RCC_APB1_DIV_4,
-        .APB2CLKDivider = LL_RCC_APB2_DIV_2
-    });
-
-    if (status != SUCCESS) {
+    /* PLLCFGR and VOS take writes only while the PLL is off: a reset turns it off, a jump from a boot loader may not */
+    if (LL_RCC_PLL_IsReady()) {
         asm ("bkpt 255");
     }
+
+    LL_PWR_SetRegulVoltageScaling(LL_PWR_REGU_VOLTAGE_SCALE1);
+
+    /* HSEBYP is written only while the HSE is off */
+    LL_RCC_HSE_EnableBypass();
+    LL_RCC_HSE_Enable();
+    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY);
+
+    LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_8, 432, LL_RCC_PLLQ_DIV_9);
+    MODIFY_REG(RCC->PLLCFGR, RCC_PLLCFGR_PLLP, LL_RCC_PLLP_DIV_2);
+    LL_RCC_PLL_Enable();
+
+    /* ODSWEN only after ODRDY; the switch stalls the CPU, the PLL keeps locking */
     LL_PWR_EnableOverDriveMode();
+    platform_clock_wait(&PWR->CSR1, PWR_CSR1_ODRDY, PWR_CSR1_ODRDY);
+    LL_PWR_EnableOverDriveSwitching();
+    platform_clock_wait(&PWR->CSR1, PWR_CSR1_ODSWRDY, PWR_CSR1_ODSWRDY);
+
+    /*
+     * No prefetch and no ART accelerator, as before: both work on the ITCM interface only (RM0431 rev 5, 3.3.2,
+     * page 72), and the code runs from 0x08000000, the AXIM interface
+     */
+    LL_FLASH_SetLatency(PLATFORM_LATENCY);
+    platform_clock_wait(&FLASH->ACR, FLASH_ACR_LATENCY, PLATFORM_LATENCY);
+
+    LL_RCC_SetAHBPrescaler(LL_RCC_SYSCLK_DIV_1);
+    LL_RCC_SetAPB1Prescaler(LL_RCC_APB1_DIV_4);
+    LL_RCC_SetAPB2Prescaler(LL_RCC_APB2_DIV_2);
+
+    platform_clock_wait(&RCC->CR, RCC_CR_PLLRDY, RCC_CR_PLLRDY);
+    LL_RCC_SetSysClkSource(LL_RCC_SYS_CLKSOURCE_PLL);
+    platform_clock_wait(&RCC->CFGR, RCC_CFGR_SWS, RCC_CFGR_SWS_PLL);
+
+    /* From the registers and HSE_VALUE: the timers and LL_USART_Init read it */
+    SystemCoreClockUpdate();
 
     /* Keep all timers at HCLK with APB1 and APB2 divided: the timer code
      * calculates its prescalers from SystemCoreClock */
