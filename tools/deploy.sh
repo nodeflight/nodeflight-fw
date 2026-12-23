@@ -24,3 +24,10 @@ ninja "out/$NAME/flash.hex"
 # the firmware is running.
 st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset \
     --format ihex write "out/$NAME/flash.hex"
+
+# The reset of st-flash leaves C_DEBUGEN set in DHCSR and VC_CORERESET in
+# DEMCR, which only a power-on reset clears, so the next software reset
+# halts the core at the reset vector (RM0431 34.10: halt on reset needs
+# both). A hot-plug session ends by writing DHCSR without C_DEBUGEN; its
+# read halts the core for a moment.
+st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --hot-plug read /dev/null 0xe000edf0 4
