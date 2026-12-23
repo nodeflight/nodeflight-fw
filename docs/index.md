@@ -57,7 +57,7 @@ The system is in early stage. Functionality still intended to be added:
 
 ## NFCP - NodeFlight Control Protocol
 
-Configuration and remote control is done via the NFCP protocol. For more information, see [NodeFlight Control Protocol](nfcp.md) documentation.
+Configuration and remote control is done via the NFCP protocol. For more information, see [NFCP specification](nfcp-specification.md).
 
 # Contact
 

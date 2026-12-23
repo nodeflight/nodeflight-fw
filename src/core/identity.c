@@ -23,6 +23,7 @@
 
 #include "tinyprintf.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -84,24 +85,36 @@ void identity_config_line(
 }
 
 /**
- * Moves the load to state with the final digest; false if the load has ended before
+ * Computes the final digest; false if the load has ended before
  */
 static bool identity_load_end(
-    identity_load_state_t state)
+    void)
 {
     if (identity_state != IDENTITY_LOAD_RUNNING) {
         return false;
     }
     /* The digest takes the place of the state it is computed from, which sha256_final() allows */
     sha256_final(&identity_load.ctx, identity_load.done.digest);
-    identity_state = state;
     return true;
+}
+
+/**
+ * Sets the state after the digest and the stop details, which other tasks read once they see the state
+ */
+static void identity_load_publish(
+    identity_load_state_t state)
+{
+    /* A single core: the compiler, not the CPU, could move the stores of the details past the state */
+    atomic_signal_fence(memory_order_release);
+    identity_state = state;
 }
 
 void identity_load_complete(
     void)
 {
-    identity_load_end(IDENTITY_LOAD_COMPLETE);
+    if (identity_load_end()) {
+        identity_load_publish(IDENTITY_LOAD_COMPLETE);
+    }
 }
 
 void identity_load_stop_config(
@@ -109,26 +122,29 @@ void identity_load_stop_config(
     uint32_t line,
     const char *reason)
 {
-    if (identity_load_end(IDENTITY_LOAD_STOP_CONFIG)) {
+    if (identity_load_end()) {
         tfp_snprintf(identity_load.done.u.config.stop.reason, IDENTITY_REASON_SIZE, "%s", reason);
         identity_load.done.u.config.path = path;
         identity_load.done.u.config.line = line;
+        identity_load_publish(IDENTITY_LOAD_STOP_CONFIG);
     }
 }
 
 void identity_load_stop_link(
     const char *reason)
 {
-    if (identity_load_end(IDENTITY_LOAD_STOP_LINK)) {
+    if (identity_load_end()) {
         tfp_snprintf(identity_load.done.u.stage.reason, IDENTITY_REASON_SIZE, "%s", reason);
+        identity_load_publish(IDENTITY_LOAD_STOP_LINK);
     }
 }
 
 void identity_load_stop_clients(
     const char *reason)
 {
-    if (identity_load_end(IDENTITY_LOAD_STOP_CLIENTS)) {
+    if (identity_load_end()) {
         tfp_snprintf(identity_load.done.u.stage.reason, IDENTITY_REASON_SIZE, "%s", reason);
+        identity_load_publish(IDENTITY_LOAD_STOP_CLIENTS);
     }
 }
 

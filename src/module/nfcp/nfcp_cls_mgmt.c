@@ -19,6 +19,7 @@
 #include "module/nfcp/nfcp_cls_mgmt.h"
 #include "module/nfcp/nfcp.h"
 #include "module/nfcp/nfcp_cls_mgmt_pkt.h"
+#include "module/nfcp/nfcp_identity.h"
 
 #include "core/log.h"
 
@@ -132,6 +133,22 @@ void nfcp_cls_mgmt_reset(
     D_PRINTLN("mgmt: reset session");
 }
 
+/**
+ * Writes the session information: version, maximum packet and the identity block
+ *
+ * @return the length, NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN + NFCP_IDENTITY_LEN
+ */
+static int nfcp_cls_mgmt_session_info(
+    uint8_t *dst)
+{
+    int len = nfcp_cls_mgmt_pkt_session_info_pack(dst, NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN,
+        &(const nfcp_cls_mgmt_pkt_session_info_t) {
+        .version = NFCP_VERSION,
+        .max_packet = NFCP_MAX_PACKET_LENGTH
+    });
+    return len + nfcp_identity_pack(&dst[len]);
+}
+
 nfcp_op_status_t nfcp_cls_op_session_id(
     nfcp_t *nfcp,
     void *cls_storage,
@@ -141,44 +158,29 @@ nfcp_op_status_t nfcp_cls_op_session_id(
     int length)
 {
     nfcp_cls_mgmt_t *mgmt = cls_storage;
-    bool send_version;
+    bool is_new;
     nfcp_cls_mgmt_pkt_session_id_req_t req;
     if (length != NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN || !is_call
         || nfcp_cls_mgmt_pkt_session_id_req_unpack(&req, payload, length) < 0) {
         return NFCP_OP_STATUS_ERROR;
     }
 
-    uint32_t pkt_session_id = req.session_id;
-    if (pkt_session_id == NFCP_SESSION_ID_NONE) {
-        return NFCP_OP_STATUS_ERROR;
-    }
-
-    if (mgmt->session_id != pkt_session_id) {
-        /* Reset session if not already reset */
-        if (mgmt->session_id != NFCP_SESSION_ID_NONE) {
-            nfcp_reset(nfcp);
-        }
-        /* Store session id */
-        mgmt->session_id = pkt_session_id;
-
-        /* Response with version */
+    /*
+     * Another ID, 0 included, ends the session. The reset sends the abort sequence before the reply, also when no
+     * session was open, so a host that opened the port on stale bytes gets the reply intact.
+     */
+    is_new = mgmt->session_id != req.session_id;
+    if (is_new) {
+        nfcp_reset(nfcp);
+        mgmt->session_id = req.session_id;
         D_PRINTLN("mgmt: new session");
-
-        send_version = true;
-    } else {
-        /* Response with empty */
-        D_PRINTLN("mgmt: refresh session");
-        send_version = false;
     }
 
     if (0 == nfcp_tx_take(nfcp)) {
         int resp_len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_SESSION_ID, true, true, seq_nr);
-        if (send_version) {
-            const char version_tag[] = "NodeFlight test";
-            const char *cur;
-            for (cur = version_tag; *cur; cur++) {
-                nfcp->tx_buffer[resp_len++] = (uint8_t) *cur;
-            }
+        /* A refresh and an end get an empty reply */
+        if (is_new && req.session_id != NFCP_SESSION_ID_NONE) {
+            resp_len += nfcp_cls_mgmt_session_info(&nfcp->tx_buffer[resp_len]);
         }
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
         nfcp_tx_give(nfcp);

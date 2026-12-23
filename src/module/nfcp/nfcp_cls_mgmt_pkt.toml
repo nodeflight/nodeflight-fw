@@ -1,15 +1,28 @@
-# Payloads of the class MGMT, see docs/nfcp.md. Strings at the end of a
-# packet are written by hand after the packed part, in nfcp_cls_mgmt.c.
+# Payloads of the class MGMT, see docs/nfcp-specification.md, section 7.1.
+# Strings at the end of a packet are written by hand after the packed part,
+# in nfcp_cls_mgmt.c.
 
 generate = ["struct", "pack", "unpack", "length"]
 
-# The request of SESSION_ID. The response is the firmware string for a new
-# session, empty for a refresh of the current one.
+# The request of SESSION_ID. The response is the session information for a
+# new session, empty for a refresh or an end.
 [struct.session_id_req]
 name = "nfcp_cls_mgmt_pkt_session_id_req"
 field = [
     # Chosen by the host; 0 is no session
     { name = "session_id", bytes = 4, type = "uint" },
+]
+
+# The response of SESSION_ID that opens a session, up to the identity
+# block, which follows it (nfcp_identity.c, struct identity of
+# nfcp_pkt.toml)
+[struct.session_info]
+name = "nfcp_cls_mgmt_pkt_session_info"
+field = [
+    # Protocol version
+    { name = "version", bytes = 1, type = "uint" },
+    # Largest packet, header and payload, the device sends and receives
+    { name = "max_packet", bytes = 2, type = "uint" },
 ]
 
 # The start of LOG_MESSAGE; the task name, a tab and the message follow it,

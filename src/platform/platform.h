@@ -20,6 +20,9 @@
 
 #include <stdint.h>
 
+/* Largest unique ID of a chip, in bytes */
+#define PLATFORM_CHIP_ID_MAX 32
+
 /**
  * Initialize platform
  *
@@ -35,3 +38,11 @@ void platform_init(
  */
 uint32_t platform_random_get(
     void);
+
+/**
+ * Returns the length of the unique ID of the chip, at most PLATFORM_CHIP_ID_MAX, and points id at it
+ *
+ * 0 on a platform without one, with id still valid for memcpy() of 0 bytes.
+ */
+uint8_t platform_get_chip_id(
+    const uint8_t **id);

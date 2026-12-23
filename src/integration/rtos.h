@@ -281,6 +281,17 @@ static inline rtos_tick_t rtos_ms_to_ticks(
 }
 
 /**
+ * Converts ticks to milliseconds, modulo 2^32
+ */
+static inline uint32_t rtos_ticks_to_ms(
+    rtos_tick_t ticks)
+{
+    /* A tick rate that does not divide 1000 would need a 64-bit division here */
+    _Static_assert(1000 % configTICK_RATE_HZ == 0, "configTICK_RATE_HZ must divide 1000");
+    return (uint32_t) ticks * (1000u / configTICK_RATE_HZ);
+}
+
+/**
  * Blocks the calling task for a number of ticks
  */
 static inline void rtos_delay(

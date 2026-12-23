@@ -1,0 +1,68 @@
+# Payloads of the class STATE, see docs/nfcp-specification.md, section 7.5.
+# Every response starts with the status byte; a response other than OK is
+# the status byte alone.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# A response of the status byte alone: an error, or the start of the
+# GET_IDENTITY response, which the identity block follows
+[struct.status]
+name = "nfcp_cls_state_pkt_status"
+field = [
+    # nfcp_status_t
+    { name = "status", bytes = 1, type = "uint" },
+]
+
+# The response of GET_LOAD
+[struct.load_resp]
+name = "nfcp_cls_state_pkt_load_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # identity_load_state_t
+    { name = "state", bytes = 1, type = "uint" },
+    # Line of a stop at a configuration line, from 1; else 0
+    { name = "line", bytes = 4, type = "uint" },
+    # Stopped: the path (empty unless stopped at a line), 0x00, the reason.
+    # Else empty.
+    { name = "text", type = "str" },
+]
+
+# The response of GET_HEALTH
+[struct.health_resp]
+name = "nfcp_cls_state_pkt_health_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # Wraps after 2^32 ms
+    { name = "uptime_ms", bytes = 4, type = "uint" },
+    { name = "heap_size", bytes = 4, type = "uint" },
+    { name = "heap_used", bytes = 4, type = "uint" },
+]
+
+# The request of GET_SCHEDULE
+[struct.schedule_req]
+name = "nfcp_cls_state_pkt_schedule_req"
+field = [
+    { name = "index", bytes = 2, type = "uint" },
+]
+
+# The response of GET_SCHEDULE, sc_timing_t
+[struct.schedule_resp]
+name = "nfcp_cls_state_pkt_schedule_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "count", bytes = 2, type = "uint" },
+    { name = "runs", bytes = 4, type = "uint" },
+    { name = "period_last_us", bytes = 4, type = "uint" },
+    { name = "period_max_us", bytes = 4, type = "uint" },
+    { name = "exec_last_us", bytes = 4, type = "uint" },
+    { name = "exec_max_us", bytes = 4, type = "uint" },
+    { name = "name", type = "str" },
+]
+
+# The response of GET_CHIP_ID
+[struct.chip_id_resp]
+name = "nfcp_cls_state_pkt_chip_id_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "id", type = "data" },
+]

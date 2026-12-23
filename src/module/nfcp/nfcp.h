@@ -25,11 +25,33 @@
 
 #include "module/nfcp/nfcp_pkt.h"
 
-#define NFCP_MAX_PACKET_LENGTH        128
-/* Add 16bit CRC + frame delimiter */
-#define NFCP_PACKET_BUFFER_SIZE       (NFCP_MAX_PACKET_LENGTH * 2 + 3)
+/* Protocol version of docs/nfcp-specification.md */
+#define NFCP_VERSION                  1
 
-#define NFCP_MAX_CLASSES              4
+#define NFCP_MAX_PACKET_LENGTH        128
+/* The frame of a full packet: the CRC appended, every byte escaped, then the frame delimiter */
+#define NFCP_PACKET_BUFFER_SIZE       ((NFCP_MAX_PACKET_LENGTH + 2) * 2 + 1)
+
+#define NFCP_MAX_CLASSES              5
+
+/* The status byte that starts every response of the classes from FILE on, section 6 of the specification */
+typedef enum nfcp_status_s {
+    NFCP_STATUS_OK = 0,
+    NFCP_STATUS_INVALID = 1,
+    NFCP_STATUS_NOT_FOUND = 2,
+    NFCP_STATUS_EXISTS = 3,
+    NFCP_STATUS_READ_ONLY = 4,
+    NFCP_STATUS_DENIED = 5,
+    NFCP_STATUS_BUSY = 6,
+    NFCP_STATUS_NOT_OPEN = 7,
+    NFCP_STATUS_RANGE = 8,
+    NFCP_STATUS_TYPE = 9,
+    NFCP_STATUS_CHECKSUM = 10,
+    NFCP_STATUS_IO = 11,
+    NFCP_STATUS_FULL = 12,
+    NFCP_STATUS_NO_SESSION = 13,
+    NFCP_STATUS_BLOCKED = 14
+} nfcp_status_t;
 
 typedef struct nfcp_s nfcp_t;
 typedef struct nfcp_operation_s nfcp_operation_t;

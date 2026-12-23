@@ -18,8 +18,25 @@
 
 #pragma once
 
+#include <stdint.h>
+
 typedef struct sc_s sc_t;
 typedef struct sc_client_s sc_client_t;
+typedef struct sc_timing_s sc_timing_t;
+
+/*
+ * Timing of a schedule, from sc_enable() on; durations in microseconds. A period needs two runs, an execution time
+ * one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71 minutes) or more wraps.
+ */
+struct sc_timing_s {
+    uint32_t runs;
+    /* Between the starts of the last two runs */
+    uint32_t period_last_us;
+    uint32_t period_max_us;
+    /* Of all clients of a run */
+    uint32_t exec_last_us;
+    uint32_t exec_max_us;
+};
 
 typedef enum sc_dir_s {
     SC_DIR_IN,
@@ -60,11 +77,36 @@ sc_t *sc_get(
     const char *name);
 
 /**
- * Logs one line per schedule: runs, and last and maximum of period and execution time in microseconds
+ * Returns the number of schedules
+ */
+uint16_t sc_get_count(
+    void);
+
+/**
+ * Returns the schedule at index, from 0, or NULL at or after sc_get_count()
  *
- * Execution time spans all clients of a run, period the starts of two runs. Figures count from sc_enable(), and the
- * maximum is never reset. "-" marks a figure without a value: the period needs two runs. A duration of 2^32 us
- * (about 71 minutes) or more wraps.
+ * The order changes only while the configuration defines schedules.
+ */
+sc_t *sc_get_by_index(
+    uint16_t index);
+
+/**
+ * Returns the name of a schedule
+ */
+const char *sc_get_name(
+    const sc_t *sched);
+
+/**
+ * Copies the timing of a schedule, consistent within one run
+ */
+void sc_get_timing(
+    const sc_t *sched,
+    sc_timing_t *timing);
+
+/**
+ * Logs one line per schedule: the figures of sc_timing_t
+ *
+ * "-" marks a figure without a value.
  */
 void sc_log_timing(
     void);

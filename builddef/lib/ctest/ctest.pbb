@@ -9,14 +9,15 @@
 #              A failing test writes no stamp, so it fails the build.
 #
 # The programs are compiled with the compiler, flags and include directories
-# of the target (`c.cmd_cc`, `c.cflags`, `c.inc`), so a test only makes sense
-# on the native target: modules gate it on config.arch.
+# of the target (`c.cmd_cc`, `c.cflags`, `c.inc`), after the generated headers
+# (`c.extra_deps`), so a test only makes sense on the native target: modules
+# gate it on config.arch.
 let
     script = "${cwd}/ctest.sh";
 
     tmpl_test = |self|
     let
-        { cmd_cc, cflags, inc, ... } = self.c;
+        { cmd_cc, cflags, inc, extra_deps, ... } = self.c;
         include_args = [ |inc_dir| "-I${inc_dir}" for inc ];
         rule_build = pb.rule (|{ input, output, ... }| {
             command = [cmd_cc, "-o", output, input,] ++ cflags ++ include_args;
@@ -32,6 +33,8 @@ let
         input = rule_build {
             input = test.src;
             output = dir / test.name;
+            # Generated headers, such as the packet codecs of structpack
+            deps = extra_deps;
         };
         output = dir / "${test.name}.ok";
         deps = [script,];

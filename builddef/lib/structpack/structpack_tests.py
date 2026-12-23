@@ -89,6 +89,17 @@ class TestLayout(unittest.TestCase):
         st = struct('{ name = "a", bits = 9, type = "uint" }')
         self.assertEqual(st.length, 2)
 
+    def test_tail_starts_at_byte_and_is_not_counted(self):
+        st = struct(
+            '{ name = "a", bits = 3, type = "uint" },'
+            '{ name = "t", type = "str" },'
+        )
+        self.assertEqual(st.length, 1)
+        self.assertEqual([t.name for t in st.tail], ["t"])
+
+    def test_no_tail(self):
+        self.assertEqual(struct('{ name = "a", bits = 8, type = "uint" }').tail, [])
+
     def test_pad_variants(self):
         # Bit offset of the field after the pad, when the pad starts at bit 1
         cases = {
@@ -128,6 +139,21 @@ class TestValidation(unittest.TestCase):
     def test_field_needs_exactly_one_size(self):
         self.assertInvalid('{ name = "a", type = "uint" }', "bits/bytes")
         self.assertInvalid('{ name = "a", bits = 8, bytes = 1, type = "uint" }', "bits/bytes")
+
+    def test_tail_must_be_last(self):
+        self.assertInvalid(
+            '{ name = "t", type = "str" }, { name = "a", bits = 8, type = "uint" }',
+            "struct s, field a: after tail field t",
+        )
+        self.assertInvalid('{ name = "t", type = "data" }, { type = "pad", bits = 8 }', "after tail field t")
+        self.assertInvalid('{ name = "t", type = "str" }, { name = "u", type = "str" }', "after tail field t")
+
+    def test_tail_takes_no_size(self):
+        self.assertInvalid('{ name = "t", bytes = 4, type = "str" }', "field t: tail takes no bits/bytes")
+
+    def test_float_needs_32_bits(self):
+        self.assertInvalid('{ name = "f", bytes = 8, type = "float" }', "field f: float needs 32 bits")
+        self.assertInvalid('{ name = "f", bits = 16, type = "float" }', "float needs 32 bits")
 
     def test_unknown_type(self):
         self.assertInvalid('{ name = "a", bits = 8, type = "unit" }', "unknown type")
@@ -202,6 +228,34 @@ class TestGenerate(unittest.TestCase):
     def test_no_inttypes_without_log(self):
         out = generate(f'[struct.x]\nname = "x"\nfield = {self.FIELDS}')
         self.assertNotIn("inttypes", out)
+        self.assertNotIn("string.h", out)
+
+    def test_bytes_one_memcpy(self):
+        out = generate(
+            """
+            generate = ["pack", "unpack"]
+            [struct.x]
+            name = "x"
+            field = [{ name = "a", bits = 8, type = "uint" }, { name = "id", bytes = 20, type = "bytes" }]
+            """
+        )
+        self.assertIn("#include <string.h>", out)
+        self.assertIn("memcpy(&dst[1], src->id, 20);", out)
+        self.assertIn("memcpy(dst->id, &src[1], 20);", out)
+        self.assertNotIn("dst[2] =", out)
+
+    def test_tail_has_no_set_get(self):
+        out = generate(
+            """
+            generate = ["struct", "set", "get"]
+            [struct.x]
+            name = "x"
+            field = [{ name = "a", bits = 8, type = "uint" }, { name = "t", type = "str" }]
+            """
+        )
+        self.assertIn("x_set_a (", out)
+        self.assertNotIn("x_set_t", out)
+        self.assertNotIn("x_get_t", out)
 
 
 class TestCommandLine(unittest.TestCase):
@@ -453,6 +507,190 @@ class TestGeneratedC(unittest.TestCase):
             CHECK(strcmp(name, "yo") == 0);
         """)
 
+    INT_TOML = """
+        generate = ["struct", "pack", "unpack", "set", "get", "length"]
+        [struct.i]
+        name = "i"
+        field = [
+            { name = "n4", bits = 4, type = "int" },
+            { name = "n12", bits = 12, type = "int" },
+            { name = "n32", bytes = 4, type = "int" },
+            { name = "n64", bytes = 8, type = "int" },
+            { name = "f", bytes = 4, type = "float" },
+        ]
+    """
+
+    def test_int_float_pack_unpack(self):
+        self.run_c(self.INT_TOML, """
+            i_t v = {.n4 = -8, .n12 = -2, .n32 = -7, .n64 = -2, .f = 1.5f};
+            static const uint8_t exp[18] = {0x8f, 0xfe, 0xff, 0xff, 0xff, 0xf9,
+                                            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+                                            0x3f, 0xc0, 0x00, 0x00};
+            uint8_t buf[18];
+            i_t w;
+            CHECK(I_LEN == 18);
+            CHECK(i_pack(buf, sizeof buf, &v) == 18);
+            CHECK(memcmp(buf, exp, 18) == 0);
+            memset(&w, 0x55, sizeof w);
+            CHECK(i_unpack(&w, exp, 18) == 18);
+            CHECK(w.n4 == -8 && w.n12 == -2 && w.n32 == -7 && w.n64 == -2 && w.f == 1.5f);
+            CHECK(sizeof w.n4 == 1 && sizeof w.n12 == 2 && sizeof w.n32 == 4 && sizeof w.n64 == 8);
+        """)
+
+    def test_int_limits_and_sign_extension(self):
+        self.run_c(self.INT_TOML, """
+            i_t v = {.n4 = 7, .n12 = 2047, .n32 = INT32_MIN, .n64 = INT64_MAX, .f = -0.0f};
+            uint8_t buf[18];
+            i_t w;
+            i_pack(buf, sizeof buf, &v);
+            CHECK(buf[0] == 0x77 && buf[1] == 0xff);
+            CHECK(buf[2] == 0x80 && buf[3] == 0 && buf[4] == 0 && buf[5] == 0);
+            CHECK(buf[6] == 0x7f && buf[13] == 0xff);
+            CHECK(buf[14] == 0x80 && buf[15] == 0 && buf[16] == 0 && buf[17] == 0);
+            i_unpack(&w, buf, 18);
+            CHECK(w.n4 == 7 && w.n12 == 2047 && w.n32 == INT32_MIN && w.n64 == INT64_MAX);
+
+            /* Out of range values keep their low bits */
+            v.n12 = 0x1801;
+            i_pack(buf, sizeof buf, &v);
+            i_unpack(&w, buf, 18);
+            CHECK(w.n12 == -2047);
+        """)
+
+    def test_int_float_set_get(self):
+        self.run_c(self.INT_TOML, """
+            uint8_t buf[18];
+            memset(buf, 0, sizeof buf);
+            i_set_n12(buf, -1);
+            CHECK(buf[0] == 0x0f && buf[1] == 0xff && buf[2] == 0);
+            CHECK(i_get_n12(buf) == -1);
+            CHECK(i_get_n4(buf) == 0);
+            i_set_f(buf, -7.25f);
+            CHECK(buf[14] == 0xc0 && buf[15] == 0xe8 && buf[16] == 0 && buf[17] == 0);
+            CHECK(i_get_f(buf) == -7.25f);
+        """)
+
+    BYTES_TOML = """
+        generate = ["struct", "pack", "unpack", "set", "get", "length"]
+        [struct.b]
+        name = "b"
+        field = [
+            { name = "a", bits = 8, type = "uint" },
+            { name = "id", bytes = 4, type = "bytes" },
+            { name = "z", bits = 8, type = "uint" },
+        ]
+    """
+
+    def test_bytes_pack_unpack_set_get(self):
+        self.run_c(self.BYTES_TOML, """
+            b_t v = {.a = 0xaa, .id = {1, 2, 3, 4}, .z = 0xbb};
+            static const uint8_t exp[6] = {0xaa, 1, 2, 3, 4, 0xbb};
+            uint8_t buf[6];
+            uint8_t id[4];
+            b_t w;
+            CHECK(b_pack(buf, sizeof buf, &v) == 6);
+            CHECK(memcmp(buf, exp, 6) == 0);
+            CHECK(b_unpack(&w, exp, 6) == 6);
+            CHECK(memcmp(&w, &v, sizeof w) == 0);
+            b_set_id(buf, (const uint8_t[4]){9, 8, 7, 6});
+            CHECK(buf[0] == 0xaa && buf[1] == 9 && buf[4] == 6 && buf[5] == 0xbb);
+            b_get_id(id, buf);
+            CHECK(id[0] == 9 && id[3] == 6);
+        """)
+
+    TAIL_TOML = """
+        generate = ["struct", "pack", "unpack", "length", "log"]
+        logfunc = "test_log"
+        includes = ["test_log.h"]
+        [struct.t]
+        name = "t"
+        field = [
+            { name = "st", bits = 8, type = "uint" },
+            { name = "line", bytes = 2, type = "uint" },
+            { name = "text", type = "str" },
+        ]
+        [struct.d]
+        name = "d"
+        field = [
+            { name = "st", bits = 8, type = "uint" },
+            { name = "id", type = "data" },
+        ]
+        [struct.e]
+        name = "e"
+        field = [
+            { name = "name", type = "str" },
+        ]
+    """
+
+    def test_tail_pack(self):
+        self.run_c(self.TAIL_TOML, """
+            t_t v = {.st = 1, .line = 0x0102, .text = "abc", .text_len = 3};
+            uint8_t buf[8];
+            memset(buf, 0xee, sizeof buf);
+            CHECK(T_LEN == 3);
+            CHECK(t_pack(buf, sizeof buf, &v) == 6);
+            static const uint8_t exp[7] = {1, 1, 2, 'a', 'b', 'c', 0xee};
+            CHECK(memcmp(buf, exp, 7) == 0);
+            /* Exactly full, then one byte too many */
+            CHECK(t_pack(buf, 6, &v) == 6);
+            CHECK(t_pack(buf, 5, &v) == -1);
+            /* Without a tail, the fixed part */
+            v.text_len = 0;
+            CHECK(t_pack(buf, 3, &v) == 3);
+            CHECK(t_pack(buf, 2, &v) == -1);
+        """)
+
+    def test_tail_pack_in_place(self):
+        self.run_c(self.TAIL_TOML, """
+            uint8_t buf[8];
+            memcpy(&buf[T_LEN], "xyz", 3);
+            t_t v = {.st = 2, .line = 3, .text = (const char *) &buf[T_LEN], .text_len = 3};
+            CHECK(t_pack(buf, sizeof buf, &v) == 6);
+            static const uint8_t exp[6] = {2, 0, 3, 'x', 'y', 'z'};
+            CHECK(memcmp(buf, exp, 6) == 0);
+        """)
+
+    def test_tail_unpack(self):
+        self.run_c(self.TAIL_TOML, """
+            static const uint8_t pkt[6] = {7, 0, 9, 'a', 0, 'b'};
+            t_t v;
+            d_t w;
+            e_t x;
+            CHECK(t_unpack(&v, pkt, 6) == 6);
+            CHECK(v.st == 7 && v.line == 9);
+            CHECK(v.text == (const char *) &pkt[3] && v.text_len == 3);
+            CHECK(t_unpack(&v, pkt, 3) == 3);
+            CHECK(v.text_len == 0);
+            CHECK(t_unpack(&v, pkt, 2) == -1);
+            CHECK(d_unpack(&w, pkt, 6) == 6);
+            CHECK(w.st == 7 && w.id == &pkt[1] && w.id_len == 5);
+            CHECK(E_LEN == 0);
+            CHECK(e_unpack(&x, pkt, 6) == 6);
+            CHECK(x.name == (const char *) pkt && x.name_len == 6);
+            CHECK(e_unpack(&x, pkt, 0) == 0 && x.name_len == 0);
+        """)
+
+    def test_tail_unpack_too_long(self):
+        self.run_c(self.TAIL_TOML, """
+            static uint8_t big[65536 + 3];
+            t_t v;
+            CHECK(t_unpack(&v, big, 65535 + 3) == 65535 + 3);
+            CHECK(v.text_len == 65535);
+            CHECK(t_unpack(&v, big, 65536 + 3) == -1);
+        """)
+
+    def test_tail_log(self):
+        out = self.run_c(self.TAIL_TOML, """
+            t_t v = {.st = 1, .line = 2, .text = "hello world", .text_len = 5};
+            d_t w = {.st = 3, .id = (const uint8_t *) "x", .id_len = 1};
+            t_log(&v);
+            d_log(&w);
+        """)
+        self.assertEqual(
+            out.splitlines()[:4],
+            ["st         = 0x01", "line       = 0x0002", "text       = hello", "st         = 0x03"],
+        )
+
     def test_log_formats(self):
         out = self.run_c("""
             generate = ["struct", "log"]
@@ -467,13 +705,15 @@ class TestGeneratedC(unittest.TestCase):
                 { name = "a64", bits = 64, type = "uint" },
                 { name = "s", bytes = 4, type = "string" },
                 { name = "tail", bits = 8, type = "uint" },
+                { name = "i", bits = 12, type = "int" },
+                { name = "f", bytes = 4, type = "float" },
             ]
         """, """
-            l_t v = {0x12, 0x3456, 0x789abcde, 0x0123456789abcdefull, "abcd", 0x7f};
+            l_t v = {0x12, 0x3456, 0x789abcde, 0x0123456789abcdefull, "abcd", 0x7f, -5, 1.0f};
             l_log(&v);
         """)
         self.assertEqual(
-            out.splitlines()[:6],
+            out.splitlines(),
             [
                 "a8         = 0x12",
                 "a16        = 0x3456",
@@ -481,6 +721,8 @@ class TestGeneratedC(unittest.TestCase):
                 "a64        = 0x0123456789abcdef",
                 "s          = abcd",
                 "tail       = 0x7f",
+                "i          = -5",
+                "fails=0",
             ],
         )
 

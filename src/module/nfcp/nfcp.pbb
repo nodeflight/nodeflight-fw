@@ -1,12 +1,39 @@
-|{ cwd, include, ... } { lib, ... }|
+|{ cwd, include, ... } { lib, srcdir, ... }|
 # NFCP, the protocol to a host: the transport and its classes for
-# capabilities and management.
+# management, capabilities and state. The native build runs the test of the
+# example packets of docs/nfcp-specification.md (test/nfcp_test.c).
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/nfcp.c", "${cwd}/nfcp_cls_cap.c", "${cwd}/nfcp_cls_mgmt.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.kdl",]; },
-    # Packet layouts, see the .toml files; strings at the end of a packet are
-    # written by hand after the packed part
-    lib.lang.sp.mod {
-        src = ["${cwd}/nfcp_pkt.toml", "${cwd}/nfcp_cls_cap_pkt.toml", "${cwd}/nfcp_cls_mgmt_pkt.toml",];
+    lib.lang.c.mod {
+        src = [
+            "${cwd}/nfcp.c",
+            "${cwd}/nfcp_cls_cap.c",
+            "${cwd}/nfcp_cls_mgmt.c",
+            "${cwd}/nfcp_cls_state.c",
+            "${cwd}/nfcp_frame.c",
+            "${cwd}/nfcp_identity.c",
+        ];
     },
+    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.kdl",]; },
+    # Packet layouts, see the .toml files; in MGMT and CAP, strings at the
+    # end of a packet are written by hand after the packed part
+    lib.lang.sp.mod {
+        src = [
+            "${cwd}/nfcp_pkt.toml",
+            "${cwd}/nfcp_cls_cap_pkt.toml",
+            "${cwd}/nfcp_cls_mgmt_pkt.toml",
+            "${cwd}/nfcp_cls_state_pkt.toml",
+        ];
+    },
+    (lib.gate (|self| self.config.arch == "native") (lib.lang.ctest.mod {
+        name = "nfcp_test";
+        # The class STATE runs on stubs of its data sources, in the test
+        src = [
+            "${cwd}/test/nfcp_test.c",
+            "${cwd}/nfcp_frame.c",
+            "${cwd}/nfcp_cls_state.c",
+            "${cwd}/nfcp_identity.c",
+            "${srcdir}/lib/crc.c",
+            "${srcdir}/lib/hdlc.c",
+        ];
+    })),
 ]

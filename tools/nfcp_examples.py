@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Generates the example packets of docs/nfcp-specification.md: unframed, with CRC, and framed.
+
+Independent of the firmware sources: CRC, stuffing and layouts follow the specification text.
+Usage: tools/nfcp_examples.py [--c]   (--c prints C arrays for the native test)
+"""
+
+import hashlib
+import struct
+import sys
+import zlib
+
+FLAG, ESC = 0x7E, 0x7D
+STUFFED = (0x7E, 0x7D, 0x17, 0x19)
+
+
+def crc16(data):
+    crc = 0
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
+            crc &= 0xFFFF
+    return crc
+
+
+def with_crc(pkt):
+    c = crc16(pkt)
+    return pkt + bytes([c >> 8, c & 0xFF])
+
+
+def stuff(data):
+    out = bytearray()
+    for b in data:
+        if b in STUFFED:
+            out += bytes([ESC, b ^ 0x20])
+        else:
+            out.append(b)
+    out.append(FLAG)
+    return bytes(out)
+
+
+def frame(pkt):
+    return stuff(with_crc(pkt))
+
+
+def hdr(cls, op, seq=None, resp=False):
+    if seq is None:
+        return bytes([cls << 2, op])
+    return bytes([cls << 2 | 2 | (1 if resp else 0), op, seq])
+
+
+MGMT, CAP, FILE, MONITOR, STATE, PARAM, SIM = range(7)
+
+SESSION = 0x1234ABCD
+BUILD_ID = bytes(range(0x10, 0x24))  # 20 bytes
+COMMIT = bytes.fromhex("e9b8b8853e578bbf5937cb75c483d05789c315a1")
+CONFIG_DIGEST = hashlib.sha256(b"per console host_stdio\n").digest()
+
+
+def identity_block(load_state=1, flags=0x01, build_id=BUILD_ID, commit=COMMIT, cfg=CONFIG_DIGEST, par=bytes(32)):
+    return (bytes([load_state, flags, len(build_id)]) + build_id.ljust(20, b"\0") + commit + cfg + par)
+
+
+def param_digest(params):
+    """params: list of (name, type, value bytes)"""
+    h = hashlib.sha256()
+    for name, typ, val in sorted(params, key=lambda p: p[0].encode()):
+        h.update(name.encode() + b"\0" + bytes([typ]) + val)
+    return h.digest()
+
+
+u8 = lambda v: struct.pack(">B", v)
+u16 = lambda v: struct.pack(">H", v)
+u32 = lambda v: struct.pack(">I", v)
+i32 = lambda v: struct.pack(">i", v)
+f32 = lambda v: struct.pack(">f", v)
+
+boot_chunk = b"per ser_usb usb_vcp\nmod - nfcp ser_usb\n"
+
+EXAMPLES = [
+    ("session_req", "MGMT SESSION_ID request, seq 1, session 0x1234abcd",
+     hdr(MGMT, 0, 1) + u32(SESSION)),
+    ("session_resp", "MGMT SESSION_ID response, first reply of the session",
+     hdr(MGMT, 0, 1, True) + u8(1) + u16(128) + identity_block()),
+    ("session_refresh_req", "MGMT SESSION_ID request, seq 2, same session",
+     hdr(MGMT, 0, 2) + u32(SESSION)),
+    ("session_refresh_resp", "MGMT SESSION_ID response, refresh",
+     hdr(MGMT, 0, 2, True)),
+    ("session_close_req", "MGMT SESSION_ID request, seq 3, session 0 (close)",
+     hdr(MGMT, 0, 3) + u32(0)),
+    ("session_close_resp", "MGMT SESSION_ID response, close",
+     hdr(MGMT, 0, 3, True)),
+    ("log_message", "MGMT LOG_MESSAGE information packet",
+     hdr(MGMT, 1) + u8(0) + b"main\tload: complete"),
+    ("invalid_class_req", "Request of class 63, op 0, seq 4",
+     hdr(63, 0, 4)),
+    ("invalid_class", "MGMT INVALID_CLASS information packet, the answer to it",
+     hdr(MGMT, 2) + hdr(63, 0, 4)),
+    ("cap_info_req", "CAP GET_INFO request, seq 5",
+     hdr(CAP, 0, 5)),
+    ("cap_info_resp", "CAP GET_INFO response",
+     hdr(CAP, 0, 5, True) + u16(162) + u16(191) + u16(15) + u16(216) + b"nodeflight-stm32f722xe"),
+    ("cap_module_req", "CAP GET_MODULE request, seq 6, module 2, field 1 (argument), index 0",
+     hdr(CAP, 3, 6) + u16(2) + u8(1) + u16(0)),
+    ("cap_module_resp", "CAP GET_MODULE response: argument `serial` of `fport`, normal, peripheral of type serial",
+     hdr(CAP, 3, 6, True) + u16(2) + u8(1) + u16(0) + u8(0) + u8(0) + u8(2) + b"serial"),
+    ("state_load_req", "STATE GET_LOAD request, seq 7",
+     hdr(STATE, 1, 7)),
+    ("state_load_resp", "STATE GET_LOAD response: stopped at /ext/nf/main.cfg:12",
+     hdr(STATE, 1, 7, True) + u8(0) + u8(2) + u32(12) + b"/ext/nf/main.cfg\0Unknown type foo"),
+    ("state_sched_req", "STATE GET_SCHEDULE request, seq 8, index 0",
+     hdr(STATE, 3, 8) + u16(0)),
+    ("state_sched_resp", "STATE GET_SCHEDULE response: schedule `ctrl`",
+     hdr(STATE, 3, 8, True) + u8(0) + u16(1) + u32(4000) + u32(1000) + u32(1012) + u32(37) + u32(52) + b"ctrl"),
+    ("file_open_req", "FILE OPEN request, seq 9, read /int/boot.cfg",
+     hdr(FILE, 2, 9) + u8(0) + b"/int/boot.cfg"),
+    ("file_open_resp", "FILE OPEN response: 39 bytes",
+     hdr(FILE, 2, 9, True) + u8(0) + u32(len(boot_chunk))),
+    ("file_read_req", "FILE READ request, seq 10, offset 0, length 112",
+     hdr(FILE, 3, 10) + u32(0) + u16(112)),
+    ("file_read_resp", "FILE READ response: 39 bytes, the end of the file",
+     hdr(FILE, 3, 10, True) + u8(0) + u32(zlib.crc32(boot_chunk)) + boot_chunk),
+    ("file_write_req", "FILE WRITE request, seq 11, offset 0, data `sch ctrl 1\\n`",
+     hdr(FILE, 4, 11) + u32(0) + u32(zlib.crc32(b"sch ctrl 1\n")) + b"sch ctrl 1\n"),
+    ("file_write_resp", "FILE WRITE response",
+     hdr(FILE, 4, 11, True) + u8(0)),
+    ("file_rename_req", "FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.cfg, replacing it",
+     hdr(FILE, 6, 12) + u8(1) + b"/ext/nf/main.tmp\0/ext/nf/main.cfg"),
+    ("file_open_ro_req", "FILE OPEN request, seq 13, write /int/boot.cfg",
+     hdr(FILE, 2, 13) + u8(1) + b"/int/boot.cfg"),
+    ("file_open_ro_resp", "FILE OPEN response: READ_ONLY",
+     hdr(FILE, 2, 13, True) + u8(4)),
+    ("param_set_req", "PARAM SET request, seq 14, `kp` float 1.5",
+     hdr(PARAM, 3, 14) + u8(1) + f32(1.5) + b"kp"),
+    ("param_set_resp", "PARAM SET response: `kp` is 1.5",
+     hdr(PARAM, 3, 14, True) + u8(0) + u8(1) + f32(1.5)),
+    ("param_set_range_req", "PARAM SET request, seq 15, `count` int -7",
+     hdr(PARAM, 3, 15) + u8(3) + i32(-7) + b"count"),
+    ("param_set_range_resp", "PARAM SET response: RANGE",
+     hdr(PARAM, 3, 15, True) + u8(8)),
+]
+
+
+def hexs(b):
+    return " ".join(f"{x:02x}" for x in b)
+
+
+def wrap(b, width=16):
+    return "\n".join(hexs(b[i:i + width]) for i in range(0, len(b), width))
+
+
+def main():
+    assert crc16(b"123456789") == 0x31C3
+    assert zlib.crc32(b"123456789") == 0xCBF43926
+    assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39087d5dfb7e")
+    if "--c" in sys.argv:
+        for name, desc, pkt in EXAMPLES:
+            fr = frame(pkt)
+            print(f"/* {desc} */")
+            print(f"static const uint8_t ex_{name}[] = {{{', '.join(f'0x{x:02x}' for x in pkt)}}};")
+            print(f"static const uint8_t ex_{name}_framed[] = {{{', '.join(f'0x{x:02x}' for x in fr)}}};")
+        return
+    if "--digest" in sys.argv:
+        p = [("kp", 1, f32(1.5)), ("count", 3, i32(3)), ("armed", 2, u32(0))]
+        print(hexs(b"".join(n.encode() + b"\0" + bytes([t]) + v for n, t, v in sorted(p, key=lambda x: x[0].encode()))))
+        print(param_digest(p).hex())
+        print(hashlib.sha256(b"").hexdigest())
+        print("config", CONFIG_DIGEST.hex())
+        return
+    for n, (name, desc, pkt) in enumerate(EXAMPLES, 1):
+        print(f"#### E{n}. {desc}\n")
+        print("```")
+        print("Packet:")
+        print(wrap(pkt))
+        c = crc16(pkt)
+        print(f"CRC: {c >> 8:02x} {c & 0xff:02x}")
+        print("Frame:")
+        print(wrap(frame(pkt)))
+        print("```\n")
+
+
+if __name__ == "__main__":
+    main()

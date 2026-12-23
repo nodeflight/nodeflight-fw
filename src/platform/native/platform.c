@@ -113,6 +113,14 @@ uint32_t platform_random_get(
     return value;
 }
 
+uint8_t platform_get_chip_id(
+    const uint8_t **id)
+{
+    /* A process has no chip; the ID is empty, which NFCP STATE GET_CHIP_ID allows */
+    *id = (const uint8_t *) "";
+    return 0;
+}
+
 /**
  * Idle hook of FreeRTOS: sleep until the next tick
  *

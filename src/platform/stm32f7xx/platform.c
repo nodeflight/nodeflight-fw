@@ -111,3 +111,11 @@ uint32_t platform_random_get(
     }
     return LL_RNG_ReadRandData32(RNG);
 }
+
+uint8_t platform_get_chip_id(
+    const uint8_t **id)
+{
+    /* The 96-bit unique ID, in address order */
+    *id = (const uint8_t *) UID_BASE;
+    return 12;
+}

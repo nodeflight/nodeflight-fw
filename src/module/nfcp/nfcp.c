@@ -26,16 +26,17 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 #include "core/config.h"
-#include "lib/crc.h"
 #include "lib/hdlc.h"
 #include "integration/rtos.h"
 
 #include "core/log.h"
 
 #include "module/nfcp/nfcp.h"
+#include "module/nfcp/nfcp_frame.h"
 
 #include "module/nfcp/nfcp_cls_mgmt.h"
 #include "module/nfcp/nfcp_cls_cap.h"
+#include "module/nfcp/nfcp_cls_state.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -48,7 +49,6 @@
 #define NFCP_SESSION_TIMEOUT_MS       5000
 
 #define NFCP_DEBUG                    0
-#define NFCP_DEBUG_DISABLE_CRC_CHECK  0
 
 #if NFCP_DEBUG
 #pragma message "NFCP_DEBUG defined"
@@ -56,11 +56,6 @@
 #else
 #define D_PRINTLN(...) do {} while(0)
 #endif
-
-/**
- * Disable incoming CRC check. This should never be checked in with 1. Used to simplify testing using a common serial
- * terminal in hex mode.
- */
 
 static int nfcp_init(
     const md_decl_t *md,
@@ -84,7 +79,8 @@ MD_DECL(nfcp, nfcp_init,
 
 static const nfcp_cls_t *const nfcp_class[NFCP_MAX_CLASSES] = {
     [NFCP_CLS_MGMT] = &nfcp_cls_mgmt,
-    [NFCP_CLS_CAP] = &nfcp_cls_cap
+    [NFCP_CLS_CAP] = &nfcp_cls_cap,
+    [NFCP_CLS_STATE] = &nfcp_cls_state
 };
 
 static const uint8_t nfcp_abort_sequence[2] = {
@@ -122,10 +118,7 @@ int nfcp_tx_packet(
     uint8_t *buf,
     int len)
 {
-    uint16_t crc = crc16(buf, len, 0, CRC16_POLY_CCITT);
-    buf[len++] = (crc >> 8) & 0xff;
-    buf[len++] = (crc >> 0) & 0xff;
-    len = hdlc_frame_stuff(buf, len);
+    len = nfcp_frame_encode(buf, len);
 
     if (0 == nfcp_tx_take(nfcp)) {
         nfcp->if_ser->tx_write(nfcp->if_ser, buf, len);
@@ -182,21 +175,7 @@ int nfcp_rx_packet(
 
         len += nfcp->if_ser->rx_read(nfcp->if_ser, buf + len, size - len, diff);
     }
-    len = hdlc_frame_unstuff(buf, len);
-    if (len < 2) {
-        return -1;
-    }
-#if NFCP_DEBUG_DISABLE_CRC_CHECK
-#pragma message "NFCP_DEBUG_DISABLE_CRC_CHECK is enabled"
-    len -= 2;
-#else
-    uint16_t crc = crc16(buf, len - 2, 0, CRC16_POLY_CCITT);
-    len -= 2;
-    if (buf[len] != ((crc >> 8) & 0xff) || buf[len + 1] != ((crc >> 0) & 0xff)) {
-        return -1;
-    }
-#endif
-    return len;
+    return nfcp_frame_decode(buf, len);
 }
 
 void nfcp_task(

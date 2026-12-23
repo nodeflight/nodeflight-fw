@@ -52,12 +52,8 @@ struct sc_s {
     rtos_task_t *task;
     volatile int clients_initialized;
     float period_sec;
-    /* Written by sc_task only; durations in microseconds */
-    uint32_t runs;
-    uint32_t exec_last_us;
-    uint32_t exec_max_us;
-    uint32_t period_last_us;
-    uint32_t period_max_us;
+    /* Written by sc_task only */
+    sc_timing_t timing;
 };
 
 static sc_t *sc_schedulers;
@@ -87,11 +83,58 @@ sc_t *sc_get(
     return sched;
 }
 
+uint16_t sc_get_count(
+    void)
+{
+    sc_t *cur;
+    uint16_t count = 0;
+
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        return 0;
+    }
+    for (cur = sc_schedulers; cur != NULL; cur = cur->next) {
+        count++;
+    }
+    rtos_mutex_give(sc_mutex);
+    return count;
+}
+
+sc_t *sc_get_by_index(
+    uint16_t index)
+{
+    sc_t *cur;
+
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        return NULL;
+    }
+    for (cur = sc_schedulers; cur != NULL && index > 0; cur = cur->next) {
+        index--;
+    }
+    rtos_mutex_give(sc_mutex);
+    return cur;
+}
+
+const char *sc_get_name(
+    const sc_t *sched)
+{
+    return sched->name;
+}
+
+void sc_get_timing(
+    const sc_t *sched,
+    sc_timing_t *timing)
+{
+    /* One run of the schedule task must not land between the reads of its fields */
+    rtos_critical_enter();
+    *timing = sched->timing;
+    rtos_critical_exit();
+}
+
 void sc_log_timing(
     void)
 {
     sc_t *sched;
-    uint32_t fig[5];
+    sc_timing_t timing;
     log_line_t line;
     int i;
 
@@ -100,20 +143,16 @@ void sc_log_timing(
     }
     log_println("....schedule ......runs ..period .....max ....exec .....max");
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
-        /* One run of the schedule task must not land between the reads of its five fields */
-        rtos_critical_enter();
-        fig[0] = sched->runs;
-        fig[1] = sched->period_last_us;
-        fig[2] = sched->period_max_us;
-        fig[3] = sched->exec_last_us;
-        fig[4] = sched->exec_max_us;
-        rtos_critical_exit();
+        sc_get_timing(sched, &timing);
+        const uint32_t fig[4] = {
+            timing.period_last_us, timing.period_max_us, timing.exec_last_us, timing.exec_max_us
+        };
 
         log_begin_line(&line);
-        log_printf(&line, "%-12s %10lu", sched->name, (unsigned long) fig[0]);
-        for (i = 1; i < 5; i++) {
+        log_printf(&line, "%-12s %10lu", sched->name, (unsigned long) timing.runs);
+        for (i = 0; i < 4; i++) {
             /* The period needs two runs, the execution time one */
-            if (fig[0] > (i < 3 ? 1u : 0u)) {
+            if (timing.runs > (i < 2 ? 1u : 0u)) {
                 log_printf(&line, " %8lu", (unsigned long) fig[i]);
             } else {
                 log_printf(&line, " %8s", "-");
@@ -319,19 +358,19 @@ void sc_task(
 
             /* Unsigned 32-bit differences stay correct across the wrap of the counter */
             exec = systime_get_runtime() - start;
-            sched->exec_last_us = exec;
-            if (exec > sched->exec_max_us) {
-                sched->exec_max_us = exec;
+            sched->timing.exec_last_us = exec;
+            if (exec > sched->timing.exec_max_us) {
+                sched->timing.exec_max_us = exec;
             }
-            if (sched->runs > 0) {
-                sched->period_last_us = start - last_start;
-                if (sched->period_last_us > sched->period_max_us) {
-                    sched->period_max_us = sched->period_last_us;
+            if (sched->timing.runs > 0) {
+                sched->timing.period_last_us = start - last_start;
+                if (sched->timing.period_last_us > sched->timing.period_max_us) {
+                    sched->timing.period_max_us = sched->timing.period_last_us;
                 }
             }
             last_start = start;
-            if (sched->runs < UINT32_MAX) {
-                sched->runs++;
+            if (sched->timing.runs < UINT32_MAX) {
+                sched->timing.runs++;
             }
         }
     }

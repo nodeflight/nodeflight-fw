@@ -14,6 +14,53 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""
+Generates C packing and unpacking functions of byte layouts, from TOML
+
+Integers are packed most significant byte first; bit fields fill each byte
+from its top bit.
+
+File level keys:
+    generate = [...]    What to generate for every struct: "struct" (the C
+                        struct), "pack", "unpack", "set", "get" (per field,
+                        on a packed buffer), "length" (<NAME>_LEN) and "log".
+                        "-option" in a struct or field removes an inherited
+                        option; a field takes "set" and "get" only.
+    includes = [...]    Headers to include in the output
+    logfunc = "..."     printf-like function of "log"; default log_println
+
+Each [struct.<key>] has `name`, an optional `generate`, and `field`, a list
+of fields in packet order:
+
+    { name = "a", bits = 4, type = "uint" }     unsigned, any bit position
+    { name = "b", bytes = 4, type = "int" }     signed, two's complement
+    { name = "c", bytes = 4, type = "float" }   IEEE 754 binary32, 32 bits
+    { name = "d", bytes = 20, type = "bytes" }  byte array, byte aligned
+    { name = "e", bytes = 8, type = "string" }  zero padded, NUL-less on the
+                                                wire when full
+    { name = "f", type = "str" }                tail: text to the end of
+                                                the packet
+    { name = "g", type = "data" }               tail: bytes to the end of
+                                                the packet
+    { type = "pad", bits = 3 }                  skip; one of bits, bytes,
+                                                align_bits, align_bytes,
+                                                start_bits, start_bytes
+
+A size is either `bits` or `bytes`; `bytes` aligns the field to a byte.
+
+A tail is the last field of a struct, has no size and starts at a byte. In
+the C struct it is a pointer and a length, `const char *f` (str) or
+`const uint8_t *g` (data), and `uint16_t f_len`. <NAME>_LEN is the length of
+the fixed part before the tail. pack() copies f_len bytes from f after the
+fixed part, with memmove(), so the tail may already be in place at
+dst + <NAME>_LEN, and returns the total length; -1 if it does not fit in
+dstlen. unpack() points f into the source buffer, at the bytes after the
+fixed part, and returns srclen. A tail has no set and get. Without a tail,
+pack() and unpack() return <NAME>_LEN.
+
+Byte arrays are copied with memcpy(). The log leaves out float and data
+fields: the printf of the firmware has no %f.
+"""
 
 from __future__ import annotations
 
@@ -191,6 +238,8 @@ def merge_generate(
 class StructField:
     GET_IS_UNPACK: bool = False
     PACKED_BY_STMTS: bool = False
+    IS_TAIL: bool = False
+    NEEDS_STRING_H: bool = False
 
     name: str
     bits: int
@@ -217,9 +266,15 @@ class StructField:
     def c_formatting(self) -> None | str:
         return None
 
+    def c_log_args(self, strvar: str) -> List[str]:
+        return [f"{strvar}->{self.name}"]
+
     @property
     def c_var(self):
         return f"{self.c_type} {self.name}"
+
+    def c_vars(self) -> List[str]:
+        return [self.c_var]
 
     def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
         raise NotImplementedError()
@@ -235,18 +290,14 @@ class StructField:
         raise NotImplementedError()
 
 
-class StructFieldUint(StructField):
-    def __init__(
-        self,
-        raw: Dict[str, Any],
-        bits: int,
-        parts: List[BitField],
-        generate: Set[str],
-    ) -> None:
-        super().__init__(raw, bits, parts, generate)
+class StructFieldBits(StructField):
+    """
+    A field packed from an unsigned integer of up to 64 bits, at any bit
+    position
+    """
 
     @property
-    def c_type(self):
+    def c_uint_type(self):
         if self.bits <= 8:
             return "uint8_t"
         if self.bits <= 16:
@@ -256,6 +307,31 @@ class StructFieldUint(StructField):
         if self.bits <= 64:
             return "uint64_t"
         raise ValueError("Invalid bit length")
+
+    def c_pack_uint(self, uintexpr: str) -> Iterable[Tuple[int, str, int]]:
+        for bf in self.parts:
+            yield bf.byte_idx, f"({uintexpr} {bf.shift_pack})", bf.mask
+
+    def c_unpack_parts(self, srcvar: str) -> List[str]:
+        """
+        The bits of the field in each byte of srcvar, to be joined by |
+        """
+        return [
+            f"((({self.c_uint_type}){srcvar}[{bf.byte_idx}] & 0x{bf.mask:02x}) {bf.shift_unpack})"
+            for bf in self.parts
+        ]
+
+    def c_unpack_uint(self, srcvar: str) -> str:
+        """
+        The unsigned value of the field in srcvar, as one expression
+        """
+        return " | ".join(self.c_unpack_parts(srcvar))
+
+
+class StructFieldUint(StructFieldBits):
+    @property
+    def c_type(self):
+        return self.c_uint_type
 
     @property
     def c_formatting(self) -> None | str:
@@ -269,25 +345,85 @@ class StructFieldUint(StructField):
             return '"0x%016" PRIx64'
         raise ValueError("Invalid bit length")
 
-    @property
-    def _mask(self):
-        return hex((1 << (self.bits)) - 1)
-
     def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
-        for bf in self.parts:
-            yield bf.byte_idx, f"({srcvar} {bf.shift_pack})", bf.mask
+        return self.c_pack_uint(srcvar)
 
     def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
         prefix = f"{dstvar} ="
-        for i, bf in enumerate(self.parts):
-            suffix = ";" if i == (len(self.parts) - 1) else ""
-            yield f"{prefix} ((({self.c_type}){srcvar}[{bf.byte_idx}] & 0x{bf.mask:02x}) {bf.shift_unpack}){suffix}"
+        parts = self.c_unpack_parts(srcvar)
+        for i, part in enumerate(parts):
+            suffix = ";" if i == (len(parts) - 1) else ""
+            yield f"{prefix} {part}{suffix}"
             prefix = " " * (len(prefix) - 1) + "|"
+
+
+class StructFieldInt(StructFieldBits):
+    """
+    A signed integer, two's complement in its bits
+
+    >>> f = StructFieldInt({"name": "v"}, 12, list(BitModel().assign(12)), set())
+    >>> f.c_type
+    'int16_t'
+    >>> list(f.c_unpack("d", "s"))
+    ['d = (int16_t) (((((uint16_t)s[0] & 0xff) << 4) | (((uint16_t)s[1] & 0xf0) >> 4)) ^ 0x800) - (int16_t) 0x800;']
+    """
+
+    @property
+    def c_type(self):
+        return "int" + self.c_uint_type[4:]
+
+    @property
+    def c_formatting(self) -> None | str:
+        return '"%" PRId' + self.c_uint_type[4:-2]
+
+    def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
+        # Conversion to unsigned is modulo 2^n, so the bits are the two's complement
+        return self.c_pack_uint(f"({self.c_uint_type}) {srcvar}")
+
+    def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
+        uint = self.c_unpack_uint(srcvar)
+        if self.bits == int(self.c_uint_type[4:-2]):
+            # Out of range of the signed type, the conversion is implementation defined; two's complement on gcc
+            # and clang
+            yield f"{dstvar} = ({self.c_type}) ({uint});"
+        else:
+            # Flipping the sign bit makes the value fit the signed type; subtracting it again sign extends
+            sign = hex(1 << (self.bits - 1))
+            yield f"{dstvar} = ({self.c_type}) (({uint}) ^ {sign}) - ({self.c_type}) {sign};"
+
+
+class StructFieldFloat(StructFieldBits):
+    """
+    An IEEE 754 binary32, packed as the bit pattern of a uint32_t
+    """
+
+    def __init__(
+        self,
+        raw: Dict[str, Any],
+        bits: int,
+        parts: List[BitField],
+        generate: Set[str],
+    ) -> None:
+        super().__init__(raw, bits, parts, generate)
+        if bits != 32:
+            raise ValueError("float needs 32 bits")
+
+    @property
+    def c_type(self):
+        return "float"
+
+    def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
+        # A union reads the bit pattern without breaking the aliasing rules
+        return self.c_pack_uint(f"((union {{ float f; uint32_t u; }}) {{ .f = {srcvar} }}).u")
+
+    def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
+        yield f"{dstvar} = ((union {{ uint32_t u; float f; }}) {{ .u = {self.c_unpack_uint(srcvar)} }}).f;"
 
 
 class StructFieldString(StructField):
     GET_IS_UNPACK = True
     PACKED_BY_STMTS = True
+    NEEDS_STRING_H = True
 
     def __init__(
         self,
@@ -333,13 +469,14 @@ class StructFieldString(StructField):
         yield "}"
 
     def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
-        for i, bf in enumerate(self.parts):
-            yield f"{dstvar}[{i}] = {srcvar}[{bf.byte_idx}];"
+        yield f"memcpy({dstvar}, &{srcvar}[{self.parts[0].byte_idx}], {len(self.parts)});"
         yield f"{dstvar}[{len(self.parts)}] = '\\0';"
 
 
 class StructFieldBytes(StructField):
     GET_IS_UNPACK = True
+    PACKED_BY_STMTS = True
+    NEEDS_STRING_H = True
 
     def __init__(
         self,
@@ -361,18 +498,77 @@ class StructFieldBytes(StructField):
         return f"uint8_t {self.name}[{self.bits//8}]"
 
     def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
-        for i, bf in enumerate(self.parts):
-            yield bf.byte_idx, f"{srcvar}[{i}]", bf.mask
+        # One memcpy() instead of a statement per byte
+        return iter(())
+
+    def c_pack_stmts(self, dstvar: str, srcvar: str) -> Iterable[str]:
+        yield f"memcpy(&{dstvar}[{self.parts[0].byte_idx}], {srcvar}, {len(self.parts)});"
 
     def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
-        for i, bf in enumerate(self.parts):
-            yield f"{dstvar}[{i}] = {srcvar}[{bf.byte_idx}];"
+        yield f"memcpy({dstvar}, &{srcvar}[{self.parts[0].byte_idx}], {len(self.parts)});"
+
+
+class StructFieldTail(StructField):
+    """
+    The last field of a packet, without a size: a pointer and a length in C
+
+    The offset of the tail is the length of the fixed part, given to the
+    methods as `offset` by write_pack() and write_unpack().
+    """
+
+    IS_TAIL = True
+    NEEDS_STRING_H = True
+    C_ELEMENT: str = ""
+
+    @property
+    def c_type(self):
+        return f"const {self.C_ELEMENT} *"
+
+    @property
+    def len_name(self):
+        return f"{self.name}_len"
+
+    def c_vars(self) -> List[str]:
+        return [f"const {self.C_ELEMENT} *{self.name}", f"uint16_t {self.len_name}"]
+
+    def c_pack(self, srcvar: str) -> Iterable[Tuple[int, str, int]]:
+        return iter(())
+
+    def c_pack_tail(self, dstvar: str, srcstruct: str, offset: int) -> Iterable[str]:
+        # memmove(), as the tail may already be in place in dst
+        yield f"memmove(&{dstvar}[{offset}], {srcstruct}->{self.name}, {srcstruct}->{self.len_name});"
+
+    def c_unpack(self, dstvar: str, srcvar: str) -> Iterable[str]:
+        return iter(())
+
+    def c_unpack_tail(self, dststruct: str, srcvar: str, srclen: str, offset: int) -> Iterable[str]:
+        yield f"{dststruct}->{self.name} = (const {self.C_ELEMENT} *) &{srcvar}[{offset}];"
+        yield f"{dststruct}->{self.len_name} = (uint16_t) ({srclen} - {offset});"
+
+
+class StructFieldStr(StructFieldTail):
+    C_ELEMENT = "char"
+
+    @property
+    def c_formatting(self) -> None | str:
+        return '"%.*s"'
+
+    def c_log_args(self, strvar: str) -> List[str]:
+        return [f"(int) {strvar}->{self.len_name}", f"{strvar}->{self.name}"]
+
+
+class StructFieldData(StructFieldTail):
+    C_ELEMENT = "uint8_t"
 
 
 FIELDTYPES: Dict[str, Type[StructField]] = {
     "uint": StructFieldUint,
+    "int": StructFieldInt,
+    "float": StructFieldFloat,
     "string": StructFieldString,
     "bytes": StructFieldBytes,
+    "str": StructFieldStr,
+    "data": StructFieldData,
 }
 
 
@@ -396,22 +592,30 @@ class StructDef:
 
         for raw_field in raw["field"]:
             where = f"struct {self.name}, field {raw_field.get('name', '(pad)')}"
+            if self.fields and self.fields[-1].IS_TAIL:
+                raise ValueError(f"{where}: after tail field {self.fields[-1].name}")
             if raw_field["type"] == "pad":
                 self._pad(bm, raw_field, where)
                 continue
 
+            if raw_field["type"] not in FIELDTYPES:
+                raise ValueError(f"{where}: unknown type '{raw_field['type']}'")
+            field_type = FIELDTYPES[raw_field["type"]]
+
             size_keys = [k for k in ("bits", "bytes") if k in raw_field]
-            if len(size_keys) != 1:
+            if field_type.IS_TAIL:
+                if size_keys:
+                    raise ValueError(f"{where}: tail takes no bits/bytes")
+                bits = 0
+                align = 8
+            elif len(size_keys) != 1:
                 raise ValueError(f"{where}: needs exactly one of bits/bytes")
-            if "bytes" in raw_field:
+            elif "bytes" in raw_field:
                 bits = raw_field["bytes"] * 8
                 align = 8
             else:
                 bits = raw_field["bits"]
                 align = 1
-
-            if raw_field["type"] not in FIELDTYPES:
-                raise ValueError(f"{where}: unknown type '{raw_field['type']}'")
 
             bm.align(align)
             field_bytes = list(bm.assign(bits))
@@ -422,13 +626,20 @@ class StructDef:
                 where,
             )
 
-            self.fields.append(
-                FIELDTYPES[raw_field["type"]](
-                    raw_field, bits, field_bytes, field_generate
-                )
-            )
+            try:
+                field = field_type(raw_field, bits, field_bytes, field_generate)
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}") from None
+            self.fields.append(field)
         bm.align(8)
         self.length = bm.offset // 8
+
+    @property
+    def tail(self) -> List[StructFieldTail]:
+        """
+        The tail field, as a list of none or one, so callers loop instead of testing for None
+        """
+        return [f for f in self.fields if isinstance(f, StructFieldTail)]
 
     PAD_KEYS = ["bits", "bytes", "align_bits", "align_bytes", "start_bits", "start_bytes"]
 
@@ -478,7 +689,8 @@ class StructFileDef:
 def write_struct(struct: StructDef) -> Iterable[str]:
     yield f"typedef struct {struct.name}_t {{"
     for field in struct.fields:
-        yield f"  {field.c_var};"
+        for var in field.c_vars():
+            yield f"  {var};"
     yield f"}} {struct.name}_t;"
     yield ""
     yield ""
@@ -508,7 +720,8 @@ def write_pack(struct: StructDef) -> Iterable[str]:
     yield "  int dstlen,"
     yield f"  const {struct.name}_t *src"
     yield ") {"
-    yield f"  if(dstlen < {struct.length})"
+    length = " + ".join([str(struct.length)] + [f"src->{t.len_name}" for t in struct.tail])
+    yield f"  if(dstlen < {length})"
     yield "    return -1;"
     for i, sets in enumerate(setss):
         if i in stmt_bytes:
@@ -520,7 +733,9 @@ def write_pack(struct: StructDef) -> Iterable[str]:
         ) + ";"
     for field in struct.fields:
         yield from indent(field.c_pack_stmts("dst", f"src->{field.name}"))
-    yield f"  return {struct.length};"
+    for t in struct.tail:
+        yield from indent(t.c_pack_tail("dst", "src", struct.length))
+    yield f"  return {length};"
     yield "}"
     yield ""
     yield ""
@@ -533,11 +748,16 @@ def write_unpack(struct: StructDef) -> Iterable[str]:
     yield "  const uint8_t *src,"
     yield "  int srclen"
     yield ") {"
-    yield f"  if(srclen < {struct.length})"
+    if struct.tail:
+        yield f"  if(srclen < {struct.length} || srclen - {struct.length} > UINT16_MAX)"
+    else:
+        yield f"  if(srclen < {struct.length})"
     yield "    return -1;"
     for field in struct.fields:
         yield from indent(field.c_unpack(f"dst->{field.name}", "src"))
-    yield f"  return {struct.length};"
+    for t in struct.tail:
+        yield from indent(t.c_unpack_tail("dst", "src", "srclen", struct.length))
+    yield f"  return {'srclen' if struct.tail else struct.length};"
     yield "}"
     yield ""
     yield ""
@@ -587,13 +807,13 @@ def write_get_unpack_field(struct: StructDef, field: StructField) -> Iterable[st
 
 def write_set(struct: StructDef) -> Iterable[str]:
     for field in struct.fields:
-        if "set" in field.generate:
+        if "set" in field.generate and not field.IS_TAIL:
             yield from write_set_field(struct, field)
 
 
 def write_get(struct: StructDef) -> Iterable[str]:
     for field in struct.fields:
-        if "get" in field.generate:
+        if "get" in field.generate and not field.IS_TAIL:
             if field.GET_IS_UNPACK:
                 yield from write_get_unpack_field(struct, field)
             else:
@@ -607,7 +827,8 @@ def write_log(struct: StructDef, logfunc: str) -> Iterable[str]:
     yield ") {"
     for field in struct.fields:
         if field.c_formatting is not None:
-            yield f'  {logfunc}("%-10s = " {field.c_formatting}, "{field.name}", str->{field.name});'
+            args = ", ".join(field.c_log_args("str"))
+            yield f'  {logfunc}("%-10s = " {field.c_formatting}, "{field.name}", {args});'
     yield "}"
     yield ""
     yield ""
@@ -620,6 +841,8 @@ def write_header_header(stfile: StructFileDef) -> Iterable[str]:
     yield "#include <stdbool.h>"
     if any("log" in st.generate for st in stfile.structs):
         yield "#include <inttypes.h>"
+    if any(f.NEEDS_STRING_H for st in stfile.structs for f in st.fields):
+        yield "#include <string.h>"
     for include in stfile.includes:
         yield f'#include "{include}"'
     yield ""

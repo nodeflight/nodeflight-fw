@@ -1,6 +1,7 @@
-# The header of an NFCP packet, see docs/nfcp.md, layer 3. A call (request
-# or response) is the header of an information packet followed by the
-# sequence number. The payload follows the header.
+# The header of an NFCP packet, see docs/nfcp-specification.md, section 5.1,
+# and the common tables of section 8.
+# A call (request or response) is the header of an information packet
+# followed by the sequence number. The payload follows the header.
 
 generate = ["struct", "pack", "unpack", "length"]
 
@@ -24,4 +25,18 @@ field = [
     { name = "is_resp", bits = 1, type = "uint" },
     { name = "op", bytes = 1, type = "uint" },
     { name = "seq_nr", bytes = 1, type = "uint" },
+]
+
+# The start of the identity block, section 8.5. The byte arrays follow,
+# copied by nfcp_identity.c: the build ID (20 bytes), the commit (20), the
+# config digest (32) and the parameter digest (32).
+[struct.identity]
+name = "nfcp_pkt_identity"
+field = [
+    # identity_load_state_t
+    { name = "load_state", bytes = 1, type = "uint" },
+    # NFCP_IDENTITY_FLAG_*
+    { name = "flags", bytes = 1, type = "uint" },
+    # Bytes of the build ID, 0 to 20
+    { name = "build_id_len", bytes = 1, type = "uint" },
 ]

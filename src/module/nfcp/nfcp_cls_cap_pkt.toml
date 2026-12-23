@@ -1,5 +1,6 @@
-# Payloads of the class CAP, see docs/nfcp.md. Strings at the end of a
-# packet are written by hand after the packed part, in nfcp_cls_cap.c.
+# Payloads of the class CAP, see docs/nfcp-specification.md, section 7.2.
+# Strings at the end of a packet are written by hand after the packed part,
+# in nfcp_cls_cap.c.
 
 generate = ["struct", "pack", "unpack", "length"]
 
