@@ -17,6 +17,7 @@
  */
 
 #include "core/scheduler.h"
+#include "core/config.h"
 #include "core/module.h"
 #include "core/link.h"
 #include "module/scheduler/sch_decim_md.h"
@@ -55,7 +56,10 @@ int sch_decim_init(
     decim->current_counter = decim->decimation_factor;
 
     /* TODO: Determine frequency from source */
-    sc_configure_source(decim->tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int);
+    if (sc_configure_source(decim->tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int) < 0) {
+        cf_error("Schedule has source");
+        return -1;
+    }
 
     sc_register_client(decim->src_sched, sch_decim_src_init, sch_decim_src_run, decim);
 

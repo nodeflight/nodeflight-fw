@@ -1,6 +1,9 @@
 |{ cwd, include, ... } { lib, ... }|
-# Sources of scheduling: decimation and timers.
+# Sources of scheduling: decimation and timers. The unit test checks that
+# both refuse a schedule that already has a source.
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/sch_decim.c", "${cwd}/sch_timer.c",]; },
+    lib.lang.c.mod { src = ["${cwd}/sch_decim.c", "${cwd}/sch_timer.c",];
+        tests = ["${cwd}/test/sch_test.c",];
+    },
     lib.lang.moddesc.mod { dir = cwd; src = ["sch_decim.kdl", "sch_timer.kdl",]; },
 ]
