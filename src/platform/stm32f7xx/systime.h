@@ -39,7 +39,7 @@ void systime_init(
 /**
  * Get current runtime in microseconds since start
  *
- * Note: wraps around after ~25 days of runtime
+ * Wraps around after about 71 minutes (2^32 us)
  */
 uint32_t systime_get_runtime(
     void);

@@ -571,6 +571,16 @@ the execute bit. The task
 then calls `run(storage)` of each registered client, in registration order.
 Registration order is the order of the `mod` lines.
 
+`sc_task()` reads `systime_get_runtime()` (32-bit, microseconds on every
+target) before and after the clients of a run. Each `sc_t` holds `runs`
+(saturating), and last and maximum of the execution time (from the first
+run) and of the period between the starts of two runs (from the second run).
+Unsigned 32-bit differences stay correct across the counter wrap for
+durations below 2^32 us (about 71 minutes). The maximum is never reset.
+`sc_log_timing()` copies the five fields of each schedule in a critical
+section, then logs one line per schedule; `task_trace_print()` calls it
+after the task table.
+
 ```mermaid
 flowchart TB
   IRQ["IMU interrupt"] --> T1["mpu6500 task:<br>read sample, write outputs"]

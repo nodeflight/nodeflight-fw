@@ -151,6 +151,24 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 
 `@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A value is one word, written in place without synchronization with the schedules. A write checks type and range. No interface writes parameters yet.
 
+## Schedule timing
+
+Every schedule measures, from the start of the schedules, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+
+```
+....schedule ......runs ..period .....max ....exec .....max
+fast                500     2124     2165        0        1
+```
+
+| Column   | Meaning                                      |
+| -------- | -------------------------------------------- |
+| `runs`   | Runs since start, saturates at 2^32 - 1      |
+| `period` | Last period, in microseconds                 |
+| `exec`   | Last execution time, in microseconds         |
+| `max`    | Maximum of the column before it, since start |
+
+The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are differences of a 32-bit microsecond counter, valid below 2^32 us (about 71 minutes).
+
 ## Log over USB
 
 `usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.

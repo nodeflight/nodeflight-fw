@@ -19,10 +19,12 @@
 #include "core/scheduler.h"
 #include "lib/strops.h"
 #include <stddef.h>
+#include <stdint.h>
 
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "systime.h"
 
 #define SCHEDULER_CLIENTS_PER_POOL    32
 #define SCHEDULER_NOTIFY_EXECUTE      (1 << 0)
@@ -48,6 +50,12 @@ struct sc_s {
     rtos_task_t *task;
     volatile int clients_initialized;
     float period_sec;
+    /* Written by sc_task only; durations in microseconds */
+    uint32_t runs;
+    uint32_t exec_last_us;
+    uint32_t exec_max_us;
+    uint32_t period_last_us;
+    uint32_t period_max_us;
 };
 
 static sc_t *sc_schedulers;
@@ -75,6 +83,43 @@ sc_t *sc_get(
 
     rtos_mutex_give(sc_mutex);
     return sched;
+}
+
+void sc_log_timing(
+    void)
+{
+    sc_t *sched;
+    uint32_t fig[5];
+    log_line_t line;
+    int i;
+
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        return;
+    }
+    log_println("....schedule ......runs ..period .....max ....exec .....max");
+    for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
+        /* One run of the schedule task must not land between the reads of its five fields */
+        rtos_critical_enter();
+        fig[0] = sched->runs;
+        fig[1] = sched->period_last_us;
+        fig[2] = sched->period_max_us;
+        fig[3] = sched->exec_last_us;
+        fig[4] = sched->exec_max_us;
+        rtos_critical_exit();
+
+        log_begin_line(&line);
+        log_printf(&line, "%-12s %10lu", sched->name, (unsigned long) fig[0]);
+        for (i = 1; i < 5; i++) {
+            /* The period needs two runs, the execution time one */
+            if (fig[0] > (i < 3 ? 1u : 0u)) {
+                log_printf(&line, " %8lu", (unsigned long) fig[i]);
+            } else {
+                log_printf(&line, " %8s", "-");
+            }
+        }
+        log_finish_line(&line);
+    }
+    rtos_mutex_give(sc_mutex);
 }
 
 void sc_init(
@@ -243,10 +288,15 @@ void sc_task(
     int clients_left;
 
     uint32_t notify_value;
+    uint32_t start;
+    uint32_t last_start;
+    uint32_t exec;
 
+    last_start = 0;
     for (;;) {
         rtos_task_notify_wait(0x00ffffff, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sc_is_enabled) {
+            start = systime_get_runtime();
             /*
              * Should not be an issue with races... Any registered client will always be registered, so
              * sched->clients_initialized will only increase. Therefore all clients reached is properly initialized
@@ -259,6 +309,23 @@ void sc_task(
                     }
                     clients_left--;
                 }
+            }
+
+            /* Unsigned 32-bit differences stay correct across the wrap of the counter */
+            exec = systime_get_runtime() - start;
+            sched->exec_last_us = exec;
+            if (exec > sched->exec_max_us) {
+                sched->exec_max_us = exec;
+            }
+            if (sched->runs > 0) {
+                sched->period_last_us = start - last_start;
+                if (sched->period_last_us > sched->period_max_us) {
+                    sched->period_max_us = sched->period_last_us;
+                }
+            }
+            last_start = start;
+            if (sched->runs < UINT32_MAX) {
+                sched->runs++;
             }
         }
     }

@@ -21,6 +21,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "core/log.h"
+#include "core/scheduler.h"
 #include "systime.h"
 #include <stdlib.h>
 
@@ -129,6 +130,8 @@ void task_trace_print(
             t->usStackHighWaterMark
         );
     }
+
+    sc_log_timing();
 }
 
 void task_trace_run(

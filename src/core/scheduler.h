@@ -59,6 +59,16 @@ sc_client_t *sc_register_client(
 sc_t *sc_get(
     const char *name);
 
+/**
+ * Logs one line per schedule: runs, and last and maximum of period and execution time in microseconds
+ *
+ * Execution time spans all clients of a run, period the starts of two runs. Figures count from sc_enable(), and the
+ * maximum is never reset. "-" marks a figure without a value: the period needs two runs. A duration of 2^32 us
+ * (about 71 minutes) or more wraps.
+ */
+void sc_log_timing(
+    void);
+
 int sc_configure_source(
     sc_t *sched,
     float period_sec);
