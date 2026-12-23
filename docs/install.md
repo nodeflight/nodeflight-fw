@@ -75,6 +75,20 @@ A module C file has a description `<file>.kdl` beside it, registered in the `.pb
 python3 builddef/lib/moddesc/moddesc_tests.py
 ```
 
+### C tests
+
+A C test is a program of its own, with a `main`, built from its sources only and run by the native build; it passes when it exits with 0. The language `ctest` (`builddef/lib/ctest/`) builds `out/native/tests/<name>` and writes `out/native/tests/<name>.ok` when it passes, so a failing test fails the build. A `.pbb` registers a test gated on the native target, as `src/lib/lib.pbb` does for `src/lib/test/sha256_test.c`:
+```
+lib.gate (|self| self.config.arch == "native") (lib.lang.ctest.mod {
+    name = "sha256_test";
+    src = ["${cwd}/test/sha256_test.c", "${cwd}/sha256.c",];
+})
+```
+
+### Git commit
+
+The language `gitcommit` (`builddef/lib/gitcommit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). Its generator runs on every build, so `ninja` never reports `no work to do`; it compiles and links again only when the commit or the dirty state changes.
+
 To build a deployment and flash it using st-link, the program and the internal disk in one write:
 ```
 ./tools/deploy.sh deployments/nucleo-f722ze

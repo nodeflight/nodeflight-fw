@@ -1,0 +1,61 @@
+|{ cwd, pb, ... }|
+# The language `ctest`: C test programs of the native target, built and run
+# by the build. A test is a program with a main of its own, linked from its
+# sources only, not from the firmware; it passes when it exits with 0.
+#
+#   ctest.src  The tests, each { name, src }: src lists the C files of the
+#              program, the test first.
+#   ctest.out  The stamp of each passed test, `<config.outdir>/tests/<name>.ok`.
+#              A failing test writes no stamp, so it fails the build.
+#
+# The programs are compiled with the compiler, flags and include directories
+# of the target (`c.cmd_cc`, `c.cflags`, `c.inc`), so a test only makes sense
+# on the native target: modules gate it on config.arch.
+let
+    script = "${cwd}/ctest.sh";
+
+    tmpl_test = |self|
+    let
+        { cmd_cc, cflags, inc, ... } = self.c;
+        include_args = [ |inc_dir| "-I${inc_dir}" for inc ];
+        rule_build = pb.rule (|{ input, output, ... }| {
+            command = [cmd_cc, "-o", output, input,] ++ cflags ++ include_args;
+            description = "CTEST CC ${output}";
+        });
+        rule_run = pb.rule (|{ input, output, ... }| {
+            command = [script, input, output];
+            description = "CTEST ${input}";
+        });
+        dir = self.config.outdir / "tests";
+    in
+    |test| rule_run {
+        input = rule_build {
+            input = test.src;
+            output = dir / test.name;
+        };
+        output = dir / "${test.name}.ok";
+        deps = [script,];
+    };
+in
+{
+    merge = {
+        src = |a b| a ++ b;
+        out = |a b| a ++ b;
+    };
+
+    base = |self| {
+        ctest = {
+            src = [];
+            out =
+            let
+                run = tmpl_test self;
+            in
+            [ |test| run test for (self.ctest.src) ];
+        };
+    };
+
+    export = {
+        # The test `name` of the C files `src`
+        mod = |{ name, src, ... } _| { ctest = { src = [{ name = name; src = src; },]; }; };
+    };
+}

@@ -65,11 +65,13 @@ The resources each slot accepts are listed per peripheral in the hardware map of
 
 ### Errors
 
-Loading stops at the first rejected line. No schedule starts; tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason:
+Loading stops at the first rejected line. No schedule starts; tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
 
 ```
 [config error]: /int/boot.cfg:5: Args 3, need 4
-[load error]: Cannot load config
+build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
+config: 0f3c...
+load: stop /int/boot.cfg:5: Args 3, need 4
 ```
 
 A module whose initialization fails may log a line of its own before:
@@ -107,7 +109,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
 | `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
-`[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. A failed resolution logs `[load error]: Cannot connect links` and no schedule starts.
+`[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. The resolution logs every link that fails; the first is the reason of the load status, `load: stop link: <reason>`, and no schedule starts. A schedule that no module drives stops the load after the links, as `load: stop sch: No period <name>`.
 
 | Message                      | Meaning                                               |
 | ---------------------------- | ----------------------------------------------------- |

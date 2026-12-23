@@ -1,18 +1,21 @@
 |{ cwd, include, ... } { repo }|
 # lead-lib, with the languages that nodeflight-fw is built with beside those
 # of its own: the packets of structpack (sp), the images of a program
-# (outfmt, .bin and .hex), the internal disk of a deployment (l1conf) and the
-# module descriptions (moddesc).
+# (outfmt, .bin and .hex), the internal disk of a deployment (l1conf), the
+# module descriptions (moddesc), the git commit as a C string (gitcommit) and
+# C test programs run by the build (ctest).
 #
 #   repo  The repository, which has lead-lib in vendor/lead-lib
 #
-# Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`
-# and `lang.moddesc` added.
+# Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`,
+# `lang.moddesc`, `lang.gitcommit` and `lang.ctest` added.
 include "${repo}/vendor/lead-lib/lead-lib.pbb" {
     languages = {
         sp = include "${cwd}/structpack/structpack.pbb";
         outfmt = include "${cwd}/outfmt/outfmt.pbb";
         l1conf = include "${cwd}/l1conf/l1conf.pbb";
         moddesc = include "${cwd}/moddesc/moddesc.pbb";
+        gitcommit = include "${cwd}/gitcommit/gitcommit.pbb";
+        ctest = include "${cwd}/ctest/ctest.pbb";
     };
 }

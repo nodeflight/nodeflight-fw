@@ -1,0 +1,237 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/identity.h"
+#include "core/identity_commit.h"
+#include "core/log.h"
+#include "lib/sha256.h"
+
+#include "tinyprintf.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/* ELF note type of a build ID */
+#define IDENTITY_NT_GNU_BUILD_ID 3
+
+/* Bounds of the build ID note, from the linker script */
+extern const uint8_t __nf_build_id_start[];
+extern const uint8_t __nf_build_id_end[];
+
+typedef struct {
+    char reason[IDENTITY_REASON_SIZE];
+} identity_stop_t;
+
+typedef struct {
+    identity_stop_t stop;
+    const char *path;
+    uint32_t line;
+} identity_stop_config_t;
+
+static identity_load_state_t identity_state;
+
+/* The member in use follows from identity_state */
+static union {
+    /* IDENTITY_LOAD_RUNNING */
+    sha256_t ctx;
+    /* Every other state */
+    struct {
+        uint8_t digest[SHA256_SIZE];
+        union {
+            /* IDENTITY_LOAD_STOP_CONFIG */
+            identity_stop_config_t config;
+            /* IDENTITY_LOAD_STOP_LINK, IDENTITY_LOAD_STOP_CLIENTS */
+            identity_stop_t stage;
+        } u;
+    } done;
+} identity_load;
+
+void identity_init(
+    void)
+{
+    identity_state = IDENTITY_LOAD_RUNNING;
+    sha256_init(&identity_load.ctx);
+}
+
+void identity_config_line(
+    int argc,
+    char *const *argv)
+{
+    const char *word;
+    int i;
+
+    for (i = 0; i < argc; i++) {
+        for (word = argv[i]; *word != '\0'; word++) {
+        }
+        sha256_update(&identity_load.ctx, argv[i], word - argv[i]);
+        sha256_update(&identity_load.ctx, (i + 1 < argc) ? " " : "\n", 1);
+    }
+}
+
+/**
+ * Moves the load to state with the final digest; false if the load has ended before
+ */
+static bool identity_load_end(
+    identity_load_state_t state)
+{
+    if (identity_state != IDENTITY_LOAD_RUNNING) {
+        return false;
+    }
+    /* The digest takes the place of the state it is computed from, which sha256_final() allows */
+    sha256_final(&identity_load.ctx, identity_load.done.digest);
+    identity_state = state;
+    return true;
+}
+
+void identity_load_complete(
+    void)
+{
+    identity_load_end(IDENTITY_LOAD_COMPLETE);
+}
+
+void identity_load_stop_config(
+    const char *path,
+    uint32_t line,
+    const char *reason)
+{
+    if (identity_load_end(IDENTITY_LOAD_STOP_CONFIG)) {
+        tfp_snprintf(identity_load.done.u.config.stop.reason, IDENTITY_REASON_SIZE, "%s", reason);
+        identity_load.done.u.config.path = path;
+        identity_load.done.u.config.line = line;
+    }
+}
+
+void identity_load_stop_link(
+    const char *reason)
+{
+    if (identity_load_end(IDENTITY_LOAD_STOP_LINK)) {
+        tfp_snprintf(identity_load.done.u.stage.reason, IDENTITY_REASON_SIZE, "%s", reason);
+    }
+}
+
+void identity_load_stop_clients(
+    const char *reason)
+{
+    if (identity_load_end(IDENTITY_LOAD_STOP_CLIENTS)) {
+        tfp_snprintf(identity_load.done.u.stage.reason, IDENTITY_REASON_SIZE, "%s", reason);
+    }
+}
+
+identity_load_state_t identity_get_load_state(
+    void)
+{
+    return identity_state;
+}
+
+const char *identity_get_load_reason(
+    void)
+{
+    switch (identity_state) {
+    case IDENTITY_LOAD_STOP_CONFIG:
+        return identity_load.done.u.config.stop.reason;
+    case IDENTITY_LOAD_STOP_LINK:
+    case IDENTITY_LOAD_STOP_CLIENTS:
+        return identity_load.done.u.stage.reason;
+    default:
+        return NULL;
+    }
+}
+
+const char *identity_get_load_path(
+    uint32_t *line)
+{
+    if (identity_state != IDENTITY_LOAD_STOP_CONFIG) {
+        return NULL;
+    }
+    *line = identity_load.done.u.config.line;
+    return identity_load.done.u.config.path;
+}
+
+const uint8_t *identity_get_config_digest(
+    void)
+{
+    return (identity_state == IDENTITY_LOAD_RUNNING) ? NULL : identity_load.done.digest;
+}
+
+uint8_t identity_get_build_id(
+    const uint8_t **id)
+{
+    /* The note: name size, ID size and type as 32-bit words, the name "GNU\0", then the ID */
+    const uint32_t *note = (const uint32_t *) __nf_build_id_start;
+
+    if (__nf_build_id_end - __nf_build_id_start < 16 || note[0] != 4 || note[2] != IDENTITY_NT_GNU_BUILD_ID ||
+        note[1] > (uint32_t) (__nf_build_id_end - __nf_build_id_start) - 16 || note[1] > UINT8_MAX) {
+        return 0;
+    }
+    *id = (const uint8_t *) &note[4];
+    return (uint8_t) note[1];
+}
+
+const char *identity_get_commit(
+    void)
+{
+    return identity_commit;
+}
+
+/**
+ * Writes len bytes as lowercase hex, terminated
+ */
+static void identity_hex(
+    char *out,
+    const uint8_t *bytes,
+    uint8_t len)
+{
+    static const char digits[] = "0123456789abcdef";
+    uint8_t i;
+
+    for (i = 0; i < len; i++) {
+        *out++ = digits[bytes[i] >> 4];
+        *out++ = digits[bytes[i] & 15];
+    }
+    *out = '\0';
+}
+
+void identity_log(
+    void)
+{
+    const uint8_t *bytes = NULL;
+    uint32_t line_no;
+    const char *path;
+    const char *reason;
+    char hex[2 * SHA256_SIZE + 1];
+
+    /* lld and GNU ld write 20 bytes for sha1; a missing or shorter ID logs as zeros */
+    if (identity_get_build_id(&bytes) < 8) {
+        bytes = (const uint8_t *) "\0\0\0\0\0\0\0";
+    }
+    log_println("build: %02x%02x%02x%02x%02x%02x%02x%02x %s", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4],
+        bytes[5], bytes[6], bytes[7], identity_commit);
+    bytes = identity_get_config_digest();
+    identity_hex(hex, bytes, (bytes != NULL) ? SHA256_SIZE : 0);
+    log_println("config: %s", hex);
+
+    reason = identity_get_load_reason();
+    path = identity_get_load_path(&line_no);
+    if (reason == NULL) {
+        log_println("load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
+    } else if (path != NULL) {
+        log_println("load: stop %s:%lu: %s", path, (unsigned long) line_no, reason);
+    } else {
+        log_println("load: stop %s: %s", (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch", reason);
+    }
+}

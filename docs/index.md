@@ -44,6 +44,8 @@ For the declaration macros and how the parts interact, see [Module structure](mo
 
 The configuration contains all mappings of the system. For information about configuration, see [NodeFlight configuration](configuration.md) for more information
 
+The device reports the build ID of its firmware, the digest of the loaded configuration and the load status: see [Device identity and load status](identity.md).
+
 # To be designed
 
 The system is in early stage. Functionality still intended to be added:

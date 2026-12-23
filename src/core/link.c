@@ -17,6 +17,7 @@
  */
 
 #include "core/link.h"
+#include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "lib/map.h"
@@ -25,6 +26,8 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+
+#include "tinyprintf.h"
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -62,6 +65,21 @@ static int lk_output_count(
     return count;
 }
 
+/**
+ * Logs a request that does not resolve; the first one is the reason of the load stop
+ */
+static int lk_resolve_error(
+    const char *what,
+    const lk_request_t *req)
+{
+    char reason[LOG_MAX_LEN + 1];
+
+    tfp_snprintf(reason, sizeof(reason), "%s %s.%s", what, req->module, req->output);
+    log_println("[link error]: %s", reason);
+    identity_load_stop_link(reason);
+    return -1;
+}
+
 static int lk_resolve(
     const lk_request_t *req)
 {
@@ -70,23 +88,20 @@ static int lk_resolve(
 
     src = map_get(lk_sources, req->module);
     if (src == NULL) {
-        log_println("[link error]: Unknown %s.%s", req->module, req->output);
-        return -1;
+        return lk_resolve_error("Unknown", req);
     }
 
     for (i = 0; i < lk_output_count(src->outputs); i++) {
         if (strops_cmp(src->outputs[i].name, req->output) == 0) {
             if (src->outputs[i].type != req->type) {
-                log_println("[link error]: Bad type %s.%s", req->module, req->output);
-                return -1;
+                return lk_resolve_error("Bad type", req);
             }
             *req->target = src->storage[i];
             return 0;
         }
     }
 
-    log_println("[link error]: Unknown %s.%s", req->module, req->output);
-    return -1;
+    return lk_resolve_error("Unknown", req);
 }
 
 void lk_init(

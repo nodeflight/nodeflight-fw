@@ -512,7 +512,9 @@ sequenceDiagram
   participant MD as md_init (module)
   participant IF as if_create (interface)
   participant SV as sc / lk
+  participant ID as id (identity)
   main->>SV: lk_init, sc_init
+  main->>ID: identity_init
   main->>CF: cf_init("/int/boot.cfg")
   loop each config line
     alt per line
@@ -542,12 +544,14 @@ sequenceDiagram
     else inc line
       CF->>CF: queue file, read after this one
     end
+    CF->>ID: identity_config_line (executed lines only)
   end
   CF-->>main: done
   main->>SV: lk_connect()
   Note over SV: every request resolved to a source pointer
   main->>SV: sc_init_clients()
   Note over SV: every sched has a period, call client init(period)
+  main->>ID: identity_load_complete, identity_log
   main->>SV: sc_enable()
   Note over SV: tasks start running clients
 ```
@@ -559,18 +563,26 @@ through `RTOS_TASK_SCHEDULE` at priority `8 + n` (`n` from 0 to 7); a
 duplicate name is rejected. `inc` files go in a 16-entry queue and load one
 at a time after the current file ends.
 
+Each executed line, after its instruction succeeds, is added to the config
+digest by `identity_config_line()`; comments, blank lines and the rejected line are
+not ([Device identity and load status](identity.md)).
+
 Any failure in the load path calls `cf_error()` once, which logs
-`[config error]: <file>:<line>: <reason>`. `cf_init()` stops at the first
-rejected line and `main_task()` suspends itself; no schedule is enabled.
+`[config error]: <file>:<line>: <reason>` and records the stop as the load
+status (`identity_load_stop_config()`; the first call counts). `cf_init()` stops at
+the first rejected line; `main_task()` logs the identity and the load status
+(`identity_log()`) and suspends itself; no schedule is enabled.
 
 `lk_request()` stores a request. `lk_register()` stores the outputs of the
 instance by name. `lk_connect()` runs after the last file and resolves each
 request to a pointer into the storage of its source, so the order of `mod`
 lines does not matter for links. It logs every unknown link and type mismatch
-as `[link error]: ...` and returns negative if any request fails, after which
-`main_task()` suspends itself.
+as `[link error]: ...`, records the first as the load status
+(`identity_load_stop_link()`), and returns negative if any request fails, after
+which `main_task()` logs the identity and suspends itself.
 
-`sc_init_clients()` fails when a schedule has no source (`period_sec < 0`).
+`sc_init_clients()` fails when a schedule has no source (`period_sec < 0`),
+recorded as `identity_load_stop_clients("No period <name>")`.
 A schedule gets its period from `sc_configure_source()`, called by one
 module.
 

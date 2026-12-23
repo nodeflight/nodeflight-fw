@@ -17,6 +17,7 @@
  */
 
 #include "core/config.h"
+#include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/peripheral.h"
@@ -71,6 +72,7 @@ void cf_error(
     va_end(ap);
 
     log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+    identity_load_stop_config(cf_cur_path, (uint32_t) cf_cur_line, reason);
 }
 
 int cf_parse_value(
@@ -210,6 +212,26 @@ static int cf_process_inc(
     return 0;
 }
 
+static int cf_exec_line(
+    int argc,
+    char **argv)
+{
+    if (0 == strops_cmp("per", argv[0])) {
+        return cf_process_per(argc, argv);
+    } else if (0 == strops_cmp("sch", argv[0])) {
+        return cf_process_sch(argc, argv);
+    } else if (0 == strops_cmp("mod", argv[0])) {
+        return cf_process_mod(argc, argv);
+    } else if (0 == strops_cmp("var", argv[0])) {
+        return param_define(argc - 1, &argv[1]);
+    } else if (0 == strops_cmp("inc", argv[0])) {
+        return cf_process_inc(argc, argv);
+    }
+
+    cf_error("Unknown instr %s", argv[0]);
+    return -1;
+}
+
 static int cf_process_line(
     int argc,
     char **argv)
@@ -237,20 +259,13 @@ static int cf_process_line(
     if (argv[0][0] == '#') {
         /* Comment, ignore */
         return 0;
-    } else if (0 == strops_cmp("per", argv[0])) {
-        return cf_process_per(argc, argv);
-    } else if (0 == strops_cmp("sch", argv[0])) {
-        return cf_process_sch(argc, argv);
-    } else if (0 == strops_cmp("mod", argv[0])) {
-        return cf_process_mod(argc, argv);
-    } else if (0 == strops_cmp("var", argv[0])) {
-        return param_define(argc - 1, &argv[1]);
-    } else if (0 == strops_cmp("inc", argv[0])) {
-        return cf_process_inc(argc, argv);
     }
-
-    cf_error("Unknown instr %s", argv[0]);
-    return -1;
+    /* A rejected line stays out of the digest: it stops the load, and the digest covers what was loaded */
+    if (cf_exec_line(argc, argv) < 0) {
+        return -1;
+    }
+    identity_config_line(argc, argv);
+    return 0;
 }
 
 /**

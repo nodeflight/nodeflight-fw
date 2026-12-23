@@ -23,7 +23,8 @@
 /**
  * Loads a configuration file and the files it includes
  *
- * Loading stops at the first rejected line, which is logged with file, line and reason.
+ * Each executed line is added to the config digest (identity_config_line()). Loading stops at the first rejected line,
+ * which is logged with file, line and reason, and recorded as the load status (identity_load_stop_config()).
  *
  * @return 0, or -1 after a rejected line
  */
@@ -38,10 +39,11 @@ char *const *cf_get_pp_config(
     const char *tag);
 
 /**
- * Logs the rejection of the line being loaded, as `[config error]: <file>:<line>: <reason>`
+ * Logs the rejection of the line being loaded, as `[config error]: <file>:<line>: <reason>`, and records it as the
+ * load status
  *
  * A function in the load path calls it once before it returns a failure, so a rejected line logs its location and
- * reason in one line. A module may log details of its own before.
+ * reason in one line. A module may log details of its own before. Of several calls, the first sets the load status.
  */
 void cf_error(
     const char *fmt,

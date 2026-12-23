@@ -2,9 +2,16 @@
  * The linker script of the native target: an addition to the default script
  * of the host's linker, given with -Wl,-T,native.ld. It adds what
  * src/platform/stm32/linker/STM32.ld gives the core: the tables of the
- * peripherals, resources and modules, the heap of FreeRTOS, and the region of
- * the internal disk (l1conf).
+ * peripherals, resources and modules, the heap of FreeRTOS, the region of
+ * the internal disk (l1conf), and the bounds of the build ID.
  */
+
+/*
+ * The build ID (--build-id), which core/identity.c reads at run time. The
+ * default script places its note in a loaded segment.
+ */
+PROVIDE_HIDDEN (__nf_build_id_start = ADDR (.note.gnu.build-id));
+PROVIDE_HIDDEN (__nf_build_id_end = ADDR (.note.gnu.build-id) + SIZEOF (.note.gnu.build-id));
 
 /*
  * The tables, each sorted by name as on the STM32 chips. They hold pointers,

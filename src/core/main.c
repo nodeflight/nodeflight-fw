@@ -21,6 +21,7 @@
 #include "platform/platform.h"
 
 #include "core/disk_int.h"
+#include "core/identity.h"
 #include "core/resource.h"
 #include "core/peripheral.h"
 #include "core/scheduler.h"
@@ -49,6 +50,7 @@ static void print_boot_message(
     log_println("");
     log_println("");
     log_println("NodeFlight loaded");
+    identity_log();
 
     mem_size = heap_get_size();
     mem_used = heap_get_usage();
@@ -60,6 +62,18 @@ static void print_boot_message(
 
 static void main_task(
     void *storage);
+
+/**
+ * Logs the identity with the stop of the load, and halts the load
+ */
+static void main_stop(
+    void)
+{
+    identity_log();
+    rtos_task_suspend_self();
+    for (;;) {
+    }
+}
 
 int main(
     void)
@@ -89,26 +103,12 @@ static void main_task(
 
     task_trace_init();
 
-    if (0 != cf_init("/int/boot.cfg")) {
-        log_println("[load error]: Cannot load config");
-        rtos_task_suspend_self();
-        for (;;) {
-        }
+    /* Each step records why it stops in the load status; the identity log shows it */
+    identity_init();
+    if (0 != cf_init("/int/boot.cfg") || 0 != lk_connect() || 0 != sc_init_clients()) {
+        main_stop();
     }
-
-    if (0 != lk_connect()) {
-        log_println("[load error]: Cannot connect links");
-        rtos_task_suspend_self();
-        for (;;) {
-        }
-    }
-
-    if (0 != sc_init_clients()) {
-        log_println("Error: initializing scheduler clients");
-        rtos_task_suspend_self();
-        for (;;) {
-        }
-    }
+    identity_load_complete();
 
     print_boot_message();
 

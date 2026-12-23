@@ -55,13 +55,14 @@
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
         # `nodeflight.bin` and `nodeflight.hex` beside it, and the checked module
         # descriptions in `modules/`. For the native target, the program
-        # `nodeflight` and the descriptions: it runs on the build machine.
+        # `nodeflight`, the descriptions and the stamps of the C tests that the
+        # build runs (`tests/`): it runs on the build machine.
         firmware = |target|
         let
             app = lib.combine (target_mods target);
         in
         switch (target == "native") {
-            true => app.common.out ++ app.moddesc.out;
+            true => app.common.out ++ app.moddesc.out ++ app.ctest.out;
             false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.moddesc.out;
         };
 

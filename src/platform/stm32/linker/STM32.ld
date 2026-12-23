@@ -19,6 +19,14 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_APP
 
+  /* The build ID (--build-id), which core/identity.c reads at run time */
+  .note.gnu.build-id :
+  {
+    PROVIDE_HIDDEN (__nf_build_id_start = .);
+    KEEP (*(.note.gnu.build-id))
+    PROVIDE_HIDDEN (__nf_build_id_end = .);
+  } >FLASH_APP
+
   .text :
   {
     . = ALIGN(4);

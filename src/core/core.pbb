@@ -1,22 +1,27 @@
 |{ cwd, include, ... } { lib, ... }|
 # The core: startup, configuration, the registries of interfaces, modules,
-# peripherals, resources, links and parameters, the scheduler, logging and
-# the internal disk.
-lib.lang.c.mod {
-    src = [
-        "${cwd}/config.c",
-        "${cwd}/disk_access.c",
-        "${cwd}/disk_int.c",
-        "${cwd}/interface.c",
-        "${cwd}/link.c",
-        "${cwd}/log.c",
-        "${cwd}/main.c",
-        "${cwd}/module.c",
-        "${cwd}/param.c",
-        "${cwd}/peripheral.c",
-        "${cwd}/random.c",
-        "${cwd}/resource.c",
-        "${cwd}/scheduler.c",
-        "${cwd}/task_trace.c",
-    ];
-}
+# peripherals, resources, links and parameters, the scheduler, logging, the
+# internal disk, and the identity of the device with the git commit of the
+# build (identity_commit, generated).
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/config.c",
+            "${cwd}/disk_access.c",
+            "${cwd}/disk_int.c",
+            "${cwd}/identity.c",
+            "${cwd}/interface.c",
+            "${cwd}/link.c",
+            "${cwd}/log.c",
+            "${cwd}/main.c",
+            "${cwd}/module.c",
+            "${cwd}/param.c",
+            "${cwd}/peripheral.c",
+            "${cwd}/random.c",
+            "${cwd}/resource.c",
+            "${cwd}/scheduler.c",
+            "${cwd}/task_trace.c",
+        ];
+    }),
+    (lib.lang.gitcommit.mod { name = "identity_commit"; dir = cwd; }),
+]

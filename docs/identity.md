@@ -1,0 +1,102 @@
+# Device identity and load status
+
+A device identifies what it runs by three values:
+
+| Value            | What it identifies                          | Source                                    |
+| ---------------- | ------------------------------------------- | ----------------------------------------- |
+| Build ID         | The firmware image                          | Linker (`--build-id=sha1`), 20 bytes      |
+| Config digest    | The configuration lines the device executed | SHA-256, computed by the firmware at load |
+| Parameter digest | The values of the `var` parameters          | Follows with NFCP `PARAM`; not yet built  |
+
+Beside the identity, the device reports the git commit of its build and the load status. The accessors are in `src/core/identity.h` (`identity_get_*`), for the NFCP `STATE` class.
+
+## Build ID
+
+The linker of every target writes a build ID note (`.note.gnu.build-id`): a SHA-1 hash over the linked program, so two builds give the same ID only for the same image. The linker scripts keep the note in flash (`src/platform/stm32/linker/STM32.ld`, after the vector table) and give its bounds as `__nf_build_id_start` and `__nf_build_id_end`; on the native target the default script of the host places the note, and `src/platform/native/native.ld` gives the bounds. The firmware reads the ID from the note at run time.
+
+The ID in the log equals the one in the ELF file:
+
+```
+readelf -n out/native/nodeflight
+llvm-readelf -n out/stm32f746xg/nodeflight.elf
+```
+
+## Git commit
+
+The build writes the commit of the work tree into the firmware as a string: the 40 hex digits of `HEAD`, followed by `-dirty` when a tracked file differs from `HEAD` (staged or not; untracked files do not count), or `unknown` outside a git work tree.
+
+The pb language `gitcommit` (`builddef/lib/gitcommit/`) generates `build/<target>/nodeflight/identity_commit.c` with the string `identity_commit` (`src/core/identity_commit.h`) and compiles it on its own. The generator runs on every build; it rewrites the file only when the text changes, and ninja (`restat`) compiles and links again only then. A new commit, a checkout, or an edit of a tracked file thus updates the string on the next build, without rebuilding any other object.
+
+The commit is part of the image, so it also changes the build ID.
+
+## Config digest
+
+The config digest is SHA-256 over the canonical stream of the executed configuration lines:
+
+- Each executed line contributes its words, as split by the loader, joined by one space (0x20) and followed by one newline (0x0a).
+- Lines contribute in execution order: `/int/boot.cfg` first, then each file queued by `inc`, in the order the `inc` lines executed (first in, first out). A queued file loads after the file being loaded ends.
+- Comments (a line whose first word starts with `#`) and lines without words are left out.
+- A rejected line is left out. Loading stops at it, so the digest covers the lines executed before it.
+- After a stop at the link resolution or at the scheduler clients, every line was executed: the digest covers all of them.
+
+The words are split as `strops_split_argv()` in `src/lib/strops.c` does:
+
+- Words are separated by spaces (0x20) only. A tab or a carriage return is part of a word.
+- A line ends at its newline. A line holds at most 509 bytes without the newline and at most 32 words.
+- A word that starts with `"` runs to the next `"`, without the quotes, and may contain spaces. Without a closing quote it runs to the end of the line, the newline included. A word that starts after a closing quote, with no space between, is a word of its own: `"a b"c` gives `a b` and `c`.
+- A `"` inside a word is an ordinary character: `key="a b"` gives `key="a` and `b"`.
+
+Examples of lines and their part of the stream:
+
+| Line                         | Stream                     |
+| ---------------------------- | -------------------------- |
+| `per console host_stdio`     | `per console host_stdio\n` |
+| `   var  x   float   1.5   ` | `var x float 1.5\n`        |
+| `var "q y" int 3`            | `var q y int 3\n`          |
+| `# comment`                  | (none)                     |
+
+The firmware computes the digest over what it parsed, not over a value stored in a file. A host computes the same digest from the files of a deployment:
+
+```
+tools/config_digest.py deployments/native
+tools/config_digest.py --stream deployments/native
+```
+
+The script maps `/int/<path>` to `<deployment>/<path>` and fails on any other path, such as one on `/ext`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files completely (`load: complete`). It rejects bytes outside ASCII and NUL bytes, which the FatFs line reader converts or cuts.
+
+## Load status
+
+The load status is one of:
+
+| State          | Data                       | Set by                                                       |
+| -------------- | -------------------------- | ------------------------------------------------------------ |
+| running        | none                       | `identity_init()`, before the first file                           |
+| complete       | none                       | `main_task()`, after `sc_init_clients()`                     |
+| stop at line   | file, line, reason         | `cf_error()`: a rejected line of a configuration file        |
+| stop at link   | reason                     | `lk_connect()`: the first link that does not resolve         |
+| stop at sched  | reason                     | `sc_init_clients()`: a schedule without a period source      |
+
+The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened.
+
+`src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` returns NULL unless the load stopped, `identity_get_load_path()` returns NULL unless it stopped at a line, and `identity_get_config_digest()` returns NULL while loading.
+
+## Log lines
+
+At the end of the load, complete or stopped, the log shows:
+
+```
+build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d-dirty
+config: c67e5d5f74a069e6399dcf325461260e64992baabc8a2531a04e276dfa8350db
+load: complete
+```
+
+| Line                                  | Meaning                                                      |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
+| `config: <64 hex>`                    | Config digest                                                |
+| `load: complete`                      | Load complete; the schedules start                           |
+| `load: stop <file>:<line>: <reason>`  | Stopped at a rejected line                                   |
+| `load: stop link: <reason>`           | Stopped at the link resolution, e.g. `Unknown nosuch.out`    |
+| `load: stop sch: <reason>`            | Stopped at the scheduler clients: `No period <schedule>`     |
+
+A build ID shorter than 8 bytes, or none, logs as zeros. After a complete load, `NodeFlight loaded` comes before these lines; after a stop, no schedule starts.

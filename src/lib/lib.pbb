@@ -1,4 +1,13 @@
 |{ cwd, include, ... } { lib, ... }|
-# Helpers without dependencies on the platform: CRC, HDLC framing, maps and
-# string operations.
-lib.lang.c.mod { src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/strops.c",]; }
+# Helpers without dependencies on the platform: CRC, HDLC framing, maps,
+# SHA-256 and string operations. The native build runs the test of SHA-256
+# (test/sha256_test.c).
+lib.merge [
+    (lib.lang.c.mod {
+        src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
+    }),
+    (lib.gate (|self| self.config.arch == "native") (lib.lang.ctest.mod {
+        name = "sha256_test";
+        src = ["${cwd}/test/sha256_test.c", "${cwd}/sha256.c",];
+    })),
+]

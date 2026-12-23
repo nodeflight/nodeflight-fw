@@ -17,6 +17,7 @@
  */
 
 #include "core/scheduler.h"
+#include "core/identity.h"
 #include "lib/strops.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -25,6 +26,7 @@
 
 #include "core/log.h"
 #include "systime.h"
+#include "tinyprintf.h"
 
 #define SCHEDULER_CLIENTS_PER_POOL    32
 #define SCHEDULER_NOTIFY_EXECUTE      (1 << 0)
@@ -252,6 +254,7 @@ int sc_init_clients(
     sc_client_pool_t *pool;
     int cur_client;
     int i;
+    char reason[IDENTITY_REASON_SIZE];
 
     if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return -1;
@@ -259,6 +262,9 @@ int sc_init_clients(
 
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         if (sched->period_sec < 0.0f) {
+            /* No module of the configuration drives the schedule */
+            tfp_snprintf(reason, sizeof(reason), "No period %s", sched->name);
+            identity_load_stop_clients(reason);
             rtos_mutex_give(sc_mutex);
             return -1;
         }
