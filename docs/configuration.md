@@ -226,7 +226,7 @@ On board flash is not intended to be updated by the end user, but by the board d
 Therefore, the following convention is used for configuration files:
 
 ### `/int/boot.cfg`
-Bare minimum for configuration of external flash and load `/ext/boot.cfg`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment.
+Bare minimum for configuration of external flash and load `/ext/boot.cfg`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
 
 Example:
 ```
