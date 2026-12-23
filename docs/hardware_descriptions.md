@@ -146,7 +146,7 @@ Children of `chip`:
 - `pin_none` and `dma_none` mean "no resource" to the drivers. Any number of
   slots take them (`RS_COUNT_INF`); every other resource is taken once.
 - `pin` and `dma` are each at most once, before the instances. A family
-  without them has no resources: `native.kdl`.
+  without them has no resources. `native.kdl` has the pins `pin_a00` .. `pin_a15`, which only the unit tests claim.
 
 ### Instances
 

@@ -82,3 +82,12 @@ bool rs_allocate(
         return false;
     }
 }
+
+void rs_release(
+    const rs_decl_t *rsc)
+{
+    rs_state_t *state = rs_get_state(rsc);
+    if (state->count_allocated > 0) {
+        state->count_allocated--;
+    }
+}

@@ -2,16 +2,17 @@
 # The native target: nodeflight as a process on the build machine, on the
 # POSIX port of FreeRTOS. The platform (the internal disk from an image file,
 # random numbers and time of the host), the configuration of FreeRTOS, the
-# serial port host_stdio on the standard output with its description, the
+# serial port host_stdio on the standard output and the pins host_pins, which
+# the unit tests claim, with their descriptions, the
 # hardware description of the host with its one instance of host_stdio, and
 # native.ld, an addition to the default linker script of the host. The
 # targets native and test share the chip `native`.
 lib.merge [
     (lib.lang.c.mod {
-        src = ["${cwd}/host_stdio.c", "${cwd}/platform.c", "${cwd}/systime.c",];
+        src = ["${cwd}/host_pins.c", "${cwd}/host_stdio.c", "${cwd}/platform.c", "${cwd}/systime.c",];
         inc = ["${cwd}",];
     }),
-    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_stdio.kdl",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.kdl", "host_stdio.kdl",]; }),
     (lib.lang.hwdesc.mod { src = "${cwd}/native.kdl"; chip = "native"; }),
     (lib.lang.c.config {
         cflags = ["-pthread",];

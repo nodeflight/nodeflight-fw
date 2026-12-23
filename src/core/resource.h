@@ -62,3 +62,9 @@ const rs_decl_t *rs_get_by_tag(
 
 bool rs_allocate(
     const rs_decl_t *rsc);
+
+/**
+ * Gives back a resource claimed by rs_allocate(), so another interface can claim it
+ */
+void rs_release(
+    const rs_decl_t *rsc);

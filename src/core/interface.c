@@ -21,6 +21,17 @@
 #include "lib/strops.h"
 #include "integration/rtos.h"
 
+/* The heap never frees, so only the claims are given back */
+static void if_rs_release(
+    const if_rs_t *rscs,
+    int count)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        rs_release(rscs[i].decl);
+    }
+}
+
 static if_rs_t *if_rs_allocate(
     const pp_inst_decl_t *peripheral,
     int argc,
@@ -51,7 +62,7 @@ static if_rs_t *if_rs_allocate(
     for (i = 0; i < rsc_count; i++) {
         if_rs_t *rsc = &rscs[i];
         if (!rs_allocate(rsc->decl)) {
-            /* TODO: Release the resources claimed before */
+            if_rs_release(rscs, i);
             cf_error("Resource busy %s", argv[i]);
             return NULL;
         }
@@ -85,6 +96,7 @@ if_header_t *if_create(
         return NULL;
     }
     if (decl->decl->init(iface) < 0) {
+        if_rs_release(iface->rscs, decl->decl->num_rscs);
         cf_error("Cannot init %s", argv[0]);
         return NULL;
     }

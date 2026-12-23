@@ -1,0 +1,142 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Support of the unit tests that load a configuration: a disk "int" of 256 KiB in RAM, formatted by f_mkfs(), with a
+ * /int/boot.cfg of the given content, and the services that cf_init() needs (log, identity). Included by the test
+ * programs of core and of the modules; each program runs test_disk_start() in its main().
+ */
+
+#pragma once
+
+#include "core/config.h"
+#include "core/disk_access.h"
+#include "core/identity.h"
+#include "core/log.h"
+#include "core/scheduler.h"
+#include "integration/rtos.h"
+
+#include "ff.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TEST_DISK_SECTORS 512
+
+static uint8_t test_disk_data[TEST_DISK_SECTORS * FF_MAX_SS];
+
+static inline DSTATUS test_disk_status(
+    void *storage)
+{
+    return 0;
+}
+
+static inline DRESULT test_disk_read(
+    void *storage,
+    BYTE *buff,
+    LBA_t sector,
+    UINT count)
+{
+    if (sector + count > TEST_DISK_SECTORS) {
+        return RES_PARERR;
+    }
+    memcpy(buff, &test_disk_data[sector * FF_MAX_SS], count * FF_MAX_SS);
+    return RES_OK;
+}
+
+static inline DRESULT test_disk_write(
+    void *storage,
+    const BYTE *buff,
+    LBA_t sector,
+    UINT count)
+{
+    if (sector + count > TEST_DISK_SECTORS) {
+        return RES_PARERR;
+    }
+    memcpy(&test_disk_data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
+    return RES_OK;
+}
+
+static inline DRESULT test_disk_ioctl(
+    void *storage,
+    BYTE cmd,
+    void *buff)
+{
+    switch (cmd) {
+    case CTRL_SYNC:
+        return RES_OK;
+    case GET_SECTOR_COUNT:
+        *(LBA_t *) buff = TEST_DISK_SECTORS;
+        return RES_OK;
+    case GET_BLOCK_SIZE:
+        *(DWORD *) buff = 1;
+        return RES_OK;
+    default:
+        return RES_PARERR;
+    }
+}
+
+/**
+ * Starts the log and the identity, as main_task() does, and mounts the disk
+ *
+ * Runs in a task of the RTOS, with sc_init() done.
+ */
+static inline bool test_disk_start(
+    void)
+{
+    static disk_access_t dacc = {
+        .name = "int",
+        .initialize = test_disk_status,
+        .status = test_disk_status,
+        .read = test_disk_read,
+        .write = test_disk_write,
+        .ioctl = test_disk_ioctl,
+    };
+    static BYTE work[FF_MAX_SS];
+    const MKFS_PARM parm = {.fmt = FM_FAT};
+
+    log_init();
+    identity_init();
+    disk_access_init();
+    return disk_access_register(&dacc) == 0 && f_mkfs("/int", &parm, work, sizeof(work)) == FR_OK;
+}
+
+/**
+ * Writes /int/boot.cfg from content, len bytes, and loads it with cf_init()
+ *
+ * @return the result of cf_init(), or -2 if the file cannot be written
+ */
+static inline int test_disk_load(
+    const char *content,
+    size_t len)
+{
+    FIL fil;
+    UINT written;
+
+    if (f_open(&fil, "/int/boot.cfg", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+        return -2;
+    }
+    if (f_write(&fil, content, (UINT) len, &written) != FR_OK || written != len) {
+        f_close(&fil);
+        return -2;
+    }
+    f_close(&fil);
+    return cf_init("/int/boot.cfg");
+}

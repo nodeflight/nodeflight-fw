@@ -1,0 +1,11 @@
+nodeflight-peripherals version=1
+
+peripheral host_pins type=gpio {
+    doc "Two pins of the host, without hardware. Claims the resources for the unit tests."
+    arg pin_a kind=pin {
+        doc "First pin, or `pin_none`."
+    }
+    arg pin_b kind=pin {
+        doc "Second pin, or `pin_none`."
+    }
+}
