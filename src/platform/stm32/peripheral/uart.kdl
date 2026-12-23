@@ -1,0 +1,20 @@
+// Peripheral type of uart.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral uart type=serial {
+    doc "UART or USART of the STM32, 8 data bits, no parity, 1 stop bit, at the baud rate of the module that uses it."
+    // UART_DEF(reg, id): uart_ifs[] of uart.c is indexed by id, from 0
+    unit storage=2 first=0
+    arg pin_tx kind=pin {
+        doc "TX pin, or `pin_none` for no transmission."
+    }
+    arg pin_rx kind=pin {
+        doc "RX pin, or `pin_none` for no reception."
+    }
+    arg dma_tx kind=dma {
+        doc "DMA stream of transmission, or `dma_none` to transmit from the interrupt."
+    }
+    arg dma_rx kind=dma {
+        doc "DMA stream of reception. Reception uses the interrupt whichever stream is given; give `dma_none`."
+    }
+}

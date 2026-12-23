@@ -2,20 +2,27 @@
 # lead-lib, with the languages that nodeflight-fw is built with beside those
 # of its own: the packets of structpack (sp), the images of a program
 # (outfmt, .bin and .hex), the internal disk of a deployment (l1conf), the
-# module descriptions (moddesc) and the git commit as a C string (commit).
+# module and peripheral type descriptions and the declarations generated
+# from them (moddesc, with the KDL parser kdl.py), the hardware description
+# of a family and the tables of peripheral instances and resources of a chip
+# generated from it (hwdesc) and the git commit as a C string (commit).
 # The unit tests use the test support of lead-lib (lang.tests).
 #
 #   repo    The repository, which has lead-lib in vendor/lead-lib
 #   commit  The git commit of the build, a string, see commit/commit.pbb
 #
 # Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`,
-# `lang.moddesc` and `lang.commit` added.
+# `lang.moddesc`, `lang.hwdesc` and `lang.commit` added.
 include "${repo}/vendor/lead-lib/lead-lib.pbb" {
     languages = {
         sp = include "${cwd}/structpack/structpack.pbb";
         outfmt = include "${cwd}/outfmt/outfmt.pbb";
         l1conf = include "${cwd}/l1conf/l1conf.pbb";
-        moddesc = include "${cwd}/moddesc/moddesc.pbb";
+        moddesc = include "${cwd}/moddesc/moddesc.pbb" { kdl = "${cwd}/kdl.py"; };
+        hwdesc = include "${cwd}/hwdesc/hwdesc.pbb" {
+            kdl = "${cwd}/kdl.py";
+            moddesc = "${cwd}/moddesc/moddesc.py";
+        };
         commit = include "${cwd}/commit/commit.pbb" { commit; };
     };
 }

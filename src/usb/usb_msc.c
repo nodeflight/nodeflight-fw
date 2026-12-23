@@ -30,6 +30,7 @@
 #include "core/module.h"
 #include "core/config.h"
 #include "core/disk_access.h"
+#include "usb/usb_msc_md.h"
 
 #include "tusb.h"
 
@@ -42,23 +43,12 @@
 #define USB_MSC_BLOCK_SIZE 512
 #define USB_MSC_EP_SIZE    64
 
-static int usb_msc_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void usb_msc_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first);
 
 /* The single instance, for the callbacks of TinyUSB */
 static disk_access_t *usb_msc_disk = NULL;
-
-MD_DECL(usb_msc, usb_msc_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("disk", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_STRING, 0)
-    )
-);
 
 static const usb_function_t usb_msc_function = {
     .name = "NodeFlight disk",
@@ -82,9 +72,9 @@ int usb_msc_init(
         return -1;
     }
 
-    disk = disk_access_get(args[0].name);
+    disk = disk_access_get(args[USB_MSC_ARG_DISK].name);
     if (disk == NULL) {
-        cf_error("Unknown disk %s", args[0].name);
+        cf_error("Unknown disk %s", args[USB_MSC_ARG_DISK].name);
         return -1;
     }
 

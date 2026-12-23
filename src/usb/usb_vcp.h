@@ -18,6 +18,35 @@
 
 #pragma once
 
-#include "core/peripheral.h"
+#include "core/interface_types.h"
+#include "usb/usb_vcp_md.h"
 
-PP_TYPE_EXTERN(usb_vcp);
+#include "FreeRTOS.h"
+#include "task.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Power of two, as the positions wrap at 2^32 */
+#define USB_VCP_TX_BUF_SIZE 4096
+
+typedef struct usb_vcp_if_s usb_vcp_if_t;
+
+/* Defined here, not in usb_vcp.c: the generated usb_vcp_md.c takes its size */
+struct usb_vcp_if_s {
+    if_serial_t header;
+    if_serial_cf_t config;
+
+    /*
+     * TX. The positions count bytes since start, modulo 2^32. Protected by critical section:
+     * tx_first <= tx_next <= tx_end <= tx_first + USB_VCP_TX_BUF_SIZE
+     */
+    uint8_t tx_buf[USB_VCP_TX_BUF_SIZE];
+    uint32_t tx_first; /* Oldest byte not known to have reached the host */
+    uint32_t tx_next;  /* Next byte to pass to TinyUSB */
+    uint32_t tx_end;   /* Next byte to write */
+    bool tx_stalled;   /* Data has been dropped, and the host has not read since */
+    TaskHandle_t tx_task;
+
+    TaskHandle_t rx_task;
+};

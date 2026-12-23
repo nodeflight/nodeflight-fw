@@ -20,6 +20,7 @@
 #include "core/module.h"
 #include "core/interface_types.h"
 #include "core/link.h"
+#include "module/scheduler/sch_timer_md.h"
 
 #include "integration/rtos.h"
 
@@ -32,22 +33,9 @@ struct sch_timer_s {
     sc_t *scheduler;
 };
 
-static int sch_timer_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 void sch_timer_trigger(
     uint32_t *values,
     void *storage);
-
-MD_DECL(sch_timer, sch_timer_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("timer", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_PWM),
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT),
-        MD_ARG_DECL("frequency", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, LK_TYPE_INT)
-    )
-);
 
 int sch_timer_init(
     const md_decl_t *md,
@@ -59,13 +47,13 @@ int sch_timer_init(
 
     schtm = rtos_malloc(sizeof(sch_timer_t));
 
-    schtm->if_timer = IF_PWM(args[0].iface);
-    schtm->scheduler = args[1].sched;
+    schtm->if_timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
+    schtm->scheduler = args[SCH_TIMER_ARG_SCHEDULE].sched;
 
-    sc_configure_source(schtm->scheduler, 1.0f / args[2].const_int);
+    sc_configure_source(schtm->scheduler, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int);
 
     status = schtm->if_timer->configure(schtm->if_timer, &(const if_pwm_cf_t) {
-        .clock_hz = SCH_TIMER_PERIOD_TICKS * args[2].const_int,
+        .clock_hz = SCH_TIMER_PERIOD_TICKS * args[SCH_TIMER_ARG_FREQUENCY].const_int,
         .period_ticks = SCH_TIMER_PERIOD_TICKS,
         .pulses_count = 1,
         .update_values_cb = sch_timer_trigger,

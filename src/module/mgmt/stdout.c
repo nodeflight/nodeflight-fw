@@ -31,6 +31,7 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "module/mgmt/stdout_md.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -47,22 +48,11 @@ struct stdout_s {
     char buffer[STDOUT_LINE_LENGTH];
 };
 
-static int stdout_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void stdout_log_handler(
     rtos_task_t *task,
     rtos_tick_t tick,
     const char *message,
     void *storage);
-
-MD_DECL(stdout, stdout_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("serial", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_SERIAL)
-    )
-);
 
 int stdout_init(
     const md_decl_t *md,
@@ -73,7 +63,7 @@ int stdout_init(
 
     out_if = rtos_malloc(sizeof(stdout_t));
 
-    out_if->iface = IF_SERIAL(args[0].iface);
+    out_if->iface = IF_SERIAL(args[STDOUT_ARG_SERIAL].iface);
 
     out_if->iface->configure(out_if->iface,
         &(const if_serial_cf_t) {

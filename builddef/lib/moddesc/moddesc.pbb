@@ -1,73 +1,137 @@
-|{ cwd, pb, ... }|
-# The language `moddesc`: the module descriptions of a target, see
-# docs/module_descriptions.md. One KDL file beside each module C file,
-# registered by the .pbb of the module, so the gating of the module selects
-# its description too.
+|{ cwd, pb, ... } { kdl }|
+# The language `moddesc`: the module and peripheral type descriptions of a
+# target, and the declarations of the firmware generated from them, see
+# docs/module_descriptions.md and docs/peripheral_descriptions.md. One KDL
+# file beside each module or peripheral driver C file, registered by the .pbb
+# of its code, so the gating of the code selects its description too.
 #
-#   moddesc.src        Descriptions of modules that the native target builds:
-#                      compared with the declarations that `nodeflight
-#                      --modules` of the native build prints.
-#   moddesc.unchecked  Descriptions of modules that the native target does
-#                      not build. Parsed and paired with their C file, not
-#                      compared. The .pbb that lists one says why.
-#   moddesc.helper     The program of the native build, set by the build for
-#                      every target.
-#   moddesc.out        The descriptions, checked, copied to
-#                      `<config.outdir>/modules/`.
-#   moddesc.dir        That directory, for the image of the internal disk.
+#   moddesc.src          The module descriptions, each { name, path }: pb has
+#                        no basename, and the copies are named by `name`.
+#   moddesc.peripherals  The peripheral type descriptions, each { name, path }.
+#                        Not in the table of modules, not copied.
+#   moddesc.inc          Directories of the sources whose generated headers
+#                        are included relative to them, as
+#                        `module/math/arithmetic_md.h`.
+#   moddesc.out          The module descriptions, validated, copied to
+#                        `<config.outdir>/modules/`.
+#   moddesc.dir          That directory, for the image of the internal disk.
 #
-# The check (moddesc.py) also reads the C sources of the target (`c.src`):
-# each C file with MD_DECL needs its description beside it. The descriptions
-# are copied only when every check passes, so a failed check fails the
-# build. Each entry of src and unchecked is { name, path }: pb has no
-# basename, and the copies are named by `name`.
+# `kdl` is the KDL parser, builddef/lib/kdl.py, which moddesc.py imports.
+#
+# Each description `<file>.kdl` gives `<file>_md.c` and `<file>_md.h` in the
+# object directory, where `<file>.c` is in the source tree. The `_md.c` of a
+# peripheral type includes `<file>.h` of the source tree, relative to a
+# directory of `moddesc.inc`, for the size of its storage type. The target gets
+# `module_index.c` and `module_index.h` in `<objdir>/moddesc/`, the table of
+# all its modules. The generated C files are sources of the target. The
+# object directory is the first of `config.srcdirs`, so their objects are
+# built beside them.
+#
+# moddesc.py writes a file only when its content changes, and the rules have
+# `restat`: a changed description rebuilds only the objects that include its
+# header, by their depfiles. A compile must still wait for the headers on a
+# clean build, and pb has no order-only dependencies: an implicit dependency
+# of every compile on every header would rebuild all objects when one header
+# changes. Every compile depends on a stamp instead, built after all
+# generated headers, which moddesc.py creates once and never touches again.
 let
     script = "${cwd}/moddesc.py";
+    deps = [script, kdl,];
 
-    tmpl_check = |self|
+    src_to_obj = |self file| pb.translate {
+        input = file;
+        from = self.config.srcdirs;
+        to = self.config.objdir;
+    };
+
+    index_dir = |self| self.config.objdir / "moddesc";
+
+    rule_generate = pb.rule (|{ input, output, out_c, out_h, ... }| {
+        command = ["python3", script, "generate", "--c", out_c, "--h", out_h, input,];
+        description = "MODDESC ${input}";
+        restat = "1";
+    });
+
+    rule_peripheral = pb.rule (|{ input, output, out_c, out_h, inc, ... }| {
+        command = ["python3", script, "peripheral", "--c", out_c, "--h", out_h, "--inc", inc, "--", input,];
+        description = "MODDESC ${input}";
+        restat = "1";
+    });
+
+    rule_index = pb.rule (|{ input, output, out_c, out_h, headers, ... }| {
+        command = ["python3", script, "index", "--c", out_c, "--h", out_h, "--kdl", input, "--headers", headers,];
+        description = "MODDESC ${out_c}";
+        restat = "1";
+    });
+
+    rule_install = pb.rule (|{ input, output, dir, ... }| {
+        command = ["python3", script, "install", "--dir", dir, input,];
+        description = "MODDESC ${dir}";
+        restat = "1";
+    });
+
+    rule_stamp = pb.rule (|{ input, output, ... }| {
+        command = ["python3", script, "stamp", output,];
+        description = "MODDESC ${output}";
+        restat = "1";
+    });
+
+    # The declarations of one description: { c, h }
+    tmpl_generate = |self|
+    |entry|
     let
-        { src, unchecked, dir, ... } = self.moddesc;
-        rule = pb.rule (|{ input, output, helper, outdir, flags, checked, unchecked, sources, ... }| {
-            command = [
-                "python3",
-                script,
-                "--helper",
-                helper,
-                "--outdir",
-                outdir,
-                flags,
-                "--checked",
-                checked,
-                "--unchecked",
-                unchecked,
-                "--sources",
-                sources,
-            ];
-            description = "MODDESC ${outdir}";
-        });
-        paths = |entries| [ |e| e.path for entries ];
+        stem = (src_to_obj self entry.path) - ".kdl";
+        out_c = stem + "_md.c";
+        out_h = stem + "_md.h";
     in
-    |helper| rule {
-        input = [helper,] ++ paths src ++ paths unchecked ++ self.c.src;
-        output = [ |e| dir / e.name for (src ++ unchecked) ];
-        helper = helper;
-        outdir = self.config.outdir;
-        # The sources of the native target are those of the helper
-        flags = switch (self.config.arch == "native") {
-            true => ["--native",];
-            false => [];
-        };
-        checked = paths src;
-        unchecked = paths unchecked;
-        sources = self.c.src;
-        deps = [script,];
+    rule_generate {
+        input = entry.path;
+        output = { c = out_c; h = out_h; };
+        out_c = out_c;
+        out_h = out_h;
+        deps = deps;
+    };
+
+    # The declarations of one peripheral type description: { c, h }
+    tmpl_peripheral = |self|
+    |entry|
+    let
+        stem = (src_to_obj self entry.path) - ".kdl";
+        out_c = stem + "_md.c";
+        out_h = stem + "_md.h";
+    in
+    rule_peripheral {
+        input = entry.path;
+        output = { c = out_c; h = out_h; };
+        out_c = out_c;
+        out_h = out_h;
+        inc = self.moddesc.inc;
+        deps = deps;
+    };
+
+    # The table of the modules of the target: { c, h }
+    tmpl_index = |self generated|
+    let
+        out_c = (index_dir self) / "module_index.c";
+        out_h = (index_dir self) / "module_index.h";
+    in
+    rule_index {
+        input = [ |e| e.path for self.moddesc.src ];
+        output = { c = out_c; h = out_h; };
+        out_c = out_c;
+        out_h = out_h;
+        headers = [ |g| g.h for generated ];
+        deps = deps;
     };
 in
 {
     merge = {
         src = |a b| a ++ b;
-        unchecked = |a b| a ++ b;
-        helper = |a b| b;
+        peripherals = |a b| a ++ b;
+        inc = |a b| a ++ b;
+        generated = |a b| b;
+        peripherals_generated = |a b| b;
+        index = |a b| b;
         out = |a b| a ++ b;
         dir = |a b| b;
     };
@@ -75,21 +139,60 @@ in
     base = |self| {
         moddesc = {
             src = [];
-            unchecked = [];
+            peripherals = [];
+            inc = [];
+            generated =
+            let
+                gen = tmpl_generate self;
+            in
+            [ |entry| gen entry for (self.moddesc.src) ];
+            peripherals_generated =
+            let
+                gen = tmpl_peripheral self;
+            in
+            [ |entry| gen entry for (self.moddesc.peripherals) ];
+            index = tmpl_index self self.moddesc.generated;
             dir = self.config.outdir / "modules";
-            out = tmpl_check self self.moddesc.helper;
+            # Copied once the index, which validates every description, is
+            # built: a failed description leaves the copies older than it, so
+            # the next build runs the generators again.
+            out = rule_install {
+                input = [ |e| e.path for self.moddesc.src ];
+                output = [ |e| self.moddesc.dir / e.name for self.moddesc.src ];
+                dir = self.moddesc.dir;
+                deps = deps ++ [self.moddesc.index.c, self.moddesc.index.h,];
+            };
+        };
+
+        config = { srcdirs = [self.config.objdir,]; };
+
+        c = {
+            src = [ |g| g.c for self.moddesc.generated ]
+                ++ [ |g| g.c for self.moddesc.peripherals_generated ]
+                ++ [self.moddesc.index.c,];
+            inc = [index_dir self,] ++ [ |dir| src_to_obj self dir for self.moddesc.inc ];
+            extra_deps = [
+                rule_stamp {
+                    input = [ |g| g.h for self.moddesc.generated ]
+                        ++ [ |g| g.h for self.moddesc.peripherals_generated ]
+                        ++ [self.moddesc.index.h,];
+                    output = (index_dir self) / "headers.stamp";
+                    deps = deps;
+                },
+            ];
         };
     };
 
     export = {
-        # The descriptions in the directory `dir`, by file name
-        mod = |{ dir, src ? [], unchecked ? [], ... } _| {
+        # The module descriptions `src` and the peripheral type descriptions
+        # `peripherals` in the directory `dir`, by file name; and the
+        # directories that generated headers are included relative to
+        mod = |{ dir ? null, src ? [], peripherals ? [], inc ? [], ... } _| {
             moddesc = {
                 src = [ |name| { name = name; path = dir / name; } for src ];
-                unchecked = [ |name| { name = name; path = dir / name; } for unchecked ];
+                peripherals = [ |name| { name = name; path = dir / name; } for peripherals ];
+                inc = inc;
             };
         };
-        # The native program that prints the module declarations
-        helper = |helper _| { moddesc = { helper = helper; }; };
     };
 }

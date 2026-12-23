@@ -22,6 +22,7 @@
 #include "platform/stm32/peripheral/spi.h"
 #include "platform/stm32/resource/gpio.h"
 #include "platform/stm32/resource/dma.h"
+#include "peripheral_index.h"
 
 #include "stm32.h"
 
@@ -31,24 +32,6 @@
 #include "task.h"
 
 #define SPI_IRQ_PRIORITY 5
-
-typedef struct spi_if_s spi_if_t;
-
-struct spi_if_s {
-    if_spi_t header;
-    spi_def_t def;
-
-    uint8_t *tx_ptr;
-    int tx_left;
-
-    uint8_t *rx_ptr;
-    int rx_left;
-
-    TaskHandle_t current_task;
-};
-
-static int spi_init(
-    if_header_t *iface);
 
 static int spi_configure(
     if_spi_t *iface,
@@ -60,16 +43,9 @@ static void spi_transfer(
     uint8_t *rx_buf,
     int length);
 
-static spi_if_t *spi_interfaces[SPI_MAX_COUNT] = {
+static spi_if_t *spi_interfaces[PERIPHERAL_INDEX_SPI_UNITS] = {
     0
 };
-
-PP_TYPE_DECL(
-    spi,
-    PP_SPI,
-    SPI_NUM_ARGS,
-    spi_init,
-    sizeof(spi_if_t));
 
 int spi_init(
     if_header_t *iface)
@@ -153,8 +129,10 @@ int spi_configure(
 
     spi_interfaces[spi->def.id] = spi;
     LL_SPI_Init(spi->def.reg, &spi_conf);
-    /* Receive in 8 bit blocks */
+    /* Receive in 8 bit blocks. The SPI of the F4 has no FIFO and no FRXTH: RXNE is set per frame. */
+#if defined(SPI_CR2_FRXTH)
     LL_SPI_SetRxFIFOThreshold(spi->def.reg, LL_SPI_RX_FIFO_TH_QUARTER);
+#endif
 
     gpio_configure_alternative(&rscs[SPI_ARG_PIN_SCK]);
     gpio_configure_alternative(&rscs[SPI_ARG_PIN_MOSI]);
@@ -266,5 +244,8 @@ void SPI4_IRQHandler(void) { spi_irqhandler(SPI4, spi_interfaces[3]); }
 #endif
 #ifdef SPI5
 void SPI5_IRQHandler(void) { spi_irqhandler(SPI5, spi_interfaces[4]); }
+#endif
+#ifdef SPI6
+void SPI6_IRQHandler(void) { spi_irqhandler(SPI6, spi_interfaces[5]); }
 #endif
 /* *INDENT-ON* */

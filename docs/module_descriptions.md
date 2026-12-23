@@ -8,13 +8,23 @@ documentation. Host tooling reads them: a catalog of modules, a compiler of
 configurations, a language server that shows argument names beside the
 positional words of a `mod` line.
 
-The firmware does not contain the descriptions. `MD_DECL` in the C source
-stays the definition that the firmware uses, and the build checks each
-description against it (see [Build check](#build-check)). The build copies
-the descriptions of the modules a target contains to `out/<target>/modules/`
-and to `/int/modules/` of each deployment of that target. The NFCP
-capability class (`CAP`) reports what the firmware contains;
-`/int/modules/` is a separate copy and can differ from it.
+The descriptions are the source of the module declarations of the
+firmware: the build generates the C declarations of the module types from
+them (see [Generated declarations](#generated-declarations)). The firmware
+contains the names, kinds, structural types and modes; quantities, ranges,
+defaults and documentation stay in the descriptions. The build copies the
+descriptions of the modules a target contains to `out/<target>/modules/` and
+to `/int/modules/` of each deployment of that target. The NFCP capability
+class (`CAP`) reports what the firmware contains; `/int/modules/` is a
+separate copy and can differ from it.
+
+Peripheral drivers have descriptions beside them too, in a format of their
+own (`nodeflight-peripherals`), from which the build generates the
+peripheral type declarations: see
+[Peripheral type descriptions](peripheral_descriptions.md). Each family of
+chips has a hardware description (`nodeflight-hardware`), from which the
+build generates the peripheral instances and resources of its chips: see
+[Hardware descriptions](hardware_descriptions.md).
 
 ## File layout
 
@@ -41,9 +51,10 @@ module int_f {
 }
 ```
 
-A file describes every module type its C file declares with `MD_DECL`, and
-no other. The file name without `.kdl` is unique across the source tree: the
-copies in `modules/` are flat.
+A file describes the module types that its C file implements: each module
+type needs its init function in the C file. The file name without `.kdl` is a
+C identifier, the prefix of the generated C names, and unique across the
+source tree: the copies in `modules/` are flat.
 
 ## Nodes
 
@@ -56,11 +67,12 @@ copies in `modules/` are flat.
 | `doc`                | text        | none             | none                        |
 
 - `nodeflight-modules` is the first node of the file, once.
-- `module` takes the module type name of `MD_DECL`: the second word of a
-  `mod` line.
-- `arg` nodes are in the order of `MD_ARG_DECL`, which is the positional
-  order of the words after the module type on a `mod` line.
-- `output` nodes are in the order of `MD_OUTPUT_DECL`. A link names an output
+- `module` takes the module type name: the second word of a `mod` line.
+  Module type names are unique across the source tree.
+- `arg` nodes are in the positional order of the words after the module type
+  on a `mod` line.
+- `output` nodes are in the order of the outputs that the init function
+  registers with `lk_register()`. A link names an output
   `<instance>.<name>`.
 - Names of modules, arguments and outputs are C identifiers. The names of
   the arguments and of the outputs of a module are unique within it.
@@ -70,7 +82,7 @@ copies in `modules/` are flat.
 
 The kind of an argument is the kind of word a `mod` line gives for it. The
 structural type is what the firmware checks for that word: `MD_ARG_TYPE_*`
-and the subtype of `MD_ARG_DECL`.
+and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 
 | `kind=`      | Word of the `mod` line         | Structural type            | `MD_ARG_TYPE_*` and subtype     |
 | ------------ | ------------------------------ | -------------------------- | ------------------------------- |
@@ -162,7 +174,7 @@ behaviour a configuration depends on (rates, start values, clamping, what
 ## KDL subset
 
 The build parses the descriptions with its own parser
-(`builddef/lib/moddesc/moddesc.py`). It accepts the subset below, which is
+(`builddef/lib/kdl.py`). It accepts the subset below, which is
 valid KDL v2, and rejects anything outside it with an error that names the
 construct.
 
@@ -176,55 +188,77 @@ construct.
 - Quoted strings on one line, with the escapes `\"`, `\\`, `\n` and `\t`.
 - Numbers: decimal, with an optional sign, fraction and exponent: `1`,
   `-1.0`, `2.5e3`. A number with a fraction or an exponent is a float.
+  Hexadecimal integers, with an optional sign: `0x08000000`.
 - Comments: `//` to the end of the line.
 
 Rejected: block comments `/* */`, slashdash `/-`, type annotations `(t)`,
 raw strings `#"..."#`, multi-line strings `"""`, other escapes,
-`#null`, `#inf`, `#nan`, hexadecimal, octal and binary numbers, `_` in
-numbers, quoted property keys and node names, line continuations `\`.
+`#null`, `#inf`, `#nan`, octal and binary numbers, `_` in numbers, quoted property keys and node names, line continuations `\`.
 Bare `true`, `false`, `null`, `inf` and `nan` are errors, as in KDL v2.
 
-## Build check
+## Generated declarations
 
-The language `moddesc` (`builddef/lib/moddesc/`) checks the descriptions of
-each target and copies them to `out/<target>/modules/`. The default build
-(`./build.sh`) runs it for every target; the image of each deployment
-depends on the copies. The check fails the build with messages of the form
+The language `moddesc` (`builddef/lib/moddesc/`) generates, for each
+description `<file>.kdl` of a target, two files in the object directory of
+the target, at the path of `<file>.c` below it
+(`build/<target>/nodeflight/src/module/math/arithmetic_md.c`):
+
+- `<file>_md.c`: per module, its argument array, its output array and
+  `const md_decl_t <file>_md_<module>`. A module without arguments or
+  without outputs has NULL for the array.
+- `<file>_md.h`: per module, `extern const md_decl_t <file>_md_<module>;`,
+  the declaration of its init function, and the index of each argument in
+  `args[]`.
+
+| Name           | Module named as its file (`sch_decim` in `sch_decim.kdl`) | Other module (`add_f` in `arithmetic.kdl`) |
+| -------------- | ------------------------------- | ------------------------------- |
+| Declaration    | `sch_decim_md_sch_decim`        | `arithmetic_md_add_f`           |
+| Init function  | `sch_decim_init`                | `arithmetic_add_f_init`         |
+| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`     | `ARITHMETIC_ADD_F_ARG_IN_1`     |
+
+The init function is declared with the type `md_init_t` of
+`src/core/module.h`. `<file>.c` defines it, not `static`, and includes
+`<file>_md.h` relative to `src/` (`#include "module/math/arithmetic_md.h"`),
+so the compiler checks its signature against the declaration. The words of
+the description become C constants by the table of
+[Kinds and structural types](#kinds-and-structural-types): `kind=link`
+gives `MD_ARG_TYPE_LINK`, `type=float` gives `LK_TYPE_FLOAT`,
+`optional=#true` gives `MD_ARG_MODE_OPTIONAL`.
+
+Per target, `module_index.c` and `module_index.h` in
+`build/<target>/nodeflight/moddesc/` hold
+`const md_decl_t *const module_index[]`, a pointer to the declaration of
+every module of the target, sorted by module name, and its length
+`module_index_count`.
+`src/core/module.c` looks up the module type of a `mod` line in it, and the
+`CAP` class numbers the module types by their position in it.
+
+## Build
+
+The generator validates each description before it writes anything, and
+fails the build with messages of the form
 
 ```
-[moddesc error]: src/module/math/arithmetic.kdl:12: add_f arg 3 in_2: type int, MD_DECL float
-[moddesc error]: src/module/math/calculus.kdl:4: int_f: output count 2, MD_DECL 1
-[moddesc error]: src/module/math/calculus.c: Missing description calculus.kdl
+[moddesc error]: src/module/math/arithmetic.kdl:12: Invalid type integer, expected one of float, bool, int
+[moddesc error]: src/module/math/calculus.kdl:4: Duplicate module add_f, also src/module/math/arithmetic.kdl
 ```
 
-### Declarations from the native build
+A module type without its init function in the C file fails the link; an
+init function whose signature differs from `md_init_t` fails the compile of
+its C file.
 
-`nodeflight --modules`, the program of the native target, prints its module
-declarations and exits before the RTOS starts (`src/platform/native/module_list.c`).
-One line per item, fields separated by one space:
+Every generated file is an output of a build of ninja, with the description
+and the generator (`moddesc.py`, `kdl.py`) as inputs. The generator writes a
+file only when its content changes, and its rules have `restat`: a change of
+a description recompiles only what includes the changed header, and a change
+of documentation, quantities or ranges recompiles nothing.
 
-```
-module <name>
-arg <name> <mode> <kind> <type>
-output <name> <type>
-```
+The copies in `out/<target>/modules/` are written after the table of the
+target, which validates every description of the target. After a failed
+description the copies stay older than it, so the next build runs the
+generators again.
 
-The lines of a module follow its `module` line: arguments, then outputs,
-each in declaration order. `<mode>` is `normal` or `optional`. `<kind>` and
-`<type>` are the words of the description format: the `type` of a
-peripheral, link or const, the `dir` of a scheduler, `-` for a string.
-
-The check compares, for each module of the description with the
-declaration of the same name:
-
-- the module name;
-- the argument count, and per argument in order: name, mode, kind and
-  structural type;
-- the output count, and per output in order: name and structural type.
-
-Documentation, quantities, ranges and defaults are not compared.
-
-### Registration and pairing
+### Registration
 
 Each module registers its descriptions in its `.pbb`, merged with its
 `lib.lang.c.mod`, so the gating of the module selects its descriptions too:
@@ -236,43 +270,24 @@ lib.merge [
 ]
 ```
 
-`src` lists descriptions that are compared with the native declarations.
-`unchecked` lists descriptions of modules that the native target does not
-build, so `nodeflight --modules` cannot print them. They are parsed and
-validated, and paired with their C file, but not compared. The `.pbb` that
-lists one says why.
+`src/src.pbb` gives `inc = ["${cwd}",]` to `lib.lang.moddesc.mod`, so the
+generated headers are included relative to `src/`.
 
-| Unchecked | Why                                                          |
-| --------- | ------------------------------------------------------------ |
-| `usb_msc` | `src/usb/` builds for the STM32F7 chips only; native has no USB port |
-
-For each target the check also pairs C files and descriptions. It finds the
-module names of `MD_DECL` lines in the C sources of the target, by name only.
-The build fails when:
-
-- a C file with `MD_DECL` has no registered description beside it;
-- a description lacks a module of its C file, or describes a module its C
-  file does not declare;
-- a description has no C file of the same name in the build of the target;
-- a module in `src` is missing from the native declarations, or a module in
-  `unchecked` is present in them;
-- on the native target, a declaration has no `MD_DECL` line in the sources.
-
-The copies are written only when every check passes. After a failed check
-the copies stay older than the changed input, so the next build runs the
-check again.
-
-The tests of the parser and the check:
+The tests of the parser and the generator:
 
 ```
 python3 builddef/lib/moddesc/moddesc_tests.py
 ```
 
+The unit test `src/core/test/module_test.c` checks that the table of the
+target `test` is sorted by name.
+
 ## Adding a module
 
-1. Write the C file with `MD_DECL`, and its description `<file>.kdl` beside
-   it.
+1. Write the description `<file>.kdl` and the C file `<file>.c` beside it.
+   The C file includes `<file>_md.h` and defines the init function of each
+   module type, named as in [Generated declarations](#generated-declarations).
+   It indexes `args[]` with the generated constants.
 2. Register both in the `.pbb` of the module: the C file in
-   `lib.lang.c.mod`, the description in `src` of `lib.lang.moddesc.mod`, or
-   in `unchecked` with the reason if the native target does not build it.
-3. Run `./build.sh`. A mismatch with `MD_DECL` fails the build.
+   `lib.lang.c.mod`, the description in `src` of `lib.lang.moddesc.mod`.
+3. Run `./build.sh`.

@@ -1,0 +1,6 @@
+// Peripheral type of host_stdio.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_stdio type=serial {
+    doc "Serial port on the standard output of the process. Nothing is received: a read waits for its timeout."
+}

@@ -35,16 +35,29 @@
 
 #define USB_PIN_ALTERNATE 10
 
+/*
+ * Endpoints of OTG_FS beside EP0: 3 on the F405 and F411, 5 on the F446 and the F7 (RM0090 rev 23, 34.2.3, page
+ * 1230; RM0383 rev 4, 22.2.3, page 665; RM0390 rev 9, table 221, page 1066; RM0431 rev 5, table 226, page 1172).
+ * The device header of the F4 gives the count with EP0; that of the F7 has no such macro.
+ */
+#if defined(USB_OTG_FS_MAX_IN_ENDPOINTS)
+#define USB_PORT_NUM_EP_IN  (USB_OTG_FS_MAX_IN_ENDPOINTS - 1)
+#define USB_PORT_NUM_EP_OUT (USB_OTG_FS_MAX_OUT_ENDPOINTS - 1)
+#else
+#define USB_PORT_NUM_EP_IN  5
+#define USB_PORT_NUM_EP_OUT 5
+#endif
+
 /* OTG_FS, the controller with a full speed PHY on chip. Its clock is CK48M */
 const usb_port_t usb_port = {
     .rhport = 0,
-    .num_ep_in = 5,
-    .num_ep_out = 5
+    .num_ep_in = USB_PORT_NUM_EP_IN,
+    .num_ep_out = USB_PORT_NUM_EP_OUT
 };
 
 static const pp_inst_rs_t usb_port_pins[] = {
-    PP_INST_RS(0, pin_a11, USB_PIN_ALTERNATE), /* DM */
-    PP_INST_RS(1, pin_a12, USB_PIN_ALTERNATE)  /* DP */
+    { .tag = "pin_a11", .arg_nr = 0, .attr = USB_PIN_ALTERNATE }, /* DM */
+    { .tag = "pin_a12", .arg_nr = 1, .attr = USB_PIN_ALTERNATE }  /* DP */
 };
 
 #define USB_PORT_NUM_PINS (sizeof(usb_port_pins) / sizeof(usb_port_pins[0]))

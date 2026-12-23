@@ -20,7 +20,11 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | --------- | ---------------------------------------- |
 | stm32f722 | supported (primary development platform) |
 | stm32f746 | partial support                          |
-| stm32f405 | soon                                     |
+| stm32f745 | builds, not run on hardware              |
+| stm32f765 | builds, not run on hardware              |
+| stm32f405 | builds, not run on hardware              |
+| stm32f411 | builds, not run on hardware              |
+| stm32f446 | builds, not run on hardware              |
 
 ## Building blocks
 
@@ -38,7 +42,7 @@ NodeFlight is built up of a set of main components:
 | Links      | lk    | Pointers from module inputs to module outputs, `<module>.<output>`    |                                     |
 | Config     | cf    | Loads the configuration files and reports rejected lines              |                                     |
 
-For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and checked by the build against its declaration: see [Module descriptions](module_descriptions.md).
+For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and the source of its declarations in the firmware: see [Module descriptions](module_descriptions.md). Each peripheral driver has one too, the source of its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). Each family of chips has a hardware description, the source of the peripheral instances, resources and memory maps of its chips: see [Hardware descriptions](hardware_descriptions.md).
 
 ## Configuration
 

@@ -26,6 +26,7 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "module/mgmt/sdcard_md.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -106,11 +107,6 @@ struct sdcard_job_s {
     } arg;
 };
 
-static int sdcard_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void sdcard_spi_configure_statup(
     sdcard_t *sdc);
 
@@ -176,13 +172,6 @@ static DRESULT sdcard_dacc_ioctl (
     BYTE cmd,
     void *buff);
 
-MD_DECL(sdcard, sdcard_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("spi", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_SPI),
-        MD_ARG_DECL("cs", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_GPIO)
-    )
-);
-
 int sdcard_init(
     const md_decl_t *md,
     const char *name,
@@ -198,10 +187,10 @@ int sdcard_init(
 
     sdc = rtos_malloc(sizeof(sdcard_t));
 
-    sdc->if_spi = IF_SPI(args[0].iface);
+    sdc->if_spi = IF_SPI(args[SDCARD_ARG_SPI].iface);
     sdcard_spi_configure_statup(sdc);
 
-    sdc->if_cs = IF_GPIO(args[1].iface);
+    sdc->if_cs = IF_GPIO(args[SDCARD_ARG_CS].iface);
     sdc->if_cs->configure(sdc->if_cs, &(if_gpio_cf_t) {
         .dir = GPIO_DIR_OUT,
         .pull = GPIO_PULL_NONE

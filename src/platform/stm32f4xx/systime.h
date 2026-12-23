@@ -18,7 +18,26 @@
 
 #pragma once
 
+#include "stm32.h"
+
 #include <stdint.h>
+
+/*
+ * The system time runs on TIM7, a basic timer, where the chip has one (F405, F446). The F411 has no basic timer
+ * (RM0383 rev 4, sections 12-14: TIM1 to TIM5, TIM9 to TIM11); it runs on TIM11, which shares its interrupt with
+ * the trigger and commutation interrupt of TIM1. systime.c then defines TIM1_TRG_COM_TIM11_IRQHandler, and timer.c
+ * leaves it out. The F411 chip node of stm32f4xx.kdl has no tim11 instance.
+ */
+#if defined(TIM7)
+#define SYSTIME_TIM TIM7
+#define SYSTIME_IRQN TIM7_IRQn
+#define SYSTIME_IRQ_HANDLER TIM7_IRQHandler
+#else
+#define SYSTIME_TIM TIM11
+#define SYSTIME_IRQN TIM1_TRG_COM_TIM11_IRQn
+#define SYSTIME_IRQ_HANDLER TIM1_TRG_COM_TIM11_IRQHandler
+#define SYSTIME_ON_TIM11 1
+#endif
 
 /**
  * Provide a high resolution runtime counter

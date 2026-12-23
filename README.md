@@ -21,7 +21,11 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | ----------- | ---------------------------------------- |
 | STM32F722xE | supported (primary development platform) |
 | STM32F746xG | partial support                          |
-| STM32F405xG | soon                                     |
+| STM32F745xG | builds, not run on hardware              |
+| STM32F765xI | builds, not run on hardware              |
+| STM32F405xG | builds, not run on hardware              |
+| STM32F411xE | builds, not run on hardware              |
+| STM32F446xE | builds, not run on hardware              |
 
 # Documentation
 

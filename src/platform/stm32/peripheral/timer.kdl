@@ -1,0 +1,14 @@
+// Peripheral type of timer.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral timer type=pwm {
+    doc "One channel of a timer of the STM32 as a pulse output. The channels of one timer share its clock rate and period."
+    // TIMER_DEF(timer, channel, irq): timers[] of timer.c is indexed by timer - 1
+    unit storage=1 first=1
+    arg pin kind=pin {
+        doc "Output pin of the channel, CHx or CHxN by the instance, or `pin_none` for no output."
+    }
+    arg dma kind=dma {
+        doc "DMA stream that loads the pulse widths, or `dma_none` for one pulse width set by software."
+    }
+}

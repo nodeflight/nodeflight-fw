@@ -26,22 +26,13 @@
 
 #define EXTI_IRQ_PRIORITY 7
 
-typedef struct gpio_if_s gpio_if_t;
 typedef struct gpio_edge_state_s gpio_edge_state_t;
-
-struct gpio_if_s {
-    if_gpio_t header;
-    uint32_t pin_id;
-};
 
 struct gpio_edge_state_s {
     void (*edge_callback)(
         void *storage);
     void *edge_storage;
 };
-
-static int gpio_init(
-    if_header_t *iface);
 
 static int gpio_if_configure(
     if_gpio_t *iface,
@@ -98,18 +89,11 @@ static const uint32_t exti_irqn[16] = {
     EXTI15_10_IRQn
 };
 
-PP_TYPE_DECL(
-    gpio,
-    PP_GPIO,
-    GPIO_NUM_ARGS,
-    gpio_init,
-    sizeof(gpio_if_t));
-
 int gpio_init(
     if_header_t *iface)
 {
     gpio_if_t *gpio = (gpio_if_t *) iface;
-    if_rs_t *rs = &gpio->header.header.rscs[0];
+    if_rs_t *rs = &gpio->header.header.rscs[GPIO_ARG_PIN];
 
     gpio->header.configure = gpio_if_configure;
     gpio->header.set_value = gpio_if_set_value;

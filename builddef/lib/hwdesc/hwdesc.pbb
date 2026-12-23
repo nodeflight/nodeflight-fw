@@ -1,0 +1,137 @@
+|{ cwd, pb, ... } { kdl, moddesc }|
+# The language `hwdesc`: the hardware description of the family of the
+# target's chip, and the tables of peripheral instances and resources and the
+# memory map generated from it, see docs/hardware_descriptions.md. One KDL
+# file per family, registered by the .pbb of the family, so the gating of the
+# family selects its description too.
+#
+#   hwdesc.src    The family description, each { path, chip }: one per
+#                 target. `chip` is the chip node of the target.
+#   hwdesc.link   The linker scripts that place the sections into the regions
+#                 of the generated memory.ld, registered by the .pbb of the
+#                 architecture. Empty: the target links without memory.ld.
+#
+# `kdl` is the KDL parser, builddef/lib/kdl.py, and `moddesc` the reader of
+# the peripheral type descriptions, builddef/lib/moddesc/moddesc.py, which
+# hwdesc.py imports. The peripheral types are those of the target, the list
+# `peripherals` of the language moddesc, with its include directories `inc`.
+#
+# The target gets peripheral_index.c, peripheral_index.h, resource_index.c and
+# resource_index.h in `<objdir>/hwdesc/`. The C files are sources of the
+# target. hwdesc.py writes a file only when its content changes, and the rule
+# has `restat`; every compile depends on a stamp built after the headers, as
+# with moddesc (see moddesc.pbb).
+#
+# With `hwdesc.link`, the same build also writes memory.ld, and the link gets
+# `-T memory.ld` and then `-T` of each script of `hwdesc.link`, so the MEMORY
+# block is read before the sections that refer to it. The link of lead-lib
+# takes no dependencies besides its objects. Two things order it after
+# memory.ld: peripheral_index.o, one of its objects, comes from the same build
+# as memory.ld; and the targets that link with memory.ld have `link_depfile`
+# (builddef/targets.pbb), so the linker lists the scripts it read and ninja
+# links again when memory.ld changes.
+let
+    script = "${cwd}/hwdesc.py";
+    deps = [script, kdl, moddesc,];
+
+    index_dir = |self| self.config.objdir / "hwdesc";
+
+    # `memory` is the list of flags for memory.ld: ["--memory"] or none
+    rule_generate = pb.rule (|{ input, output, chip, dir, memory, peripherals, inc, ... }| {
+        command = ["python3", script, "generate", "--family", input, "--chip", chip, "--out", dir, memory,
+            "--peripherals", peripherals, "--inc", inc,];
+        description = "HWDESC ${input} ${chip}";
+        restat = "1";
+    });
+
+    rule_stamp = pb.rule (|{ input, output, ... }| {
+        command = ["python3", script, "stamp", output,];
+        description = "HWDESC ${output}";
+        restat = "1";
+    });
+
+    # The tables of the chip of one family description, and its memory map
+    # when the target links with one:
+    # { pp = { c, h }, rs = { c, h } } or { pp, rs, ld }
+    tmpl_generate = |self|
+    |entry|
+    let
+        dir = index_dir self;
+        peripherals = [ |e| e.path for self.moddesc.peripherals ];
+        tables = {
+            pp = { c = dir / "peripheral_index.c"; h = dir / "peripheral_index.h"; };
+            rs = { c = dir / "resource_index.c"; h = dir / "resource_index.h"; };
+        };
+        { output, memory } = match (self.hwdesc.link) {
+            [] => { output = tables; memory = []; };
+            _ => { output = tables // { ld = dir / "memory.ld"; }; memory = ["--memory",]; };
+        };
+    in
+    rule_generate {
+        input = entry.path;
+        output = output;
+        chip = entry.chip;
+        dir = dir;
+        memory = memory;
+        peripherals = peripherals;
+        inc = self.moddesc.inc;
+        deps = deps ++ peripherals;
+    };
+in
+{
+    merge = {
+        src = |a b| a ++ b;
+        link = |a b| a ++ b;
+        generated = |a b| b;
+    };
+
+    base = |self| {
+        hwdesc = {
+            src = [];
+            link = [];
+            generated =
+            let
+                gen = tmpl_generate self;
+            in
+            [ |entry| gen entry for (self.hwdesc.src) ];
+        };
+
+        c = {
+            src = [ |g| g.pp.c for self.hwdesc.generated ] ++ [ |g| g.rs.c for self.hwdesc.generated ];
+            inc = [index_dir self,];
+            extra_deps = [
+                rule_stamp {
+                    input = [ |g| g.pp.h for self.hwdesc.generated ] ++ [ |g| g.rs.h for self.hwdesc.generated ];
+                    output = (index_dir self) / "headers.stamp";
+                    deps = deps;
+                },
+            ];
+            ldflags = match (self.hwdesc.link) {
+                [] => [];
+                scripts => [ |g| "-Wl,-T,${g.ld}" for self.hwdesc.generated ] ++ [ |s| "-Wl,-T,${s}" for scripts ];
+            };
+        };
+    };
+
+    export = {
+        # The family description `src`, a path. `chip` is the chip node of the
+        # target, by default its variant: the name of the target for an STM32
+        # chip, see builddef/targets.pbb.
+        mod = |{ src, chip ? null, ... } self| {
+            hwdesc = {
+                src = [{
+                    path = src;
+                    chip = switch (chip == null) {
+                        true => self.config.variant;
+                        false => chip;
+                    };
+                },];
+            };
+        };
+
+        # Links the target with the generated memory.ld, followed by the linker
+        # script `script` of the architecture, a path, which places the
+        # sections into its regions.
+        link = |{ script, ... } _| { hwdesc = { link = [script,]; }; };
+    };
+}

@@ -39,8 +39,6 @@ typedef enum md_arg_type_s {
 #include "core/scheduler.h"
 #include "core/link.h"
 
-#include "lib/varsection.h"
-
 #include <stdbool.h>
 
 union md_arg_u {
@@ -59,72 +57,33 @@ struct md_arg_decl_s {
     uint8_t subtype; /** Depends on type */
 };
 
+/**
+ * Initializes a module instance from the parsed arguments of a `mod` line
+ *
+ * The init function of each module is found by name: `<file>_<module>_init`, or `<file>_init` for the module named as its
+ * file. `<file>_md.h`, generated from `<file>.kdl`, declares it with this type, so the compiler checks its signature.
+ *
+ * @param md declaration of the module type
+ * @param name instance name, or NULL for an unnamed instance
+ * @param args the arguments, in the order of the description; index them with the `<FILE>_..._ARG_<NAME>` constants of
+ *             `<file>_md.h`. An optional argument given as `-` is zero (NULL).
+ * @return 0, or -1 on failure
+ */
+typedef int md_init_t(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args);
+
+/**
+ * Declaration of a module type, generated from its description `<file>.kdl` into `<file>_md.c`
+ * (docs/module_descriptions.md)
+ */
 struct md_decl_s {
     const char *name;
-    const md_arg_decl_t *args;
-    const lk_named_type_t *outputs;
-    int (*init)(
-        const md_decl_t *md,
-        const char *name,
-        md_arg_t *args);
+    const md_arg_decl_t *args; /**< Terminated by an entry with name NULL; NULL for no arguments */
+    const lk_named_type_t *outputs; /**< Terminated by LK_NULL_TYPE; NULL for no outputs */
+    md_init_t *init;
 };
-
-#define _MD_SECTION(_name) VARSECTION_ATTR(nf_module, _name)
-
-/**
- * Declares a module
- *
- * A `mod` line gives the arguments in the order of MD_ARG_DECL(); `-` leaves out an optional argument, which the init
- * function receives as zero (NULL).
- *
- * @param _name name of the module, and section name. Unique, without quotes
- * @param _init init function for the module
- * @param ... MD_DECL_ARGS() and MD_DECL_OUTPUTS()
- */
-#define MD_DECL(_name, _init, ...) \
-    const md_decl_t md_ ## _name ## _decl _MD_SECTION(_name) = { \
-        .name = #_name, \
-        .init = _init, \
-        __VA_ARGS__ \
-    }
-
-/**
- * Declare a list of arguments
- */
-#define MD_DECL_ARGS(...) \
-    .args = (const md_arg_decl_t[]) { \
-        __VA_ARGS__, \
-        {0} \
-    }
-
-/**
- * Declare a module argument, as part of MD_DECL
- */
-#define MD_ARG_DECL(_name, _mode, _type, _subtype) { \
-        .name = _name, \
-        .mode = _mode, \
-        .type = _type, \
-        .subtype = _subtype \
-}
-
-/**
- * Declare a list of outputs
- */
-#define MD_DECL_OUTPUTS(...) \
-    .outputs = (const lk_named_type_t[]) { \
-        __VA_ARGS__, \
-        LK_NULL_TYPE \
-    }
-
-/**
- * Declares a module output, as part of MD_DECL_OUTPUTS
- *
- * A link names the output of an instance as <instance>.<_name>.
- */
-#define MD_OUTPUT_DECL(_name, _type) { \
-        .name = _name, \
-        .type = _type, \
-}
 
 /**
  * Creates a module instance from the arguments of a `mod` line

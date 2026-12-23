@@ -58,5 +58,5 @@ else
     commit=unknown
 fi
 
-pb -P arm_clang="$ATFE_DIR" -P commit="$commit" "$@"
+pb -P arm_clang="$ATFE_DIR" -A commit="$commit" "$@"
 ninja -t compdb > compile_commands.json

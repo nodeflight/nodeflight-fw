@@ -19,6 +19,7 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
+#include "module/scheduler/sch_decim_md.h"
 
 #include "integration/rtos.h"
 #include <stddef.h>
@@ -32,26 +33,12 @@ struct sch_decim_s {
     int32_t current_counter;
 };
 
-static int sch_decim_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void sch_decim_src_init(
     float period_sec,
     void *storage);
 
 static void sch_decim_src_run(
     void *storage);
-
-MD_DECL(sch_decim, sch_decim_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule_in", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("schedule_out", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT),
-        MD_ARG_DECL("decimation_factor", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, LK_TYPE_INT),
-        MD_ARG_DECL("out_frequency", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_CONST, LK_TYPE_INT)
-    )
-);
 
 int sch_decim_init(
     const md_decl_t *md,
@@ -62,13 +49,13 @@ int sch_decim_init(
 
     decim = rtos_malloc(sizeof(sch_decim_t));
 
-    decim->src_sched = args[0].sched;
-    decim->tgt_sched = args[1].sched;
-    decim->decimation_factor = args[2].const_int;
+    decim->src_sched = args[SCH_DECIM_ARG_SCHEDULE_IN].sched;
+    decim->tgt_sched = args[SCH_DECIM_ARG_SCHEDULE_OUT].sched;
+    decim->decimation_factor = args[SCH_DECIM_ARG_DECIMATION_FACTOR].const_int;
     decim->current_counter = decim->decimation_factor;
 
     /* TODO: Determine frequency from source */
-    sc_configure_source(decim->tgt_sched, 1.0f / args[3].const_int);
+    sc_configure_source(decim->tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int);
 
     sc_register_client(decim->src_sched, sch_decim_src_init, sch_decim_src_run, decim);
 

@@ -45,69 +45,54 @@ typedef enum pp_type_s {
 
 #include "core/interface.h"
 
-#include "lib/varsection.h"
+/**
+ * Initializes an interface of a peripheral type, from a `per` line
+ *
+ * The init function of each peripheral type is found by name: `<file>_<type>_init`, or `<file>_init` for the type
+ * named as its file. `<file>_md.h`, generated from `<file>.kdl`, declares it with this type, so the compiler checks
+ * its signature.
+ *
+ * @param iface the interface, storage_size bytes; its resources (rscs) are claimed, in the order of the description.
+ *              Index them with the `<FILE>_..._ARG_<NAME>` constants of `<file>_md.h`.
+ * @return 0, or a negative value on failure
+ */
+typedef int pp_init_t(
+    if_header_t *iface);
 
+/**
+ * Declaration of a peripheral type, generated from its description `<file>.kdl` into `<file>_md.c`
+ * (docs/peripheral_descriptions.md)
+ */
 struct pp_decl_s {
     const char *name;
     pp_type_t type;
     uint16_t num_rscs;
-    int (*init)(
-        if_header_t *iface);
+    pp_init_t *init;
     int storage_size;
 };
 
+/**
+ * Peripheral instance of the chip, generated from the hardware description of its family into peripheral_index.c
+ * (docs/hardware_descriptions.md)
+ */
 struct pp_inst_decl_s {
     const pp_decl_t *decl;
     const char *tag;
+    /* The resources each argument accepts, terminated by an entry with tag NULL */
     const pp_inst_rs_t *rscs;
+    /* The constant definition of the instance for its driver (`<TYPE>_DEF`), or NULL */
     void *storage;
 };
 
+/**
+ * Resource that an argument of an instance accepts, by its name, with the attribute that the driver reads: the
+ * alternate function of a pin, the channel of a DMA stream
+ */
 struct pp_inst_rs_s {
     const char *tag;
     uint16_t arg_nr;
     uint16_t attr;
 };
-
-#define PP_TYPE_EXTERN(_name) \
-    extern const pp_decl_t pp_ ## _name ## _decl
-
-#define PP_TYPE_DECL(_name, _type, _num_rscs, _init, _storage_size) \
-    const pp_decl_t pp_ ## _name ## _decl = { \
-        .name = #_name, \
-        .type = _type, \
-        .num_rscs = _num_rscs, \
-        .init = _init, \
-        .storage_size = _storage_size \
-    }
-
-/* Add name to section so they can be sorted during linking */
-#define _PP_SECTION(_name) VARSECTION_ATTR(nf_peripheral, _name)
-
-#define PP_INST_RS(_arg_nr, _tag, _attr) \
-    { \
-        .tag = #_tag, \
-        .arg_nr = _arg_nr, \
-        .attr = _attr \
-    }
-
-#define PP_INST_RS_TERMINATION \
-    { \
-        .tag = NULL, \
-        .arg_nr = 0, \
-        .attr = 0 \
-    }
-
-#define PP_INST_DECL(_name, _tag, _storage, ...) \
-    const static pp_inst_decl_t pp_inst_ ##  _tag ## _decl _PP_SECTION(_name) = { \
-        .decl = (const pp_decl_t *) &pp_ ## _name ## _decl, \
-        .tag = #_tag, \
-        .rscs = (const pp_inst_rs_t[]) { \
-            __VA_ARGS__, \
-            PP_INST_RS_TERMINATION \
-        }, \
-        .storage = (_storage) \
-    }
 
 const pp_inst_decl_t *pp_get_by_index(
     int index);

@@ -47,8 +47,6 @@
 #include <stddef.h>
 #include <string.h>
 
-/* Power of two, as the positions wrap at 2^32 */
-#define USB_VCP_TX_BUF_SIZE    4096
 #define USB_VCP_TX_TIMEOUT_MS  100
 
 #define USB_VCP_NOTIFY_EP_SIZE 8
@@ -56,29 +54,6 @@
 /* Distinct from the flags of uart.c: a task may use both */
 #define USB_VCP_TX_NOTIFY_FLAG 0x04000000
 #define USB_VCP_RX_NOTIFY_FLAG 0x08000000
-
-typedef struct usb_vcp_if_s usb_vcp_if_t;
-
-struct usb_vcp_if_s {
-    if_serial_t header;
-    if_serial_cf_t config;
-
-    /*
-     * TX. The positions count bytes since start, modulo 2^32. Protected by critical section:
-     * tx_first <= tx_next <= tx_end <= tx_first + USB_VCP_TX_BUF_SIZE
-     */
-    uint8_t tx_buf[USB_VCP_TX_BUF_SIZE];
-    uint32_t tx_first; /* Oldest byte not known to have reached the host */
-    uint32_t tx_next;  /* Next byte to pass to TinyUSB */
-    uint32_t tx_end;   /* Next byte to write */
-    bool tx_stalled;   /* Data has been dropped, and the host has not read since */
-    TaskHandle_t tx_task;
-
-    TaskHandle_t rx_task;
-};
-
-static int usb_vcp_init(
-    if_header_t *iface);
 
 static int usb_vcp_configure(
     if_serial_t *iface,
@@ -112,7 +87,6 @@ static void usb_vcp_poll(
 /* The single instance, for the callbacks of TinyUSB */
 static usb_vcp_if_t *usb_vcp_if = NULL;
 
-PP_TYPE_DECL(usb_vcp, PP_SERIAL, 0, usb_vcp_init, sizeof(usb_vcp_if_t));
 
 static const usb_function_t usb_vcp_function = {
     .name = "NodeFlight serial port",

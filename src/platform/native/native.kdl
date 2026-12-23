@@ -1,0 +1,12 @@
+// Hardware description of the native target, see docs/hardware_descriptions.md
+nodeflight-hardware version=1
+
+// The host: no pins and no DMA, one serial port on the standard output.
+// memory=host: the program is a process, placed by the linker of the host.
+family native memory=host {
+    host_stdio host_stdio
+}
+
+chip native family=native {
+    with host_stdio host_stdio
+}

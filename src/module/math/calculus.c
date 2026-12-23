@@ -19,6 +19,7 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
+#include "module/math/calculus_md.h"
 
 #include "integration/rtos.h"
 
@@ -45,7 +46,7 @@ static void integrate_sch_run(
     integrate_t *integrate = storage;
     integrate->out += integrate->period_sec * *integrate->in;
 }
-static int integrate_init(
+int calculus_int_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
@@ -55,19 +56,10 @@ static int integrate_init(
     if (lk_register(md, name, &integrate->out) < 0) {
         return -1;
     }
-    if (lk_request(args[1].name, LK_TYPE_FLOAT, (void **) &integrate->in) < 0) {
+    if (lk_request(args[CALCULUS_INT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &integrate->in) < 0) {
         return -1;
     }
 
-    sc_register_client(args[0].sched, integrate_sch_init, integrate_sch_run, integrate);
+    sc_register_client(args[CALCULUS_INT_F_ARG_SCHEDULE].sched, integrate_sch_init, integrate_sch_run, integrate);
     return 0;
 }
-MD_DECL(int_f, integrate_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);

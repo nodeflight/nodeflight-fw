@@ -26,6 +26,7 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "module/rc_io/fport_md.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -82,43 +83,8 @@ struct fport_s {
     bool signal_loss;
 };
 
-static int fport_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void fport_task(
     void *storage);
-
-MD_DECL(fport, fport_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("serial", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_SERIAL),
-        MD_ARG_DECL("schedule", MD_ARG_MODE_OPTIONAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("ch1", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch2", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch3", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch4", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch5", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch6", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch7", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch8", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch9", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch10", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch11", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch12", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch13", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch14", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch15", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch16", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("ch17", LK_TYPE_FLOAT), /* bool mapped to float */
-        MD_OUTPUT_DECL("ch18", LK_TYPE_FLOAT), /* bool mapped to float */
-        MD_OUTPUT_DECL("rssi", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("failsafe", LK_TYPE_BOOL),
-        MD_OUTPUT_DECL("signal_loss", LK_TYPE_BOOL)
-    )
-);
 
 int fport_init(
     const md_decl_t *md,
@@ -130,8 +96,8 @@ int fport_init(
 
     fport_if = rtos_malloc(sizeof(fport_t));
 
-    fport_if->if_ser = IF_SERIAL(args[0].iface);
-    fport_if->target_scheduler = args[1].sched;
+    fport_if->if_ser = IF_SERIAL(args[FPORT_ARG_SERIAL].iface);
+    fport_if->target_scheduler = args[FPORT_ARG_SCHEDULE].sched;
 
     fport_if->failsafe = true;
     fport_if->signal_loss = true;

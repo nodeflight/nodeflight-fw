@@ -34,7 +34,13 @@
 #include "stm32f7xx_ll_utils.h"
 #include "stm32f7xx_ll_rng.h"
 
-/* Maximum number of resources available, sets limit of allocated arrays for storage */
-#define UART_MAX_COUNT 8
-#define TIMER_MAX_COUNT 14
-#define SPI_MAX_COUNT 5
+/*
+ * Returns the clock of the timer `tim`, in Hz: HCLK for every timer, as platform.c sets TIMPRE and divides APB1 and
+ * APB2 by at most 4
+ */
+static inline uint32_t stm32_timer_clock_hz(
+    const TIM_TypeDef *tim)
+{
+    (void) tim;
+    return SystemCoreClock;
+}

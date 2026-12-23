@@ -21,9 +21,14 @@
 #include <stdint.h>
 #include "stm32.h"
 
-typedef struct spi_def_s spi_def_t;
+#include "core/interface_types.h"
+#include "platform/stm32/peripheral/spi_md.h"
 
-PP_TYPE_EXTERN(spi);
+#include "FreeRTOS.h"
+#include "task.h"
+
+typedef struct spi_def_s spi_def_t;
+typedef struct spi_if_s spi_if_t;
 
 struct spi_def_s {
     SPI_TypeDef *reg;
@@ -38,11 +43,16 @@ struct spi_def_s {
         .IRQn = SPI ## _ID ## _IRQn \
     }
 
-enum {
-    SPI_ARG_PIN_SCK = 0,
-    SPI_ARG_PIN_MOSI,
-    SPI_ARG_PIN_MISO,
-    SPI_ARG_DMA_TX,
-    SPI_ARG_DMA_RX,
-    SPI_NUM_ARGS
+/* Defined here, not in spi.c: the generated spi_md.c takes its size */
+struct spi_if_s {
+    if_spi_t header;
+    spi_def_t def;
+
+    uint8_t *tx_ptr;
+    int tx_left;
+
+    uint8_t *rx_ptr;
+    int rx_left;
+
+    TaskHandle_t current_task;
 };

@@ -19,23 +19,20 @@
 #include "core/resource.h"
 #include "lib/strops.h"
 #include "integration/rtos.h"
-#include "lib/varsection.h"
+
+#include "resource_index.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 
-VARSECTION_ACCESS(rs_decl_t, nf_resource)
-
-/* Array, indexed according to position in __nf_resource_* */
-static int rs_count;
+/* Array, indexed according to position in resource_index */
 static rs_state_t *rs_states = NULL;
 
 static void rs_init_state(
     void)
 {
     if (rs_states == NULL) {
-        rs_count = __nf_resource_end - __nf_resource_start;
-        int mem_size = sizeof(rs_state_t) * rs_count;
+        int mem_size = sizeof(rs_state_t) * resource_index_count;
         rs_states = rtos_malloc(mem_size);
     }
 }
@@ -44,31 +41,31 @@ rs_state_t *rs_get_state(
     const rs_decl_t *rsc)
 {
     rs_init_state();
-    return &rs_states[rsc - __nf_resource_start];
+    return &rs_states[rsc - resource_index];
 }
 
 const rs_decl_t *rs_get_by_id(
     int index)
 {
-    if (index < 0 || &__nf_resource_start[index] >= __nf_resource_end) {
+    if (index < 0 || index >= resource_index_count) {
         return NULL;
     }
-    return &__nf_resource_start[index];
+    return &resource_index[index];
 }
 
 int rs_get_count(
     void)
 {
-    return __nf_resource_end - __nf_resource_start;
+    return resource_index_count;
 }
 
 const rs_decl_t *rs_get_by_tag(
     const char *tag)
 {
-    const rs_decl_t *rsc;
-    for (rsc = __nf_resource_start; rsc < __nf_resource_end; rsc++) {
-        if (0 == strops_cmp(rsc->name, tag)) {
-            return rsc;
+    int i;
+    for (i = 0; i < resource_index_count; i++) {
+        if (0 == strops_cmp(resource_index[i].name, tag)) {
+            return &resource_index[i];
         }
     }
     return NULL;

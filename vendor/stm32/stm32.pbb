@@ -13,21 +13,28 @@ let
         inc = ["${cwd}/cmsis_device_${device}/Include", "${cwd}/${fam}_hal_driver/Inc",];
     };
 
-    # The vector table and reset handler of a chip, and the define that
-    # selects it in the device headers
-    chip = |device model define| lib.lang.c.mod {
-        src = ["${cwd}/cmsis_device_${device}/Source/Templates/gcc/startup_${model}xx.s",];
+    # The vector table and reset handler of a chip, startup_<startup>.s, and
+    # the define that selects it in the device headers
+    chip = |device startup define| lib.lang.c.mod {
+        src = ["${cwd}/cmsis_device_${device}/Source/Templates/gcc/startup_${startup}.s",];
         defines = { |d| (d, 1) for [define] };
     };
 in
 lib.merge [
-    (lib.gate (|self| self.config.variant == "stm32f405xg") (chip "f4" "stm32f405" "STM32F405xx")),
-    (lib.gate (|self| self.config.variant == "stm32f722xe") (chip "f7" "stm32f722" "STM32F722xx")),
-    (lib.gate (|self| self.config.variant == "stm32f746xg") (chip "f7" "stm32f746" "STM32F746xx")),
+    (lib.gate (|self| self.config.variant == "stm32f405xg") (chip "f4" "stm32f405xx" "STM32F405xx")),
+    (lib.gate (|self| self.config.variant == "stm32f411xe") (chip "f4" "stm32f411xe" "STM32F411xE")),
+    (lib.gate (|self| self.config.variant == "stm32f446xe") (chip "f4" "stm32f446xx" "STM32F446xx")),
+    (lib.gate (|self| self.config.variant == "stm32f722xe") (chip "f7" "stm32f722xx" "STM32F722xx")),
+    (lib.gate (|self| self.config.variant == "stm32f745xg") (chip "f7" "stm32f745xx" "STM32F745xx")),
+    (lib.gate (|self| self.config.variant == "stm32f746xg") (chip "f7" "stm32f746xx" "STM32F746xx")),
+    (lib.gate (|self| self.config.variant == "stm32f765xi") (chip "f7" "stm32f765xx" "STM32F765xx")),
     (lib.gate (|self| pb.matches "stm32f4*" self.config.variant) (family "f4" "stm32f4xx" [
         "dma",
+        "exti",
         "gpio",
         "rcc",
+        "spi",
+        "tim",
         "usart",
         "utils",
     ])),

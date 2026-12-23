@@ -4,7 +4,8 @@
 # internal disk, and the identity of the device with the git commit of the
 # build (identity_commit, generated). main() (main_entry.c) is left out of the
 # target `test`, whose tests each have a main() of their own; the load
-# sequence (main.c) stays in every build.
+# sequence (main.c) stays in every build. The unit test checks the order of
+# the table of module types.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -24,6 +25,7 @@ lib.merge [
             "${cwd}/scheduler.c",
             "${cwd}/task_trace.c",
         ];
+        tests = ["${cwd}/test/module_test.c",];
     }),
     (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
     (lib.lang.commit.mod { name = "identity_commit"; }),

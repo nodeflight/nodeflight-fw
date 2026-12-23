@@ -11,13 +11,9 @@
 {
     main = |{ arm_clang, commit }|
     let
-        # lead-lib, with the languages of lib/lib.pbb. pb takes its arguments
-        # as paths, so `commit` comes as a path relative to the repository and
-        # goes on as its text.
-        lib = include "${cwd}/lib/lib.pbb" {
-            repo;
-            commit = pb.rebase { path = commit; base = repo; };
-        };
+        # lead-lib, with the languages of lib/lib.pbb. `commit` is a string
+        # argument of pb (`-A`).
+        lib = include "${cwd}/lib/lib.pbb" { repo; commit; };
 
         # Where the build of a target goes, as the config of the target: objects
         # to build/<target>/, programs to out/<target>/
@@ -50,20 +46,13 @@
             src,
         ];
 
-        # The program of the native build, which prints the module declarations
-        # for the check of the module descriptions of every target
-        moddesc_helper = (lib.combine (firmware_mods "native")).common.out;
-
-        # The modules of a target, with what the module descriptions need
-        target_mods = |target| firmware_mods target ++ [lib.lang.moddesc.helper moddesc_helper,];
-
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
-        # `nodeflight.bin` and `nodeflight.hex` beside it, and the checked module
-        # descriptions in `modules/`. For the native target, the program
+        # `nodeflight.bin` and `nodeflight.hex` beside it, and the validated
+        # module descriptions in `modules/`. For the native target, the program
         # `nodeflight` and the descriptions: it runs on the build machine.
         firmware = |target|
         let
-            app = lib.combine (target_mods target);
+            app = lib.combine (firmware_mods target);
         in
         switch (target == "native") {
             true => app.common.out ++ app.moddesc.out;
@@ -79,7 +68,7 @@
         deployment = |name|
         let
             { target, files, ... } = deployments.{name};
-            app = lib.combine (target_mods target ++ [
+            app = lib.combine (firmware_mods target ++ [
                 lib.lang.l1conf.mod {
                     files = files;
                     outdir = pb.lock (repo / "out" / name);
@@ -91,9 +80,9 @@
             false => app.l1conf.img ++ app.l1conf.hex;
         };
 
-        # The targets that are built. stm32f405xg is defined in targets.pbb but
-        # left out: its sources do not build, see plan_bugs.md.
-        built = ["native", "stm32f722xe", "stm32f746xg",];
+        # The targets that are built: every target of targets.pbb but test,
+        # whose objects only the unit tests link
+        built = [ |(t, _)| t for targets if |(t, _)| t != "test" ];
 
         # The unit tests: each file of a `tests` list in src/ is a program of
         # its own, linked with every object of the target test, which is the

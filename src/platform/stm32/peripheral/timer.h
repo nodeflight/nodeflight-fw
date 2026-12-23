@@ -18,13 +18,14 @@
 
 #pragma once
 
-#include "core/peripheral.h"
+#include "core/interface_types.h"
+#include "platform/stm32/peripheral/timer_md.h"
+#include "platform/stm32/resource/dma.h"
 
 #include "stm32.h"
 
-PP_TYPE_EXTERN(timer);
-
 typedef struct timer_def_s timer_def_t;
+typedef struct timer_if_s timer_if_t;
 
 struct timer_def_s {
     TIM_TypeDef *reg;
@@ -35,6 +36,12 @@ struct timer_def_s {
     uint8_t timer_id; /* TIM resource id enumerated from 0 (TIM1 = id 0, TIM3 = id 2) */
     uint8_t channel_id; /* TIM resource id enumerated from 0 (TIM1 = id 0, TIM3 = id 2) */
 };
+
+/* The LL driver has no CH4N: channel 4 has no complementary output. TIMER_DEF needs a value for every channel; a
+ * channel 4 option is never complementary, so timer.c never reads it. */
+#ifndef LL_TIM_CHANNEL_CH4N
+#define LL_TIM_CHANNEL_CH4N 0
+#endif
 
 #define TIMER_DEF(_TIMER_ID, _CH, _IRQN) \
     (void *) &(const timer_def_t) { \
@@ -47,8 +54,20 @@ struct timer_def_s {
         .channel_id = _CH - 1 \
     }
 
-enum {
-    TIMER_ARG_PIN = 0,
-    TIMER_ARG_DMA,
-    TIMER_NUM_ARGS
+/* Defined here, not in timer.c: the generated timer_md.c takes its size */
+struct timer_if_s {
+    if_pwm_t header;
+    timer_def_t def;
+
+    const dma_stream_def_t *dma;
+    /* The main block of the timer, private to timer.c */
+    struct timer_s *timer;
+
+    uint32_t *pulses;
+    uint16_t pulses_count;
+
+    void (*update_values_cb)(
+        uint32_t *values,
+        void *storage);
+    void *storage;
 };

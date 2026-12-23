@@ -1,0 +1,6 @@
+// Peripheral type of usb_vcp.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral usb_vcp type=serial {
+    doc "Serial port over USB (CDC ACM), a function of the USB device. The pins of the USB port are not resources."
+}

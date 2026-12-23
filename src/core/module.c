@@ -22,13 +22,13 @@
 #include "core/scheduler.h"
 #include "core/link.h"
 #include "lib/strops.h"
-#include "lib/varsection.h"
+
+/* Generated per target from the module descriptions (builddef/lib/moddesc/) */
+#include "module_index.h"
 
 #include <stddef.h>
 
 #define MD_MAX_ARGS 16
-
-VARSECTION_ACCESS(md_decl_t, nf_module)
 
 static if_header_t *md_load_interface(
     const char *tag,
@@ -54,7 +54,7 @@ static int md_init_mod(
     int num_args = 0;
     int curarg;
 
-    /* A module without MD_DECL_ARGS takes no arguments */
+    /* A module without arguments has args NULL */
     while (md->args != NULL && md->args[num_args].name != NULL) {
         num_args++;
     }
@@ -116,10 +116,10 @@ int md_init(
     int argc,
     char **argv)
 {
-    const md_decl_t *md;
-    for (md = __nf_module_start; md < __nf_module_end; md++) {
-        if (strops_cmp(md->name, mdname) == 0) {
-            return md_init_mod(md, name, argc, argv);
+    int i;
+    for (i = 0; i < module_index_count; i++) {
+        if (strops_cmp(module_index[i]->name, mdname) == 0) {
+            return md_init_mod(module_index[i], name, argc, argv);
         }
     }
     cf_error("Unknown type %s", mdname);
@@ -129,14 +129,14 @@ int md_init(
 const md_decl_t *md_get_decl_by_id(
     int index)
 {
-    if (index < 0 || &__nf_module_start[index] >= __nf_module_end) {
+    if (index < 0 || index >= module_index_count) {
         return NULL;
     }
-    return &__nf_module_start[index];
+    return module_index[index];
 }
 
 int md_get_decl_count(
     void)
 {
-    return __nf_module_end - __nf_module_start;
+    return module_index_count;
 }

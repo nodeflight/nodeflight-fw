@@ -1,3 +1,7 @@
+/* The regions RAM, FLASH_APP and FLASH_L1CONF are those of memory.ld, which
+   the build generates from the chip node of the hardware description of the
+   family and the link reads before this script (docs/hardware_descriptions.md) */
+
 ENTRY(Reset_Handler)
 
 /* End of stack */
@@ -48,24 +52,6 @@ SECTIONS
     . = ALIGN(4);
     *(.rodata)         /* .rodata sections (constants, strings, etc.) */
     *(.rodata*)        /* .rodata* sections (constants, strings, etc.) */
-
-    . = ALIGN(4);
-    PROVIDE_HIDDEN (__nf_peripheral_start = .);
-    KEEP (*(SORT(.nf_peripheral.*)))
-    KEEP (*(.nf_peripheral*))
-    PROVIDE_HIDDEN (__nf_peripheral_end = .);
-
-    . = ALIGN(4);
-    PROVIDE_HIDDEN (__nf_resource_start = .);
-    KEEP (*(SORT(.nf_resource.*)))
-    KEEP (*(.nf_resource*))
-    PROVIDE_HIDDEN (__nf_resource_end = .);
-
-    . = ALIGN(4);
-    PROVIDE_HIDDEN (__nf_module_start = .);
-    KEEP (*(SORT(.nf_module.*)))
-    KEEP (*(.nf_module*))
-    PROVIDE_HIDDEN (__nf_module_end = .);
 
     . = ALIGN(4);
   } >FLASH_APP

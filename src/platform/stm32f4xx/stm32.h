@@ -34,7 +34,18 @@
 #include "stm32f4xx_ll_utils.h"
 #include "stm32f4xx_ll_rng.h"
 
-/* Maximum number of resources available, sets limit of allocated arrays for storage */
-#define UART_MAX_COUNT 6
-#define TIMER_MAX_COUNT 14
-#define SPI_MAX_COUNT 3
+/*
+ * Returns the clock of the timer `tim`, in Hz. TIMPRE stays at its reset value 0 (the F405 has none): a timer runs
+ * at the clock of its APB bus, twice that when the prescaler of the bus is not 1 (RM0090 rev 23, 7.2, page 218;
+ * RM0383 rev 4, 6.2, page 95; RM0390 rev 9, 6.2, page 119). TIM1 and TIM8 to TIM11 are on APB2, the others on APB1.
+ */
+static inline uint32_t stm32_timer_clock_hz(
+    const TIM_TypeDef *tim)
+{
+    uint32_t ppre = ((uintptr_t) tim < APB2PERIPH_BASE)
+        ? (RCC->CFGR & RCC_CFGR_PPRE1) >> RCC_CFGR_PPRE1_Pos
+        : (RCC->CFGR & RCC_CFGR_PPRE2) >> RCC_CFGR_PPRE2_Pos;
+
+    /* PPREx: 0xx HCLK, 100 HCLK/2, 101 HCLK/4, 110 HCLK/8, 111 HCLK/16 */
+    return ppre < 4 ? SystemCoreClock : SystemCoreClock >> (ppre - 4);
+}

@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests for hwdesc.py: the validation of hardware descriptions, the selection
+of a chip with its variants, the memory maps, and the generated files.
+
+Run with:
+    python3 builddef/lib/hwdesc/hwdesc_tests.py
+"""
+
+import textwrap
+import unittest
+
+import hwdesc
+import moddesc
+
+TYPES_KDL = {
+    "uart": """
+        peripheral uart type=serial {
+            doc "Serial."
+            arg pin_tx kind=pin {
+                doc "TX."
+            }
+            arg dma_tx kind=dma {
+                doc "DMA."
+            }
+        }
+    """,
+    "gpio": """
+        peripheral gpio type=gpio {
+            doc "Pin."
+            arg pin kind=pin {
+                doc "The pin."
+            }
+        }
+    """,
+    "usb_vcp": """
+        peripheral usb_vcp type=serial {
+            doc "USB."
+        }
+    """,
+}
+
+
+def types() -> dict:
+    out = {}
+    for stem, text in TYPES_KDL.items():
+        pps = moddesc.parse_peripherals(f"{stem}.kdl", "nodeflight-peripherals version=1\n" + textwrap.dedent(text))
+        out[stem] = hwdesc.PpType(pps[0], stem, f"drv/{stem}.h")
+    return out
+
+
+FAMILY = """
+nodeflight-hardware version=1
+
+family fam memory=host {
+    pin ports="abc" ref=GPIO_ID include="res/gpio.h"
+    dma controllers=2 streams=4 ref=DMA_ID include="res/dma.h"
+    gpio ports="ab"
+    uart uart2 USART2 1 {
+        pin_tx pin_none
+        dma_tx dma_none
+        pin_tx pin_a02 af=7
+        dma_tx dma_1_3 channel=4
+    }
+    uart uart1 USART1 0 {
+        pin_tx pin_a09 af=7
+        pin_tx pin_c01 af=8 complementary=#true
+        dma_tx dma_2_0 channel=4
+    }
+    usb_vcp usb_vcp
+}
+"""
+
+CHIPS = """
+chip small family=fam {
+    with pin a b
+    with dma 1
+    with gpio a
+    with uart uart2
+}
+chip big family=fam {
+    with pin a b c
+    with dma 1 2
+    with gpio a b
+    with uart uart1 uart2
+    with usb_vcp usb_vcp
+}
+"""
+
+VARIANTS = """
+nodeflight-hardware version=1
+
+family fam memory=host {
+    pin ports="ab" ref=GPIO_ID include="res/gpio.h"
+    dma controllers=1 streams=8 ref=DMA_ID include="res/dma.h"
+    uart uart4 UART4 3 variant=x {
+        pin_tx pin_a00 af=8
+        dma_tx dma_1_4 channel=4
+    }
+    uart uart4 UART4 3 variant=y {
+        pin_tx pin_b01 af=8
+        pin_tx pin_b02 af=8
+        dma_tx dma_1_4 channel=4
+    }
+    uart uart1 USART1 0 {
+        pin_tx pin_a09 af=7
+        dma_tx dma_1_7 channel=4
+    }
+}
+chip cx family=fam {
+    with pin a b
+    with dma 1
+    with uart uart1 uart4=x
+}
+chip cy family=fam {
+    with pin a b
+    with dma 1
+    with uart uart4=y
+}
+"""
+
+
+def hardware(text: str, chip: str) -> hwdesc.Hardware:
+    return hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), chip, types())
+
+
+def tags(hw: hwdesc.Hardware) -> list:
+    return [i.tag for i in hw.instances]
+
+
+class Valid(unittest.TestCase):
+    def test_resources(self):
+        hw = hardware(FAMILY + CHIPS, "small")
+        names = [r.name for r in hw.resources]
+        self.assertEqual(names[:5], ["dma_1_0", "dma_1_1", "dma_1_2", "dma_1_3", "dma_none"])
+        self.assertEqual(names[5], "pin_a00")
+        self.assertEqual(names[-1], "pin_none")
+        self.assertEqual(len(names), 4 + 1 + 32 + 1)
+        none = next(r for r in hw.resources if r.name == "pin_none")
+        self.assertEqual((none.c_type, none.c_count, none.ref), ("RS_TYPE_PIN", "RS_COUNT_INF", "GPIO_ID_NONE"))
+        a07 = next(r for r in hw.resources if r.name == "pin_a07")
+        self.assertEqual((a07.c_count, a07.ref), ("1", "GPIO_ID(a07)"))
+        d13 = next(r for r in hw.resources if r.name == "dma_1_3")
+        self.assertEqual(d13.ref, "DMA_ID(1, 3)")
+        self.assertEqual(hw.includes, ["res/dma.h", "res/gpio.h"])
+
+    def test_instances(self):
+        hw = hardware(FAMILY + CHIPS, "big")
+        # By type name, then in the order of the family: uart2 before uart1
+        self.assertEqual(tags(hw)[:2], ["gpio_a00", "gpio_a01"])
+        self.assertEqual(tags(hw)[32:], ["uart2", "uart1", "usb_vcp"])
+        uart1 = hw.instances[33]
+        self.assertEqual(uart1.storage, ("USART1", 0))
+        self.assertEqual([(o.arg, o.resource, o.attr) for o in uart1.options],
+                         [("pin_tx", "pin_a09", 7), ("pin_tx", "pin_c01", 0x0108), ("dma_tx", "dma_2_0", 4)])
+        gpio = hw.instances[17]
+        self.assertEqual((gpio.tag, [(o.arg, o.resource, o.attr) for o in gpio.options]),
+                         ("gpio_b01", [("pin", "pin_b01", 0)]))
+
+    def test_selection(self):
+        hw = hardware(FAMILY + CHIPS, "small")
+        self.assertEqual(tags(hw), [f"gpio_a{n:02d}" for n in range(16)] + ["uart2"])
+
+    def test_no_resources(self):
+        text = """
+            nodeflight-hardware version=1
+            family host memory=host {
+                usb_vcp usb_vcp
+            }
+            chip host family=host {
+                with usb_vcp usb_vcp
+            }
+        """
+        hw = hardware(text, "host")
+        self.assertEqual((hw.resources, tags(hw), hw.includes), ([], ["usb_vcp"], []))
+
+    def test_repeated_option(self):
+        # An exact repeat is kept: the CAP class lists it
+        text = FAMILY.replace("pin_tx pin_none", "pin_tx pin_none\n        pin_tx pin_none")
+        hw = hardware(text + CHIPS, "small")
+        self.assertEqual([o.resource for o in hw.instances[-1].options][:2], ["pin_none", "pin_none"])
+
+    def test_split_with(self):
+        text = FAMILY + CHIPS.replace("    with uart uart1 uart2\n", "    with uart uart1\n    with uart uart2\n")
+        self.assertEqual(tags(hardware(text, "big"))[32:34], ["uart2", "uart1"])
+
+
+class Variants(unittest.TestCase):
+    def test_choice(self):
+        hw = hardware(VARIANTS, "cx")
+        self.assertEqual(tags(hw), ["uart4", "uart1"])
+        self.assertEqual([o.resource for o in hw.instances[0].options], ["pin_a00", "dma_1_4"])
+        hw = hardware(VARIANTS, "cy")
+        self.assertEqual(tags(hw), ["uart4"])
+        self.assertEqual([o.resource for o in hw.instances[0].options], ["pin_b01", "pin_b02", "dma_1_4"])
+
+    def test_rejected(self):
+        cases = [
+            (VARIANTS.replace("with uart uart1 uart4=x", "with uart uart1 uart4"), "cx",
+             "Missing variant of uart4, expected uart4=<one of x, y>"),
+            (VARIANTS.replace("uart4=x", "uart4=z"), "cx", "Unknown variant z of uart4, expected one of x, y"),
+            (VARIANTS.replace("with uart uart1 uart4=x", "with uart uart1=x uart4=x"), "cx",
+             "Invalid variant uart1=x, uart1 has no variants"),
+            (VARIANTS.replace("UART4 3 variant=y", "UART4 3 variant=x"), "cx", "Duplicate variant x of uart4"),
+            (VARIANTS.replace("UART4 3 variant=y", "UART4 3"), "cx",
+             "Missing variant of uart4: every declaration of it needs variant="),
+            (VARIANTS.replace("USART1 0 {", "USART1 0 variant=a {\npin_tx pin_none\ndma_tx dma_none\n}\n"
+                              "uart uart1 USART1 0 {"), "cx",
+             "Missing variant of uart1: every declaration of it needs variant="),
+            # The other chip is checked too
+            (VARIANTS.replace("with uart uart4=y", "with uart uart4"), "cx", "Missing variant of uart4"),
+        ]
+        for text, chip, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaises(hwdesc.HwdescError) as ctx:
+                    hardware(text, chip)
+                self.assertIn(message, str(ctx.exception))
+
+
+class Rejected(unittest.TestCase):
+    def check(self, cases):
+        for text, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaises(hwdesc.HwdescError) as ctx:
+                    hardware(text, "big")
+                self.assertIn(message, str(ctx.exception))
+                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.kdl:"))
+
+    def test_family(self):
+        doc = FAMILY + CHIPS
+        self.check([
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx dma_1_0 channel=1"),
+             "Invalid resource dma_1_0 for pin_tx, expected kind pin"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_rx pin_a02 af=7"), "Unknown arg pin_rx of uart"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_d02 af=7"), "Unknown resource pin_d02 in family"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a16 af=7"), "Unknown resource pin_a16 in family"),
+            (doc.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_3_0 channel=4"), "Unknown resource dma_3_0"),
+            (doc.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_1_3"), "Missing property channel"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 af=16"), "Invalid af 16, expected 0 to 15"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 complementary=#true"), "Missing property af"),
+            (doc.replace("pin_tx pin_none", "pin_tx pin_none af=1"), "Unknown property af"),
+            (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 af=7\n        pin_tx pin_a02 af=8"),
+             "Conflicting option pin_a02 of pin_tx"),
+            (doc.replace("        dma_tx dma_2_0 channel=4\n", ""), "Missing option of arg dma_tx in uart1"),
+            (doc.replace("uart uart1 USART1", "uart uart2 USART1"), "Duplicate instance uart2"),
+            (doc.replace("usb_vcp usb_vcp\n}", "usb_vcp uart1\n}"), "Duplicate instance uart1, also line"),
+            (doc.replace("usb_vcp usb_vcp\n}", "usb_vcp gpio_a01\n}"), "Duplicate tag gpio_a01"),
+            (doc.replace("uart uart1 USART1 0", "uart uart1 USART1 0.5"), "Invalid storage argument 0.5"),
+            (doc.replace("usb_vcp usb_vcp\n}", "spi spi1\n}"), "Unknown peripheral type spi"),
+            (doc.replace('gpio ports="ab"', 'gpio ports="ad"'), "Unknown port d in pin group"),
+            (doc.replace('gpio ports="ab"', 'uart ports="ab"'), "Invalid pin group of uart"),
+            (doc.replace('    gpio ports="ab"\n',
+                         '    gpio ports="ab"\n    gpio gpio_x {\n        pin pin_a00\n    }\n'),
+             "Invalid instance of gpio, type has a pin group"),
+            (doc.replace('    dma controllers=2',
+                         '    dma controllers=2 streams=4 ref=DMA_ID include="x"\n    dma controllers=2'),
+             "Duplicate dma node"),
+            (doc.replace("family fam memory=host {", "family fam memory=host {\n    usb_vcp usb_vcp2\n"),
+             "Invalid order of pin, expected pin and dma before the instances"),
+            (doc.replace("chip small family=fam", "chip small family=other"), "Unknown family other"),
+            (doc.replace("chip small family=fam", "chip big family=fam"), "Duplicate chip big"),
+            (doc.replace("nodeflight-hardware version=1", "nodeflight-hardware version=2"), "Unsupported version 2"),
+            (doc.replace("nodeflight-hardware version=1", ""), "Missing nodeflight-hardware version=1 first"),
+        ])
+
+    def test_chip(self):
+        doc = FAMILY + CHIPS
+        self.check([
+            (doc.replace("with uart uart1 uart2", "with uart uart1 uart3"), "Unknown instance uart3 of uart"),
+            (doc.replace("with uart uart1 uart2", "with uart uart1 usb_vcp"), "Unknown instance usb_vcp of uart"),
+            (doc.replace("with uart uart1 uart2", "with uart uart1 uart2 uart1"), "Duplicate instance uart1 in chip"),
+            (doc.replace("with pin a b c", "with pin a b"), "Unknown resource pin_c01 of uart1 on chip big"),
+            (doc.replace("with dma 1 2", "with dma 1"), "Unknown resource dma_2_0 of uart1 on chip big"),
+            (doc.replace("with dma 1 2", "with dma 1 3"), "Unknown DMA controller 3"),
+            (doc.replace("with pin a b c", "with pin a b d"), "Unknown port d"),
+            (doc.replace("with pin a b c", "with pin a b b"), "Duplicate b in with pin"),
+            (doc.replace("with gpio a b", "with gpio a c"), "Unknown port c of pin group gpio"),
+            (doc.replace("with pin a b c", "with pin a c"), "Unknown port b of pin group gpio on chip"),
+            (doc.replace("with gpio a b", "with gpio a b\n    sram x"), "Unknown node sram in chip"),
+            (doc.replace("with usb_vcp usb_vcp", "with spi spi1"), "Unknown peripheral type spi"),
+        ])
+
+    def test_missing_chip(self):
+        with self.assertRaises(hwdesc.HwdescError) as ctx:
+            hardware(FAMILY + CHIPS, "other")
+        self.assertIn("Missing chip other, expected one of big, small", str(ctx.exception))
+
+
+def numbered_types() -> dict:
+    """The fixture types, with uart numbered by its second storage argument, from 0."""
+    out = types()
+    uart = out["uart"].decl
+    numbered = moddesc.PeripheralType(uart.name, uart.type, uart.line, moddesc.Numbered(2, 0, 1), uart.args)
+    out["uart"] = hwdesc.PpType(numbered, "uart", "drv/uart.h")
+    return out
+
+
+class Units(unittest.TestCase):
+    def test_slots(self):
+        # The highest unit in the family, variants and instances of other chips included: uart4 is unit 3
+        for chip in ("cx", "cy"):
+            with self.subTest(chip=chip):
+                hw = hwdesc.parse_hardware("t.kdl", textwrap.dedent(VARIANTS), chip, numbered_types())
+                self.assertEqual(hw.units, {"uart": 4})
+                _, header = hwdesc.generate_peripheral_index("t.kdl", hw, numbered_types())
+                self.assertIn("\n#define PERIPHERAL_INDEX_UART_UNITS 4\n", header)
+
+    def test_unnumbered(self):
+        hw = hardware(FAMILY + CHIPS, "big")
+        self.assertEqual(hw.units, {})
+        _, header = hwdesc.generate_peripheral_index("t.kdl", hw, types())
+        self.assertNotIn("UNITS", header)
+
+    def test_no_instances(self):
+        text = """
+            nodeflight-hardware version=1
+            family fam memory=host {
+                usb_vcp usb_vcp
+            }
+            chip c family=fam {
+                with usb_vcp usb_vcp
+            }
+        """
+        hw = hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), "c", numbered_types())
+        self.assertEqual(hw.units, {"uart": 0})
+
+    def test_invalid_unit(self):
+        cases = [
+            (VARIANTS.replace("uart uart1 USART1 0 {", "uart uart1 USART1 {"),
+             "t.kdl:16: Missing unit of uart1, expected integer >= 0 as storage argument 2"),
+            (VARIANTS.replace("uart uart4 UART4 3 variant=y {", "uart uart4 UART4 UNIT variant=y {"),
+             "t.kdl:11: Invalid unit 'UNIT' of uart4, expected integer >= 0 as storage argument 2"),
+        ]
+        for text, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaises(hwdesc.HwdescError) as ctx:
+                    hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), "cx", numbered_types())
+                self.assertIn(message, str(ctx.exception))
+
+
+class Generate(unittest.TestCase):
+    def test_peripheral_index(self):
+        source, header = hwdesc.generate_peripheral_index("t.kdl, chip big", hardware(FAMILY + CHIPS, "big"), types())
+        self.assertIn('#include "drv/gpio.h"\n#include "drv/uart.h"\n#include "drv/usb_vcp.h"\n', source)
+        self.assertIn("static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {\n"
+                      '    { .tag = "pin_a09", .arg_nr = UART_ARG_PIN_TX, .attr = 7 },\n'
+                      '    { .tag = "pin_c01", .arg_nr = UART_ARG_PIN_TX, .attr = 264 },\n'
+                      '    { .tag = "dma_2_0", .arg_nr = UART_ARG_DMA_TX, .attr = 4 },\n'
+                      "    { .tag = NULL, .arg_nr = 0, .attr = 0 }\n};", source)
+        self.assertIn('    { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, '
+                      ".storage = UART_DEF(USART1, 0) },", source)
+        self.assertIn('    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = peripheral_index_usb_vcp_rscs, '
+                      ".storage = NULL },", source)
+        self.assertIn("const int peripheral_index_count = 35;", source)
+        self.assertIn("extern const pp_inst_decl_t peripheral_index[];", header)
+        self.assertNotIn("big", header)
+
+    def test_resource_index(self):
+        source, header = hwdesc.generate_resource_index("t.kdl, chip small", hardware(FAMILY + CHIPS, "small"))
+        self.assertIn('#include "res/dma.h"\n#include "res/gpio.h"\n', source)
+        self.assertIn('    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, '
+                      '.ref = DMA_ID(1, 0) },\n', source)
+        self.assertIn('    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, '
+                      ".ref = GPIO_ID_NONE },\n};", source)
+        self.assertIn("const int resource_index_count = 38;", source)
+        self.assertIn("extern const rs_decl_t resource_index[];", header)
+
+    def test_empty(self):
+        text = """
+            nodeflight-hardware version=1
+            family host memory=host {
+            }
+            chip host family=host {
+            }
+        """
+        hw = hardware(text, "host")
+        pp, _ = hwdesc.generate_peripheral_index("t.kdl", hw, types())
+        rs, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        self.assertIn("    { .decl = NULL }\n};\n\nconst int peripheral_index_count = 0;", pp)
+        self.assertIn("    { .type = 0 }\n};\n\nconst int resource_index_count = 0;", rs)
+
+
+FLASH_FAMILY = """
+nodeflight-hardware version=1
+
+family fam memory=flash {
+    usb_vcp usb_vcp
+}
+chip one family=fam {
+    with usb_vcp usb_vcp
+    flash origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"
+    ram ram origin=0x20000000 size="256K"
+}
+chip two family=fam {
+    flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
+    ram ram_tcm origin=0x20000000 size="64K"
+    ram ram origin=0x20010000 size="240K"
+    ram ram2 origin=0x2004c000 size="16K"
+}
+"""
+
+
+def chip(text: str, name: str) -> hwdesc.Chip:
+    return hwdesc.parse_chip("t.kdl", textwrap.dedent(text), name, types())
+
+
+def regions(memory: hwdesc.MemoryMap) -> list:
+    return [(r.name, r.attrs, r.origin, r.length) for r in memory.regions]
+
+
+class Memory(unittest.TestCase):
+    def test_sizes(self):
+        self.assertEqual(hwdesc.parse_size("16"), 16)
+        self.assertEqual(hwdesc.parse_size("16K"), 16 * 1024)
+        self.assertEqual(hwdesc.parse_size("2M"), 2 * 1024 * 1024)
+        self.assertEqual(hwdesc.parse_sectors("16K*4 64K 128K*3"), (16384,) * 4 + (65536,) + (131072,) * 3)
+        for text in ("16Q", "K", "0K", "16k", "-16K", "16K*0", "16K*x", "16K*", "*2", "16K"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    hwdesc.parse_sectors(text)
+        self.assertEqual(hwdesc.format_size(384 * 1024), "384K")
+        self.assertEqual(hwdesc.format_size(1024 * 1024), "1M")
+        self.assertEqual(hwdesc.format_size(100), "0x64")
+
+    def test_regions(self):
+        one = chip(FLASH_FAMILY, "one").memory
+        self.assertEqual(regions(one), [
+            ("RAM", "xrw", 0x20000000, 256 * 1024),
+            ("FLASH_APP", "rx", 0x08000000, 384 * 1024),
+            ("FLASH_L1CONF", "rx", 0x08060000, 128 * 1024),
+        ])
+        two = chip(FLASH_FAMILY, "two").memory
+        # The RAM regions in the order of the description, then the flash
+        self.assertEqual(regions(two), [
+            ("RAM_TCM", "xrw", 0x20000000, 64 * 1024),
+            ("RAM", "xrw", 0x20010000, 240 * 1024),
+            ("RAM2", "xrw", 0x2004c000, 16 * 1024),
+            ("FLASH_APP", "rx", 0x08000000, 768 * 1024),
+            ("FLASH_L1CONF", "rx", 0x080c0000, 256 * 1024),
+        ])
+
+    def test_host(self):
+        text = """
+            nodeflight-hardware version=1
+            family host memory=host {
+            }
+            chip host family=host {
+            }
+        """
+        self.assertEqual(chip(text, "host").memory, hwdesc.HostImage())
+
+    def test_generate(self):
+        files = hwdesc.generate("t.kdl", "two", types(), textwrap.dedent(FLASH_FAMILY), True)
+        self.assertEqual(files["memory.ld"].split("\n")[4:], [
+            "MEMORY",
+            "{",
+            "RAM_TCM (xrw)     : ORIGIN = 0x20000000, LENGTH = 64K",
+            "RAM (xrw)         : ORIGIN = 0x20010000, LENGTH = 240K",
+            "RAM2 (xrw)        : ORIGIN = 0x2004c000, LENGTH = 16K",
+            "FLASH_APP (rx)    : ORIGIN = 0x08000000, LENGTH = 768K",
+            "FLASH_L1CONF (rx) : ORIGIN = 0x080c0000, LENGTH = 256K",
+            "}",
+            "",
+        ])
+        self.assertIn("Source: t.kdl, chip two */", files["memory.ld"])
+        files = hwdesc.generate("t.kdl", "two", types(), textwrap.dedent(FLASH_FAMILY), False)
+        self.assertNotIn("memory.ld", files)
+
+    def test_generate_host(self):
+        text = FAMILY + CHIPS
+        with self.assertRaises(hwdesc.HwdescError) as ctx:
+            hwdesc.generate("t.kdl", "big", types(), textwrap.dedent(text), True)
+        self.assertEqual(str(ctx.exception), "[hwdesc error]: t.kdl:28: Missing memory map of chip big: "
+                                             "family has memory=host, the target links it to flash")
+
+    def test_rejected(self):
+        doc = FLASH_FAMILY
+        one_flash = 'flash origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"'
+        one_ram = 'ram ram origin=0x20000000 size="256K"'
+        cases = [
+            (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*4 64K 128K*2"'),
+             "t.kdl:9: Invalid sectors, total 384K, expected size 512K"),
+            (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*4 64Q 128K*3"'),
+             "t.kdl:9: Invalid size '64Q', expected <n>, <n>K or <n>M, n above 0"),
+            (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*0 64K 128K*3"'),
+             "t.kdl:9: Invalid sector count '0' in '16K*0'"),
+            (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="512K"'), "Invalid sectors '512K', expected at least two"),
+            (doc.replace('size="512K" sectors', 'size=512 sectors'), "t.kdl:9: Expected string for size"),
+            (doc.replace('ram ram2 origin=0x2004c000', 'ram ram2 origin=0x2004b000'),
+             "t.kdl:16: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000"),
+            (doc.replace('ram ram_tcm origin=0x20000000 size="64K"', 'ram ram_tcm origin=0x20000000 size="68K"'),
+             "t.kdl:15: Overlapping regions RAM_TCM 0x20000000-0x20011000 and RAM 0x20010000-0x2004c000"),
+            (doc.replace(one_ram, 'ram ram origin=0x08070000 size="256K"'),
+             "t.kdl:10: Overlapping regions FLASH_L1CONF 0x08060000-0x08080000 and RAM 0x08070000-0x080b0000"),
+            (doc.replace(one_ram, one_ram + '\n    ram ram origin=0x30000000 size="1K"'), "Duplicate region RAM, also line 10"),
+            (doc.replace(one_ram, one_ram + '\n    ram flash_app origin=0x30000000 size="1K"'),
+             "Duplicate region FLASH_APP"),
+            (doc.replace(one_flash, one_flash + "\n    " + one_flash), "t.kdl:10: Duplicate flash node, also line 9"),
+            (doc.replace(one_flash, ""), "t.kdl:7: Missing flash node in chip one, family fam has memory=flash"),
+            (doc.replace(one_ram, 'ram ram1 origin=0x20000000 size="256K"'), "t.kdl:7: Missing ram ram in chip one, region RAM of data and stack"),
+            (doc.replace(one_ram, 'ram Ram origin=0x20000000 size="256K"'), "Invalid ram name 'Ram'"),
+            (doc.replace(one_ram, 'ram origin=0x20000000 size="256K"'), "Expected one name after ram"),
+            (doc.replace(one_ram, 'ram ram origin="0x20000000" size="256K"'), "Invalid origin 0x20000000"),
+            (doc.replace(one_ram, 'ram ram origin=0xfffff000 size="8K"'),
+             "Invalid region RAM, ends at 0x100001000, beyond 32-bit addresses"),
+            (doc.replace(one_ram, 'ram ram origin=0x20000000'), "Missing property size of ram"),
+            (doc.replace(one_flash, 'flash main origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"'),
+             "Unexpected argument of flash"),
+            (doc.replace("memory=flash", "memory=rom"), "t.kdl:4: Invalid memory 'rom', expected one of host, flash"),
+            (doc.replace(" memory=flash", ""), "t.kdl:4: Missing property memory of family"),
+            # The other chip is checked too
+            (doc.replace('size="1M"', 'size="2M"'), "t.kdl:13: Invalid sectors, total 1M, expected size 2M"),
+            (FAMILY + CHIPS.replace("    with uart uart2\n", "    with uart uart2\n    " + one_ram + "\n"),
+             "Unexpected ram in chip small, family fam has memory=host"),
+        ]
+        for text, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaises(hwdesc.HwdescError) as ctx:
+                    chip(text, "one" if "memory=host" not in text else "big")
+                self.assertIn(message, str(ctx.exception))
+                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.kdl:"))
+
+
+if __name__ == "__main__":
+    unittest.main()

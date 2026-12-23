@@ -25,6 +25,7 @@
 #include "platform/stm32/peripheral/uart.h"
 #include "platform/stm32/resource/gpio.h"
 #include "platform/stm32/resource/dma.h"
+#include "peripheral_index.h"
 
 #include "integration/rtos.h"
 
@@ -40,40 +41,20 @@
 #define UART_TX_NOTIFY_FLAG 0x01000000
 #define UART_RX_NOTIFY_FLAG 0x02000000
 
-typedef struct uart_if_s uart_if_t;
-
-struct uart_if_s {
-    if_serial_t header;
-    uart_def_t def; /* Keep a copy for quick access. Just a few bytes */
-    if_serial_cf_t config;
-
-    /* TX common */
-    TaskHandle_t tx_task;
-    uint8_t *tx_buf;
-    uint16_t tx_buf_size;
-
-    /* TX DMA mode (tx_dma == NULL means irq mode) */
-    const dma_stream_def_t *tx_dma;
-
-    /* TX IRQ mode */
-    volatile uint16_t tx_buf_head;
-    volatile uint16_t tx_buf_tail;
-
-    /* RX common */
-    TaskHandle_t rx_task;
-    uint8_t *rx_buf;
-    uint16_t rx_buf_size;
-
-    /* RX DMA mode (not implemented) */
-    const dma_stream_def_t *rx_dma;
-
-    /* RX IRQ mode */
-    volatile uint16_t rx_buf_head;
-    uint16_t rx_buf_tail;
-};
-
-static int uart_init(
-    if_header_t *iface);
+/*
+ * The USART of the F7 has the registers ISR, ICR, RDR and TDR, and inverts the TX and RX levels (TXINV, RXINV). The
+ * USART of the F4 has SR and DR, and no inversion (RM0090 rev 23, 30.6, pages 1002-1013; RM0383 rev 4, 19.6,
+ * page 544; RM0390 rev 9, 25.6, page 814). uart_configure() of the F4 refuses inverted levels.
+ */
+#if defined(USART_ICR_ORECF)
+#define UART_FLAG_RXNE LL_USART_ISR_RXNE
+#define UART_FLAG_TXE LL_USART_ISR_TXE
+#define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg, LL_USART_DMA_REG_DATA_TRANSMIT)
+#else
+#define UART_FLAG_RXNE LL_USART_SR_RXNE
+#define UART_FLAG_TXE LL_USART_SR_TXE
+#define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg)
+#endif
 
 static int uart_configure(
     if_serial_t *iface,
@@ -111,16 +92,9 @@ static void uart_tx_tc_irq(
 static void uart_irqhandler(
     uart_if_t *if_uart);
 
-static uart_if_t *uart_ifs[UART_MAX_COUNT] = {
+static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {
     0
 };
-
-PP_TYPE_DECL(
-    uart,
-    PP_SERIAL,
-    UART_NUM_ARGS,
-    uart_init,
-    sizeof(uart_if_t));
 
 int uart_init(
     if_header_t *iface)
@@ -151,6 +125,12 @@ int uart_configure(
     if_rs_t *rscs = if_uart->header.header.rscs;
     if_uart->config = *config;
 
+#if !defined(USART_CR2_TXINV)
+    if (config->flags & (IF_SERIAL_INVERTED_TX | IF_SERIAL_INVERTED_RX)) {
+        return -1;
+    }
+#endif
+
     bool tx_en = rscs[UART_ARG_PIN_TX].decl->ref != GPIO_ID_NONE;
     bool rx_en = rscs[UART_ARG_PIN_RX].decl->ref != GPIO_ID_NONE;
 
@@ -180,15 +160,17 @@ int uart_configure(
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_TX]);
 
+#if defined(USART_CR2_TXINV)
         LL_USART_SetTXPinLevel(if_uart->def.reg,
             (config->flags & IF_SERIAL_INVERTED_TX)
             ? LL_USART_TXPIN_LEVEL_INVERTED
             : LL_USART_TXPIN_LEVEL_STANDARD
         );
+#endif
         if (if_uart->tx_dma != NULL) {
             /* DMA based transmission */
             LL_DMA_Init(if_uart->tx_dma->reg, if_uart->tx_dma->stream, &(LL_DMA_InitTypeDef) {
-                .PeriphOrM2MSrcAddress = LL_USART_DMA_GetRegAddr(if_uart->def.reg, LL_USART_DMA_REG_DATA_TRANSMIT),
+                .PeriphOrM2MSrcAddress = UART_TX_DATA_ADDR(if_uart->def.reg),
                 .MemoryOrM2MDstAddress = (uint32_t) if_uart->tx_buf,
                 .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
                 .Mode = LL_DMA_MODE_NORMAL, // LL_DMA_MODE_CIRCULAR,
@@ -229,11 +211,13 @@ int uart_configure(
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_RX]);
 
+#if defined(USART_CR2_RXINV)
         LL_USART_SetRXPinLevel(if_uart->def.reg,
             (config->flags & IF_SERIAL_INVERTED_RX)
             ? LL_USART_RXPIN_LEVEL_INVERTED
             : LL_USART_RXPIN_LEVEL_STANDARD
         );
+#endif
         LL_USART_EnableIT_RXNE(if_uart->def.reg);
     }
 
@@ -370,10 +354,16 @@ void uart_tx_tc_irq(
 void uart_irqhandler(
     uart_if_t *if_uart)
 {
+#if defined(USART_ICR_ORECF)
     uint32_t isr = if_uart->def.reg->ISR;
     BaseType_t should_switch = pdFALSE;
     if_uart->def.reg->ICR = isr;
-    if (isr & LL_USART_ISR_RXNE) {
+#else
+    /* Reading DR after SR clears RXNE and the error flags; writing DR clears TXE */
+    uint32_t isr = if_uart->def.reg->SR;
+    BaseType_t should_switch = pdFALSE;
+#endif
+    if (isr & UART_FLAG_RXNE) {
         bool should_wakeup;
         /* Read byte */
         uint8_t rx_byte = LL_USART_ReceiveData8(if_uart->def.reg);
@@ -396,7 +386,7 @@ void uart_irqhandler(
             xTaskNotifyFromISR(if_uart->rx_task, UART_RX_NOTIFY_FLAG, eSetBits, &should_switch);
         }
     }
-    if (isr & LL_USART_ISR_TXE && LL_USART_IsEnabledIT_TXE(if_uart->def.reg)) {
+    if (isr & UART_FLAG_TXE && LL_USART_IsEnabledIT_TXE(if_uart->def.reg)) {
         /* Should not be possible to get here if no data is available */
         uint16_t head = if_uart->tx_buf_head;
         LL_USART_TransmitData8(if_uart->def.reg, if_uart->tx_buf[head]);

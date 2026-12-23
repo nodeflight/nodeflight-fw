@@ -29,7 +29,7 @@ Each line holds one instruction. Words are separated by spaces; a word in double
 | Instruction                               | Description                                                                                                                      |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
-| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the declaration order of the module type (`MD_ARG_DECL`). `-` as `<name>` gives an unnamed instance |
+| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.kdl`). `-` as `<name>` gives an unnamed instance |
 | `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
 | `var <name> <type> <value> [<min> <max>]` | Defines a parameter, see [Parameters](#parameters)                                                                               |
 | `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
@@ -52,16 +52,18 @@ Note that the `per` line just creates the template for the interface, but doesn'
 
 The resources of a `per` line follow the slot order of the peripheral type. A slot that is not used takes `pin_none` or `dma_none`, where the peripheral allows it.
 
-| Peripheral type | Peripherals (STM32F7)       | Slots                                     |
-| --------------- | --------------------------- | ----------------------------------------- |
-| `uart`          | `uart1` to `uart8`          | `tx`, `rx`, `dma_tx`, `dma_rx`            |
-| `spi`           | `spi1` to `spi5`            | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
-| `gpio`          | `gpio_a00`, `gpio_a01`, ... | `pin`                                     |
-| `timer`         | `tim1_ch1`, `tim1_ch2`, ... | `pin`, `dma`                              |
-| `usb_vcp`       | `usb_vcp`                   | none                                      |
-| `host_stdio`    | `host_stdio` (native only)  | none                                      |
+| Peripheral type | Peripherals (STM32)                                 | Slots                                     |
+| --------------- | --------------------------------------------------- | ----------------------------------------- |
+| `uart`          | `uart1` to `uart8`; STM32F4: `uart1` to `uart6`     | `tx`, `rx`, `dma_tx`, `dma_rx`            |
+| `spi`           | `spi1` to `spi6`; STM32F4: `spi1` to `spi5`         | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
+| `gpio`          | `gpio_a00`, `gpio_a01`, ...                         | `pin`                                     |
+| `timer`         | `tim1_ch1`, `tim1_ch2`, ...                         | `pin`, `dma`                              |
+| `usb_vcp`       | `usb_vcp`                                           | none                                      |
+| `host_stdio`    | `host_stdio` (native only)                          | none                                      |
 
-The resources each slot accepts are listed per peripheral in the hardware map of the chip (`src/platform/*/*/hwmap_*.c`).
+The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.kdl`, see [Hardware descriptions](hardware_descriptions.md)).
+
+The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets no working serial port there.
 
 ### Errors
 
@@ -122,7 +124,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 
 ## Links
 
-A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (`MD_OUTPUT_DECL` in its source). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
+A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (an `output` node of its description `<file>.kdl`). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
 
 ```
 sch fast 0
@@ -174,7 +176,7 @@ The maximum is never reset and includes the first runs after start. `-` marks a 
 
 ## Log over USB
 
-`usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.
+`usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F4 and STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.
 
 The following lines send the log to it:
 
@@ -199,7 +201,7 @@ The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://p
 
 ## Disk over USB
 
-`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following line exports the internal disk:
+`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4 and STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following line exports the internal disk:
 
 ```
 mod - usb_msc int

@@ -16,16 +16,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#pragma once
+
 #include <stdint.h>
 #include "stm32.h"
 
+#include "core/interface_types.h"
+#include "platform/stm32/peripheral/gpio_md.h"
 #include "platform/stm32/resource/gpio.h"
 
 typedef struct gpio_def_s gpio_def_t;
+typedef struct gpio_if_s gpio_if_t;
 
-PP_TYPE_EXTERN(gpio);
-
-enum {
-    GPIO_ARG_PIN = 0,
-    GPIO_NUM_ARGS
+/* Defined here, not in gpio.c: the generated gpio_md.c takes its size */
+struct gpio_if_s {
+    if_gpio_t header;
+    uint32_t pin_id;
 };

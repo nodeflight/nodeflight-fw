@@ -19,34 +19,33 @@
 #include "core/peripheral.h"
 #include "core/resource.h"
 #include "lib/strops.h"
-#include "lib/varsection.h"
+
+#include "peripheral_index.h"
 
 #include <stddef.h>
-
-VARSECTION_ACCESS(pp_inst_decl_t, nf_peripheral)
 
 const pp_inst_decl_t *pp_get_by_index(
     int index)
 {
-    if (index < 0 || &__nf_peripheral_start[index] >= __nf_peripheral_end) {
+    if (index < 0 || index >= peripheral_index_count) {
         return NULL;
     }
-    return &__nf_peripheral_start[index];
+    return &peripheral_index[index];
 }
 
 const int pp_get_count(
     void)
 {
-    return __nf_peripheral_end - __nf_peripheral_start;
+    return peripheral_index_count;
 }
 
 const pp_inst_decl_t *pp_get_by_tag(
     const char *tag)
 {
-    const pp_inst_decl_t *cur;
-    for (cur = __nf_peripheral_start; cur < __nf_peripheral_end; cur++) {
-        if (0 == strops_cmp(cur->tag, tag)) {
-            return cur;
+    int i;
+    for (i = 0; i < peripheral_index_count; i++) {
+        if (0 == strops_cmp(peripheral_index[i].tag, tag)) {
+            return &peripheral_index[i];
         }
     }
     return NULL;

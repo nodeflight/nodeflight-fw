@@ -1,8 +1,11 @@
 # NodeFlight module structure
 
-Declaration macros collect modules, peripherals and resources into linker
-sections. The core iterates over those sections while it reads the
-configuration. Names: pp = peripheral, rs = resource, if = interface,
+The build generates the declarations of the firmware from description files
+(`.kdl`): the module types and their table from the module descriptions, the
+peripheral types from the peripheral type descriptions, and the tables of
+peripheral instances and resources of the chip from the hardware
+description of its family. The core iterates over the tables while it reads
+the configuration. Names: pp = peripheral, rs = resource, if = interface,
 md = module, sc = schedule, lk = link, cf = configuration, rtos = RTOS
 access (`src/integration/rtos.h`).
 
@@ -10,11 +13,11 @@ access (`src/integration/rtos.h`).
 
 | Part                | Declared by                 | Lives in           |
 | ------------------- | --------------------------- | ------------------ |
-| Resource            | `RS_DECL`                   | section, flash     |
-| Peripheral type     | `PP_TYPE_DECL`              | plain const        |
-| Peripheral instance | `PP_INST_DECL`              | section, flash     |
+| Resource            | `<family>.kdl`, generated   | table, flash       |
+| Peripheral type     | `<file>.kdl`, generated     | plain const        |
+| Peripheral instance | `<family>.kdl`, generated   | table, flash       |
 | Interface           | created by `if_create()`    | heap               |
-| Module type         | `MD_DECL`                   | section, flash     |
+| Module type         | `<file>.kdl`, generated     | table, flash       |
 | Module instance     | created by the module init  | heap               |
 | Schedule            | `sch` config line           | heap, FreeRTOS task|
 | Link source         | `lk_register()`             | heap               |
@@ -25,11 +28,11 @@ exhausted heap halts the device through an assert), never freed.
 ```mermaid
 flowchart LR
   subgraph flash["flash: declarations"]
-    RS["RS_DECL pin_d08"]
-    PI["PP_INST_DECL uart3"]
-    PT["PP_TYPE_DECL uart"]
+    RS["resource_index: pin_d08"]
+    PI["peripheral_index: uart3"]
+    PT["uart_md_uart<br>(from uart.kdl)"]
     RL["rscs[]: allowed resources"]
-    MD["MD_DECL stdout"]
+    MD["stdout_md_stdout<br>(from stdout.kdl)"]
   end
   subgraph heap["heap: created while loading"]
     IF["interface"]
@@ -53,151 +56,202 @@ a line takes exactly the words that its instruction, peripheral type or
 module type declares. See [configuration.md](configuration.md) for the file
 layout.
 
-## 2. Collection by linker sections
+## 2. Collection
 
-`VARSECTION_ATTR` places a declaration in a named section. `VARSECTION_ACCESS`
-declares the start and end symbols of that section so C code reads it as an
-array. `src/lib/varsection.h` has two variants:
+### Tables of peripheral instances and resources
 
-- macOS (`__MACH__`): sections `__DATA,__<section>`, start and end from
-  `section$start$` and `section$end$` assembler names.
-- ELF/gcc: input section `.<section>.<symbol>`. The linker script defines
-  `__<section>_start` and `__<section>_end`.
-
-```c
-/* src/lib/varsection.h, ELF variant */
-#define VARSECTION_ATTR(_SECTION, _SYMNAME) \
-    __attribute__ ((section("." #_SECTION "." #_SYMNAME), used))
-#define VARSECTION_ACCESS(_VARTYPE, _SECTION) \
-    extern const _VARTYPE __ ## _SECTION ## _start[]; \
-    extern const _VARTYPE __ ## _SECTION ## _end[];
-```
-
-Three sections exist in the firmware: `nf_peripheral`, `nf_resource`,
-`nf_module`. The linker scripts `src/platform/stm32/linker/STM32.ld` and
-`src/platform/native/native.ld` use the same pattern for each:
-
-```
-PROVIDE_HIDDEN (__nf_module_start = .);
-KEEP (*(SORT(.nf_module.*)))
-KEEP (*(.nf_module*))
-PROVIDE_HIDDEN (__nf_module_end = .);
-```
+The build generates the peripheral instances and resources of the target's
+chip from the hardware description of its family, see
+[Hardware descriptions](hardware_descriptions.md). For each target it writes
+`peripheral_index.c/.h` and `resource_index.c/.h` in
+`build/<target>/.../hwdesc/`: the arrays `peripheral_index` of
+`pp_inst_decl_t` and `resource_index` of `rs_decl_t`, with their lengths
+`peripheral_index_count` and `resource_index_count`.
 
 ```mermaid
 flowchart LR
-  A["arithmetic.c<br>MD_DECL(add_f ..)"] --> SA[".nf_module.add_f"]
-  B["servo.c<br>MD_DECL(servo ..)"] --> SB[".nf_module.servo"]
-  C["stdout.c<br>MD_DECL(stdout ..)"] --> SC[".nf_module.stdout"]
-  SA --> SORT["linker: SORT by name"]
-  SB --> SORT
-  SC --> SORT
-  SORT --> ARR["__nf_module_start<br>[ add_f | servo | stdout | ... ]<br>__nf_module_end"]
-  ARR --> RD["src/core/module.c<br>VARSECTION_ACCESS(md_decl_t, nf_module)<br>for (md = __nf_module_start; md < __nf_module_end; md++)"]
+  F["stm32f7xx.kdl<br>family: pin, dma, instances<br>chip stm32f722xe: with ..."] --> RI["resource_index.c, sorted by name<br>[ dma_1_0 | ... | dma_none | pin_a00 | ... | pin_none ]"]
+  F --> PI["peripheral_index.c, by type name<br>[ gpio_a00 | ... | spi1 | ... | tim1_ch1 | ... | uart1 | ... | usb_vcp ]"]
+  T["uart.kdl, timer.kdl, ...<br>peripheral types"] --> PI
+  RI --> RD["src/core/resource.c"]
+  PI --> PD["src/core/peripheral.c"]
 ```
 
-The symbol part of the input section name is the module name for `MD_DECL`,
-the peripheral type name for `PP_INST_DECL`, and the declaration name for
-`RS_DECL`. It only sets the sort order. Order inside an array has no meaning
-to the code. `rs_get_state()` indexes a state array by position in
-`nf_resource`.
+The resources are sorted by name, the instances by the name of their type
+and then in the order of the description. `rs_get_state()` indexes a state
+array by position in `resource_index`.
 
-Core access functions:
+From the same description the build writes `memory.ld` for an STM32 target:
+the `MEMORY` block of the chip, from the `flash` and `ram` nodes of its chip
+node, read by the link before `src/platform/stm32/linker/STM32.ld`. The last
+flash sector is the region `FLASH_L1CONF` of the internal disk `/int`.
 
-| Section         | Element type    | Accessors                                 |
+### Table of module types
+
+The build generates the declarations of the module types from the module
+descriptions, see [Modules](#5-modules). For each target it writes
+`module_index.c` and `module_index.h` in `build/<target>/.../moddesc/`: the
+array `module_index` of pointers to the `md_decl_t` of every module type of
+the target, sorted by name, and its length `module_index_count`.
+
+```mermaid
+flowchart LR
+  A["arithmetic.kdl<br>module add_f"] --> SA["arithmetic_md.c<br>arithmetic_md_add_f"]
+  B["servo.kdl<br>module servo"] --> SB["servo_md.c<br>servo_md_servo"]
+  C["stdout.kdl<br>module stdout"] --> SC["stdout_md.c<br>stdout_md_stdout"]
+  A --> IDX["module_index.c, sorted by name<br>[ &arithmetic_md_add_f | ... | &servo_md_servo | &stdout_md_stdout | ... ]"]
+  B --> IDX
+  C --> IDX
+  IDX --> RD["src/core/module.c<br>for (i = 0; i < module_index_count; i++)"]
+```
+
+The NFCP capability class numbers the module types by their position in
+`module_index`.
+
+### Access
+
+| Table           | Element type    | Accessors                                 |
 | --------------- | --------------- | ----------------------------------------- |
-| `nf_module`     | `md_decl_t`     | `md_init`, `md_get_decl_by_id/_count`     |
-| `nf_peripheral` | `pp_inst_decl_t`| `pp_get_by_tag`, `pp_get_by_index/_count` |
-| `nf_resource`   | `rs_decl_t`     | `rs_get_by_tag`, `rs_get_by_id/_count`    |
+| `module_index`  | `md_decl_t *`   | `md_init`, `md_get_decl_by_id/_count`     |
+| `peripheral_index` | `pp_inst_decl_t` | `pp_get_by_tag`, `pp_get_by_index/_count` |
+| `resource_index` | `rs_decl_t`    | `rs_get_by_tag`, `rs_get_by_id/_count`    |
 
 All lookups are linear scans that compare names with `strops_cmp`.
 
 ## 3. Resources and peripherals
 
-### Resource: `RS_DECL(_name, _type, _count, _ref)`
+### Resource
 
 A resource is a hardware item that interfaces claim: a pin or a DMA stream.
-`_count` is the number of claims allowed, `RS_COUNT_INF` for no limit. `_ref`
-is a platform-specific value, such as a pin id. `_type` is a platform value
-(`RS_TYPE_GPIO`, `RS_TYPE_DMA`); the core does not read it.
+`count_avail` is the number of claims allowed, `RS_COUNT_INF` for no limit
+(`pin_none`, `dma_none`). `ref` is a platform-specific value, such as a pin
+id. `type` is the kind, `RS_TYPE_PIN` or `RS_TYPE_DMA`, which the CAP class
+reports; the core does not read it otherwise. The hardware description
+declares the resources of a family by kind, and a chip selects its ports
+and controllers:
+
+```kdl
+// src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
+family stm32f7xx {
+    pin ports="abcdefghijk" ref=GPIO_ID include="platform/stm32/resource/gpio.h"
+    dma controllers=2 streams=8 ref=DMA_ID include="platform/stm32/resource/dma.h"
+    ...
+}
+chip stm32f722xe family=stm32f7xx {
+    with pin a b c d e f g h i
+    with dma 1 2
+    ...
+}
+```
 
 ```c
-/* src/platform/stm32/hwmap/resource_stm32.c */
-RS_DECL(pin_none, RS_TYPE_GPIO, RS_COUNT_INF, GPIO_ID_NONE);
-RS_DECL(pin_a00, RS_TYPE_GPIO, 1, GPIO_ID(a00));
-RS_DECL(dma_1_4, RS_TYPE_DMA, 1, DMA_ID(1, 4));
+/* resource_index.c, generated, trimmed */
+const rs_decl_t resource_index[] = {
+    { .name = "dma_1_4", .type = RS_TYPE_DMA, .count_avail = 1, .ref = DMA_ID(1, 4) },
+    { .name = "pin_a00", .type = RS_TYPE_PIN, .count_avail = 1, .ref = GPIO_ID(a00) },
+    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .ref = GPIO_ID_NONE },
+};
 ```
 
 `rs_allocate()` increments `count_allocated` in the state array and fails
 when `count_avail` is reached. Nothing releases a claim.
 
-### Peripheral type: `PP_TYPE_DECL(_name, _type, _num_rscs, _init, _storage_size)`
+### Peripheral type: `<file>.kdl`
 
-Defines `pp_<name>_decl`. It is not placed in a section. `_type` is
-`pp_type_t` (`PP_GPIO`, `PP_SERIAL`, `PP_PWM`, `PP_SPI`) and names the access
-method, not the hardware. `_num_rscs` is the number of resource slots; a
-`per` line gives one resource per slot, in slot order. Slots are numbered
-from 0, the slot number of `PP_INST_RS()`; a driver names them in an
-enumeration that ends with the count. `_init` is called on the new
-interface. `_storage_size` is the size of the interface struct, which starts
-with the `if_*_t` header.
+The build generates the `pp_decl_t` of each peripheral type from the
+description beside its driver, see
+[peripheral_descriptions.md](peripheral_descriptions.md). It is a plain
+const, referred to by the instances. `type` is `pp_type_t` (`PP_GPIO`, `PP_SERIAL`, `PP_PWM`,
+`PP_SPI`) and names the access method, not the hardware. `num_rscs` is the
+number of resource slots, one per `arg` of the description; a `per` line
+gives one resource per slot, in slot order. Slots are numbered from 0, the
+`arg_nr` of `pp_inst_rs_t`; the generated header names them
+(`UART_ARG_PIN_TX`). `init` is called on the new interface. `storage_size`
+is the size of the interface struct `<file>_if_t`, which starts with the
+`if_*_t` header and is defined in `<file>.h`.
 
-```c
-/* src/platform/stm32/peripheral/uart.c */
-PP_TYPE_DECL(
-    uart,
-    PP_SERIAL,
-    UART_NUM_ARGS,
-    uart_init,
-    sizeof(uart_if_t));
+```kdl
+// src/platform/stm32/peripheral/uart.kdl, trimmed
+peripheral uart type=serial {
+    doc "UART or USART of the STM32, ..."
+    arg pin_tx kind=pin {
+        doc "TX pin, or `pin_none` for no transmission."
+    }
+    arg pin_rx kind=pin { ... }
+    arg dma_tx kind=dma { ... }
+    arg dma_rx kind=dma { ... }
+}
 ```
 
-A type without resources gives 0 as `_num_rscs`.
+```c
+/* uart_md.c, generated */
+const pp_decl_t uart_md_uart = {
+    .name = "uart",
+    .type = PP_SERIAL,
+    .num_rscs = 4,
+    .init = uart_init,
+    .storage_size = sizeof(uart_if_t)
+};
+```
 
-`PP_TYPE_EXTERN(_name)` declares the type for use in another file.
+A type without resources has no `arg`, and 0 as `num_rscs`. The driver
+header `<file>.h` includes `<file>_md.h`, so the generated
+`peripheral_index.c`, which includes it, sees the declaration and the slot
+names.
 
-### Peripheral instance: `PP_INST_DECL(_name, _tag, _storage, ...)`
+### Peripheral instance
 
-Defines a const `pp_inst_<tag>_decl` in section `nf_peripheral`. `_name`
-selects the type. `_tag` is the hardware name that `per` lines use. `_storage`
-is a pointer to platform data, for example `UART_DEF(UART4, 3)`; the type's
-init reads it through `peripheral->storage`. The remaining arguments are
-`PP_INST_RS(_slot, _tag, _attr)` entries. `PP_INST_RS_TERMINATION` is
-appended by the macro. Each entry fills `pp_inst_rs_t` (`tag`, `slot`,
-`attr`).
-
-`_slot` is the resource slot (for a UART: `UART_ARG_PIN_TX`,
-`UART_ARG_PIN_RX`, `UART_ARG_DMA_TX`, `UART_ARG_DMA_RX`). `_tag` is an
-`RS_DECL` name. `_attr` is platform data; STM32 code uses it as the alternate
+The hardware description of the family declares each instance under its
+peripheral type, and each chip lists the instances it has. An instance has
+a `tag`, the hardware name that `per` lines use, and a pointer `storage` to
+platform data, built by the driver macro `<TYPE>_DEF` from the arguments
+after the tag (`UART_DEF(UART4, 3)`); the type's init reads it through
+`peripheral->storage`. Each child is an option, a `pp_inst_rs_t` (`tag`,
+`arg_nr`, `attr`): a resource that the slot of its name accepts, with an
+attribute. The STM32 code uses the attribute of a pin as the alternate
 function number (`rs->inst->attr & 0x0f` in
-`src/platform/stm32/resource/gpio.c`) and as the DMA channel.
+`src/platform/stm32/resource/gpio.c`), and of a DMA stream as the channel.
+
+```kdl
+// src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
+uart uart4 UART4 3 {
+    pin_tx pin_none
+    pin_tx pin_a00 af=8
+    pin_tx pin_c10 af=8
+    pin_rx pin_a01 af=8
+    dma_tx dma_1_4 channel=4
+    dma_rx dma_1_2 channel=4
+}
+```
 
 ```c
-/* src/platform/stm32f7xx/stm32f746/hwmap_stm32f746.c, trimmed */
-PP_INST_DECL(uart, uart4, UART_DEF(UART4, 3),
-    PP_INST_RS(UART_ARG_PIN_TX, pin_none, 0),
-    PP_INST_RS(UART_ARG_PIN_TX, pin_a00, 8),
-    PP_INST_RS(UART_ARG_PIN_TX, pin_c10, 8),
-    PP_INST_RS(UART_ARG_PIN_RX, pin_a01, 8),
-    PP_INST_RS(UART_ARG_DMA_TX, dma_1_4, 4),
-    PP_INST_RS(UART_ARG_DMA_RX, dma_1_2, 4)
-);
+/* peripheral_index.c, generated, trimmed */
+static const pp_inst_rs_t peripheral_index_uart4_rscs[] = {
+    { .tag = "pin_none", .arg_nr = UART_ARG_PIN_TX, .attr = 0 },
+    { .tag = "pin_a00", .arg_nr = UART_ARG_PIN_TX, .attr = 8 },
+    ...
+    { .tag = NULL, .arg_nr = 0, .attr = 0 }
+};
+
+const pp_inst_decl_t peripheral_index[] = {
+    ...
+    { .decl = &uart_md_uart, .tag = "uart4", .rscs = peripheral_index_uart4_rscs, .storage = UART_DEF(UART4, 3) },
+    ...
+};
 ```
 
 Native build example, no resources:
 
-```c
-/* src/platform/native/host_stdio.c */
-PP_TYPE_DECL(host_stdio, PP_SERIAL, 0, host_stdio_init, sizeof(host_stdio_if_t));
-
-PP_INST_DECL(host_stdio, host_stdio, NULL,
-    PP_INST_RS_TERMINATION
-);
+```kdl
+// src/platform/native/native.kdl; the type is described in host_stdio.kdl
+family native {
+    host_stdio host_stdio
+}
 ```
 
 ```mermaid
 flowchart LR
-  subgraph inst["PP_INST_DECL(uart, uart4, ...)"]
+  subgraph inst["peripheral_index: uart4"]
     DECL["decl"]
     TAG["tag = uart4"]
     ST["storage"]
@@ -216,21 +270,21 @@ flowchart LR
       R3["dma_1_2"]
     end
   end
-  DECL --> PD["pp_uart_decl<br>SERIAL, uart_init, size,<br>4 slots"]
+  DECL --> PD["uart_md_uart<br>SERIAL, uart_init, size,<br>4 slots"]
   ST --> UD["UART_DEF(...)"]
-  R0a --> X0["RS_DECL pin_none (inf)"]
-  R0b --> X1["RS_DECL pin_a00 (1)"]
-  R0c --> X2["RS_DECL pin_c10 (1)"]
-  R1 --> X3["RS_DECL pin_a01"]
-  R2 --> X4["RS_DECL dma_1_4 (1)"]
-  R3 --> X5["RS_DECL dma_1_2"]
+  R0a --> X0["resource pin_none (inf)"]
+  R0b --> X1["resource pin_a00 (1)"]
+  R0c --> X2["resource pin_c10 (1)"]
+  R1 --> X3["resource pin_a01"]
+  R2 --> X4["resource dma_1_4 (1)"]
+  R3 --> X5["resource dma_1_2"]
 ```
 
 Claiming: a `per` line gives one resource per slot, in slot order.
 `cf_process_per()` rejects an unknown peripheral, a word count other than
-the slot count, and a resource that is no `PP_INST_RS` entry of its slot
+the slot count, and a resource that is no option of its slot
 (`pp_get_rs_by_tag(peripheral, slot, tag)`). `if_rs_allocate()` repeats the
-lookup when the interface is created, also checks for an `RS_DECL` of the
+lookup when the interface is created, also checks for a resource of the
 name, and calls `rs_allocate()` for each resource. The same pin in two `per` lines is legal until both interfaces are
 created.
 
@@ -250,7 +304,7 @@ flowchart TB
   L --> W2["uart3"]
   L --> W3["pin_d08 pin_none<br>dma_1_4 dma_none"]
   W1 --> M1["template tag, used by mod lines"]
-  W2 --> M2["PP_INST_DECL tag"]
+  W2 --> M2["peripheral instance tag"]
   W3 --> M3["one resource per slot:<br>tx, rx, dma_tx, dma_rx"]
 ```
 
@@ -299,20 +353,22 @@ Resources claimed before the failure are not released (`TODO` in
 
 ### Declaration
 
-```c
-MD_DECL(_name, _init, MD_DECL_ARGS(...), MD_DECL_OUTPUTS(...));
-```
+A module C file `<file>.c` has its description `<file>.kdl` beside it: the
+module types of the file, with their arguments and outputs. The build
+generates from it, in the object directory:
 
-`MD_DECL` defines `md_<name>_decl` in section `nf_module`. `_name` is the
-type name in `mod` lines. `MD_DECL_ARGS` and `MD_DECL_OUTPUTS` expand to
-designated initializers, so `MD_DECL` takes them as its variable arguments.
-Both are optional: a module without `MD_DECL_ARGS` takes no arguments, and
-`servo` has no outputs.
+- `<file>_md.c`: one `const md_decl_t <file>_md_<module>` per module type,
+  with its argument and output arrays;
+- `<file>_md.h`: declares those, the init function of each module type,
+  and the index of each argument in `args[]`.
 
-`MD_ARG_DECL(_name, _mode, _type, _subtype)`. The list ends with a zero
-entry, added by `MD_DECL_ARGS`. A `mod` line gives one word per argument, in
-declaration order; a word count other than the argument count rejects the
-line. The configuration does not read `_name`; the NFCP capability class
+The `md_decl_t` holds the type name of `mod` lines, the arguments
+(`md_arg_decl_t`: name, mode, type, subtype; the array ends with a zero
+entry), the outputs (`lk_named_type_t`, ending with `LK_NULL_TYPE`) and the
+init function. `args` is NULL for a module without arguments, `outputs` for
+a module without outputs (`servo`). A `mod` line gives one word per
+argument, in declaration order; a word count other than the argument count
+rejects the line. The configuration does not read `_name`; the NFCP capability class
 (`src/module/nfcp/nfcp_cls_cap.c`) reports it to the host, which maps names
 to positions. `md_init()` passes the arguments to the init function in
 declaration order, in an array of `MD_MAX_ARGS` (16).
@@ -325,33 +381,41 @@ declaration order, in an array of `MD_MAX_ARGS` (16).
 | `MD_ARG_TYPE_STRING`     | any word            | `name`           | unused          |
 | `MD_ARG_TYPE_CONST`      | number, true/false  | `const_int`, `const_float` | `lk_type_t` (`LK_TYPE_INT`, `LK_TYPE_FLOAT`, `LK_TYPE_BOOL`) |
 
-`MD_ARG_MODE_OPTIONAL` lets the line give `-` to leave the argument out; the
+`MD_ARG_MODE_OPTIONAL` (`optional=#true`) lets the line give `-` to leave the argument out; the
 field of `md_arg_t` is then zero (NULL for the pointer types). `md_init()`
 ignores the scheduler direction subtype and does not check the type of a
 link argument; `lk_request()` does that at connect time.
 
-`MD_OUTPUT_DECL(_name, _type)` lists outputs by position. A link names an
-output `<instance>.<_name>`.
+Outputs are listed by position. A link names an output
+`<instance>.<name>`.
 
 ### Description
 
-Each C file with `MD_DECL` has a description `<file>.kdl` beside it, for
-host tooling: the arguments and outputs of each module type with names,
-kinds, types, quantities, ranges and documentation. It is not compiled into
-the firmware. The module's `.pbb` registers it with `lib.lang.moddesc.mod`,
-and the build fails when a module C file has no description, or when a
-description differs from `MD_DECL` in names, kinds, types, modes or counts.
-See [module_descriptions.md](module_descriptions.md), which also lists the
-steps to add a module.
+The description also gives quantities, ranges, defaults and documentation,
+for host tooling; those are not compiled into the firmware. The module's
+`.pbb` registers it with `lib.lang.moddesc.mod`. See
+[module_descriptions.md](module_descriptions.md) for the format, the mapping
+to C and the steps to add a module.
 
 ### Init function
 
 ```c
-int init(const md_decl_t *md, const char *name, md_arg_t *args);
+/* src/core/module.h */
+typedef int md_init_t(const md_decl_t *md, const char *name, md_arg_t *args);
+
+/* <file>_md.h, generated: the init function of module type <module> */
+md_init_t <file>_<module>_init;      /* add_f in arithmetic.c: arithmetic_add_f_init */
+md_init_t <file>_init;               /* a module named as its file: sch_decim_init */
 ```
 
+The generated declaration refers to the init function by this name, and
+`<file>.c` defines it, not `static`. `<file>.c` includes `<file>_md.h`, so the
+compiler checks the signature.
+
 `args[i]` matches argument `i` of the declaration, already parsed and
-resolved. `name` is the instance name from the `mod` line, NULL for `-`.
+resolved. `<file>_md.h` defines the index of each argument:
+`<FILE>_<MODULE>_ARG_<NAME>`, or `<FILE>_ARG_<NAME>` for a module named as
+its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_IN_1`). `name` is the instance name from the `mod` line, NULL for `-`.
 Returns 0, or negative on error; `md_init()` then reports
 `[config error]: <file>:<line>: Cannot init <type>` through
 `cf_error()`. A module that logs details of its own does so before it
@@ -360,13 +424,13 @@ returns.
 Typical init:
 
 1. Allocate instance storage with `rtos_malloc`.
-2. Configure interfaces (`args[n].iface`).
+2. Configure interfaces (`args[<FILE>_ARG_<NAME>].iface`).
 3. `lk_register(md, name, &storage->out, ...)`: publish outputs, one pointer
    per entry of `md->outputs`, in declaration order. Fails on a duplicate
    instance name. An unnamed instance (`name` NULL) registers nothing.
-4. `lk_request(args[n].name, type, (void **) &storage->in)`: request inputs.
+4. `lk_request(args[...].name, type, (void **) &storage->in)`: request inputs.
    Fails on a name without `<module>.<output>` form.
-5. `sc_register_client(args[n].sched, init_cb, run_cb, storage)`.
+5. `sc_register_client(args[...].sched, init_cb, run_cb, storage)`.
 
 An init returns negative when `lk_register()` or `lk_request()` fails.
 
@@ -407,25 +471,45 @@ or ISR that calls FreeRTOS directly converts a task handle with
 
 ### Worked example: `src/module/math/arithmetic.c`
 
+```kdl
+// src/module/math/arithmetic.kdl, without the docs
+module add_f {
+    arg schedule kind=scheduler dir=in
+    arg in_1 kind=link type=float quantity="x"
+    arg in_2 kind=link type=float quantity="x"
+    output out type=float quantity="x"
+}
+```
+
 ```c
+/* arithmetic_md.c, generated */
+static const md_arg_decl_t arithmetic_md_add_f_args[] = {
+    { .name = "schedule", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_SCHEDULER, .subtype = SC_DIR_IN },
+    { .name = "in_1", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { .name = "in_2", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { 0 }
+};
+static const lk_named_type_t arithmetic_md_add_f_outputs[] = {
+    { .name = "out", .type = LK_TYPE_FLOAT },
+    LK_NULL_TYPE
+};
+const md_decl_t arithmetic_md_add_f = {
+    .name = "add_f",
+    .args = arithmetic_md_add_f_args,
+    .outputs = arithmetic_md_add_f_outputs,
+    .init = arithmetic_add_f_init
+};
+```
+
+```c
+/* arithmetic.c */
 struct arith_s { float *in[2]; float out; };
 
-MD_DECL(add_f, arith_init_add,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);
-
-/* arith_init() */
+/* arith_init(), shared by the operations, which have the arguments of add_f */
 arith = rtos_malloc(sizeof(arith_t));
 lk_register(md, name, &arith->out);
-lk_request(args[1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
-sc_register_client(args[0].sched, arith_sch_init, op, arith);
+lk_request(args[ARITHMETIC_ADD_F_ARG_IN_1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
+sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
 
 /* run: arith_sch_run_add() */
 a->out = *a->in[0] + *a->in[1];
@@ -439,7 +523,7 @@ flowchart TB
     W2["gyro.gyro_x"]
     W3["gyro.gyro_y"]
   end
-  W0 -->|"type name: md_init"| INIT["arith_init_add"]
+  W0 -->|"type name: md_init"| INIT["arithmetic_add_f_init"]
   W1 -->|"args[0]: sc_get(fast)"| INIT
   W2 -->|"args[1]: lk_request"| INIT
   W3 -->|"args[2]: lk_request"| INIT
@@ -468,17 +552,16 @@ The pure module has no peripheral argument, so it is platform independent.
 `src/module/rc_io/servo.c` takes a PWM interface, a schedule and a float
 link:
 
-```c
-MD_DECL(servo, servo_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("pwm_out", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_PWM),
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("value", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    )
-);
+```kdl
+// src/module/rc_io/servo.kdl, without the docs
+module servo {
+    arg pwm_out kind=peripheral type=pwm
+    arg schedule kind=scheduler dir=in
+    arg value kind=link type=float quantity="1" min=-1.0 max=1.0
+}
 ```
 
-Its init calls `IF_PWM(args[0].iface)->configure()` with a callback that the
+Its init `servo_init()` calls `IF_PWM(args[SERVO_ARG_PWM_OUT].iface)->configure()` with a callback that the
 timer calls every cycle. The scheduler client computes `raw_value` from the
 linked float; the callback copies it to the output buffer.
 
@@ -526,7 +609,7 @@ sequenceDiagram
       Note over SV: creates task
     else mod line
       CF->>MD: md_init(type, name, argc, args)
-      MD->>MD: scan __nf_module_*
+      MD->>MD: scan module_index
       loop each argument
         alt per arg
           MD->>IF: md_load_interface
@@ -649,19 +732,8 @@ frequency from the source.
 
 | Macro                    | File                      | Purpose                                   | Arguments                                   |
 | ------------------------ | ------------------------- | ----------------------------------------- | ------------------------------------------- |
-| `VARSECTION_ATTR`        | `src/lib/varsection.h`    | Place a variable in a named section       | section, symbol name (ELF); section (macOS) |
-| `VARSECTION_ACCESS`      | `src/lib/varsection.h`    | Declare section start and end arrays      | element type, section                       |
-| `RS_DECL`                | `src/core/resource.h`     | Declare a resource                        | name, type, count, ref                      |
-| `PP_TYPE_DECL`           | `src/core/peripheral.h`   | Define a peripheral type                  | name, `pp_type_t`, slot count, init, storage size |
-| `PP_TYPE_EXTERN`         | `src/core/peripheral.h`   | Declare a peripheral type from another file | name                                      |
-| `PP_INST_DECL`           | `src/core/peripheral.h`   | Declare a peripheral instance             | type name, tag, storage, `PP_INST_RS` list  |
-| `PP_INST_RS`             | `src/core/peripheral.h`   | Allowed resource for a slot               | slot, resource tag, attr                    |
-| `PP_INST_RS_TERMINATION` | `src/core/peripheral.h`   | End of the resource list                  | none                                        |
-| `MD_DECL`                | `src/core/module.h`       | Declare a module type                     | name, init, args, outputs                   |
-| `MD_DECL_ARGS`           | `src/core/module.h`       | Argument list                             | `MD_ARG_DECL` entries                       |
-| `MD_ARG_DECL`            | `src/core/module.h`       | One argument                              | name, mode, type, subtype                   |
-| `MD_DECL_OUTPUTS`        | `src/core/module.h`       | Output list                               | `MD_OUTPUT_DECL` entries                    |
-| `MD_OUTPUT_DECL`         | `src/core/module.h`       | One output                                | name, `lk_type_t`                           |
+| `UART_DEF` etc.          | `src/platform/stm32/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
+| `GPIO_ID`, `DMA_ID`      | `src/platform/stm32/resource/*.h`   | `ref` of a pin or DMA stream              | pin; controller, stream     |
 | `IF_GPIO` etc.           | `src/core/interface_types.h` | Cast an interface to its type          | interface pointer                           |
 | `RTOS_TASK_SYSTEM`       | `src/integration/rtos.h`  | Create a system task                      | id, handle, function, storage               |
 | `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, function, storage     |
@@ -670,8 +742,6 @@ frequency from the source.
 
 ## 9. Open points in the code
 
-- `src/lib/varsection.h`: the macOS `VARSECTION_ATTR` takes one argument, the
-  callers pass two.
 - `src/core/interface.c`: `if_rs_allocate()` does not release the resources it
   claimed before a failure (`TODO`).
 - `src/module/scheduler/sch_decim.c`: `TODO` to determine the output

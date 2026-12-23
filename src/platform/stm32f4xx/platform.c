@@ -20,11 +20,66 @@
 
 #include "platform/platform.h"
 
+/*
+ * The clocks, at the frequencies Betaflight runs: SYSCLK from the main PLL on the HSE crystal (HSE_VALUE, 8 MHz, of
+ * stm32.pbb), VCO input 2 MHz (PLLM 4), 48 MHz for USB OTG FS. The limits: VCO input 1 to 2 MHz, VCO output 100 to
+ * 432 MHz (RM0090 rev 23, 7.3.2, page 227; RM0383 rev 4, 6.3.2, page 106; RM0390 rev 9, 6.3.2, page 130); APB1 and
+ * APB2 at most 42 and 84 MHz (F405), 50 and 100 MHz (F411), 45 and 90 MHz (F446) (RM0090 rev 23, 7.2, page 218;
+ * RM0383 rev 4, 6.2, page 95; RM0390 rev 9, 6.2, page 119). The wait states are those of 2.7 to 3.6 V.
+ *
+ * F405: VCO 336 MHz, SYSCLK 168 MHz, PLLQ 48 MHz for USB and the RNG. APB1 42 MHz, APB2 84 MHz. 5 wait states
+ * (RM0090 rev 23, table 11, page 81).
+ *
+ * F411: VCO 384 MHz, SYSCLK 96 MHz, PLLQ 48 MHz. APB1 48 MHz, APB2 96 MHz. 3 wait states (RM0383 rev 4, table 5,
+ * page 45); Betaflight sets 2, which the table allows up to 90 MHz only.
+ *
+ * F446: VCO 360 MHz, SYSCLK 180 MHz, which needs the over-drive mode (RM0390 rev 9, 5.1.4, pages 96-97). PLLQ
+ * 45 MHz, unused. 48 MHz from PLLSAI: VCO input 2 MHz (PLLSAIM 4), VCO 192 MHz, PLLSAIP 4 (RM0390 rev 9, 6.3.24,
+ * pages 163-164); Betaflight has the same VCO from a 1 MHz input. APB1 45 MHz, APB2 90 MHz. 5 wait states
+ * (RM0390 rev 9, table 5, page 66).
+ */
+#if defined(STM32F405xx)
+#define PLATFORM_PLLN       168
+#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_2
+#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_7
+#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_4
+#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_2
+#define PLATFORM_LATENCY    LL_FLASH_LATENCY_5
+#elif defined(STM32F411xE)
+#define PLATFORM_PLLN       192
+#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_4
+#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_8
+#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_2
+#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_1
+#define PLATFORM_LATENCY    LL_FLASH_LATENCY_3
+#elif defined(STM32F446xx)
+#define PLATFORM_PLLN       180
+#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_2
+#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_8
+#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_4
+#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_2
+#define PLATFORM_LATENCY    LL_FLASH_LATENCY_5
+#else
+#error "[platform error]: Unknown STM32F4 chip, no clock configuration"
+#endif
+
+static void platform_clock_config(
+    void);
+
 void platform_init(
     void)
 {
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /*
+     * Only the clock of PWR during the clock setup: no peripheral clock may be enabled during the switch to the
+     * over-drive mode of the F446 (RM0390 rev 9, 5.1.4, page 97)
+     */
+    RCC->APB1ENR = RCC_APB1ENR_PWREN;
+    __DSB();
+
+    platform_clock_config();
 
     /* Enable all peripheral clocks. Current consumption can be optimized later */
     RCC->AHB1ENR = 0xffffffff;
@@ -32,9 +87,94 @@ void platform_init(
     RCC->AHB3ENR = 0xffffffff;
     RCC->APB1ENR = 0xffffffff;
     RCC->APB2ENR = 0xffffffff;
-
     __DSB();
+
+#if defined(RNG)
+    LL_RNG_Enable(RNG);
+#endif
 }
+
+/*
+ * Sets the clocks in the order of RM0390 rev 9, 5.1.4, pages 96-97, which the F405 and F411 also follow: voltage
+ * scale, PLL on, over-drive (F446) while the PLL locks, flash wait states and bus prescalers, then SYSCLK from the
+ * PLL. The over-drive needs the PLL on, so the PLL starts before the wait states.
+ */
+static void platform_clock_config(
+    void)
+{
+    /* The HSE is a crystal on the boards that run Betaflight, not a clock input as on the NUCLEO boards */
+    LL_RCC_HSE_Enable();
+    while (!LL_RCC_HSE_IsReady()) {
+    }
+
+    /* While the PLL is off: VOS, PLLM, PLLN, PLLP and PLLQ are written only then */
+    LL_PWR_SetRegulVoltageScaling(LL_PWR_REGU_VOLTAGE_SCALE1);
+
+    /* LL_RCC_PLL_ConfigDomain_SYS is not used: on the F446 it also writes PLLP into PLLR */
+    LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_4, PLATFORM_PLLN, PLATFORM_PLLQ);
+    MODIFY_REG(RCC->PLLCFGR, RCC_PLLCFGR_PLLP, PLATFORM_PLLP);
+#if defined(RCC_DCKCFGR2_CK48MSEL)
+    /* PLLSAI of the F446 for 48 MHz. Its call also writes PLLSRC, which only a stopped main PLL takes. */
+    LL_RCC_PLLSAI_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLSAIM_DIV_4, 96, LL_RCC_PLLSAIP_DIV_4);
+#endif
+    LL_RCC_PLL_Enable();
+
+#if defined(PWR_CR_ODEN)
+    /* Over-drive while the PLL locks, on HSI: RM0390 rev 9, 5.1.4, steps 3 to 5, page 96 */
+    LL_PWR_EnableOverDriveMode();
+    while (!LL_PWR_IsActiveFlag_OD()) {
+    }
+    LL_PWR_EnableOverDriveSwitching();
+    while (!LL_PWR_IsActiveFlag_ODSW()) {
+    }
+#endif
+
+    /* The wait states before the faster clock: RM0090 rev 23, 3.5.1, page 81 */
+    LL_FLASH_SetLatency(PLATFORM_LATENCY);
+    while (LL_FLASH_GetLatency() != PLATFORM_LATENCY) {
+    }
+    /* Prefetch: no effect on revision A of the F405 (ES0182 rev 19, 2.2.1, page 8) */
+    LL_FLASH_EnablePrefetch();
+    LL_FLASH_EnableInstCache();
+    LL_FLASH_EnableDataCache();
+
+    LL_RCC_SetAHBPrescaler(LL_RCC_SYSCLK_DIV_1);
+    LL_RCC_SetAPB1Prescaler(PLATFORM_APB1_DIV);
+    LL_RCC_SetAPB2Prescaler(PLATFORM_APB2_DIV);
+
+    while (!LL_RCC_PLL_IsReady()) {
+    }
+    LL_RCC_SetSysClkSource(LL_RCC_SYS_CLKSOURCE_PLL);
+    while (LL_RCC_GetSysClkSource() != LL_RCC_SYS_CLKSOURCE_STATUS_PLL) {
+    }
+
+#if defined(RCC_DCKCFGR2_CK48MSEL)
+    /* The clocks beside the main PLL after the switch (RM0390 rev 9, 5.1.4, step 9, page 97) */
+    LL_RCC_PLLSAI_Enable();
+    while (!LL_RCC_PLLSAI_IsReady()) {
+    }
+    LL_RCC_SetCK48MClockSource(LL_RCC_CK48M_CLKSOURCE_PLLSAI);
+#endif
+
+    /* From the registers and HSE_VALUE: the timers and LL_USART_Init read it */
+    SystemCoreClockUpdate();
+}
+
+#if defined(RNG)
+/**
+ * Get a random number
+ *
+ * Does not have to be thread safe. Only the F405 has an RNG; on the F411 and F446 a use of platform_random_get()
+ * fails the link.
+ */
+uint32_t platform_random_get(
+    void)
+{
+    while (!LL_RNG_IsActiveFlag_DRDY(RNG)) {
+    }
+    return LL_RNG_ReadRandData32(RNG);
+}
+#endif
 
 uint8_t platform_get_chip_id(
     const uint8_t **id)

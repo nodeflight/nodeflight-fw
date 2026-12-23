@@ -21,11 +21,21 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/* count_avail of a resource that any number of slots take: pin_none, dma_none */
 #define RS_COUNT_INF 0xffff
+
+/* The kinds of resources, rs_decl_t.type, as the CAP class reports them: the kinds pin and dma of the hardware
+ * descriptions (docs/hardware_descriptions.md) */
+#define RS_TYPE_PIN  1
+#define RS_TYPE_DMA  2
 
 typedef struct rs_decl_s rs_decl_t;
 typedef struct rs_state_s rs_state_t;
 
+/**
+ * Resource of the chip, generated from the hardware description of its family into resource_index.c. ref
+ * identifies the resource for its driver: GPIO_ID or DMA_ID of src/platform/stm32/resource/
+ */
 struct rs_decl_s {
     char name[16];
     uint16_t type;
@@ -37,17 +47,6 @@ struct rs_decl_s {
 struct rs_state_s {
     uint8_t count_allocated;
 };
-
-/* Add name to section so they can be sorted during linking */
-#define _RS_SECTION(_name) VARSECTION_ATTR(nf_resource, _name)
-
-#define RS_DECL(_name, _type, _count, _ref) \
-    const rs_decl_t rs_ ## _name ## _decl _RS_SECTION(_name) = { \
-        .name = #_name, \
-        .type = _type, \
-        .count_avail = _count, \
-        .ref = _ref, \
-    }
 
 rs_state_t *rs_get_state(
     const rs_decl_t *rsc);

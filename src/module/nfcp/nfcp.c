@@ -30,6 +30,7 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "module/nfcp/nfcp_md.h"
 
 #include "module/nfcp/nfcp.h"
 #include "module/nfcp/nfcp_frame.h"
@@ -57,11 +58,6 @@
 #define D_PRINTLN(...) do {} while(0)
 #endif
 
-static int nfcp_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static int nfcp_rx_packet(
     nfcp_t *nfcp,
     uint8_t *buf,
@@ -70,12 +66,6 @@ static int nfcp_rx_packet(
 
 static void nfcp_task(
     void *storage);
-
-MD_DECL(nfcp, nfcp_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("serial", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_SERIAL)
-    )
-);
 
 static const nfcp_cls_t *const nfcp_class[NFCP_MAX_CLASSES] = {
     [NFCP_CLS_MGMT] = &nfcp_cls_mgmt,
@@ -96,7 +86,7 @@ int nfcp_init(
 
     nfcp = rtos_malloc(sizeof(nfcp_t));
 
-    nfcp->if_ser = IF_SERIAL(args[0].iface);
+    nfcp->if_ser = IF_SERIAL(args[NFCP_ARG_SERIAL].iface);
 
     nfcp->if_ser->configure(nfcp->if_ser,
         &(const if_serial_cf_t) {

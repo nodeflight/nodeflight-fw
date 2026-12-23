@@ -36,14 +36,14 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
-`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file. The build checks each against the `MD_DECL` declarations that the native program prints with `out/native/nodeflight --modules`, and fails on a mismatch; the native target is built first for this. See [Module descriptions](module_descriptions.md).
+`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module descriptions](module_descriptions.md).
 
 ### Deployments
 
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.cfg` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`.
 
 The default build writes to `out/<name>/`:
-- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target, as set by the linker script of the target.
+- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on an STM32 chip the region `FLASH_L1CONF`, the last flash sector of the chip, generated from its hardware description into `hwdesc/memory.ld`.
 - `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
 
 The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file or a module description rebuilds them.
@@ -70,9 +70,16 @@ python3 builddef/lib/structpack/structpack_tests.py
 
 ### Module descriptions
 
-A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The format, the check and the registration are in [Module descriptions](module_descriptions.md). To run the tests of the parser and the check:
+A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The build generates the declarations of its module types from it: `<file>_md.c` and `<file>_md.h` in the build directory of the target, beside the path of the C file, and per target the table `moddesc/module_index.c`. The format, the generated files and the registration are in [Module descriptions](module_descriptions.md). A peripheral driver C file has a description `<file>.kdl` beside it as well, registered in `peripherals` of `lib.lang.moddesc.mod`, from which the build generates its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). To run the tests of the parser (`builddef/lib/kdl.py`) and the generator:
 ```
 python3 builddef/lib/moddesc/moddesc_tests.py
+```
+
+### Hardware descriptions
+
+Each family of chips has a hardware description `<family>.kdl` in its platform directory, registered in the `.pbb` of the family with `lib.lang.hwdesc.mod` (`builddef/lib/hwdesc/`). The build generates the tables of the peripheral instances and resources of the target's chip from it: `hwdesc/peripheral_index.c` and `hwdesc/resource_index.c` in the build directory of the target; for an STM32 chip also `hwdesc/memory.ld`, the memory regions of the link, from the `flash` and `ram` nodes of the chip. The format and the checks are in [Hardware descriptions](hardware_descriptions.md). To run the tests of the generator:
+```
+python3 builddef/lib/hwdesc/hwdesc_tests.py
 ```
 
 ### Unit tests
@@ -91,7 +98,7 @@ Each test file is a program of its own with a `main()`, compiled and linked with
 
 ### Git commit
 
-The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit and passes it to pb as `-P commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
+The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit and passes it to pb as the string argument `-A commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
 
 To build a deployment and flash it using st-link, the program and the internal disk in one write:
 ```
@@ -110,5 +117,3 @@ To build and run it, with the internal disk of the deployment `deployments/nativ
 ```
 
 The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`.
-
-`out/native/nodeflight --modules` prints the module declarations of the build and exits, for the check of the module descriptions.

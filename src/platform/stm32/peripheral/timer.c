@@ -23,6 +23,8 @@
 #include "platform/stm32/resource/dma.h"
 #include "platform/stm32/peripheral/timer.h"
 #include "platform/stm32/resource/gpio.h"
+#include "peripheral_index.h"
+#include "systime.h"
 
 #include "integration/rtos.h"
 
@@ -31,7 +33,6 @@
 #define TIMER_DMA_IRQ_PRIORITY 9
 
 typedef struct timer_s timer_t;
-typedef struct timer_if_s timer_if_t;
 
 /* Configuration of the timer main block. Multiple channels must use the same main block config */
 struct timer_s {
@@ -42,28 +43,9 @@ struct timer_s {
     timer_if_t *no_dma_channel[4];
 };
 
-struct timer_if_s {
-    if_pwm_t header;
-    timer_def_t def;
-
-    const dma_stream_def_t *dma;
-    timer_t *timer;
-
-    uint32_t *pulses;
-    uint16_t pulses_count;
-
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
-    void *storage;
-};
-
-static timer_t timers[TIMER_MAX_COUNT] = {
+static timer_t timers[PERIPHERAL_INDEX_TIMER_UNITS] = {
     0
 };
-
-static int timer_init(
-    if_header_t *iface);
 
 static int timer_configure(
     if_pwm_t *iface,
@@ -72,13 +54,6 @@ static int timer_configure(
 static void timer_update_values_cb(
     const dma_stream_def_t *def,
     void *storage);
-
-PP_TYPE_DECL(
-    timer,
-    PP_PWM,
-    TIMER_NUM_ARGS,
-    timer_init,
-    sizeof(timer_if_t));
 
 int timer_init(
     if_header_t *iface)
@@ -101,7 +76,7 @@ static void timer_configure_main_block(
 
     /* TODO: Keep state for when reusing timers for other channels */
     LL_TIM_Init(timer->reg, &(LL_TIM_InitTypeDef) {
-        .Prescaler = (SystemCoreClock / timer->clock_hz) - 1, /* Prescale down to 1us */
+        .Prescaler = (stm32_timer_clock_hz(timer->reg) / timer->clock_hz) - 1, /* Prescale down to 1us */
         .CounterMode = LL_TIM_COUNTERMODE_UP,
         .Autoreload = timer->period_ticks - 1,
         .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
@@ -283,34 +258,31 @@ void TIM5_IRQHandler(
 {
     timer_irqhandler(&timers[4]);
 }
-void TIM6_DAC_IRQHandler(
-    void)
-{
-    timer_irqhandler(&timers[5]);
-}
-#if 0 /* Reserved for systime */
-void TIM7_IRQHandler(
-    void)
-{
-    timer_irqhandler(&timers[6]);
-}
-#endif
+/* TIM6 and TIM7, the basic timers, have no channels and no instances. The system time (systime.c) runs on TIM7, or on
+ * TIM11 where the chip has no TIM7. */
+/* TIM8 and TIM12 to TIM14: not on the F411 */
+#if defined(TIM8)
 void TIM8_UP_TIM13_IRQHandler(
     void)
 {
     timer_irqhandler(&timers[7]);
     timer_irqhandler(&timers[12]);
 }
+#endif
 void TIM1_BRK_TIM9_IRQHandler(
     void)
 {
     timer_irqhandler(&timers[8]);
 }
+/* Where TIM11 is the system time, systime.c has the handler (systime.h) */
+#if !defined(SYSTIME_ON_TIM11)
 void TIM1_TRG_COM_TIM11_IRQHandler(
     void)
 {
     timer_irqhandler(&timers[10]);
 }
+#endif
+#if defined(TIM8)
 void TIM8_BRK_TIM12_IRQHandler(
     void)
 {
@@ -321,3 +293,4 @@ void TIM8_TRG_COM_TIM14_IRQHandler(
 {
     timer_irqhandler(&timers[13]);
 }
+#endif

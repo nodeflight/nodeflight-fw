@@ -98,11 +98,6 @@ let
                 # for them (tinyprintf stores 1 in char bit-fields of one
                 # bit)
                 "-funsigned-char",
-                # Data aligned as the ABI says, not to 32 bytes when large:
-                # the entries of the tables of modules, peripherals and
-                # resources (lib/varsection.h) must follow each other with
-                # no gaps
-                "-malign-data=abi",
             ];
             # What a program does not use is left out; the build ID as on the
             # STM32 chips
@@ -118,6 +113,10 @@ in
     native = host_target "native";
     test = host_target "test";
     stm32f405xg = stm32_target "stm32f405xg" cortex_m4;
+    stm32f411xe = stm32_target "stm32f411xe" cortex_m4;
+    stm32f446xe = stm32_target "stm32f446xe" cortex_m4;
     stm32f722xe = stm32_target "stm32f722xe" cortex_m7;
+    stm32f745xg = stm32_target "stm32f745xg" cortex_m7;
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;
+    stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
 }

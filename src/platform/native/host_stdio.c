@@ -26,6 +26,8 @@
  *   mod - stdout console
  */
 
+#include "platform/native/host_stdio.h"
+
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
@@ -40,15 +42,6 @@
 #include <unistd.h>
 
 #define HOST_STDIO_FD 1
-
-typedef struct host_stdio_if_s host_stdio_if_t;
-
-struct host_stdio_if_s {
-    if_serial_t header;
-};
-
-static int host_stdio_init(
-    if_header_t *iface);
 
 static int host_stdio_configure(
     if_serial_t *iface,
@@ -68,12 +61,6 @@ static int host_stdio_rx_read(
     uint8_t *dst,
     int dst_size,
     rtos_tick_t timeout);
-
-PP_TYPE_DECL(host_stdio, PP_SERIAL, 0, host_stdio_init, sizeof(host_stdio_if_t));
-
-PP_INST_DECL(host_stdio, host_stdio, NULL,
-    PP_INST_RS_TERMINATION
-);
 
 int host_stdio_init(
     if_header_t *iface)

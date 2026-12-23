@@ -16,4 +16,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/peripheral.h"
+#pragma once
+
+#include "core/interface_types.h"
+#include "platform/native/host_stdio_md.h"
+
+typedef struct host_stdio_if_s host_stdio_if_t;
+
+/* Defined here, not in host_stdio.c: the generated host_stdio_md.c takes its size */
+struct host_stdio_if_s {
+    if_serial_t header;
+};

@@ -26,6 +26,7 @@
 #include "integration/rtos.h"
 
 #include "core/log.h"
+#include "module/rc_io/servo_md.h"
 
 #include <stddef.h>
 
@@ -45,11 +46,6 @@ struct servo_s {
     float *f_value;
 };
 
-static int servo_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void servo_new_values(
     uint32_t *values,
     void *storage);
@@ -60,14 +56,6 @@ static void servo_sched_init(
 
 static void servo_sched_run(
     void *storage);
-
-MD_DECL(servo, servo_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("pwm_out", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_PWM),
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("value", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    )
-);
 
 int servo_init(
     const md_decl_t *md,
@@ -81,7 +69,7 @@ int servo_init(
         sizeof(servo_t));
 
     servo->if_pwm = IF_PWM(
-        args[0].iface);
+        args[SERVO_ARG_PWM_OUT].iface);
 
     status = servo->if_pwm->configure(
         servo->if_pwm,
@@ -98,12 +86,12 @@ int servo_init(
 
     servo->raw_value = (3 * PWM_MS) / 2;
 
-    if (lk_request(args[2].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
+    if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
         return -1;
     }
 
     sc_register_client(
-        args[1].sched,
+        args[SERVO_ARG_SCHEDULE].sched,
         servo_sched_init,
         servo_sched_run,
         servo);

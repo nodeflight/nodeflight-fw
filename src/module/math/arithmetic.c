@@ -19,6 +19,7 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
+#include "module/math/arithmetic_md.h"
 
 #include "integration/rtos.h"
 
@@ -29,7 +30,21 @@ struct arith_s {
     float out;
 };
 
-/* Common for all binary operations */
+/* Common for all operations. Each has the arguments of add_f, up to its operand count: arith_init() reads them by the
+ * indices of add_f, and a description that orders them otherwise fails here. */
+_Static_assert(ARITHMETIC_ADD_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_1 + 1, "operands follow each other");
+_Static_assert(ARITHMETIC_SUB_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+    ARITHMETIC_SUB_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_SUB_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+    "sub_f args as add_f");
+_Static_assert(ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+    ARITHMETIC_MUL_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_MUL_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+    "mul_f args as add_f");
+_Static_assert(ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+    ARITHMETIC_DIV_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_DIV_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+    "div_f args as add_f");
+_Static_assert(ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+    ARITHMETIC_NEG_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1,
+    "neg_f args as add_f");
 
 static void arith_sch_init(
     float period_sec,
@@ -53,12 +68,12 @@ static int arith_init(
         return -1;
     }
     for (i = 0; i < num_args; i++) {
-        if (lk_request(args[1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
+        if (lk_request(args[ARITHMETIC_ADD_F_ARG_IN_1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
             return -1;
         }
     }
 
-    sc_register_client(args[0].sched, arith_sch_init, op, arith);
+    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
     return 0;
 }
 
@@ -69,23 +84,13 @@ static void arith_sch_run_add(
     arith_t *a = storage;
     a->out = *a->in[0] + *a->in[1];
 }
-static int arith_init_add(
+int arithmetic_add_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_add, 2);
 }
-MD_DECL(add_f, arith_init_add,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);
 
 /* Op: sub */
 static void arith_sch_run_sub(
@@ -94,23 +99,13 @@ static void arith_sch_run_sub(
     arith_t *a = storage;
     a->out = *a->in[0] - *a->in[1];
 }
-static int arith_init_sub(
+int arithmetic_sub_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_sub, 2);
 }
-MD_DECL(sub_f, arith_init_sub,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);
 
 /* Op: mul */
 static void arith_sch_run_mul(
@@ -119,23 +114,13 @@ static void arith_sch_run_mul(
     arith_t *a = storage;
     a->out = *a->in[0] * *a->in[1];
 }
-static int arith_init_mul(
+int arithmetic_mul_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_mul, 2);
 }
-MD_DECL(mul_f, arith_init_mul,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);
 
 /* Op: div */
 static void arith_sch_run_div(
@@ -144,23 +129,13 @@ static void arith_sch_run_div(
     arith_t *a = storage;
     a->out = *a->in[0] / *a->in[1];
 }
-static int arith_init_div(
+int arithmetic_div_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_div, 2);
 }
-MD_DECL(div_f, arith_init_div,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT),
-        MD_ARG_DECL("in_2", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);
 
 /* Op negate */
 static void arith_sch_run_neg(
@@ -169,19 +144,10 @@ static void arith_sch_run_neg(
     arith_t *a = storage;
     a->out = -*a->in[0];
 }
-static int arith_init_neg(
+int arithmetic_neg_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_neg, 1);
 }
-MD_DECL(neg_f, arith_init_neg,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_IN),
-        MD_ARG_DECL("in_1", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_LINK, LK_TYPE_FLOAT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("out", LK_TYPE_FLOAT)
-    )
-);

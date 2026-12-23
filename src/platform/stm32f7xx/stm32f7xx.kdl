@@ -1,0 +1,842 @@
+// Hardware description of the STM32F7 family, see docs/hardware_descriptions.md
+nodeflight-hardware version=1
+
+// Sources. Pins and alternate functions: ST's open pin data (MCU files STM32F722*, STM32F745*, STM32F746*,
+// STM32F765*, GPIO IP files STM32F72x_gpio_v1_0, STM32F746_gpio_v1_0, STM32F76x_gpio_v1_0), and the alternate
+// function tables of the datasheets: DS11853 rev 10 (F722) table 12, pages 85-98; DS10916 rev 5 (F745, F746)
+// table 12, pages 78-90; DS11532 rev 9 (F765) table 13, pages 89-102. DMA: the request mapping tables of the
+// reference manuals: RM0431 rev 5 (F72x) tables 27-28, pages 227-228; RM0385 rev 9 (F74x) tables 25-26, pages
+// 230-231; RM0410 rev 5 (F76x) tables 27-28, pages 252-253.
+//
+// Variants are named by the lines that share them: f72x (F722), f74x (F745, F746), f76x (F765), and f72x_f74x
+// where F72x and F74x agree and F76x differs. An instance without variants is the same on every line.
+//
+// memory=flash: each chip has a flash node and ram nodes, from which the build
+// generates memory.ld, the MEMORY block of the link
+family stm32f7xx memory=flash {
+    // Resources pin_a00 .. pin_k15, and pin_none
+    pin ports="abcdefghijk" ref=GPIO_ID include="platform/stm32/resource/gpio.h"
+    // Resources dma_1_0 .. dma_2_7 (DMA1 and DMA2, streams 0 to 7), and dma_none
+    dma controllers=2 streams=8 ref=DMA_ID include="platform/stm32/resource/dma.h"
+
+    // One gpio instance per pin of the ports: gpio_a00 on pin_a00, ...
+    gpio ports="abcdefghijk"
+
+    // uart <tag> <reg> <id>: UART_DEF(reg, id) of uart.h, the register block and the index of the UART
+    uart uart1 USART1 0 variant=f72x_f74x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a09 af=7
+        pin_tx pin_b06 af=7
+
+        pin_rx pin_a10 af=7
+        pin_rx pin_b07 af=7
+
+        dma_tx dma_2_7 channel=4
+
+        dma_rx dma_2_2 channel=4
+        dma_rx dma_2_5 channel=4
+    }
+    // F76x: also PB14 and PB15 on AF4 (DS11532 rev 9, page 91)
+    uart uart1 USART1 0 variant=f76x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a09 af=7
+        pin_tx pin_b06 af=7
+        pin_tx pin_b14 af=4
+
+        pin_rx pin_a10 af=7
+        pin_rx pin_b07 af=7
+        pin_rx pin_b15 af=4
+
+        dma_tx dma_2_7 channel=4
+
+        dma_rx dma_2_2 channel=4
+        dma_rx dma_2_5 channel=4
+    }
+    uart uart2 USART2 1 {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a02 af=7
+        pin_tx pin_d05 af=7
+
+        pin_rx pin_a03 af=7
+        pin_rx pin_d06 af=7
+
+        dma_tx dma_1_6 channel=4
+
+        dma_rx dma_1_5 channel=4
+    }
+    uart uart3 USART3 2 {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_b10 af=7
+        pin_tx pin_c10 af=7
+        pin_tx pin_d08 af=7
+
+        pin_rx pin_b11 af=7
+        pin_rx pin_c11 af=7
+        pin_rx pin_d09 af=7
+
+        dma_tx dma_1_3 channel=4
+        dma_tx dma_1_4 channel=7
+
+        dma_rx dma_1_1 channel=4
+    }
+    // F72x: also PH13, PH14 and PI9 on AF8 (DS11853 rev 10, pages 97-98)
+    uart uart4 UART4 3 variant=f72x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a00 af=8
+        pin_tx pin_c10 af=8
+        pin_tx pin_h13 af=8
+
+        pin_rx pin_a01 af=8
+        pin_rx pin_c11 af=8
+        pin_rx pin_h14 af=8
+        pin_rx pin_i09 af=8
+
+        dma_tx dma_1_4 channel=4
+
+        dma_rx dma_1_2 channel=4
+    }
+    // F74x: no UART4 on PH13, PH14 or PI9 (DS10916 rev 5, pages 87-88)
+    uart uart4 UART4 3 variant=f74x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a00 af=8
+        pin_tx pin_c10 af=8
+
+        pin_rx pin_a01 af=8
+        pin_rx pin_c11 af=8
+
+        dma_tx dma_1_4 channel=4
+
+        dma_rx dma_1_2 channel=4
+    }
+    // F76x: the pins of the F72x, and PA11, PA12 on AF6, PD0, PD1 on AF8 (DS11532 rev 9, pages 90, 93, 99-100)
+    uart uart4 UART4 3 variant=f76x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a00 af=8
+        pin_tx pin_a12 af=6
+        pin_tx pin_c10 af=8
+        pin_tx pin_d01 af=8
+        pin_tx pin_h13 af=8
+
+        pin_rx pin_a01 af=8
+        pin_rx pin_a11 af=6
+        pin_rx pin_c11 af=8
+        pin_rx pin_d00 af=8
+        pin_rx pin_h14 af=8
+        pin_rx pin_i09 af=8
+
+        dma_tx dma_1_4 channel=4
+
+        dma_rx dma_1_2 channel=4
+    }
+    uart uart5 UART5 4 variant=f72x_f74x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_c12 af=8
+
+        pin_rx pin_d02 af=8
+
+        dma_tx dma_1_7 channel=4
+
+        dma_rx dma_1_0 channel=4
+    }
+    // F76x: also PB5, PB6 on AF1, PB8, PB9 on AF7, PB12, PB13 on AF8 (DS11532 rev 9, pages 90-91)
+    uart uart5 UART5 4 variant=f76x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_b06 af=1
+        pin_tx pin_b09 af=7
+        pin_tx pin_b13 af=8
+        pin_tx pin_c12 af=8
+
+        pin_rx pin_b05 af=1
+        pin_rx pin_b08 af=7
+        pin_rx pin_b12 af=8
+        pin_rx pin_d02 af=8
+
+        dma_tx dma_1_7 channel=4
+
+        dma_rx dma_1_0 channel=4
+    }
+    uart uart6 USART6 5 {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_c06 af=8
+        pin_tx pin_g14 af=8
+
+        pin_rx pin_c07 af=8
+        pin_rx pin_g09 af=8
+
+        dma_tx dma_2_6 channel=5
+        dma_tx dma_2_7 channel=5
+
+        dma_rx dma_2_1 channel=5
+        dma_rx dma_2_2 channel=5
+    }
+    uart uart7 UART7 6 variant=f72x_f74x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_e08 af=8
+        pin_tx pin_f07 af=8
+
+        pin_rx pin_e07 af=8
+        pin_rx pin_f06 af=8
+
+        dma_tx dma_1_1 channel=5
+
+        dma_rx dma_1_3 channel=5
+    }
+    // F76x: also PA8, PA15, PB3, PB4 on AF12 (DS11532 rev 9, pages 89-90)
+    uart uart7 UART7 6 variant=f76x {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_a15 af=12
+        pin_tx pin_b04 af=12
+        pin_tx pin_e08 af=8
+        pin_tx pin_f07 af=8
+
+        pin_rx pin_a08 af=12
+        pin_rx pin_b03 af=12
+        pin_rx pin_e07 af=8
+        pin_rx pin_f06 af=8
+
+        dma_tx dma_1_1 channel=5
+
+        dma_rx dma_1_3 channel=5
+    }
+    uart uart8 UART8 7 {
+        pin_tx pin_none
+        pin_rx pin_none
+        dma_tx dma_none
+        dma_rx dma_none
+
+        pin_tx pin_e01 af=8
+
+        pin_rx pin_e00 af=8
+
+        dma_tx dma_1_0 channel=5
+
+        dma_rx dma_1_6 channel=5
+    }
+
+    // usb_vcp <tag>: the USB CDC ACM port of src/usb, no resources
+    usb_vcp usb_vcp
+
+    // timer <tag> <timer> <channel> <irq>: TIMER_DEF(timer, channel, irq) of timer.h. The pins of a
+    // channel's complementary output CHxN are marked complementary=#true.
+    //
+    // TIM6 and TIM7, the basic timers, have no instances: they have no capture/compare channels and no pins
+    // (RM0431 rev 5, RM0385 rev 9 and RM0410 rev 5, section "Basic timers (TIM6/TIM7)"). TIM7 is the system time
+    // of systime.c.
+    //
+    // PB13, PB14, PB15 on AF1 are TIM1_CH1N, CH2N, CH3N (DS11853 rev 10 page 88, DS10916 rev 5 page 80,
+    // DS11532 rev 9 page 91).
+    timer tim1_ch1 1 1 TIM1_UP_TIM10_IRQn {
+        pin pin_none
+        pin pin_a07 af=1 complementary=#true
+        pin pin_a08 af=1
+        pin pin_b13 af=1 complementary=#true
+        pin pin_e08 af=1 complementary=#true
+        pin pin_e09 af=1
+        dma dma_2_6 channel=0
+        dma dma_2_3 channel=6
+        dma dma_2_1 channel=6
+        dma dma_none
+    }
+    timer tim1_ch2 1 2 TIM1_UP_TIM10_IRQn {
+        pin pin_none
+        pin pin_a09 af=1
+        pin pin_b00 af=1 complementary=#true
+        pin pin_b14 af=1 complementary=#true
+        pin pin_e10 af=1 complementary=#true
+        pin pin_e11 af=1
+        dma dma_2_2 channel=6
+        dma dma_2_6 channel=0
+        dma dma_none
+    }
+    timer tim1_ch3 1 3 TIM1_UP_TIM10_IRQn {
+        pin pin_none
+        pin pin_a10 af=1
+        pin pin_b01 af=1 complementary=#true
+        pin pin_b15 af=1 complementary=#true
+        pin pin_e12 af=1 complementary=#true
+        pin pin_e13 af=1
+        dma dma_2_6 channel=6
+        dma dma_none
+    }
+    timer tim1_ch4 1 4 TIM1_UP_TIM10_IRQn {
+        pin pin_none
+        pin pin_a11 af=1
+        pin pin_e14 af=1
+        dma dma_2_4 channel=6
+        dma dma_none
+    }
+    timer tim2_ch1 2 1 TIM2_IRQn {
+        pin pin_none
+        pin pin_a00 af=1
+        pin pin_a05 af=1
+        pin pin_a15 af=1
+        dma dma_1_5 channel=3
+        dma dma_none
+    }
+    timer tim2_ch2 2 2 TIM2_IRQn {
+        pin pin_none
+        pin pin_a01 af=1
+        pin pin_b03 af=1
+        dma dma_1_6 channel=3
+        dma dma_none
+    }
+    timer tim2_ch3 2 3 TIM2_IRQn {
+        pin pin_none
+        pin pin_a02 af=1
+        pin pin_b10 af=1
+        dma dma_1_1 channel=3
+        dma dma_none
+    }
+    timer tim2_ch4 2 4 TIM2_IRQn {
+        pin pin_none
+        pin pin_a03 af=1
+        pin pin_b11 af=1
+        dma dma_1_6 channel=3
+        dma dma_1_7 channel=3
+        dma dma_none
+    }
+    timer tim3_ch1 3 1 TIM3_IRQn {
+        pin pin_none
+        pin pin_a06 af=2
+        pin pin_b04 af=2
+        pin pin_c06 af=2
+        dma dma_1_4 channel=5
+        dma dma_none
+    }
+    timer tim3_ch2 3 2 TIM3_IRQn {
+        pin pin_none
+        pin pin_a07 af=2
+        pin pin_b05 af=2
+        pin pin_c07 af=2
+        dma dma_1_5 channel=5
+        dma dma_none
+    }
+    timer tim3_ch3 3 3 TIM3_IRQn {
+        pin pin_none
+        pin pin_b00 af=2
+        pin pin_c08 af=2
+        dma dma_1_7 channel=5
+        dma dma_none
+    }
+    timer tim3_ch4 3 4 TIM3_IRQn {
+        pin pin_none
+        pin pin_b01 af=2
+        pin pin_c09 af=2
+        dma dma_1_2 channel=5
+        dma dma_none
+    }
+    // PD12 to PD15 on AF2 are TIM4_CH1 to CH4 (DS11853 rev 10 page 91, DS10916 rev 5 pages 82-83, DS11532 rev 9
+    // page 94). TIM4_CH2 is DMA1 stream 3 channel 2 (RM0431 rev 5 page 227, RM0385 rev 9 page 230, RM0410 rev 5
+    // page 252).
+    timer tim4_ch1 4 1 TIM4_IRQn {
+        pin pin_none
+        pin pin_b06 af=2
+        pin pin_d12 af=2
+        dma dma_1_0 channel=2
+        dma dma_none
+    }
+    timer tim4_ch2 4 2 TIM4_IRQn {
+        pin pin_none
+        pin pin_b07 af=2
+        pin pin_d13 af=2
+        dma dma_1_3 channel=2
+        dma dma_none
+    }
+    timer tim4_ch3 4 3 TIM4_IRQn {
+        pin pin_none
+        pin pin_b08 af=2
+        pin pin_d14 af=2
+        dma dma_1_7 channel=2
+        dma dma_none
+    }
+    timer tim4_ch4 4 4 TIM4_IRQn {
+        pin pin_none
+        pin pin_b09 af=2
+        pin pin_d15 af=2
+        dma dma_none
+    }
+    timer tim5_ch1 5 1 TIM5_IRQn {
+        pin pin_none
+        pin pin_a00 af=2
+        pin pin_h10 af=2
+        dma dma_1_2 channel=6
+        dma dma_none
+    }
+    timer tim5_ch2 5 2 TIM5_IRQn {
+        pin pin_none
+        pin pin_a01 af=2
+        pin pin_h11 af=2
+        dma dma_1_4 channel=6
+        dma dma_none
+    }
+    timer tim5_ch3 5 3 TIM5_IRQn {
+        pin pin_none
+        pin pin_a02 af=2
+        pin pin_h12 af=2
+        dma dma_1_0 channel=6
+        dma dma_none
+    }
+    timer tim5_ch4 5 4 TIM5_IRQn {
+        pin pin_none
+        pin pin_a03 af=2
+        pin pin_i00 af=2
+        dma dma_1_1 channel=6
+        dma dma_1_3 channel=6
+        dma dma_none
+    }
+    timer tim8_ch1 8 1 TIM8_UP_TIM13_IRQn {
+        pin pin_none
+        pin pin_a05 af=3 complementary=#true
+        pin pin_a07 af=3 complementary=#true
+        pin pin_c06 af=3
+        pin pin_h13 af=3 complementary=#true
+        pin pin_i05 af=3
+        dma dma_2_2 channel=7
+        dma dma_none
+    }
+    timer tim8_ch2 8 2 TIM8_UP_TIM13_IRQn {
+        pin pin_none
+        pin pin_b00 af=3 complementary=#true
+        pin pin_b14 af=3 complementary=#true
+        pin pin_c07 af=3
+        pin pin_h14 af=3 complementary=#true
+        pin pin_i06 af=3
+        dma dma_2_2 channel=0
+        dma dma_2_3 channel=7
+        dma dma_none
+    }
+    timer tim8_ch3 8 3 TIM8_UP_TIM13_IRQn {
+        pin pin_none
+        pin pin_b01 af=3 complementary=#true
+        pin pin_b15 af=3 complementary=#true
+        pin pin_c08 af=3
+        pin pin_h15 af=3 complementary=#true
+        pin pin_i07 af=3
+        dma dma_2_2 channel=0
+        dma dma_2_4 channel=7
+        dma dma_none
+    }
+    timer tim8_ch4 8 4 TIM8_UP_TIM13_IRQn {
+        pin pin_none
+        pin pin_c09 af=3
+        pin pin_i02 af=3
+        dma dma_2_7 channel=7
+        dma dma_none
+    }
+    timer tim9_ch1 9 1 TIM1_BRK_TIM9_IRQn {
+        pin pin_none
+        pin pin_a02 af=3
+        pin pin_e05 af=3
+        dma dma_none
+    }
+    timer tim9_ch2 9 2 TIM1_BRK_TIM9_IRQn {
+        pin pin_none
+        pin pin_a03 af=3
+        pin pin_e06 af=3
+        dma dma_none
+    }
+    timer tim10_ch1 10 1 TIM1_UP_TIM10_IRQn {
+        pin pin_none
+        pin pin_b08 af=3
+        pin pin_f06 af=3
+        dma dma_none
+    }
+    timer tim11_ch1 11 1 TIM1_TRG_COM_TIM11_IRQn {
+        pin pin_none
+        pin pin_b09 af=3
+        pin pin_f07 af=3
+        dma dma_none
+    }
+    timer tim12_ch1 12 1 TIM8_BRK_TIM12_IRQn {
+        pin pin_none
+        pin pin_b14 af=9
+        pin pin_h06 af=9
+        dma dma_none
+    }
+    timer tim12_ch2 12 2 TIM8_BRK_TIM12_IRQn {
+        pin pin_none
+        pin pin_b15 af=9
+        pin pin_h09 af=9
+        dma dma_none
+    }
+    timer tim13_ch1 13 1 TIM8_UP_TIM13_IRQn {
+        pin pin_none
+        pin pin_a06 af=9
+        pin pin_f08 af=9
+        dma dma_none
+    }
+    timer tim14_ch1 14 1 TIM8_TRG_COM_TIM14_IRQn {
+        pin pin_none
+        pin pin_a07 af=9
+        pin pin_f09 af=9
+        dma dma_none
+    }
+
+    // spi <tag> <n>: SPI_DEF(n) of spi.h, the controller SPIn
+    spi spi1 1 variant=f72x_f74x {
+        pin_sck pin_a05 af=5
+        pin_sck pin_b03 af=5
+
+        pin_mosi pin_a07 af=5
+        pin_mosi pin_b05 af=5
+
+        pin_miso pin_a06 af=5
+        pin_miso pin_b04 af=5
+
+        dma_tx dma_2_3 channel=3
+        dma_tx dma_2_5 channel=3
+        dma_tx dma_none
+
+        dma_rx dma_2_0 channel=3
+        dma_rx dma_2_2 channel=3
+        dma_rx dma_none
+    }
+    // F76x: also PG11, PD7, PG9 on AF5 (DS11532 rev 9, pages 93, 98)
+    spi spi1 1 variant=f76x {
+        pin_sck pin_a05 af=5
+        pin_sck pin_b03 af=5
+        pin_sck pin_g11 af=5
+
+        pin_mosi pin_a07 af=5
+        pin_mosi pin_b05 af=5
+        pin_mosi pin_d07 af=5
+
+        pin_miso pin_a06 af=5
+        pin_miso pin_b04 af=5
+        pin_miso pin_g09 af=5
+
+        dma_tx dma_2_3 channel=3
+        dma_tx dma_2_5 channel=3
+        dma_tx dma_none
+
+        dma_rx dma_2_0 channel=3
+        dma_rx dma_2_2 channel=3
+        dma_rx dma_none
+    }
+    spi spi2 2 variant=f72x_f74x {
+        pin_sck pin_a09 af=5
+        pin_sck pin_b10 af=5
+        pin_sck pin_b13 af=5
+        pin_sck pin_d03 af=5
+        pin_sck pin_i01 af=5
+
+        pin_mosi pin_b15 af=5
+        pin_mosi pin_c01 af=5
+        pin_mosi pin_c03 af=5
+        pin_mosi pin_i03 af=5
+
+        pin_miso pin_b14 af=5
+        pin_miso pin_c02 af=5
+        pin_miso pin_i02 af=5
+
+        dma_tx dma_1_4 channel=0
+        dma_tx dma_none
+
+        dma_rx dma_1_3 channel=0
+        dma_rx dma_none
+    }
+    // F76x: also PA12 on AF5 (DS11532 rev 9, page 90); DMA1 channel 9, stream 6 for TX and stream 1 for RX
+    // (RM0410 rev 5, page 252). The F72x and F74x select 8 channels (CHSEL[2:0], RM0431 rev 5 page 227, RM0385
+    // rev 9 page 230).
+    spi spi2 2 variant=f76x {
+        pin_sck pin_a09 af=5
+        pin_sck pin_a12 af=5
+        pin_sck pin_b10 af=5
+        pin_sck pin_b13 af=5
+        pin_sck pin_d03 af=5
+        pin_sck pin_i01 af=5
+
+        pin_mosi pin_b15 af=5
+        pin_mosi pin_c01 af=5
+        pin_mosi pin_c03 af=5
+        pin_mosi pin_i03 af=5
+
+        pin_miso pin_b14 af=5
+        pin_miso pin_c02 af=5
+        pin_miso pin_i02 af=5
+
+        dma_tx dma_1_4 channel=0
+        dma_tx dma_1_6 channel=9
+        dma_tx dma_none
+
+        dma_rx dma_1_1 channel=9
+        dma_rx dma_1_3 channel=0
+        dma_rx dma_none
+    }
+    spi spi3 3 {
+        pin_sck pin_b03 af=6
+        pin_sck pin_c10 af=6
+
+        pin_mosi pin_b05 af=6
+        pin_mosi pin_b02 af=7
+        pin_mosi pin_c12 af=6
+        pin_mosi pin_d06 af=5
+
+        pin_miso pin_b04 af=6
+        pin_miso pin_c11 af=6
+
+        dma_tx dma_1_5 channel=0
+        dma_tx dma_1_7 channel=0
+        dma_tx dma_none
+
+        dma_rx dma_1_0 channel=0
+        dma_rx dma_1_2 channel=0
+        dma_rx dma_none
+    }
+    spi spi4 4 variant=f72x_f74x {
+        pin_sck pin_e02 af=5
+        pin_sck pin_e12 af=5
+
+        pin_mosi pin_e06 af=5
+        pin_mosi pin_e14 af=5
+
+        pin_miso pin_e05 af=5
+        pin_miso pin_e13 af=5
+
+        dma_tx dma_2_1 channel=4
+        dma_tx dma_2_4 channel=5
+        dma_tx dma_none
+
+        dma_rx dma_2_0 channel=4
+        dma_rx dma_2_3 channel=5
+        dma_rx dma_none
+    }
+    // F76x: also DMA2 stream 2 channel 9 for TX (RM0410 rev 5, page 253)
+    spi spi4 4 variant=f76x {
+        pin_sck pin_e02 af=5
+        pin_sck pin_e12 af=5
+
+        pin_mosi pin_e06 af=5
+        pin_mosi pin_e14 af=5
+
+        pin_miso pin_e05 af=5
+        pin_miso pin_e13 af=5
+
+        dma_tx dma_2_1 channel=4
+        dma_tx dma_2_2 channel=9
+        dma_tx dma_2_4 channel=5
+        dma_tx dma_none
+
+        dma_rx dma_2_0 channel=4
+        dma_rx dma_2_3 channel=5
+        dma_rx dma_none
+    }
+    // The F76x also has SPI5_RX on DMA2 stream 5 channel 9 (RM0410 rev 5, page 253); an option holds one channel
+    // per stream, channel 7 serves all lines.
+    spi spi5 5 {
+        pin_sck pin_f07 af=5
+        pin_sck pin_h06 af=5
+
+        pin_mosi pin_f09 af=5
+        pin_mosi pin_f11 af=5
+
+        pin_miso pin_f08 af=5
+        pin_miso pin_h07 af=5
+
+        dma_tx dma_2_4 channel=2
+        dma_tx dma_2_6 channel=7
+        dma_tx dma_none
+
+        dma_rx dma_2_3 channel=2
+        dma_rx dma_2_5 channel=7
+        dma_rx dma_none
+    }
+    // SPI6: F74x and F76x, not F72x. PG12, PG13, PG14 on AF5 (DS10916 rev 5, pages 85-86); DMA2 channel 1,
+    // stream 5 for TX and stream 6 for RX (RM0385 rev 9 page 230, RM0410 rev 5 page 252).
+    spi spi6 6 variant=f74x {
+        pin_sck pin_g13 af=5
+
+        pin_mosi pin_g14 af=5
+
+        pin_miso pin_g12 af=5
+
+        dma_tx dma_2_5 channel=1
+        dma_tx dma_none
+
+        dma_rx dma_2_6 channel=1
+        dma_rx dma_none
+    }
+    // F76x: also PA5, PA6, PA7, PB3, PB4, PB5 on AF8 (DS11532 rev 9, pages 89-90)
+    spi spi6 6 variant=f76x {
+        pin_sck pin_a05 af=8
+        pin_sck pin_b03 af=8
+        pin_sck pin_g13 af=5
+
+        pin_mosi pin_a07 af=8
+        pin_mosi pin_b05 af=8
+        pin_mosi pin_g14 af=5
+
+        pin_miso pin_a06 af=8
+        pin_miso pin_b04 af=8
+        pin_miso pin_g12 af=5
+
+        dma_tx dma_2_5 channel=1
+        dma_tx dma_none
+
+        dma_rx dma_2_6 channel=1
+        dma_rx dma_none
+    }
+}
+
+chip stm32f722xe family=stm32f7xx {
+    // Ports of the LQFP176 and UFBGA176 packages; port i has PI0 to PI11 only
+    with pin a b c d e f g h i
+    with dma 1 2
+    with gpio a b c d e f g h i
+    with uart uart1=f72x_f74x uart2 uart3 uart4=f72x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
+    with usb_vcp usb_vcp
+    with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
+    with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
+    with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
+    with timer tim4_ch1 tim4_ch2 tim4_ch3 tim4_ch4
+    with timer tim5_ch1 tim5_ch2 tim5_ch3 tim5_ch4
+    with timer tim8_ch1 tim8_ch2 tim8_ch3 tim8_ch4
+    with timer tim9_ch1 tim9_ch2
+    with timer tim10_ch1
+    with timer tim11_ch1
+    with timer tim12_ch1 tim12_ch2
+    with timer tim13_ch1
+    with timer tim14_ch1
+    with spi spi1=f72x_f74x spi2=f72x_f74x spi3 spi4=f72x_f74x spi5
+
+    // RM0431 rev 5, page 70, table 3: sectors 0-3 16K, 4 64K, 5-7 128K
+    flash origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"
+    // One region over DTCM, SRAM1 and SRAM2 (RM0431 rev 5, page 61, 1.7)
+    ram ram origin=0x20000000 size="256K"
+}
+
+chip stm32f745xg family=stm32f7xx {
+    // Ports of the LQFP176 and UFBGA176 packages; port i has PI0 to PI11 only. ST's open pin data has no F745 in
+    // the 208- and 216-pin packages, though DS10916 rev 5, table 2, page 16, lists STM32F745Bx and STM32F745Nx.
+    with pin a b c d e f g h i
+    with dma 1 2
+    with gpio a b c d e f g h i
+    with uart uart1=f72x_f74x uart2 uart3 uart4=f74x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
+    with usb_vcp usb_vcp
+    with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
+    with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
+    with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
+    with timer tim4_ch1 tim4_ch2 tim4_ch3 tim4_ch4
+    with timer tim5_ch1 tim5_ch2 tim5_ch3 tim5_ch4
+    with timer tim8_ch1 tim8_ch2 tim8_ch3 tim8_ch4
+    with timer tim9_ch1 tim9_ch2
+    with timer tim10_ch1
+    with timer tim11_ch1
+    with timer tim12_ch1 tim12_ch2
+    with timer tim13_ch1
+    with timer tim14_ch1
+    with spi spi1=f72x_f74x spi2=f72x_f74x spi3 spi4=f72x_f74x spi5 spi6=f74x
+
+    // As the F746: RM0385 rev 9, page 79, table 3: sectors 0-3 32K, 4 128K, 5-7 256K
+    flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
+    // DTCM, SRAM1 and SRAM2 (RM0385 rev 9, page 74, 2.3)
+    ram ram_tcm origin=0x20000000 size="64K"
+    ram ram origin=0x20010000 size="240K"
+    ram ram2 origin=0x2004c000 size="16K"
+}
+
+chip stm32f746xg family=stm32f7xx {
+    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only
+    with pin a b c d e f g h i j k
+    with dma 1 2
+    with gpio a b c d e f g h i j k
+    with uart uart1=f72x_f74x uart2 uart3 uart4=f74x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
+    with usb_vcp usb_vcp
+    with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
+    with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
+    with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
+    with timer tim4_ch1 tim4_ch2 tim4_ch3 tim4_ch4
+    with timer tim5_ch1 tim5_ch2 tim5_ch3 tim5_ch4
+    with timer tim8_ch1 tim8_ch2 tim8_ch3 tim8_ch4
+    with timer tim9_ch1 tim9_ch2
+    with timer tim10_ch1
+    with timer tim11_ch1
+    with timer tim12_ch1 tim12_ch2
+    with timer tim13_ch1
+    with timer tim14_ch1
+    with spi spi1=f72x_f74x spi2=f72x_f74x spi3 spi4=f72x_f74x spi5 spi6=f74x
+
+    // RM0385 rev 9, page 79, table 3: sectors 0-3 32K, 4 128K, 5-7 256K
+    flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
+    // DTCM, SRAM1 and SRAM2 (RM0385 rev 9, page 74, 2.3)
+    ram ram_tcm origin=0x20000000 size="64K"
+    ram ram origin=0x20010000 size="240K"
+    ram ram2 origin=0x2004c000 size="16K"
+}
+
+chip stm32f765xi family=stm32f7xx {
+    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only
+    with pin a b c d e f g h i j k
+    with dma 1 2
+    with gpio a b c d e f g h i j k
+    with uart uart1=f76x uart2 uart3 uart4=f76x uart5=f76x uart6 uart7=f76x uart8
+    with usb_vcp usb_vcp
+    with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
+    with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
+    with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
+    with timer tim4_ch1 tim4_ch2 tim4_ch3 tim4_ch4
+    with timer tim5_ch1 tim5_ch2 tim5_ch3 tim5_ch4
+    with timer tim8_ch1 tim8_ch2 tim8_ch3 tim8_ch4
+    with timer tim9_ch1 tim9_ch2
+    with timer tim10_ch1
+    with timer tim11_ch1
+    with timer tim12_ch1 tim12_ch2
+    with timer tim13_ch1
+    with timer tim14_ch1
+    with spi spi1=f76x spi2=f76x spi3 spi4=f76x spi5 spi6=f76x
+
+    // Single bank, the default (nDBANK=1): RM0410 rev 5, page 88, table 3: sectors 0-3 32K, 4 128K, 5-11 256K
+    flash origin=0x08000000 size="2M" sectors="32K*4 128K 256K*7"
+    // DTCM 128K, SRAM1 368K and SRAM2 16K (RM0410 rev 5, page 77, figure 2, and page 81, 2.3)
+    ram ram_tcm origin=0x20000000 size="128K"
+    ram ram origin=0x20020000 size="368K"
+    ram ram2 origin=0x2007c000 size="16K"
+}

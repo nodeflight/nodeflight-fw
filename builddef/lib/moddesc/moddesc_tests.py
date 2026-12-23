@@ -16,17 +16,22 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for moddesc.py: the KDL subset, the validation of descriptions and the
-comparison with declarations.
+Tests for moddesc.py and ../kdl.py: the KDL subset, the validation of
+module and peripheral type descriptions and the generated C declarations.
 
 Run with:
     python3 builddef/lib/moddesc/moddesc_tests.py
 """
 
+import os
+import sys
 import textwrap
 import unittest
 
 import moddesc
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import kdl  # noqa: E402
 
 HEADER = "nodeflight-modules version=1\n"
 
@@ -49,19 +54,42 @@ module add_f {
 """
 
 
+PP_HEADER = "nodeflight-peripherals version=1\n"
+
+UART = """
+peripheral uart type=serial {
+    doc "Serial."
+    arg pin_tx kind=pin {
+        doc "TX."
+    }
+    arg dma_tx kind=dma {
+        doc "DMA."
+    }
+}
+"""
+
+
 def describe(text: str) -> list:
     return moddesc.parse_description("t.kdl", HEADER + textwrap.dedent(text))
 
 
+def describe_pp(text: str) -> list:
+    return moddesc.parse_peripherals("t.kdl", PP_HEADER + textwrap.dedent(text))
+
+
 class KdlSubset(unittest.TestCase):
     def test_values(self):
-        nodes = moddesc.parse_kdl("t.kdl", 'n a "b\\"c" 1 -2.5 1e3 #true k=v; m {\n  c\n}\n')
+        nodes = kdl.parse_kdl("t.kdl", 'n a "b\\"c" 1 -2.5 1e3 #true k=v; m {\n  c\n}\n')
         self.assertEqual(nodes[0].args, ["a", 'b"c', 1, -2.5, 1000.0, True])
         self.assertEqual(nodes[0].props, {"k": "v"})
         self.assertEqual(nodes[1].children[0].name, "c")
 
+    def test_hex(self):
+        nodes = kdl.parse_kdl("t.kdl", "n 0x08060000 -0x10 0xfF\n")
+        self.assertEqual(nodes[0].args, [0x08060000, -16, 255])
+
     def test_comments(self):
-        nodes = moddesc.parse_kdl("t.kdl", "// top\nn 1 // tail\n")
+        nodes = kdl.parse_kdl("t.kdl", "// top\nn 1 // tail\n")
         self.assertEqual([(n.name, n.args) for n in nodes], [("n", [1])])
 
     def test_rejected(self):
@@ -72,7 +100,8 @@ class KdlSubset(unittest.TestCase):
             'n #"raw"#': "raw string",
             'n """\nx\n"""': "multi-line string",
             "n #null": "keyword #null",
-            "n 0x10": "number 0x10",
+            "n 0o10": "number 0o10",
+            "n 0x1_0": "number 0x1_0",
             "n 1_000": "number 1_000",
             "n \\\n 1": "line continuation",
             'n "a\\u{41}"': "escape",
@@ -83,8 +112,8 @@ class KdlSubset(unittest.TestCase):
         }
         for text, message in cases.items():
             with self.subTest(text=text):
-                with self.assertRaises(moddesc.ModdescError) as cm:
-                    moddesc.parse_kdl("t.kdl", text)
+                with self.assertRaises(kdl.KdlError) as cm:
+                    kdl.parse_kdl("t.kdl", text)
                 self.assertIn(message, str(cm.exception))
 
 
@@ -163,36 +192,192 @@ class Descriptions(unittest.TestCase):
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_description("t.kdl", "nodeflight-modules version=2\n" + ADD_F)
         self.assertIn("Unsupported version 2", str(cm.exception))
+        # Errors of the KDL parser are errors of the description
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.kdl", HEADER + "/* c */\n")
+        self.assertIn("[moddesc error]: t.kdl:2: Unsupported KDL: block comment", str(cm.exception))
 
 
-class Compare(unittest.TestCase):
-    HELPER = "\n".join([
-        "module add_f",
-        "arg schedule normal scheduler in",
-        "arg in_1 normal link float",
-        "arg in_2 normal link float",
-        "output out float",
-    ])
+class Generate(unittest.TestCase):
+    def test_names(self):
+        own = moddesc.CNames("sch_decim", "sch_decim")
+        self.assertEqual((own.decl, own.init, own.arg_index("schedule_in")),
+                         ("sch_decim_md_sch_decim", "sch_decim_init", "SCH_DECIM_ARG_SCHEDULE_IN"))
+        other = moddesc.CNames("arithmetic", "add_f")
+        self.assertEqual((other.decl, other.init, other.arg_index("in_1")),
+                         ("arithmetic_md_add_f", "arithmetic_add_f_init", "ARITHMETIC_ADD_F_ARG_IN_1"))
 
-    def test_equal(self):
-        decls = moddesc.parse_helper(self.HELPER, "helper")
-        (module,) = describe(ADD_F)
-        self.assertEqual(moddesc.compare(module, decls["add_f"]), [])
+    def test_header(self):
+        text = moddesc.generate_header("src/arithmetic.kdl", describe(ADD_F))
+        self.assertIn("extern const md_decl_t arithmetic_md_add_f;\n", text)
+        self.assertIn("md_init_t arithmetic_add_f_init;\n", text)
+        self.assertIn("#define ARITHMETIC_ADD_F_ARG_SCHEDULE 0\n"
+                      "#define ARITHMETIC_ADD_F_ARG_IN_1 1\n"
+                      "#define ARITHMETIC_ADD_F_ARG_IN_2 2\n", text)
 
-    def test_differences(self):
-        decls = moddesc.parse_helper(self.HELPER.replace("in_2 normal link float", "in_2 optional link int")
-                                     + "\noutput extra float", "helper")
-        (module,) = describe(ADD_F)
-        errors = moddesc.compare(module, decls["add_f"])
-        self.assertEqual(errors, [
-            "t.kdl:11: add_f arg 3 in_2: mode normal, MD_DECL optional",
-            "t.kdl:11: add_f arg 3 in_2: type float, MD_DECL int",
-            "t.kdl:3: add_f: output count 1, MD_DECL 2",
-        ])
+    def test_source(self):
+        text = moddesc.generate_source("src/arithmetic.kdl", describe(ADD_F), "arithmetic_md.h")
+        self.assertIn('#include "arithmetic_md.h"', text)
+        self.assertIn('    { .name = "schedule", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_SCHEDULER, '
+                      '.subtype = SC_DIR_IN },\n', text)
+        self.assertIn('    { .name = "out", .type = LK_TYPE_FLOAT },\n    LK_NULL_TYPE\n', text)
+        self.assertIn("    .args = arithmetic_md_add_f_args,\n"
+                      "    .outputs = arithmetic_md_add_f_outputs,\n"
+                      "    .init = arithmetic_add_f_init\n", text)
 
-    def test_helper_lines(self):
-        with self.assertRaises(moddesc.ModdescError):
-            moddesc.parse_helper("arg x normal link float", "helper")
+    def test_subtypes(self):
+        (module,) = describe("""
+            module m {
+                doc "M."
+                arg p kind=peripheral type=any optional=#true {
+                    doc "P."
+                }
+                arg g kind=peripheral type=gpio {
+                    doc "G."
+                }
+                arg s kind=string {
+                    doc "S."
+                }
+                arg b kind=const type=bool {
+                    doc "B."
+                }
+            }
+            """)
+        text = moddesc.generate_source("m.kdl", [module], "m_md.h")
+        self.assertIn(".mode = MD_ARG_MODE_OPTIONAL, .type = MD_ARG_TYPE_PERIPHERAL, .subtype = PP_NONE }", text)
+        self.assertIn(".type = MD_ARG_TYPE_PERIPHERAL, .subtype = PP_GPIO }", text)
+        self.assertIn(".type = MD_ARG_TYPE_STRING, .subtype = 0 }", text)
+        self.assertIn(".type = MD_ARG_TYPE_CONST, .subtype = LK_TYPE_BOOL }", text)
+        # No outputs: NULL, as lk_register() and CAP expect
+        self.assertIn("    .outputs = NULL,\n", text)
+
+    def test_index(self):
+        descriptions = [
+            ("src/b/zeta.kdl", describe(ADD_F.replace("add_f", "z_f")), "obj/src/b/zeta_md.h"),
+            ("src/a/alpha.kdl", describe(ADD_F) + describe(ADD_F.replace("add_f", "b_f")), "obj/src/a/alpha_md.h"),
+        ]
+        source, header = moddesc.generate_index(descriptions, "obj/moddesc/module_index.c")
+        self.assertIn("extern const int module_index_count;\n", header)
+        self.assertIn('#include "../src/a/alpha_md.h"\n#include "../src/b/zeta_md.h"\n', source)
+        self.assertIn("    &alpha_md_add_f,\n    &alpha_md_b_f,\n    &zeta_md_z_f,\n};", source)
+
+    def test_index_rejected(self):
+        cases = {
+            "Duplicate module add_f, also src/a.kdl": [
+                ("src/a.kdl", describe(ADD_F), "a_md.h"), ("src/b.kdl", describe(ADD_F), "b_md.h")],
+            "Duplicate file name, also src/x/a.kdl": [
+                ("src/x/a.kdl", describe(ADD_F), "a_md.h"),
+                ("src/y/a.kdl", describe(ADD_F.replace("add_f", "b_f")), "b_md.h")],
+            "Invalid file name a-b": [("src/a-b.kdl", describe(ADD_F), "a_md.h")],
+            "Missing module descriptions": [],
+        }
+        for message, descriptions in cases.items():
+            with self.subTest(message=message):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    moddesc.generate_index(descriptions, "module_index.c")
+                self.assertIn(message, str(cm.exception))
+
+
+class Peripherals(unittest.TestCase):
+    def test_valid(self):
+        (pp,) = describe_pp(UART)
+        self.assertEqual((pp.name, pp.type), ("uart", "serial"))
+        self.assertEqual([a.sig for a in pp.args], [("pin_tx", "pin"), ("dma_tx", "dma")])
+        # No args: a peripheral type without resources
+        (pp,) = describe_pp('peripheral usb_vcp type=serial {\n doc "USB."\n}\n')
+        self.assertEqual(pp.args, [])
+        self.assertEqual(pp.units, moddesc.Unnumbered())
+        # Numbered units: the second storage argument, from 0
+        (pp,) = describe_pp('peripheral u type=serial {\n doc "U."\n unit storage=2 first=0\n'
+                            ' arg pin kind=pin {\n doc "P."\n }\n}\n')
+        self.assertEqual(pp.units, moddesc.Numbered(2, 0, 4))
+        self.assertEqual([a.sig for a in pp.args], [("pin", "pin")])
+
+    def test_rejected(self):
+        arg = 'arg pin kind=pin {\n doc "P."\n}\n'
+        cases = {
+            'peripheral p {\n doc "P."\n}': "Missing property type of peripheral",
+            'peripheral p type=any {\n doc "P."\n}': "Invalid type any, expected one of gpio, serial, pwm, spi",
+            'peripheral p type=gpio other=1 {\n doc "P."\n}': "Unknown property other of peripheral",
+            'peripheral p type=gpio {\n' + arg + '}': "Expected one doc in peripheral p",
+            'peripheral p type=gpio {\n' + arg + ' doc "P."\n}': "Invalid order in peripheral p",
+            'peripheral p type=gpio {\n doc "P."\n arg pin {\n doc "P."\n }\n}': "Missing property kind of arg",
+            'peripheral p type=gpio {\n doc "P."\n arg pin kind=tim {\n doc "P."\n }\n}':
+                "Invalid kind tim, expected one of pin, dma",
+            'peripheral p type=gpio {\n doc "P."\n arg pin kind=pin optional=#true {\n doc "P."\n }\n}':
+                "Unknown property optional of arg",
+            'peripheral p type=gpio {\n doc "P."\n arg pin kind=pin\n}': "Expected one doc in arg pin",
+            'peripheral p type=gpio {\n doc "P."\n' + arg + arg + '}': "Duplicate arg pin",
+            'peripheral p type=gpio {\n doc "P."\n output o\n}': "Unknown node output in peripheral",
+            'peripheral p type=gpio {\n doc "P."\n' + arg + ' unit storage=1 first=1\n}': "Invalid order in peripheral p",
+            'peripheral p type=gpio {\n doc "P."\n unit storage=1 first=1\n unit storage=1 first=1\n}':
+                "Invalid order in peripheral p",
+            'peripheral p type=gpio {\n doc "P."\n unit storage=0 first=1\n}': "Invalid storage 0, expected integer >= 1",
+            'peripheral p type=gpio {\n doc "P."\n unit storage=1 first=-1\n}': "Invalid first -1, expected integer >= 0",
+            'peripheral p type=gpio {\n doc "P."\n unit storage=1\n}': "Missing property first of unit",
+            'peripheral p type=gpio {\n doc "P."\n unit 1 storage=1 first=1\n}':
+                "Expected only properties storage and first in unit",
+            UART + UART: "Duplicate peripheral uart",
+            'module m {\n doc "M."\n}': "Unknown node module, expected peripheral",
+            "": "Missing peripheral",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_pp(text)
+                self.assertIn(message, str(cm.exception))
+
+    def test_header(self):
+        # A module description is not a peripheral type description, nor the reverse
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_peripherals("t.kdl", HEADER + ADD_F)
+        self.assertIn("[moddesc error]: t.kdl:1: Missing nodeflight-peripherals version=1 first", str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.kdl", PP_HEADER + UART)
+        self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_peripherals("t.kdl", "nodeflight-peripherals version=2\n" + UART)
+        self.assertIn("Unsupported version 2", str(cm.exception))
+
+    def test_names(self):
+        own = moddesc.CNames("uart", "uart")
+        self.assertEqual((own.decl, own.init, own.storage, own.arg_index("pin_tx")),
+                         ("uart_md_uart", "uart_init", "uart_if_t", "UART_ARG_PIN_TX"))
+        other = moddesc.CNames("timers", "pwm_out")
+        self.assertEqual((other.decl, other.init, other.storage, other.arg_index("pin")),
+                         ("timers_md_pwm_out", "timers_pwm_out_init", "timers_pwm_out_if_t",
+                          "TIMERS_PWM_OUT_ARG_PIN"))
+
+    def test_header_file(self):
+        text = moddesc.generate_pp_header("src/p/uart.kdl", describe_pp(UART))
+        self.assertIn('#include "core/peripheral.h"\n', text)
+        self.assertIn("extern const pp_decl_t uart_md_uart;\n", text)
+        self.assertIn("pp_init_t uart_init;\n", text)
+        self.assertIn("#define UART_ARG_PIN_TX 0\n#define UART_ARG_DMA_TX 1\n", text)
+        self.assertIn("docs/peripheral_descriptions.md", text)
+
+    def test_source(self):
+        text = moddesc.generate_pp_source("src/p/uart.kdl", describe_pp(UART), "uart_md.h", "p/uart.h")
+        self.assertIn('#include "uart_md.h"\n', text)
+        self.assertIn('#include "p/uart.h"\n', text)
+        self.assertIn("const pp_decl_t uart_md_uart = {\n"
+                      '    .name = "uart",\n'
+                      "    .type = PP_SERIAL,\n"
+                      "    .num_rscs = 2,\n"
+                      "    .init = uart_init,\n"
+                      "    .storage_size = sizeof(uart_if_t)\n"
+                      "};\n", text)
+        (pp,) = describe_pp('peripheral host_stdio type=serial {\n doc "S."\n}\n')
+        text = moddesc.generate_pp_source("src/host_stdio.kdl", [pp], "host_stdio_md.h", "host_stdio.h")
+        self.assertIn("    .num_rscs = 0,\n", text)
+
+    def test_include_name(self):
+        self.assertEqual(moddesc.include_name("src/platform/stm32/peripheral/uart.kdl", ["lib", "src"], "uart.h"),
+                         "platform/stm32/peripheral/uart.h")
+        self.assertEqual(moddesc.include_name("src/uart.kdl", ["src"], "uart.h"), "uart.h")
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.include_name("other/uart.kdl", ["src"], "uart.h")
+        self.assertIn("Missing include directory of other/uart.kdl, expected one of src", str(cm.exception))
 
 
 if __name__ == "__main__":

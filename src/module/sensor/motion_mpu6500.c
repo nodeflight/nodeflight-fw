@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "core/log.h"
+#include "module/sensor/motion_mpu6500_md.h"
 
 /* Specificataions from datasheet */
 #define MPU6500_SPI_FREQ_STARTUP_HZ  1000000UL
@@ -59,36 +60,13 @@ struct mpu6500_s {
     float out_temp;
 };
 
-static int mpu6500_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args);
-
 static void mpu6500_task(
     void *storage);
 
 static void mpu6500_wakeup(
     void *storage);
 
-MD_DECL(motion_mpu6500, mpu6500_init,
-    MD_DECL_ARGS(
-        MD_ARG_DECL("spi", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_SPI),
-        MD_ARG_DECL("cs", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_GPIO),
-        MD_ARG_DECL("int", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_PERIPHERAL, PP_GPIO),
-        MD_ARG_DECL("schedule", MD_ARG_MODE_NORMAL, MD_ARG_TYPE_SCHEDULER, SC_DIR_OUT)
-    ),
-    MD_DECL_OUTPUTS(
-        MD_OUTPUT_DECL("gyro_x", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("gyro_y", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("gyro_z", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_x", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_y", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("accel_z", LK_TYPE_FLOAT),
-        MD_OUTPUT_DECL("temperature", LK_TYPE_FLOAT)
-    )
-);
-
-int mpu6500_init(
+int motion_mpu6500_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args)
@@ -98,10 +76,10 @@ int mpu6500_init(
 
     mpu = rtos_malloc(sizeof(mpu6500_t));
 
-    mpu->spi = IF_SPI(args[0].iface);
-    mpu->pin_cs = IF_GPIO(args[1].iface);
-    mpu->pin_int = IF_GPIO(args[2].iface);
-    mpu->sched = args[3].sched;
+    mpu->spi = IF_SPI(args[MOTION_MPU6500_ARG_SPI].iface);
+    mpu->pin_cs = IF_GPIO(args[MOTION_MPU6500_ARG_CS].iface);
+    mpu->pin_int = IF_GPIO(args[MOTION_MPU6500_ARG_INT].iface);
+    mpu->sched = args[MOTION_MPU6500_ARG_SCHEDULE].sched;
 
     status = mpu->spi->configure(mpu->spi, &(const if_spi_cf_t) {
         .max_baud_rate = MPU6500_SPI_FREQ_STARTUP_HZ,
