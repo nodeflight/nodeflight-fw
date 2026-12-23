@@ -66,7 +66,12 @@ Interfaces upper layer via a stream interface, providing byte-based rx and tx in
 
 ### USB VCP
 
-Not yet implemented
+Serial port on the USB connector of the chip (CDC ACM), the peripheral `usb_vcp` (see [configuration](configuration.md)). The baud rate has no effect; framing as for UART.
+
+```
+per ser_usb usb_vcp
+mod - nfcp ser_usb
+```
 
 ## Layer 2 - Framing
 
