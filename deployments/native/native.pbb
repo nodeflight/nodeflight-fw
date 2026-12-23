@@ -1,0 +1,7 @@
+|{ cwd, ... }|
+# The deployment of the native target, run by tools/run_native.sh: the log on
+# the standard output of the process.
+{
+    target = "native";
+    files = ["${cwd}/boot.cfg",];
+}

@@ -58,6 +58,7 @@ let
         };
 
         outfmt = { cmd_objcopy = "${arm_clang}/bin/llvm-objcopy"; };
+        l1conf = { cmd_readelf = "${arm_clang}/bin/llvm-readelf"; };
     };
 
     # The target of the build machine, x86_64 Linux: nodeflight as a

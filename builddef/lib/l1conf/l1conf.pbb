@@ -1,0 +1,99 @@
+|{ cwd, pb, ... }|
+# The language `l1conf`: the image of the internal disk (/int) of a
+# deployment, and the file that flashes it with the program. Both are made by
+# l1conf.sh, which reads the address and size of the disk from the ELF file,
+# so the linker script of the target stays the only place that sets them.
+#
+#   l1conf.files        Files and directories copied to the root of the
+#                       image; a directory is copied recursively.
+#   l1conf.outdir       The directory of the outputs, one per deployment.
+#   l1conf.img          The image `l1conf.img` in outdir of each file of
+#                       `common.out`: a FAT file system labelled NFL1CONF, the
+#                       size of the region __l1conf_start to __l1conf_end.
+#   l1conf.hex          `flash.hex` in outdir: the program, and its image at
+#                       the start of the region, in one Intel HEX file, for
+#                       one write to the flash.
+#   l1conf.cmd_readelf  The readelf that reads the region, set by the target.
+#
+# The hex file uses `outfmt.cmd_objcopy`. Nothing is built unless it is asked
+# for, as with outfmt.
+#
+# The module descriptions of the build go to /int/modules/ in a later step:
+# a field of their own, merged from the modules of src/, made into a
+# directory `modules` by a build, and added to `input` of `tmpl_img` after
+# `files`. l1conf.sh copies a directory recursively; ninja tracks the build
+# that makes it, not the files below it.
+let
+    script = "${cwd}/l1conf.sh";
+
+    tmpl_img = |self|
+    let
+        { cmd_readelf, files, outdir, ... } = self.l1conf;
+        rule = pb.rule (|{ input, output, readelf, ... }| {
+            command = [script, "image", readelf, output, input];
+            description = "IMG ${output}";
+        });
+    in
+    |elf| rule {
+        # The ELF file first, as l1conf.sh takes it
+        input = [elf,] ++ files;
+        output = outdir / "l1conf.img";
+        readelf = cmd_readelf;
+        deps = [script,];
+    };
+
+    tmpl_hex = |self|
+    let
+        { cmd_readelf, outdir, ... } = self.l1conf;
+        { cmd_objcopy, ... } = self.outfmt;
+        to_img = tmpl_img self;
+        rule = pb.rule (|{ input, output, readelf, objcopy, ... }| {
+            command = [script, "hex", readelf, objcopy, output, input];
+            description = "HEX ${output}";
+        });
+    in
+    |elf| rule {
+        input = [elf, to_img elf,];
+        output = outdir / "flash.hex";
+        readelf = cmd_readelf;
+        objcopy = cmd_objcopy;
+        deps = [script,];
+    };
+in
+{
+    merge = {
+        cmd_readelf = |a b| b;
+        files = |a b| a ++ b;
+        outdir = |a b| b;
+        img = |a b| a ++ b;
+        hex = |a b| a ++ b;
+    };
+
+    base = |self| {
+        l1conf = {
+            cmd_readelf = "readelf";
+            files = [];
+            img =
+            let
+                to_img = tmpl_img self;
+            in
+            [ |elf| to_img elf for (self.common.out) ];
+            hex =
+            let
+                to_hex = tmpl_hex self;
+            in
+            [ |elf| to_hex elf for (self.common.out) ];
+        };
+    };
+
+    export = {
+        # The image of a deployment: `files` copied to it, the outputs to
+        # `outdir`
+        mod = |{ files, outdir, ... } _| {
+            l1conf = {
+                files = files;
+                outdir = outdir;
+            };
+        };
+    };
+}

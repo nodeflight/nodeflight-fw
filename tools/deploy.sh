@@ -1,45 +1,26 @@
-#!/bin/bash -xe
+#!/bin/bash
 
-DEPLOYMENT=$1
-DEPLOYMENT_BUILD=build/deployments/$(basename $DEPLOYMENT)
+# Builds a deployment and flashes it over ST-LINK: out/<name>/flash.hex, the
+# program and the image of the internal disk, as built by pb. The argument
+# is the directory of the deployment, deployments/<name>, or its name.
+# ST_SERIAL selects the ST-LINK by its serial number when several are
+# connected.
 
-mkdir -p $DEPLOYMENT_BUILD
+set -e
 
-source tools/atfe.sh
-source $DEPLOYMENT/hwinfo.cfg
+NAME=$(basename "$1")
 
-ELF_FILE=out/$TARGET/nodeflight.elf
+cd "$(dirname "$0")/.."
 
-./configure.sh
-ninja $ELF_FILE
-
-L1CONF_ADDR_START=$( \
-    $ATFE_DIR/bin/llvm-readelf -s $ELF_FILE | \
-    sed -n -E 's/^.*: ([0-9a-f]+) .*__l1conf_start.*$/\1/p'
-)
-L1CONF_ADDR_END=$( \
-    $ATFE_DIR/bin/llvm-readelf -s $ELF_FILE | \
-    sed -n -E 's/^.*: ([0-9a-f]+) .*__l1conf_end.*$/\1/p'
-)
-L1CONF_SIZE=$(( 16#$L1CONF_ADDR_END - 16#$L1CONF_ADDR_START ))
-
-if [ $L1CONF_SIZE -gt 1000000 ]; then
-    echo "L1CONF_SIZE is unreasonable big - ${L1CONF_SIZE} bytes" >&2
+if [ -z "$NAME" ] || [ ! -f "deployments/$NAME/$NAME.pbb" ]; then
+    echo "[usage error]: Unknown deployment '$1', expected deployments/<name>" >&2
     exit 1
 fi
 
-L1CONF_IMG=$DEPLOYMENT_BUILD/l1conf.img
-
-./tools/dir2exfat.sh $L1CONF_SIZE NFL1CONF $DEPLOYMENT $L1CONF_IMG
-
-$ATFE_DIR/bin/llvm-objcopy -O ihex $ELF_FILE \
-    $DEPLOYMENT_BUILD/prog.hex
-$ATFE_DIR/bin/llvm-objcopy -I binary -O ihex \
-    --change-section-address .data+0x$L1CONF_ADDR_START \
-    $L1CONF_IMG $DEPLOYMENT_BUILD/l1conf.hex
+./configure.sh
+ninja "out/$NAME/flash.hex"
 
 # Connect under reset: the flash loader of st-flash faults on the STM32F746 when
 # the firmware is running.
-# TODO: is it possible to use one single write?
-st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/prog.hex
-st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset --format ihex write $DEPLOYMENT_BUILD/l1conf.hex
+st-flash ${ST_SERIAL:+--serial $ST_SERIAL} --connect-under-reset --reset \
+    --format ihex write "out/$NAME/flash.hex"

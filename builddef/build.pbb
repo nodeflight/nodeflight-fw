@@ -1,11 +1,12 @@
 |{ cwd, include, pb, ... } { repo }|
 # The build of the repository `repo`, see main.pbb: the firmware of each
 # target in `built`, from the vendor code and src/ (one module each, the
-# same for every target) and the target of targets.pbb.
+# same for every target) and the target of targets.pbb; and the internal disk
+# of each deployment of deployments/.
 #
 # Returns `main args`, a function giving `all`, the firmware of every built
-# target, and the same by the name of each target, as a target of ninja of
-# its own.
+# target and the outputs of every deployment, and the firmware by the name of
+# each target, as a target of ninja of its own.
 {
     main = |{ arm_clang }|
     let
@@ -26,37 +27,65 @@
         vendor = include "${repo}/vendor/vendor.pbb" { lib; };
         src = include "${repo}/src/src.pbb" { lib; };
 
+        deployments = include "${repo}/deployments/deployments.pbb";
+
+        # The modules of the firmware of a target
+        firmware_mods = |target| [
+            lib.lang.c.app_build "nodeflight",
+            # The ELF file is named with its extension, the objects stay in
+            # nodeflight/
+            lib.lang.config.mod {
+                target_name = switch (target == "native") {
+                    true => "nodeflight";
+                    false => "nodeflight.elf";
+                };
+            },
+            targets.{target},
+            vendor,
+            src,
+        ];
+
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
         # `nodeflight.bin` and `nodeflight.hex` beside it. For the native target,
         # the program `nodeflight` only: it runs on the build machine.
         firmware = |target|
         let
-            native = target == "native";
-            app = lib.combine [
-                lib.lang.c.app_build "nodeflight",
-                # The ELF file is named with its extension, the objects stay in
-                # nodeflight/
-                lib.lang.config.mod {
-                    target_name = switch native {
-                        true => "nodeflight";
-                        false => "nodeflight.elf";
-                    };
-                },
-                targets.{target},
-                vendor,
-                src,
-            ];
+            app = lib.combine (firmware_mods target);
         in
-        switch native {
+        switch (target == "native") {
             true => app.common.out;
             false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex;
+        };
+
+        # The outputs of a deployment, in out/<name>/: `l1conf.img`, the image of
+        # its internal disk, and for an STM32 target `flash.hex`, the program
+        # and the image to flash in one write. The firmware is combined again
+        # with the files of the deployment; its builds are the same as those of
+        # `firmware`, which pb writes once.
+        deployment = |name|
+        let
+            { target, files, ... } = deployments.{name};
+            app = lib.combine (firmware_mods target ++ [
+                lib.lang.l1conf.mod {
+                    files = files;
+                    outdir = pb.lock (repo / "out" / name);
+                },
+            ]);
+        in
+        switch (target == "native") {
+            true => app.l1conf.img;
+            false => app.l1conf.img ++ app.l1conf.hex;
         };
 
         # The targets that are built. stm32f405xg is defined in targets.pbb but
         # left out: its sources do not build, see plan_bugs.md.
         built = ["native", "stm32f722xe", "stm32f746xg",];
 
-        outputs = { all = lib.tk.flatten [ |t| firmware t for built ]; } // {
+        outputs = {
+            all = lib.tk.flatten (
+                [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ]
+            );
+        } // {
             |t| (t, firmware t)
             for built
         };

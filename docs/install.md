@@ -36,6 +36,16 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
+### Deployments
+
+A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.cfg` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`.
+
+The default build writes to `out/<name>/`:
+- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target, as set by the linker script of the target.
+- `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
+
+The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file rebuilds them.
+
 ### Packet definitions
 
 A packet definition is a TOML file beside the C sources of a module. The language `sp` (structpack, `builddef/lib/structpack/`) generates a C header `<file>.h` from it, with the codec of each packet. A module registers it in its `.pbb` file, merged with the `lib.lang.c.mod` of the module:
@@ -56,23 +66,20 @@ To run the tests of the generator:
 python3 builddef/lib/structpack/structpack_tests.py
 ```
 
-To flash, using st-link:
+To build a deployment and flash it using st-link, the program and the internal disk in one write:
 ```
-st-flash --reset --format ihex write out/stm32f722xe/nodeflight.hex
+./tools/deploy.sh deployments/nucleo-f722ze
 ```
 
-Loading a layer1 config: (currently hardcoded for stm32f722ze memory map, for layer1 config, see below)
-```
-./tools/flash_config.sh config_int.dmg
-```
+`ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected.
 
 ## Native target
 
 The target `native` builds NodeFlight as a program of the build machine, on the POSIX port of FreeRTOS. It has no hardware peripherals; the serial port `host_stdio` is the standard output of the process.
 
-To build and run it, with the internal disk made from `deployments/native`:
+To build and run it, with the internal disk of the deployment `deployments/native`:
 ```
 ./tools/run_native.sh
 ```
 
-The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most 128 KiB, as made by `tools/dir2exfat.sh`.
+The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`.
