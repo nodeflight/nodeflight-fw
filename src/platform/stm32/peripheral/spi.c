@@ -59,27 +59,24 @@ int spi_init(
 }
 
 static uint32_t spi_calc_baud_rate(
+    const SPI_TypeDef *reg,
     uint32_t baudrate_hz)
 {
-    uint32_t baudrate_bits[8] = {
-        LL_SPI_BAUDRATEPRESCALER_DIV2,
-        LL_SPI_BAUDRATEPRESCALER_DIV4,
-        LL_SPI_BAUDRATEPRESCALER_DIV8,
-        LL_SPI_BAUDRATEPRESCALER_DIV16,
-        LL_SPI_BAUDRATEPRESCALER_DIV32,
-        LL_SPI_BAUDRATEPRESCALER_DIV64,
-        LL_SPI_BAUDRATEPRESCALER_DIV128,
-        LL_SPI_BAUDRATEPRESCALER_DIV256
-    };
-    /* TODO: use correct clock source */
-    uint32_t current_baudrate = SystemCoreClock;
-    int idx = 0;
+    /*
+     * SCK is the bus clock divided by 2 to 256. SPI1, 4, 5 and 6 are on APB2, SPI2 and 3 on APB1 (RM0431 rev 5,
+     * 1.6.2 Table 1; RM0090 rev 23, 2.3 Table 1). SystemCoreClock is HCLK.
+     */
+    uint32_t current_baudrate = ((uintptr_t) reg >= APB2PERIPH_BASE)
+        ? __LL_RCC_CALC_PCLK2_FREQ(SystemCoreClock, LL_RCC_GetAPB2Prescaler())
+        : __LL_RCC_CALC_PCLK1_FREQ(SystemCoreClock, LL_RCC_GetAPB1Prescaler());
+    uint32_t idx = 0;
     current_baudrate >>= 1;
     while (current_baudrate > baudrate_hz && idx < 7) {
         idx++;
         current_baudrate >>= 1;
     }
-    return baudrate_bits[idx];
+    /* BR in CR1 is the exponent of the divider minus 1 */
+    return idx << SPI_CR1_BR_Pos;
 }
 
 int spi_configure(
@@ -103,7 +100,7 @@ int spi_configure(
         .CRCPoly = 0x0000
     };
 
-    spi_conf.BaudRate = spi_calc_baud_rate(config->max_baud_rate);
+    spi_conf.BaudRate = spi_calc_baud_rate(spi->def.reg, config->max_baud_rate);
 
     switch (config->mode) {
     case SPI_MODE_LEADING_HIGH:
@@ -134,9 +131,15 @@ int spi_configure(
     LL_SPI_SetRxFIFOThreshold(spi->def.reg, LL_SPI_RX_FIFO_TH_QUARTER);
 #endif
 
-    gpio_configure_alternative(&rscs[SPI_ARG_PIN_SCK]);
-    gpio_configure_alternative(&rscs[SPI_ARG_PIN_MOSI]);
-    gpio_configure_alternative(&rscs[SPI_ARG_PIN_MISO]);
+    gpio_configure_alternative(&rscs[SPI_ARG_PIN_SCK], LL_GPIO_PULL_NO);
+    gpio_configure_alternative(&rscs[SPI_ARG_PIN_MOSI], LL_GPIO_PULL_NO);
+    /*
+     * MISO floats while no device drives it and keeps its last level. An SD card wakes up in SD bus mode, drives DO
+     * only after the first CMD0 has selected SPI mode, and holds DO low while busy (SanDisk SD Card Product Manual
+     * v2.2, 5.2 and 5.5). The pull-up makes an undriven bus read 0xff, not busy; the manual requires one of 10 to
+     * 100 kOhm on DAT (3.4.3 Table 3-5), the internal one is 30 to 50 kOhm (DS11853 rev 10, Table 61).
+     */
+    gpio_configure_alternative(&rscs[SPI_ARG_PIN_MISO], LL_GPIO_PULL_UP);
 
     LL_SPI_Enable(spi->def.reg);
 
@@ -172,7 +175,7 @@ void spi_transfer(
     LL_SPI_EnableIT_TXE(spi->def.reg);
 
     do{
-        xTaskNotifyWait(0, 0xff000000, &notify_value, (1000 * portTICK_PERIOD_MS));
+        xTaskNotifyWait(0, 0xff000000, &notify_value, pdMS_TO_TICKS(1000));
     } while(!(notify_value & 0x01000000));
 
     spi->current_task = NULL;

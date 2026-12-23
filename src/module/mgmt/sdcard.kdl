@@ -4,7 +4,7 @@ nodeflight-modules version=1
 module sdcard {
     doc "SD card on SPI, mounted under the instance name, which is required: `mod ext sdcard ...` gives /ext. The card initializes on the first access, with tries for up to 1 s. Standard capacity, SDHC and SDXC cards, read and written in blocks of 512 bytes."
     arg spi kind=peripheral type=spi {
-        doc "SPI bus of the card: 1 MHz while the card initializes, then up to 20 MHz."
+        doc "SPI bus of the card: up to 400 kHz while the card initializes, then up to 20 MHz. On the STM32F7, SPI1, 4, 5 and 6 run from APB2 at 108 MHz, where the largest divider gives 422 kHz while initializing, 5 % over the limit; cards tolerate it in practice. SPI2 and 3 (APB1) give 211 kHz."
     }
     arg cs kind=peripheral type=gpio {
         doc "Chip select pin of the card, low while selected."

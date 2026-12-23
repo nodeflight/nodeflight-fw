@@ -158,7 +158,7 @@ int uart_configure(
         if_uart->tx_buf_head = 0;
         if_uart->tx_buf_tail = 0;
 
-        gpio_configure_alternative(&rscs[UART_ARG_PIN_TX]);
+        gpio_configure_alternative(&rscs[UART_ARG_PIN_TX], LL_GPIO_PULL_NO);
 
 #if defined(USART_CR2_TXINV)
         LL_USART_SetTXPinLevel(if_uart->def.reg,
@@ -209,7 +209,7 @@ int uart_configure(
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
 
-        gpio_configure_alternative(&rscs[UART_ARG_PIN_RX]);
+        gpio_configure_alternative(&rscs[UART_ARG_PIN_RX], LL_GPIO_PULL_NO);
 
 #if defined(USART_CR2_RXINV)
         LL_USART_SetRXPinLevel(if_uart->def.reg,

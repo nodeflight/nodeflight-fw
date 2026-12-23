@@ -130,7 +130,7 @@ int timer_configure(
             .OCNIdleState = LL_TIM_OCIDLESTATE_LOW
         });
 
-        gpio_configure_alternative(&rscs[TIMER_ARG_PIN]);
+        gpio_configure_alternative(&rscs[TIMER_ARG_PIN], LL_GPIO_PULL_NO);
     }
 
     if (if_pwm->dma != NULL && rscs[TIMER_ARG_PIN].decl->ref != GPIO_ID_NONE) {

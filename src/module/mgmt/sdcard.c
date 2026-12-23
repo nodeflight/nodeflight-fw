@@ -31,7 +31,11 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
-#define SDCARD_SPI_STARTUP_BAUD_RATE    1000000UL
+/*
+ * At most 400 kHz until the card is initialized (SanDisk SD Card Product Manual v2.2, 3.4.6 Table 3-7: fOD). The SPIs
+ * on APB2 of the STM32F7 (108 MHz) reach 422 kHz at most with their largest divider, which cards tolerate in practice
+ */
+#define SDCARD_SPI_STARTUP_BAUD_RATE    400000UL
 #define SDCARD_SPI_RUNNING_BAUD_RATE    20000000UL
 
 /*

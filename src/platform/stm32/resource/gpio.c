@@ -60,14 +60,15 @@ static GPIO_TypeDef *const gpio_ports[] = {
 };
 
 void gpio_configure_alternative(
-    const if_rs_t *rs)
+    const if_rs_t *rs,
+    uint32_t pull)
 {
     LL_GPIO_Init(gpio_ports[(rs->decl->ref & 0x0000ff00) >> 8], &(LL_GPIO_InitTypeDef) {
         .Pin = 1 << (rs->decl->ref & 0x000000ff),
         .Mode = LL_GPIO_MODE_ALTERNATE,
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
-        .Pull = LL_GPIO_PULL_NO,
+        .Pull = pull,
         .Alternate = rs->inst->attr & 0x0f
     });
 }

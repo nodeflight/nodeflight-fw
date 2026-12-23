@@ -28,8 +28,10 @@
 #define GPIO_ID(_REF) ((#_REF)[0] - 'a') << 8 | (((#_REF)[1] - '0') * 10 + ((#_REF)[2] - '0'))
 #define GPIO_ID_NONE 0xffffffff
 
+/* pull: LL_GPIO_PULL_NO, LL_GPIO_PULL_UP or LL_GPIO_PULL_DOWN */
 void gpio_configure_alternative(
-    const if_rs_t *rs);
+    const if_rs_t *rs,
+    uint32_t pull);
 
 void gpio_configure_out(
     uint32_t id);

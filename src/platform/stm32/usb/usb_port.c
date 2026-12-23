@@ -75,7 +75,7 @@ int usb_port_init(
         if (pin.decl == NULL || !rs_allocate(pin.decl)) {
             return -1;
         }
-        gpio_configure_alternative(&pin);
+        gpio_configure_alternative(&pin, LL_GPIO_PULL_NO);
     }
 
     /* TinyUSB enables the interrupt */
