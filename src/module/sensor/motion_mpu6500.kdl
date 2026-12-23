@@ -33,7 +33,7 @@ module motion_mpu6500 {
     output accel_z type=float quantity="acceleration" {
         doc "Acceleration along the z axis of the sensor, gravity included."
     }
-    output temperature type=float quantity="1" min=-1.0 max=1.0 {
-        doc "Raw die temperature reading divided by 32768. Not converted to °C."
+    output temperature type=float quantity="temperature" min=-40.0 max=85.0 {
+        doc "Die temperature in °C, a few degrees above the ambient temperature. Operating range -40 °C to 85 °C."
     }
 }

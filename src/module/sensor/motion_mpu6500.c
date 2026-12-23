@@ -277,7 +277,8 @@ void mpu6500_task(
 
         /* Temperature */
         tmp_i16 = ((int16_t) rx_buf[7]) << 8 | rx_buf[8];
-        tmp_f = tmp_i16 / 32768.0f;
+        /* Sensitivity 333.87 LSB/°C, offset 0 LSB at 21 °C (PS-MPU-6500A-01 rev 1.1, table 3, page 12) */
+        tmp_f = tmp_i16 / 333.87f + 21.0f;
         mpu->out_temp = tmp_f;
 
         /* Gyro X */

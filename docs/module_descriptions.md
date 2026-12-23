@@ -125,7 +125,7 @@ the unit of the value in the firmware.
 | Quantity       | Unit                               | Used by                  |
 | -------------- | ---------------------------------- | ------------------------ |
 | `time`         | s                                  | `int_f`, frequencies     |
-| `temperature`  | °C                                 | none yet                 |
+| `temperature`  | °C                                 | `motion_mpu6500`         |
 | `angle`        | rad                                | `motion_mpu6500`         |
 | `acceleration` | g, standard gravity, 9.80665 m/s²  | `motion_mpu6500`         |
 
