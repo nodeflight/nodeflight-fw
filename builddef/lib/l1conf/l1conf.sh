@@ -27,6 +27,10 @@
 #   l1conf.sh hex <readelf> <objcopy> <hex> <elf> <image>
 #       The program, and the image at the start of the region.
 #
+# The outputs are reproducible: the volume serial, the file times and the
+# times of the label entry are constants, and the build reads no clock.
+# mtools takes the times from the clock, and ignores SOURCE_DATE_EPOCH.
+#
 # Each output is written to a temporary file first and renamed when done, so
 # a failed run leaves no output that ninja takes as up to date.
 
@@ -49,6 +53,47 @@ symbol() {
     echo "$value"
 }
 
+# The volume serial number, and the time of every file and directory: one day
+# after the FAT epoch (1980-01-01), a valid date that is obviously not a real
+# one. The day of margin keeps the time valid for readers that shift it by a
+# time zone. The image depends on the sources only, so builds are reproducible.
+SERIAL=4E464C31
+FIXED_TIME="1980-01-02 00:00:00 UTC"
+
+# Writes the constant time and date to the label entry that mformat adds to
+# the root directory: mformat stamps it with the clock, and has no option to
+# set it. The entry is the first of the root directory, which follows the
+# reserved sectors and the file allocation tables.
+fix_label_times() {
+    local image=$1
+    local sector_size reserved fats fat_size root
+    sector_size=$(od -An -tu2 -j11 -N2 "$image" | tr -d ' ')
+    reserved=$(od -An -tu2 -j14 -N2 "$image" | tr -d ' ')
+    fats=$(od -An -tu1 -j16 -N1 "$image" | tr -d ' ')
+    fat_size=$(od -An -tu2 -j22 -N2 "$image" | tr -d ' ')
+    root=$(( (reserved + fats * fat_size) * sector_size ))
+
+    if [ "$(od -An -tx1 -j$(( root + 11 )) -N1 "$image" | tr -d ' ')" != 08 ]; then
+        echo "[build error]: Missing label entry in $image" >&2
+        exit 1
+    fi
+    # Creation tenths, time and date; access date; write time and date.
+    # Time 00:00:00, date 1980-01-02 (FIXED_TIME).
+    printf '\000\000\000\042\000\042\000' |
+        dd of="$image" bs=1 seek=$(( root + 13 )) conv=notrunc status=none
+    printf '\000\000\042\000' |
+        dd of="$image" bs=1 seek=$(( root + 22 )) conv=notrunc status=none
+}
+
+# Clears the partition table area (0x1BE to 0x1FD) of the boot sector. mformat
+# writes one entry there that spans 1008 sectors, which the disk does not have,
+# and has no option to omit it. Linux then reports a partition that extends
+# beyond the end of the disk. The boot signature 0x55AA at 0x1FE stays.
+clear_partition_entry() {
+    head -c 64 /dev/zero |
+        dd of="$1" bs=1 seek=446 conv=notrunc status=none
+}
+
 cmd_image() {
     local image=$1
     local elf=$2
@@ -65,9 +110,26 @@ cmd_image() {
 
     rm -f "$image.tmp"
     fallocate -l $size "$image.tmp"
-    mformat -i "$image.tmp" -v NFL1CONF
+    mformat -i "$image.tmp" -v NFL1CONF -N $SERIAL
+    clear_partition_entry "$image.tmp"
+    fix_label_times "$image.tmp"
     if [ $# -gt 0 ]; then
-        mcopy -i "$image.tmp" -s "$@" ::
+        # mcopy -m keeps the modification time of the source, so the copies
+        # get the constant time before they are copied. The sources stay
+        # untouched.
+        local stage="$image.stage"
+        rm -rf "$stage"
+        mkdir -p "$stage"
+        trap 'rm -rf "$stage"' EXIT
+        local file
+        for file in "$@"; do
+            cp -R "$file" "$stage/"
+        done
+        find "$stage" -exec touch -h -d "$FIXED_TIME" {} +
+        for file in "$@"; do
+            TZ=UTC mcopy -i "$image.tmp" -s -m "$stage/$(basename "$file")" ::
+        done
+        rm -rf "$stage"
     fi
     mv "$image.tmp" "$image"
 }

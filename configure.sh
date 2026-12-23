@@ -7,37 +7,45 @@ cd "$(dirname "$0")"
 
 source tools/atfe.sh
 
+# Downloads the archive $2 from $1 unless a file with the checksum $3 is
+# there, then unpacks it into $4 unless the directory $5 it holds exists.
+# The test is on the directory: a deleted directory with a kept archive
+# unpacks again. An archive that unpacks partially is removed with its
+# directory, so the next run starts over.
 download_verified() {
     local url="$1"
     local file="$2"
     local expected_sha256="$3"
     local extract_dir="$4"
+    local unpacked_dir="$5"
 
-    if [[ -z "$url" || -z "$file" || -z "$expected_sha256" ]]; then
-        echo "Usage: download_verified <url> <output_file> <expected_sha256>" >&2
+    if [[ -z "$url" || -z "$file" || -z "$expected_sha256" || -z "$unpacked_dir" ]]; then
+        echo "Usage: download_verified <url> <output_file> <expected_sha256> <extract_dir> <unpacked_dir>" >&2
         return 1
     fi
 
-    if [[ -f "$file" ]] && echo "$expected_sha256  $file" | sha256sum -c --status; then
-        #echo "File '$file' already exists and checksum matches." >&2
-        return 0
+    if [[ ! -f "$file" ]] || ! echo "$expected_sha256  $file" | sha256sum -c --status; then
+        echo "Downloading '$file'..."
+        if ! curl -fL "$url" -o "$file"; then
+            echo "Error: Download failed for '$url'." >&2
+            return 1
+        fi
+
+        if ! echo "$expected_sha256  $file" | sha256sum -c --status; then
+            echo "Error: Checksum mismatch for '$file'. Removing corrupted file." >&2
+            rm -f "$file"
+            return 1
+        fi
     fi
 
-    echo "Downloading '$file'..."
-    if ! curl -fL "$url" -o "$file"; then
-        echo "Error: Download failed for '$url'." >&2
-        return 1
+    if [[ ! -d "$unpacked_dir" ]]; then
+        echo "Unpacking '$file'." >&2
+        if ! tar -xJ -f "$file" -C "$extract_dir"; then
+            rm -rf "$unpacked_dir"
+            echo "Error: Unpacking '$file' failed." >&2
+            return 1
+        fi
     fi
-
-    if ! echo "$expected_sha256  $file" | sha256sum -c --status; then
-        echo "Error: Checksum mismatch for '$file'. Removing corrupted file." >&2
-        rm -f "$file"
-        return 1
-    fi
-
-    echo "Unpacking '$file'." >&2
-    tar -xJ -f "$file" -C "$extract_dir"
-    echo "Successfully downloaded and verified '$file'." >&2
 }
 
 mkdir -p assets
@@ -45,7 +53,8 @@ download_verified \
     "$ATFE_URL" \
     "$ATFE_DIR.tar.xz" \
     "$ATFE_SHA256" \
-    assets/
+    assets/ \
+    "$ATFE_DIR"
 
 # The commit of the work tree, an argument of the build: the build itself
 # reads no git state (docs/identity.md). Untracked files do not make it dirty,

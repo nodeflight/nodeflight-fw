@@ -22,6 +22,14 @@ let
                 # System headers: no warnings of -Wpedantic from them
                 "-isystem",
                 "${cwd}/tinyusb/src",
+                # -MMD leaves the headers reached through system headers out
+                # of the depfile: tusb.h includes tusb_config.h, so a change
+                # of the configuration would not rebuild the users of
+                # TinyUSB. This lists them. lead-lib passes -MMD to every
+                # compile and takes no other flag, and a later -MD does not
+                # override it.
+                "-Xclang",
+                "-sys-header-deps",
                 # The sources use __COUNTER__, attributes of C23 and variadic
                 # macros without arguments. The flags are of the target, not of
                 # a file.
