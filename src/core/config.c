@@ -285,7 +285,7 @@ static bool cf_line_too_long(
 
     for (len = 0; cf_linebuf[len] != '\0'; len++) {
     }
-    if (cf_linebuf[len - 1] == '\n' || f_eof(f)) {
+    if ((len > 0 && cf_linebuf[len - 1] == '\n') || f_eof(f)) {
         return false;
     }
     f_read(f, &next, 1, &num_read);
