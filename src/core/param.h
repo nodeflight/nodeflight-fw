@@ -19,9 +19,13 @@
 #pragma once
 
 #include "core/link.h"
+#include "lib/sha256.h"
 
 #include <stdbool.h>
 #include <stdint.h>
+
+/* Longest parameter name, in bytes; a name is 1 to PARAM_NAME_MAX bytes of printable ASCII (0x21 to 0x7e) */
+#define PARAM_NAME_MAX 64
 
 /**
  * A parameter, defined by a `var` line
@@ -31,6 +35,15 @@
  */
 typedef struct param_s param_t;
 
+/**
+ * A value of a parameter: the member of its type
+ */
+typedef union param_value_u {
+    float f;
+    int32_t i;
+    bool b;
+} param_value_t;
+
 void param_init(
     void);
 
@@ -38,13 +51,44 @@ void param_init(
  * Defines a parameter from the words of a `var` line after `var`: name, type, value, and for float and int
  * optionally min and max
  *
- * A number without min and max has the limits of its type as range.
+ * A number without min and max has the limits of its type as range. The name is 1 to PARAM_NAME_MAX bytes of
+ * printable ASCII. At most UINT16_MAX parameters are defined.
  *
  * @return 0, or -1 after reporting the reason with cf_error()
  */
 int param_define(
     int argc,
     char *const *argv);
+
+/**
+ * Fixes the set of parameters at the end of the configuration files: builds the index in definition order and the
+ * index sorted by name
+ *
+ * The first call counts; a later call changes nothing. The configuration loader calls it before the load state
+ * leaves running (core/identity.h), so a task that sees another load state finds both indexes.
+ */
+void param_fix(
+    void);
+
+/**
+ * Returns the number of parameters
+ */
+uint16_t param_get_count(
+    void);
+
+/**
+ * Returns the parameter at index, in the order of the `var` lines, or NULL at or after the count
+ *
+ * Valid once the set is fixed (param_fix()).
+ */
+param_t *param_get_by_index(
+    uint16_t index);
+
+/**
+ * Returns the name of the parameter at index, as param_get_by_index(); NULL at or after the count
+ */
+const char *param_get_name(
+    uint16_t index);
 
 /**
  * Looks up a parameter by name
@@ -61,6 +105,37 @@ lk_type_t param_get_type(
     const param_t *param);
 
 /**
+ * Returns the current value
+ */
+param_value_t param_get_value(
+    const param_t *param);
+
+/**
+ * Writes the limits of a parameter: the range of its `var` line, or the limits of its type; false and true for a bool
+ */
+void param_get_range(
+    const param_t *param,
+    param_value_t *min,
+    param_value_t *max);
+
+/**
+ * Returns a value as its 32-bit pattern by type: the IEEE 754 binary32 bits of a float, the two's complement of an
+ * int, 0 or 1 for a bool
+ */
+uint32_t param_value_to_word(
+    lk_type_t type,
+    param_value_t value);
+
+/**
+ * Writes the parameter digest: SHA-256 over the parameters sorted by name, each as its name, 0x00, its type
+ * (lk_type_t) and its current value as param_value_to_word(), most significant byte first
+ *
+ * See docs/nfcp-specification.md section 7.6. Valid once the set is fixed (param_fix()).
+ */
+void param_get_digest(
+    uint8_t digest[SHA256_SIZE]);
+
+/**
  * Returns a pointer to the current value: float *, int32_t * or bool *, by the type
  *
  * The value stays in place for the life time of the firmware.
@@ -69,29 +144,17 @@ void *param_get_value_ptr(
     param_t *param);
 
 /**
- * Writes the current value of a float parameter
+ * Writes the current value, the member of type of value, and counts the write
  *
  * Writers are not synchronized with each other; a single task writes parameters.
  *
- * @return 0, or -1 for a parameter of another type or a value outside its range, which leaves the value unchanged
+ * @return 0, or -1 for a parameter of another type or a value outside its range, a float NaN included, which leaves
+ *         the value unchanged
  */
-int param_set_float(
+int param_set_value(
     param_t *param,
-    float value);
-
-/**
- * Writes the current value of an int parameter, as param_set_float()
- */
-int param_set_int(
-    param_t *param,
-    int32_t value);
-
-/**
- * Writes the current value of a bool parameter, as param_set_float()
- */
-int param_set_bool(
-    param_t *param,
-    bool value);
+    lk_type_t type,
+    param_value_t value);
 
 /**
  * Returns the number of accepted writes since boot, over all parameters

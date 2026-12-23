@@ -1,0 +1,65 @@
+# Payloads of the class PARAM, see docs/nfcp-specification.md, section 7.6.
+# Every response starts with the status byte; a response other than OK is
+# the status byte alone. A value is the 32-bit pattern of its type
+# (param_value_to_word()); names are tails without a terminator.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# A response of the status byte alone: an error
+[struct.status]
+name = "nfcp_cls_param_pkt_status"
+field = [
+    # nfcp_status_t
+    { name = "status", bytes = 1, type = "uint" },
+]
+
+# The response of GET_DIGEST
+[struct.digest_resp]
+name = "nfcp_cls_param_pkt_digest_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "count", bytes = 2, type = "uint" },
+    # Accepted SET requests since start
+    { name = "changes", bytes = 4, type = "uint" },
+    { name = "digest", bytes = 32, type = "bytes" },
+]
+
+# The request of LIST
+[struct.list_req]
+name = "nfcp_cls_param_pkt_list_req"
+field = [
+    { name = "index", bytes = 2, type = "uint" },
+]
+
+# The response of LIST
+[struct.list_resp]
+name = "nfcp_cls_param_pkt_list_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # lk_type_t
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "value", bytes = 4, type = "uint" },
+    { name = "min", bytes = 4, type = "uint" },
+    { name = "max", bytes = 4, type = "uint" },
+    { name = "name", type = "str" },
+]
+
+# The request of GET is the name alone, the whole payload
+
+# The response of GET and SET
+[struct.value_resp]
+name = "nfcp_cls_param_pkt_value_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "value", bytes = 4, type = "uint" },
+]
+
+# The request of SET
+[struct.set_req]
+name = "nfcp_cls_param_pkt_set_req"
+field = [
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "value", bytes = 4, type = "uint" },
+    { name = "name", type = "str" },
+]

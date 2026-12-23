@@ -6,7 +6,7 @@ A device identifies what it runs by three values:
 | ---------------- | ------------------------------------------- | ----------------------------------------- |
 | Build ID         | The firmware image                          | Linker (`--build-id=sha1`), 20 bytes      |
 | Config digest    | The configuration lines the device executed | SHA-256, computed by the firmware at load |
-| Parameter digest | The values of the `var` parameters          | Follows with NFCP `PARAM`; not yet built  |
+| Parameter digest | The values of the `var` parameters          | SHA-256, computed by the firmware on request |
 
 Beside the identity, the device reports the git commit of its build and the load status. The accessors are in `src/core/identity.h` (`identity_get_*`), for the NFCP `STATE` class.
 
@@ -54,7 +54,7 @@ Examples of lines and their part of the stream:
 | ---------------------------- | -------------------------- |
 | `per console host_stdio`     | `per console host_stdio\n` |
 | `   var  x   float   1.5   ` | `var x float 1.5\n`        |
-| `var "q y" int 3`            | `var q y int 3\n`          |
+| `inc "/ext/a b.cfg"`         | `inc /ext/a b.cfg\n`       |
 | `# comment`                  | (none)                     |
 
 The firmware computes the digest over what it parsed, not over a value stored in a file. A host computes the same digest from the files of a deployment:

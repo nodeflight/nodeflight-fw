@@ -24,7 +24,8 @@
  * Loads a configuration file and the files it includes
  *
  * Each executed line is added to the config digest (identity_config_line()). Loading stops at the first rejected line,
- * which is logged with file, line and reason, and recorded as the load status (identity_load_stop_config()).
+ * which is logged with file, line and reason, and recorded as the load status (identity_load_stop_config()). Fixes the
+ * set of parameters (param_fix()) at the end, or at the rejected line before its load status.
  *
  * @return 0, or -1 after a rejected line
  */

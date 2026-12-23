@@ -108,7 +108,9 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
+| `Bad var name`           | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)                |
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
+| `Vars >65535`            | `var`: 65535 parameters defined before                                         |
 | `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
 `[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. The resolution logs every link that fails; the first is the reason of the load status, `load: stop link: <reason>`, and no schedule starts. A schedule that no module drives stops the load after the links, as `load: stop sch: No period <name>`.
@@ -145,7 +147,7 @@ A `var` line defines a parameter: a named value that modules read like a link, a
 | `int`   | Decimal integer, `int32_t`  | `<min> <max>`, optional, both or neither |
 | `bool`  | `true` or `false`           | None                                     |
 
-`<value>` is the initial value. Without `<min> <max>` the range is the limits of the type.
+`<name>` is 1 to 64 bytes of printable ASCII (0x21 to 0x7e): no space, also not in quotes. `<value>` is the initial value. Without `<min> <max>` the range is the limits of the type.
 
 A module argument of type link takes `@<name>` in place of a link name. The module receives a pointer to the value at initialization and reads every later write through it. The parameter type equals the argument type.
 
@@ -154,7 +156,7 @@ var roll_kp float 0.42 0 2
 mod roll_p mul_f fast roll_err.out @roll_kp
 ```
 
-`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A value is one word, written in place without synchronization with the schedules. A write checks type and range. No interface writes parameters yet.
+`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
 ## Schedule timing
 

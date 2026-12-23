@@ -32,7 +32,7 @@
 /* The frame of a full packet: the CRC appended, every byte escaped, then the frame delimiter */
 #define NFCP_PACKET_BUFFER_SIZE       ((NFCP_MAX_PACKET_LENGTH + 2) * 2 + 1)
 
-#define NFCP_MAX_CLASSES              5
+#define NFCP_MAX_CLASSES              6
 
 /* The status byte that starts every response of the classes from FILE on, section 6 of the specification */
 typedef enum nfcp_status_s {

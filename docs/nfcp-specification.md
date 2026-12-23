@@ -854,6 +854,8 @@ The chip ID identifies the board; the identity block identifies what it runs.
 
 Names are 1 to 64 bytes of printable ASCII (0x21 to 0x7e). Values are `value` fields, 4 bytes, encoded by the value type (section 8.1).
 
+While the configuration loads (load state 0, section 8.4), every operation gets `BUSY`: the set of parameters is final only at the end of the configuration files. In every other load state the set and the indexes of `LIST` stay the same while the device runs. A request of `GET_DIGEST` or `LIST` whose payload has another length than its operation defines, and a `SET` shorter than 5 bytes, get `INVALID`. A name that no parameter has, the empty name included, gets `NOT_FOUND`.
+
 #### GET_DIGEST
 
 Request: empty.
@@ -1014,6 +1016,7 @@ The identity tells which firmware and configuration the device runs, 107 bytes:
 | 75     | 32   | `bytes[32]` | param_digest  | Parameter digest (section 7.6); 0x00 without bit 2                      |
 
 - The build ID is a hash of the linked firmware image, written by the linker (`--build-id`): two images have equal IDs only if they are equal.
+- In load state 0 both digests are 0x00 and bit 2 is clear: the configuration and the set of parameters are not final. In every other load state the device sets bit 2.
 - The config digest covers the executed configuration lines in a canonical form. Its definition, and a host script that computes it, are in [Device identity and load status](identity.md).
 - A host that compiled a configuration compares its digest with `config_digest`, and the parameter values it expects with `param_digest`.
 
@@ -1476,16 +1479,16 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | Header, requests, rejections | Implemented                                                            |
 | Maximum packet size          | 128 bytes                                                              |
 | Stored reply (section 5.7)   | Not implemented                                                        |
-| `MGMT`                       | All ops; no parameter digest yet (flag bit 2 clear)                    |
+| `MGMT`                       | All ops                                                                |
 | `CAP`                        | All ops                                                                |
-| `STATE`                      | All ops; no parameter digest yet (flag bit 2 clear)                    |
+| `STATE`                      | All ops                                                                |
 | `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`)                 |
-| `PARAM`                      | Not implemented; next step                                             |
+| `PARAM`                      | All ops                                                                |
 | `MONITOR`, `SIM`             | Not implemented (later)                                                |
 | `BLOCKED`                    | Not implemented (prohibit-write input); next steps                     |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E26 and E31 to E35 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34 and further requests, on two disks in RAM that stand for `/int` and `/ext`, and `MGMT RESET` on E31 with and without a session, up to the restart.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E35 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. `MGMT` and `CAP` still write their tails by hand. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

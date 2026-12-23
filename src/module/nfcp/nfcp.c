@@ -38,6 +38,7 @@
 #include "module/nfcp/nfcp_cls_mgmt.h"
 #include "module/nfcp/nfcp_cls_cap.h"
 #include "module/nfcp/nfcp_cls_file.h"
+#include "module/nfcp/nfcp_cls_param.h"
 #include "module/nfcp/nfcp_cls_state.h"
 
 #include <stdint.h>
@@ -72,7 +73,8 @@ static const nfcp_cls_t *const nfcp_class[NFCP_MAX_CLASSES] = {
     [NFCP_CLS_MGMT] = &nfcp_cls_mgmt,
     [NFCP_CLS_CAP] = &nfcp_cls_cap,
     [NFCP_CLS_FILE] = &nfcp_cls_file,
-    [NFCP_CLS_STATE] = &nfcp_cls_state
+    [NFCP_CLS_STATE] = &nfcp_cls_state,
+    [NFCP_CLS_PARAM] = &nfcp_cls_param
 };
 
 static const uint8_t nfcp_abort_sequence[2] = {

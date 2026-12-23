@@ -72,6 +72,8 @@ void cf_error(
     va_end(ap);
 
     log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+    /* The rejected line ends the load: the parameters are final before the load state shows the stop */
+    param_fix();
     identity_load_stop_config(cf_cur_path, (uint32_t) cf_cur_line, reason);
 }
 
@@ -361,6 +363,7 @@ int cf_init(
         }
     }
 
+    param_fix();
     return 0;
 }
 

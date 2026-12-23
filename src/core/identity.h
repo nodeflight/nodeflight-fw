@@ -22,8 +22,8 @@
 
 /*
  * The identity of the device: the build ID of the firmware, the digest of the loaded configuration and the digest of
- * the parameters, beside the git commit of the build and the load status. The parameter digest follows with NFCP
- * PARAM. See docs/identity.md.
+ * the parameters, beside the git commit of the build and the load status. The parameter digest is in core/param.h
+ * (param_get_digest()). See docs/identity.md.
  */
 
 /* Bytes of the reason of a load stop, with the terminator */

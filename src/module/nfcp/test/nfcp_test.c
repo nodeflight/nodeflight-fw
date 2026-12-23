@@ -38,15 +38,21 @@
 #include "module/nfcp/nfcp_cls_cap_pkt.h"
 #include "module/nfcp/nfcp_cls_file.h"
 #include "module/nfcp/nfcp_cls_file_pkt.h"
+#include "module/nfcp/nfcp_cls_param.h"
+#include "module/nfcp/nfcp_cls_param_pkt.h"
 #include "module/nfcp/nfcp_cls_state.h"
 #include "module/nfcp/nfcp_cls_state_pkt.h"
 #include "module/nfcp/nfcp_identity.h"
+#include "core/config.h"
 #include "core/disk_access.h"
 #include "core/identity.h"
+#include "core/log.h"
+#include "core/param.h"
 #include "core/scheduler.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
+#include "lib/sha256.h"
 
 #include "ff.h"
 
@@ -69,6 +75,10 @@ typedef struct {
 /* Identity of E2 */
 #define NFCP_TEST_COMMIT        "e9b8b8853e578bbf5937cb75c483d05789c315a1"
 #define NFCP_TEST_CONFIG_DIGEST "6bb40bca0225c9a38ba6abc19e3abe1bf994361bf2dea045f8af24c9cd621a0f"
+
+/* Parameter digests of section 7.6: no parameters, and the example of kp, count and armed */
+#define NFCP_TEST_PARAM_DIGEST_NONE "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+#define NFCP_TEST_PARAM_DIGEST_SPEC "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
 
 /**
  * Parses hex digits, pairs optionally separated by spaces and newlines
@@ -463,6 +473,57 @@ static int nfcp_test_e35(
     });
 }
 
+static int nfcp_test_set_req(
+    uint8_t *buf,
+    uint8_t seq_nr,
+    uint8_t type,
+    uint32_t value,
+    const char *name)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, false, seq_nr);
+    return len + nfcp_cls_param_pkt_set_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_param_pkt_set_req_t) {
+        .type = type,
+        .value = value,
+        .name = name,
+        .name_len = (uint16_t) strlen(name)
+    });
+}
+
+static int nfcp_test_e27(
+    uint8_t *buf)
+{
+    return nfcp_test_set_req(buf, 14, LK_TYPE_FLOAT, 0x3fc00000, "kp");
+}
+
+static int nfcp_test_e28(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, true, 14);
+    return len + nfcp_cls_param_pkt_value_resp_pack(&buf[len], NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN,
+        &(const nfcp_cls_param_pkt_value_resp_t) {
+        .status = NFCP_STATUS_OK,
+        .type = LK_TYPE_FLOAT,
+        .value = 0x3fc00000
+    });
+}
+
+static int nfcp_test_e29(
+    uint8_t *buf)
+{
+    return nfcp_test_set_req(buf, 15, LK_TYPE_INT, (uint32_t) -7, "count");
+}
+
+static int nfcp_test_e30(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, true, 15);
+    return len + nfcp_cls_param_pkt_status_pack(&buf[len], NFCP_CLS_PARAM_PKT_STATUS_LEN,
+        &(const nfcp_cls_param_pkt_status_t) {
+        .status = NFCP_STATUS_RANGE
+    });
+}
+
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
@@ -567,6 +628,11 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "67 e7 8d 7e",
      nfcp_test_e25},
     {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
+    {"E27", "16 03 0e 01 3f c0 00 00 6b 70", "16 03 0e 01 3f c0 00 00 6b 70 9c 6d 7e", nfcp_test_e27},
+    {"E28", "17 03 0e 00 01 3f c0 00 00", "7d 37 03 0e 00 01 3f c0 00 00 6c 09 7e", nfcp_test_e28},
+    {"E29", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 9d 1d 7e",
+     nfcp_test_e29},
+    {"E30", "17 03 0f 08", "7d 37 03 0f 08 82 ec 7e", nfcp_test_e30},
     {"E31", "02 04 10", "02 04 10 b0 95 7e", nfcp_test_e31},
     {"E32", "03 04 10 00", "03 04 10 00 44 6f 7e", nfcp_test_e32},
     {"E33", "03 04 10 01", "03 04 10 01 54 4e 7e", nfcp_test_e33},
@@ -743,6 +809,8 @@ static const nfcp_cls_t *nfcp_test_class(
         return &nfcp_cls_file;
     case NFCP_CLS_STATE:
         return &nfcp_cls_state;
+    case NFCP_CLS_PARAM:
+        return &nfcp_cls_param;
     default:
         return NULL;
     }
@@ -851,15 +919,15 @@ static void nfcp_test_load_stop_e15(
 #define NFCP_TEST_E2_IDENTITY 6
 
 /**
- * Writes the response to GET_IDENTITY with sequence number seq_nr, in load state 1 as in E2, or in state 0 without
- * the config digest
+ * Writes the response to GET_IDENTITY with sequence number seq_nr: in load state 1 as in E2, with the parameter digest
+ * of the hex digits param_digest and flag bit 2; or, for param_digest NULL, in state 0 without either digest
  *
  * @return the length of the packet
  */
 static int nfcp_test_identity(
     uint8_t *dst,
     uint8_t seq_nr,
-    bool loading)
+    const char *param_digest)
 {
     uint8_t e2[NFCP_PACKET_BUFFER_SIZE];
     uint8_t *block = &dst[NFCP_PKT_HDR_CALL_LEN + 1];
@@ -891,10 +959,13 @@ static int nfcp_test_identity(
             NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY;
     }
 
-    /* Config digest: at offset 43 */
-    if (loading) {
+    /* Config digest: at offset 43, parameter digest at offset 75 */
+    if (param_digest == NULL) {
         block[0] = IDENTITY_LOAD_RUNNING;
         memset(&block[43], 0, NFCP_IDENTITY_DIGEST_SIZE);
+    } else {
+        block[1] |= NFCP_IDENTITY_FLAG_PARAM_DIGEST;
+        nfcp_test_hex(&block[75], param_digest);
     }
     return NFCP_PKT_HDR_CALL_LEN + 1 + NFCP_IDENTITY_LEN;
 }
@@ -910,7 +981,8 @@ TEST nfcp_test_get_identity(
     ASSERT_EQ(NFCP_IDENTITY_BUILD_ID_SIZE, identity_get_build_id(&build_id));
     nfcp_test_load();
     identity_load_complete();
-    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x21, false)));
+    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x21,
+        NFCP_TEST_PARAM_DIGEST_NONE)));
     PASS();
 }
 
@@ -921,7 +993,7 @@ TEST nfcp_test_get_identity_loading(
     uint8_t expected[NFCP_PACKET_BUFFER_SIZE];
 
     nfcp_test_load();
-    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x23, true)));
+    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x23, NULL)));
     PASS();
 }
 
@@ -1303,10 +1375,11 @@ static uint8_t nfcp_test_seq;
 #define NFCP_TEST_RESP_U32(_offset) nfcp_test_get_u32(&nfcp_test_resp[NFCP_PKT_HDR_CALL_LEN + (_offset)])
 
 /**
- * Sends a FILE request of op with the payload fixed, then tail, and checks the header and the status of the
- * response, which stays in nfcp_test_resp
+ * Sends a request of class cls and op with the payload fixed, then tail, and checks the header and the status of
+ * the response, which stays in nfcp_test_resp
  */
-static enum greatest_test_res nfcp_test_file(
+static enum greatest_test_res nfcp_test_request(
+    uint8_t cls,
     uint8_t op,
     const void *fixed,
     int fixed_len,
@@ -1315,7 +1388,7 @@ static enum greatest_test_res nfcp_test_file(
     nfcp_status_t status)
 {
     uint8_t req[NFCP_PACKET_BUFFER_SIZE];
-    int len = nfcp_set_header(req, NFCP_CLS_FILE, op, true, false, ++nfcp_test_seq);
+    int len = nfcp_set_header(req, cls, op, true, false, ++nfcp_test_seq);
 
     memcpy(&req[len], fixed, (size_t) fixed_len);
     len += fixed_len;
@@ -1330,6 +1403,21 @@ static enum greatest_test_res nfcp_test_file(
     if (status != NFCP_STATUS_OK) {
         ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + 1, nfcp_test_resp_len);
     }
+    PASS();
+}
+
+/**
+ * nfcp_test_request() of class FILE
+ */
+static enum greatest_test_res nfcp_test_file(
+    uint8_t op,
+    const void *fixed,
+    int fixed_len,
+    const void *tail,
+    int tail_len,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_request(NFCP_CLS_FILE, op, fixed, fixed_len, tail, tail_len, status));
     PASS();
 }
 
@@ -1965,6 +2053,447 @@ TEST nfcp_test_reset_session(
     PASS();
 }
 
+/*
+ * PARAM, on parameters of `var` lines that the loader reads from /ext/var.cfg, after the tests of FILE: /ext is
+ * formatted, and no file is open
+ */
+
+#define NFCP_TEST_VAR_PATH "/ext/var.cfg"
+
+/* The example of section 7.6 */
+#define NFCP_TEST_VAR_SPEC "var kp float 1.5\nvar count int 3 0 10\nvar armed bool false\n"
+
+/* Every type, with and without a range */
+#define NFCP_TEST_VAR_ALL  NFCP_TEST_VAR_SPEC "var gain float 0.5 -1 2\nvar n int -4\n"
+
+/* Bit patterns of float values */
+#define NFCP_TEST_F_0_5    0x3f000000u
+#define NFCP_TEST_F_1_5    0x3fc00000u
+#define NFCP_TEST_F_2      0x40000000u
+#define NFCP_TEST_F_3      0x40400000u
+#define NFCP_TEST_F_M1     0xbf800000u
+#define NFCP_TEST_F_INF    0x7f800000u
+#define NFCP_TEST_F_M_INF  0xff800000u
+#define NFCP_TEST_F_NAN    0x7fc00000u
+
+typedef struct {
+    const char *name;
+    uint8_t type;
+    uint32_t value;
+    uint32_t min;
+    uint32_t max;
+} nfcp_test_param_t;
+
+/* The parameters of NFCP_TEST_VAR_ALL in `var` line order, with their current values */
+static nfcp_test_param_t nfcp_test_params[] = {
+    {"kp", LK_TYPE_FLOAT, NFCP_TEST_F_1_5, NFCP_TEST_F_M_INF, NFCP_TEST_F_INF},
+    {"count", LK_TYPE_INT, 3, 0, 10},
+    {"armed", LK_TYPE_BOOL, 0, 0, 1},
+    {"gain", LK_TYPE_FLOAT, NFCP_TEST_F_0_5, NFCP_TEST_F_M1, NFCP_TEST_F_2},
+    {"n", LK_TYPE_INT, (uint32_t) -4, 0x80000000u, 0x7fffffffu},
+};
+
+#define NFCP_TEST_PARAM_COUNT ((uint16_t) (sizeof(nfcp_test_params) / sizeof(nfcp_test_params[0])))
+
+/**
+ * Writes text to NFCP_TEST_VAR_PATH and loads it as the configuration, from a new set of parameters; a load that
+ * returns 0 is completed
+ */
+static enum greatest_test_res nfcp_test_var_load(
+    const char *text,
+    int rc)
+{
+    FIL fil;
+    UINT written;
+
+    ASSERT_EQ(FR_OK, f_open(&fil, NFCP_TEST_VAR_PATH, FA_WRITE | FA_CREATE_ALWAYS));
+    ASSERT_EQ(FR_OK, f_write(&fil, text, (UINT) strlen(text), &written));
+    ASSERT_EQ(FR_OK, f_close(&fil));
+    param_init();
+    identity_init();
+    ASSERT_EQ(rc, cf_init(NFCP_TEST_VAR_PATH));
+    if (rc == 0) {
+        identity_load_complete();
+    }
+    PASS();
+}
+
+static enum greatest_test_res nfcp_test_param(
+    uint8_t op,
+    const void *fixed,
+    int fixed_len,
+    const void *tail,
+    int tail_len,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_request(NFCP_CLS_PARAM, op, fixed, fixed_len, tail, tail_len, status));
+    PASS();
+}
+
+/**
+ * GET_DIGEST; checks the count, the change count and the digest, as hex digits
+ */
+static enum greatest_test_res nfcp_test_param_digest(
+    uint16_t count,
+    uint32_t changes,
+    const char *digest)
+{
+    uint8_t expected[SHA256_SIZE];
+
+    nfcp_test_hex(expected, digest);
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET_DIGEST, "", 0, "", 0, NFCP_STATUS_OK));
+    ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_DIGEST_RESP_LEN, nfcp_test_resp_len);
+    ASSERT_EQ(count, NFCP_TEST_RESP_U8(1) << 8 | NFCP_TEST_RESP_U8(2));
+    ASSERT_EQ(changes, NFCP_TEST_RESP_U32(3));
+    ASSERT_MEM_EQ(expected, &NFCP_TEST_RESP_U8(7), SHA256_SIZE);
+    PASS();
+}
+
+/**
+ * Writes the hex digits of the parameter digest of nfcp_test_params, computed from the table, sorted here
+ */
+static void nfcp_test_params_digest(
+    char hex[2 * SHA256_SIZE + 1])
+{
+    const nfcp_test_param_t *sorted[NFCP_TEST_PARAM_COUNT];
+    const nfcp_test_param_t *swap;
+    uint8_t digest[SHA256_SIZE];
+    uint8_t tail[6];
+    sha256_t ctx;
+    int i;
+    int j;
+
+    for (i = 0; i < NFCP_TEST_PARAM_COUNT; i++) {
+        sorted[i] = &nfcp_test_params[i];
+        for (j = i; j > 0 && strcmp(sorted[j - 1]->name, sorted[j]->name) > 0; j--) {
+            swap = sorted[j - 1];
+            sorted[j - 1] = sorted[j];
+            sorted[j] = swap;
+        }
+    }
+    sha256_init(&ctx);
+    for (i = 0; i < NFCP_TEST_PARAM_COUNT; i++) {
+        tail[0] = 0x00;
+        tail[1] = sorted[i]->type;
+        nfcp_test_u32(&tail[2], sorted[i]->value);
+        sha256_update(&ctx, sorted[i]->name, (uint32_t) strlen(sorted[i]->name));
+        sha256_update(&ctx, tail, sizeof(tail));
+    }
+    sha256_final(&ctx, digest);
+    for (i = 0; i < SHA256_SIZE; i++) {
+        snprintf(&hex[2 * i], 3, "%02x", digest[i]);
+    }
+}
+
+/**
+ * GET of a name; for OK, checks type and value against the parameter of the table, test
+ */
+static enum greatest_test_res nfcp_test_param_get(
+    const char *name,
+    int name_len,
+    const nfcp_test_param_t *test,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET, "", 0, name, name_len, status));
+    if (status == NFCP_STATUS_OK) {
+        ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN, nfcp_test_resp_len);
+        ASSERT_EQ(test->type, NFCP_TEST_RESP_U8(1));
+        ASSERT_EQ_FMT(test->value, NFCP_TEST_RESP_U32(2), "0x%08x");
+    }
+    PASS();
+}
+
+/**
+ * SET of the parameter of the table at index; an accepted SET updates the table, and its response carries the value
+ */
+static enum greatest_test_res nfcp_test_param_set(
+    int index,
+    uint8_t type,
+    uint32_t value,
+    nfcp_status_t status)
+{
+    nfcp_test_param_t *test = &nfcp_test_params[index];
+    uint8_t fixed[5];
+
+    fixed[0] = type;
+    nfcp_test_u32(&fixed[1], value);
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, sizeof(fixed), test->name, (int) strlen(test->name),
+        status));
+    if (status == NFCP_STATUS_OK) {
+        test->value = value;
+        ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN, nfcp_test_resp_len);
+        ASSERT_EQ(test->type, NFCP_TEST_RESP_U8(1));
+        ASSERT_EQ_FMT(value, NFCP_TEST_RESP_U32(2), "0x%08x");
+    }
+    /* The value of the table, after the write or unchanged */
+    CHECK_CALL(nfcp_test_param_get(test->name, (int) strlen(test->name), test, NFCP_STATUS_OK));
+    PASS();
+}
+
+/* The input of the example of section 7.6 gives its digest */
+TEST nfcp_test_param_spec_input(
+    void)
+{
+    uint8_t input[64];
+    uint8_t digest[SHA256_SIZE];
+    uint8_t expected[SHA256_SIZE];
+    int len = nfcp_test_hex(input,
+        "61 72 6d 65 64 00 02 00 00 00 00\n"
+        "63 6f 75 6e 74 00 03 00 00 00 03\n"
+        "6b 70 00 01 3f c0 00 00");
+    sha256_t ctx;
+
+    sha256_init(&ctx);
+    sha256_update(&ctx, input, (uint32_t) len);
+    sha256_final(&ctx, digest);
+    nfcp_test_hex(expected, NFCP_TEST_PARAM_DIGEST_SPEC);
+    ASSERT_MEM_EQ(expected, digest, SHA256_SIZE);
+    PASS();
+}
+
+/* While loading, the set is not final: every operation gets BUSY */
+TEST nfcp_test_param_loading(
+    void)
+{
+    param_init();
+    identity_init();
+    CHECK_CALL(nfcp_test_handle_hex("16 00 40", "17 00 40 06"));
+    CHECK_CALL(nfcp_test_handle_hex("16 01 41 00 00", "17 01 41 06"));
+    CHECK_CALL(nfcp_test_handle_hex("16 02 42 6b 70", "17 02 42 06"));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E27")->packet, "17 03 0e 06"));
+    PASS();
+}
+
+TEST nfcp_test_param_none(
+    void)
+{
+    CHECK_CALL(nfcp_test_var_load("# No parameters\n", 0));
+    CHECK_CALL(nfcp_test_param_digest(0, 0, NFCP_TEST_PARAM_DIGEST_NONE));
+    CHECK_CALL(nfcp_test_handle_hex("16 01 43 00 00", "17 01 43 02"));
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *line;
+} nfcp_test_var_name_t;
+
+static const nfcp_test_var_name_t nfcp_test_var_names[] = {
+    {"long", "var aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa int 1\n"},
+    {"del", "var a\x7f int 1\n"},
+    {"utf8", "var \xc3\xa4 int 1\n"},
+    {"control", "var a\x01 int 1\n"},
+};
+
+/* A rejected name stops the load; the set of the lines before is fixed, and PARAM serves it */
+TEST nfcp_test_param_bad_name(
+    const nfcp_test_var_name_t *test)
+{
+    char text[128];
+    uint32_t line;
+
+    snprintf(text, sizeof(text), "var ok int 1\n%s", test->line);
+    CHECK_CALL(nfcp_test_var_load(text, -1));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Bad var name", identity_get_load_reason());
+    ASSERT_STR_EQ(NFCP_TEST_VAR_PATH, identity_get_load_path(&line));
+    ASSERT_EQ(2, line);
+    ASSERT_EQ(1, param_get_count());
+    CHECK_CALL(nfcp_test_handle_hex("16 02 44 6f 6b", "17 02 44 00 03 00 00 00 01"));
+    PASS();
+}
+
+TEST nfcp_test_param_long_name(
+    void)
+{
+    const char *name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    char text[128];
+    nfcp_test_param_t test = {name, LK_TYPE_INT, 5, 0x80000000u, 0x7fffffffu};
+
+    ASSERT_EQ(PARAM_NAME_MAX, strlen(name));
+    snprintf(text, sizeof(text), "var %s int 5\n", name);
+    CHECK_CALL(nfcp_test_var_load(text, 0));
+    CHECK_CALL(nfcp_test_param_get(name, PARAM_NAME_MAX, &test, NFCP_STATUS_OK));
+    /* LIST sends the whole name */
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\0", 2, "", 0, NFCP_STATUS_OK));
+    ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + PARAM_NAME_MAX, nfcp_test_resp_len);
+    ASSERT_MEM_EQ(name, &NFCP_TEST_RESP_U8(NFCP_CLS_PARAM_PKT_LIST_RESP_LEN), PARAM_NAME_MAX);
+    PASS();
+}
+
+/* The example of section 7.6, then E27 to E30 on the handlers */
+TEST nfcp_test_param_spec(
+    void)
+{
+    CHECK_CALL(nfcp_test_var_load(NFCP_TEST_VAR_SPEC, 0));
+    CHECK_CALL(nfcp_test_param_digest(3, 0, NFCP_TEST_PARAM_DIGEST_SPEC));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E27")->packet, nfcp_test_example("E28")->packet));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E29")->packet, nfcp_test_example("E30")->packet));
+    /* E27 wrote the current value: it counts, and leaves the digest */
+    CHECK_CALL(nfcp_test_param_digest(3, 1, NFCP_TEST_PARAM_DIGEST_SPEC));
+    PASS();
+}
+
+/* The identity block of SESSION_ID and GET_IDENTITY carries the parameter digest, with flag bit 2 */
+TEST nfcp_test_param_identity(
+    void)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    uint8_t sent[NFCP_PACKET_BUFFER_SIZE];
+    uint8_t expected[SHA256_SIZE];
+    int sent_len;
+    /* The identity block: after the header and the status byte, or after version and max_packet */
+    const int state_block = NFCP_PKT_HDR_CALL_LEN + 1;
+    const int session_block = NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN;
+
+    nfcp_test_hex(expected, NFCP_TEST_PARAM_DIGEST_SPEC);
+    CHECK_CALL(nfcp_test_var_load(NFCP_TEST_VAR_SPEC, 0));
+
+    CHECK_CALL(nfcp_test_run((const uint8_t *) "\x12\x00\x45", 3, sent, &sent_len));
+    ASSERT_EQ(state_block + NFCP_IDENTITY_LEN, sent_len);
+    ASSERT(sent[state_block + 1] & NFCP_IDENTITY_FLAG_PARAM_DIGEST);
+    ASSERT_MEM_EQ(expected, &sent[state_block + 75], SHA256_SIZE);
+
+    /* A new session starts with the abort sequence, before the response */
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_call(req, nfcp_test_session_req(req, ++nfcp_test_seq, 0x5a5a0001)));
+    ASSERT_EQ(0x7d, nfcp_test_sent[0]);
+    ASSERT_EQ(0x7e, nfcp_test_sent[1]);
+    memcpy(sent, &nfcp_test_sent[2], (size_t) nfcp_test_sent_len - 2);
+    sent_len = nfcp_frame_decode(sent, nfcp_test_sent_len - 2);
+    ASSERT_EQ(session_block + NFCP_IDENTITY_LEN, sent_len);
+    ASSERT(sent[session_block + 1] & NFCP_IDENTITY_FLAG_PARAM_DIGEST);
+    ASSERT_MEM_EQ(expected, &sent[session_block + 75], SHA256_SIZE);
+    CHECK_CALL(nfcp_test_session(0));
+    PASS();
+}
+
+/* LIST in `var` line order, then NOT_FOUND from the count on */
+TEST nfcp_test_param_list(
+    void)
+{
+    const nfcp_test_param_t *test;
+    uint8_t index[2];
+    uint16_t i;
+
+    CHECK_CALL(nfcp_test_var_load(NFCP_TEST_VAR_ALL, 0));
+    for (i = 0; i < NFCP_TEST_PARAM_COUNT; i++) {
+        test = &nfcp_test_params[i];
+        index[0] = (uint8_t) (i >> 8);
+        index[1] = (uint8_t) i;
+        CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, index, 2, "", 0, NFCP_STATUS_OK));
+        ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + (int) strlen(test->name),
+            nfcp_test_resp_len);
+        ASSERT_EQ(test->type, NFCP_TEST_RESP_U8(1));
+        ASSERT_EQ_FMT(test->value, NFCP_TEST_RESP_U32(2), "0x%08x");
+        ASSERT_EQ_FMT(test->min, NFCP_TEST_RESP_U32(6), "0x%08x");
+        ASSERT_EQ_FMT(test->max, NFCP_TEST_RESP_U32(10), "0x%08x");
+        ASSERT_MEM_EQ(test->name, &NFCP_TEST_RESP_U8(14), strlen(test->name));
+    }
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\x05", 2, "", 0, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\xff\xff", 2, "", 0, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0", 1, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\0\0", 3, "", 0, NFCP_STATUS_INVALID));
+    PASS();
+}
+
+TEST nfcp_test_param_get_all(
+    void)
+{
+    char long_name[PARAM_NAME_MAX + 2];
+    uint16_t i;
+
+    for (i = 0; i < NFCP_TEST_PARAM_COUNT; i++) {
+        CHECK_CALL(nfcp_test_param_get(nfcp_test_params[i].name, (int) strlen(nfcp_test_params[i].name),
+            &nfcp_test_params[i], NFCP_STATUS_OK));
+    }
+    CHECK_CALL(nfcp_test_param_get("ki", 2, NULL, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param_get("k", 1, NULL, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param_get("kpp", 3, NULL, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param_get("", 0, NULL, NFCP_STATUS_NOT_FOUND));
+    /* A 0x00 in the name does not end it */
+    CHECK_CALL(nfcp_test_param_get("kp\0x", 4, NULL, NFCP_STATUS_NOT_FOUND));
+    memset(long_name, 'k', sizeof(long_name) - 1);
+    long_name[sizeof(long_name) - 1] = '\0';
+    CHECK_CALL(nfcp_test_param_get(long_name, PARAM_NAME_MAX + 1, NULL, NFCP_STATUS_NOT_FOUND));
+    PASS();
+}
+
+/* Each SET, accepted or not; only an accepted one counts, and the digest follows the values */
+TEST nfcp_test_param_set_all(
+    void)
+{
+    char digest[2 * SHA256_SIZE + 1];
+    uint8_t fixed[5] = {LK_TYPE_INT, 0, 0, 0, 1};
+    uint32_t changes = param_get_change_count();
+
+    nfcp_test_params_digest(digest);
+    CHECK_CALL(nfcp_test_param_digest(NFCP_TEST_PARAM_COUNT, changes, digest));
+
+    /* Accepted, each type, the limits of the range included */
+    CHECK_CALL(nfcp_test_param_set(0, LK_TYPE_FLOAT, NFCP_TEST_F_M1, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(0, LK_TYPE_FLOAT, NFCP_TEST_F_INF, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 10, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 0, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_BOOL, 1, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(3, LK_TYPE_FLOAT, NFCP_TEST_F_2, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(3, LK_TYPE_FLOAT, NFCP_TEST_F_M1, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(4, LK_TYPE_INT, 0x80000000u, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(4, LK_TYPE_INT, 0x7fffffffu, NFCP_STATUS_OK));
+    changes += 9;
+    nfcp_test_params_digest(digest);
+    CHECK_CALL(nfcp_test_param_digest(NFCP_TEST_PARAM_COUNT, changes, digest));
+
+    /* TYPE: another type, none, or no type at all */
+    CHECK_CALL(nfcp_test_param_set(0, LK_TYPE_INT, 1, NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_FLOAT, NFCP_TEST_F_1_5, NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_INT, 1, NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_NULL, 1, NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_test_param_set(1, 7, 1, NFCP_STATUS_TYPE));
+    /* RANGE: outside the range, or NaN */
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 11, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, (uint32_t) -1, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_param_set(3, LK_TYPE_FLOAT, NFCP_TEST_F_3, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_param_set(3, LK_TYPE_FLOAT, NFCP_TEST_F_NAN, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_param_set(0, LK_TYPE_FLOAT, NFCP_TEST_F_NAN, NFCP_STATUS_RANGE));
+    /* INVALID: a bool other than 0 or 1, a payload shorter than type and value */
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_BOOL, 2, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_BOOL, 0x100, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 4, "", 0, NFCP_STATUS_INVALID));
+    /* NOT_FOUND: an unknown name, or none */
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 5, "ki", 2, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 5, "", 0, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_param_digest(NFCP_TEST_PARAM_COUNT, changes, digest));
+    ASSERT_EQ(changes, param_get_change_count());
+
+    /* A repeated SET counts again, and leaves the digest */
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 0, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_digest(NFCP_TEST_PARAM_COUNT, changes + 1, digest));
+    /* GET_DIGEST takes no payload */
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET_DIGEST, "", 0, "x", 1, NFCP_STATUS_INVALID));
+    PASS();
+}
+
+/* In order: each test loads the set of parameters it works on */
+SUITE(nfcp_param)
+{
+    size_t i;
+
+    RUN_TEST(nfcp_test_param_spec_input);
+    RUN_TEST(nfcp_test_param_loading);
+    RUN_TEST(nfcp_test_param_none);
+    for (i = 0; i < sizeof(nfcp_test_var_names) / sizeof(nfcp_test_var_names[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_var_names[i].name);
+        RUN_TEST1(nfcp_test_param_bad_name, &nfcp_test_var_names[i]);
+    }
+    RUN_TEST(nfcp_test_param_long_name);
+    RUN_TEST(nfcp_test_param_spec);
+    RUN_TEST(nfcp_test_param_identity);
+    RUN_TEST(nfcp_test_param_list);
+    RUN_TEST(nfcp_test_param_get_all);
+    RUN_TEST(nfcp_test_param_set_all);
+}
+
 /* RESET after FILE: the session path checks that the end of the session closes the open file */
 SUITE(nfcp_mgmt_reset)
 {
@@ -2076,6 +2605,8 @@ GREATEST_MAIN_DEFS();
 static void nfcp_test_task(
     void *storage)
 {
+    /* The configuration loader of the tests of PARAM logs */
+    log_init();
     nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
     nfcp_test_nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp);
     nfcp_test_nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp);
@@ -2086,6 +2617,7 @@ static void nfcp_test_task(
     RUN_SUITE(nfcp_identity);
     RUN_SUITE(nfcp_state);
     RUN_SUITE(nfcp_file);
+    RUN_SUITE(nfcp_param);
     RUN_SUITE(nfcp_mgmt_reset);
 
     GREATEST_PRINT_REPORT();

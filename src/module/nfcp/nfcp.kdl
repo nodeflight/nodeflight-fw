@@ -2,7 +2,7 @@
 nodeflight-modules version=1
 
 module nfcp {
-    doc "NodeFlight Control Protocol to a host on a serial port, HDLC framed with CRC-16; classes MGMT, CAP, FILE and STATE. See docs/nfcp-specification.md."
+    doc "NodeFlight Control Protocol to a host on a serial port, HDLC framed with CRC-16; classes MGMT, CAP, FILE, STATE and PARAM. See docs/nfcp-specification.md."
     arg serial kind=peripheral type=serial {
         doc "Serial port to the host, configured to 230400 baud where the port has a baud rate."
     }

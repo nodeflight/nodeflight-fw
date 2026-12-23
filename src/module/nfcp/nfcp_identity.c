@@ -20,8 +20,11 @@
 #include "module/nfcp/nfcp_pkt.h"
 
 #include "core/identity.h"
+#include "core/param.h"
 
 #include <string.h>
+
+_Static_assert(NFCP_IDENTITY_DIGEST_SIZE == SHA256_SIZE, "Digest field differs from SHA-256");
 
 uint8_t nfcp_identity_commit(
     uint8_t *dst,
@@ -68,11 +71,12 @@ int nfcp_identity_pack(
     flags = nfcp_identity_commit(cur, identity_get_commit());
     cur += NFCP_IDENTITY_COMMIT_SIZE;
 
-    /* Zero while loading, as the specification says */
+    /* Both digests zero while loading: the configuration and the set of parameters are not final */
     if (load_state != IDENTITY_LOAD_RUNNING) {
         memcpy(cur, identity_get_config_digest(), NFCP_IDENTITY_DIGEST_SIZE);
+        param_get_digest(cur + NFCP_IDENTITY_DIGEST_SIZE);
+        flags |= NFCP_IDENTITY_FLAG_PARAM_DIGEST;
     }
-    /* No parameter digest yet: it stays zero, without its flag */
 
     nfcp_pkt_identity_pack(dst, NFCP_PKT_IDENTITY_LEN, &(const nfcp_pkt_identity_t) {
         .load_state = (uint8_t) load_state,
