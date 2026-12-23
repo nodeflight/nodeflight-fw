@@ -95,10 +95,13 @@ def read_lines(path):
     """Yields the lines of a file as f_gets() gives them, the newline kept."""
     with open(path, "rb") as file:
         data = file.read()
-    # f_gets() converts non-ASCII bytes by the code page, and a NUL ends the
-    # string early; neither is part of the format
+    # f_gets() with FF_STRF_ENCODE 0 converts each byte through ff_oem2uni()
+    # and skips a byte that converts to 0, so a NUL is dropped from the line
+    # and does not count towards its length. Non-ASCII bytes convert by the
+    # code page and are not part of the format.
+    data = data.replace(b"\0", b"")
     for byte in data:
-        if byte >= 0x80 or byte == 0:
+        if byte >= 0x80:
             raise DigestError(f"Non-ASCII byte 0x{byte:02x}")
     text = data.decode("ascii")
     start = 0

@@ -64,7 +64,7 @@ tools/config_digest.py deployments/native
 tools/config_digest.py --stream deployments/native
 ```
 
-The script maps `/int/<path>` to `<deployment>/<path>` and fails on any other path, such as one on `/ext`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files completely (`load: complete`). It rejects bytes outside ASCII and NUL bytes, which the FatFs line reader converts or cuts.
+The script maps `/int/<path>` to `<deployment>/<path>` and fails on any other path, such as one on `/ext`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files completely (`load: complete`). It rejects bytes outside ASCII, which the FatFs line reader converts by the code page, and drops NUL bytes as the line reader does.
 
 ## Load status
 
