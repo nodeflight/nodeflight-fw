@@ -100,6 +100,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown type <type>`    | `mod`: no module type `<type>`; `var`: no parameter type `<type>`              |
 | `Unknown per <tag>`      | `mod`: no `per` line with tag `<tag>`                                          |
 | `Unknown sch <name>`     | `mod`: no `sch` line with name `<name>`                                        |
+| `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
@@ -193,6 +194,16 @@ The baud rate has no effect. The log never stops the firmware:
 A terminal is open while DTR is set. Linux sets DTR when a program opens the port. If a program disables hang-up on close (`stty -hupcl`), DTR remains set after it closes the port, and the terminal counts as open.
 
 The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://pid.codes/1209/0001/). It is for development only, and must not be used in a product.
+
+## Disk over USB
+
+`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following line exports the internal disk:
+
+```
+mod - usb_msc int
+```
+
+The disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. Only one instance can be created. With `usb_vcp` as well, the USB device has both the serial port and the disk.
 
 ## Boot sequence
 

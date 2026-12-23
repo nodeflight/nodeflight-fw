@@ -108,5 +108,9 @@ DRESULT disk_int_ioctl (
     BYTE cmd,
     void *buff)
 {
+    if (cmd == GET_SECTOR_COUNT) {
+        *(LBA_t *) buff = (LBA_t) (__l1conf_end - __l1conf_start) / 512;
+        return RES_OK;
+    }
     return RES_PARERR;
 }

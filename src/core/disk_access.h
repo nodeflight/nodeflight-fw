@@ -59,3 +59,13 @@ void disk_access_init(
 
 int disk_access_register(
     disk_access_t *dacc);
+
+/**
+ * Finds a registered disk
+ *
+ * @param name  Name of the disk, as the volume name without the slash
+ *
+ * @return the disk, or NULL if no disk has that name
+ */
+disk_access_t *disk_access_get(
+    const char *name);

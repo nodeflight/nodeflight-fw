@@ -8,6 +8,7 @@ lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (lib.merge [
             "${cwd}/tinyusb/src/tusb.c",
             "${cwd}/tinyusb/src/common/tusb_fifo.c",
             "${cwd}/tinyusb/src/class/cdc/cdc_device.c",
+            "${cwd}/tinyusb/src/class/msc/msc_device.c",
             "${cwd}/tinyusb/src/device/usbd.c",
             "${cwd}/tinyusb/src/portable/synopsys/dwc2/dcd_dwc2.c",
             "${cwd}/tinyusb/src/portable/synopsys/dwc2/dwc2_common.c",

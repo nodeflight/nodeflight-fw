@@ -33,10 +33,13 @@
 
 /* Functions of each class */
 #define CFG_TUD_CDC            1
-#define CFG_TUD_MSC            0
+#define CFG_TUD_MSC            1
 
 /*
  * One packet. usb_vcp.c holds the buffer of the transmitter: data in this FIFO cannot be replaced by newer data.
  */
 #define CFG_TUD_CDC_TX_BUFSIZE 64
 #define CFG_TUD_CDC_RX_BUFSIZE 256
+
+/* One block of usb_msc.c, so a read or write callback handles whole blocks */
+#define CFG_TUD_MSC_EP_BUFSIZE 512

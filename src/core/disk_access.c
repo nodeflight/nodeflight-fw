@@ -20,6 +20,7 @@
 
 #include "ff.h"
 #include "integration/rtos.h"
+#include "lib/strops.h"
 
 #include <stddef.h>
 
@@ -71,6 +72,18 @@ int disk_access_register(
         return -1;
     }
     return 0;
+}
+
+disk_access_t *disk_access_get(
+    const char *name)
+{
+    int i;
+    for (i = 0; i < disks_mounted; i++) {
+        if (strops_cmp(name, disk_access[i]->name) == 0) {
+            return disk_access[i];
+        }
+    }
+    return NULL;
 }
 
 /*

@@ -1,9 +1,9 @@
 |{ cwd, include, pb, ... } { lib, ... }|
-# The USB device: the functions (usb_vcp) on the device layer (usb_device), on
+# The USB device: the functions (usb_vcp, usb_msc) on the device layer (usb_device), on
 # the stack TinyUSB. The port of the hardware, usb_port.h, is the platform's.
 # Only the STM32F7 chips have one.
 lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (lib.lang.c.mod {
-    src = ["${cwd}/usb_device.c", "${cwd}/usb_vcp.c",];
+    src = ["${cwd}/usb_device.c", "${cwd}/usb_vcp.c", "${cwd}/usb_msc.c",];
     # TinyUSB includes tusb_config.h
     inc = ["${cwd}",];
 })
