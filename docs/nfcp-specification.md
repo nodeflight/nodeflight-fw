@@ -220,7 +220,7 @@ The maximum packet size counts header and payload, without CRC and framing.
 
 ### 5.4 Requests without a session
 
-The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN` and `MONITOR SUBSCRIBE`. The device sends information packets of its own (log messages, monitor frames) only within a session.
+The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN` and `MONITOR SUBSCRIBE`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames) only within a session.
 
 ### 5.5 Sessions
 
@@ -252,7 +252,7 @@ The device ends a session when:
 
 - no `SESSION_ID` with its ID arrives for 5 s;
 - a `SESSION_ID` with another ID arrives, 0 included;
-- the device restarts.
+- the device restarts, also after `MGMT RESET`.
 
 When a session ends, the device closes the open file, ends the subscription, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
 
@@ -274,6 +274,8 @@ A request sent again after a lost reply must not act twice. Two rules cover it:
 2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file. Executing such a request twice gives the same state as once.
 
 The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
+
+`MGMT RESET` needs neither rule: the restart ends the session, so a repeated `RESET` that reaches the restarted device gets result 1 (no session) and does not restart it again.
 
 ### 5.8 Rejected packets
 
@@ -310,11 +312,18 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | 11   | `IO`         | Storage error                                                                                 |
 | 12   | `FULL`       | Storage full                                                                                  |
 | 13   | `NO_SESSION` | The operation needs a session                                                                 |
-| 14   | `BLOCKED`    | The class is blocked by the prohibit-write input of the device (later)                        |
+| 14   | `BLOCKED`    | Refused while the prohibit-write input of the device is true                                  |
 
 Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 
-`BLOCKED` is reserved for the prohibit-write input: the NFCP module of the device gets a link input, driven by the device's configuration, that blocks a configured set of classes. While it is active, every request of a blocked class gets a response with status `BLOCKED`.
+`BLOCKED` belongs to the prohibit-write input. The NFCP module of the device has a required link input `prohibit_write` (bool), driven by the configuration of the device, for example by the armed state. It keeps the control loops deterministic in flight: while it reads true, the device refuses the requests that change what the loops run with.
+
+| Request      | While `prohibit_write` is true             |
+| ------------ | ------------------------------------------ |
+| `PARAM SET`  | Status `BLOCKED`, the value is not written |
+| `MGMT RESET` | Result 2, the device does not restart      |
+
+No other request is blocked, and the set is fixed: a configuration cannot change it. Reads stay open. `FILE` stays open, as a volume such as the SD card serves external sensors and logging in flight. `SIM` is not blocked: it exists on the native target only, which does not fly.
 
 ## 7. Classes
 
@@ -340,6 +349,7 @@ In the tables below, *request* and *response* name the payload after the header.
 | 1  | `LOG_MESSAGE`       | –       | –        | yes         | A line of the device log              |
 | 2  | `INVALID_CLASS`     | –       | –        | yes         | A packet of an unknown class          |
 | 3  | `INVALID_OPERATION` | –       | –        | yes         | A packet of an unknown operation      |
+| 4  | `RESET`             | yes     | yes      | –           | Restart the device                    |
 
 A device ignores information packets of ops 1 to 3 from the host.
 
@@ -385,6 +395,22 @@ Example: E7.
 | 2      | 1    | `u8` | seq    | Seq of the rejected packet; 0 for an information packet   |
 
 Examples: E8, E9.
+
+#### RESET
+
+Request: empty. The device ignores a payload, so that a later version can add fields. Needs a session (section 5.4).
+
+Response:
+
+| Offset | Size | Type | Field  | Meaning                                                                          |
+| ------ | ---- | ---- | ------ | -------------------------------------------------------------------------------- |
+| 0      | 1    | `u8` | result | 0: the device restarts. 1: no session, nothing done. 2: blocked by the prohibit-write input (section 6), nothing done |
+
+Results 3 to 255 are reserved; a host treats them as a failure.
+
+After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts as after power-on: it loads its configuration again. A USB CDC port of the device disappears during the restart; the host opens it again and opens a new session.
+
+Examples: E31 to E33.
 
 ### 7.2 CAP, class 1
 
@@ -481,25 +507,26 @@ Examples: E12, E13.
 
 `FILE` reads and writes the files on the volumes of the device. A deployment writes each file under a temporary name and renames it at the end, so a broken transfer never leaves a half-written file under the name the device loads.
 
-| Op | Name     | Session | Meaning                                       |
-| -- | -------- | ------- | --------------------------------------------- |
-| 0  | `STAT`   | –       | Type, flags and size of a path                |
-| 1  | `LIST`   | –       | One entry of a directory, by index            |
-| 2  | `OPEN`   | needed  | Open a file for reading or writing            |
-| 3  | `READ`   | –       | Read a chunk of the open file                 |
-| 4  | `WRITE`  | –       | Write a chunk of the open file                |
-| 5  | `CLOSE`  | –       | Close the open file                           |
-| 6  | `RENAME` | –       | Rename a file, optionally replacing the target |
-| 7  | `REMOVE` | –       | Remove a file or an empty directory           |
-| 8  | `MKDIR`  | –       | Create a directory                            |
+| Op | Name       | Session | Meaning                                        |
+| -- | ---------- | ------- | ---------------------------------------------- |
+| 0  | `STAT`     | –       | Type, flags and size of a path                 |
+| 1  | `LIST`     | –       | One entry of a directory, by index             |
+| 2  | `OPEN`     | needed  | Open a file for reading or writing             |
+| 3  | `READ`     | –       | Read a chunk of the open file                  |
+| 4  | `WRITE`    | –       | Write a chunk of the open file                 |
+| 5  | `CLOSE`    | –       | Close the open file                            |
+| 6  | `RENAME`   | –       | Rename a file, optionally replacing the target |
+| 7  | `REMOVE`   | –       | Remove a file or an empty directory            |
+| 8  | `MKDIR`    | –       | Create a directory                             |
+| 9  | `CHECKSUM` | –       | CRC-32 of a range of a file                    |
 
 #### Paths
 
-- Absolute, `/<volume>/<name>/...`, separated by `/`. No `.` or `..` component, no empty component, no `/` at the end.
+- Absolute, `/<volume>/<name>/...`, separated by `/`. No `.` or `..` component, no empty component, no `/` at the end, no `\`.
 - 1 to 60 bytes of UTF-8, no 0x00. A longer path gets `INVALID`.
 - `/` alone is the root: `LIST` of `/` gives the volumes as directories. No other operation takes `/`.
 - Volumes: `int`, the internal volume of the firmware image, always present and read-only; other volumes have the names their disks get in the configuration, such as `ext` for an SD card.
-- The FAT and exFAT file systems of the device compare names without case.
+- Volume names compare bytewise. The FAT and exFAT file systems of the device compare the names in a volume without case.
 
 60 bytes let a `RENAME` with two paths fit the minimum packet size of 128 bytes.
 
@@ -510,7 +537,7 @@ Examples: E12, E13.
 | Offset | Size | Type  | Field | Meaning                                                          |
 | ------ | ---- | ----- | ----- | ---------------------------------------------------------------- |
 | 0      | 1    | `u8`  | type  | 0: none (end of a directory), 1: file, 2: directory             |
-| 1      | 1    | `u8`  | flags | Bit 0: read-only. Bit 1: name cut (`LIST` only). Other bits 0    |
+| 1      | 1    | `u8`  | flags | Bit 0: read-only, the file or its volume. Bit 1: name cut (`LIST` only). Other bits 0 |
 | 2      | 4    | `u32` | size  | Size of a file in bytes; 0 for a directory                       |
 
 #### Open file
@@ -533,8 +560,8 @@ It covers the data bytes only. The CRC-32 of 0 bytes is 0.
 
 #### Rules for all operations
 
-- `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE` and `MKDIR` on `/int` get `READ_ONLY`.
-- While the device loads its configuration (load state 0, section 8.4), the same operations get `BUSY`: the loader may have the files open.
+- `OPEN` for writing, `RENAME`, `REMOVE` and `MKDIR` on `/int`, or on another read-only volume, get `READ_ONLY`. A file of such a volume opens in mode 0 only, so a `WRITE` to it gets `DENIED`.
+- While the device loads its configuration (load state 0, section 8.4), `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE` and `MKDIR` get `BUSY`: the loader may have the files open.
 - A storage error gets `IO`.
 
 #### STAT
@@ -551,6 +578,8 @@ Response:
 | ------ | ---- | ----- | ------ | ----------------------------- |
 | 0      | 1    | `u8`  | status | Section 6                     |
 | 1      | 6    | entry | entry  | Type 1 or 2                   |
+
+A volume, such as `/int`, is a directory.
 
 Errors: `NOT_FOUND`, `INVALID`.
 
@@ -571,7 +600,7 @@ Response:
 | 1      | 6    | entry | entry  | The entry; type 0 after the last entry                        |
 | 7      | tail | `str` | name   | Name of the entry without its directory; empty for type 0     |
 
-The host reads index 0, 1, 2, ... until an entry of type 0. The index makes a repeated request safe and needs no state on the device. The order is the order of the directory on the volume; it stays the same while the directory does not change. A name longer than fits the packet is cut, with flag bit 1 set.
+The host reads index 0, 1, 2, ... until an entry of type 0. The index makes a repeated request safe and needs no state on the device. The order is the order of the directory on the volume; it stays the same while the directory does not change. A name longer than fits the packet is cut at a UTF-8 character boundary, with flag bit 1 set.
 
 Errors: `NOT_FOUND` (no such directory), `DENIED` (a file), `INVALID`.
 
@@ -675,6 +704,32 @@ Request: path, tail `str`. Response: status. Creates one directory; its parent e
 
 Errors: `EXISTS`, `NOT_FOUND` (no parent), `READ_ONLY`.
 
+#### CHECKSUM
+
+Request:
+
+| Offset | Size | Type  | Field  | Meaning                          |
+| ------ | ---- | ----- | ------ | -------------------------------- |
+| 0      | 4    | `u32` | offset | First byte of the range          |
+| 4      | 4    | `u32` | length | Bytes of the range at most       |
+| 8      | tail | `str` | path   | File                             |
+
+Response:
+
+| Offset | Size | Type  | Field   | Meaning                                                                                   |
+| ------ | ---- | ----- | ------- | ----------------------------------------------------------------------------------------- |
+| 0      | 1    | `u8`  | status  | Section 6                                                                                 |
+| 1      | 4    | `u32` | covered | Bytes covered: the smallest of `length`, 65536 and the bytes from `offset` to the end of the file |
+| 5      | 4    | `u32` | crc32   | CRC-32 of the covered bytes, as the chunk checksum                                        |
+
+An offset at or after the end of the file gives covered 0 and crc32 0. A host checks a file range by range: offset 0 first, then the offset after each covered range, until a range ends at the end of its own file or covered is 0. It compares each crc32 with the CRC-32 of the same range of its own file, and each covered with the length that range has there. A range of at most 64 KiB keeps a request within the timeout of the host (section 5.6) on a slow volume.
+
+`CHECKSUM` needs no session and reads the file as it is stored on the volume, also on `/int`. It leaves the open file of the session as it is; data written to the open file counts from its `CLOSE` on.
+
+Errors: `NOT_FOUND`, `DENIED` (a directory), `INVALID`, `IO`.
+
+Examples: E34, E35.
+
 #### Deployment
 
 A host deploys `/ext/nf/main.cfg`:
@@ -685,6 +740,7 @@ A host deploys `/ext/nf/main.cfg`:
 4. Optionally `READ` the file back and compare.
 5. `CLOSE`.
 6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.cfg`.
+7. Optionally `CHECKSUM` `/ext/nf/main.cfg` and compare with the local file.
 
 ### 7.4 MONITOR, class 3 (later)
 
@@ -1353,6 +1409,62 @@ Frame:
 7d 37 03 0f 08 82 ec 7e
 ```
 
+#### E31. MGMT RESET request, seq 16
+
+```
+Packet:
+02 04 10
+CRC: b0 95
+Frame:
+02 04 10 b0 95 7e
+```
+
+#### E32. MGMT RESET response: the device restarts
+
+```
+Packet:
+03 04 10 00
+CRC: 44 6f
+Frame:
+03 04 10 00 44 6f 7e
+```
+
+#### E33. MGMT RESET response: no session
+
+The reply to E31 outside a session.
+
+```
+Packet:
+03 04 10 01
+CRC: 54 4e
+Frame:
+03 04 10 01 54 4e 7e
+```
+
+#### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.cfg
+
+```
+Packet:
+0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
+62 6f 6f 74 2e 63 66 67
+CRC: ab ef
+Frame:
+0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
+62 6f 6f 74 2e 63 66 67 ab ef 7e
+```
+
+#### E35. FILE CHECKSUM response: 39 bytes covered, the whole file
+
+The file of E21: CRC-32 `10341f9c` of its 39 bytes.
+
+```
+Packet:
+0b 09 11 00 00 00 00 27 10 34 1f 9c
+CRC: a3 f9
+Frame:
+0b 09 11 00 00 00 00 27 10 34 1f 9c a3 f9 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
@@ -1364,12 +1476,12 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | Header, requests, rejections | Implemented                                                            |
 | Maximum packet size          | 128 bytes                                                              |
 | Stored reply (section 5.7)   | Not implemented                                                        |
-| `MGMT`                       | All ops; no parameter digest yet (flag bit 2 clear)                    |
+| `MGMT`                       | All ops but `RESET`; no parameter digest yet (flag bit 2 clear)        |
 | `CAP`                        | All ops                                                                |
 | `STATE`                      | All ops; no parameter digest yet (flag bit 2 clear)                    |
 | `FILE`, `PARAM`              | Not implemented; next steps                                            |
 | `MONITOR`, `SIM`             | Not implemented (later)                                                |
-| `BLOCKED`                    | Not implemented (prohibit-write input, later)                          |
+| `BLOCKED`                    | Not implemented (prohibit-write input); next steps                     |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 

@@ -155,6 +155,16 @@ EXAMPLES = [
      hdr(PARAM, 3, 15) + u8(3) + i32(-7) + b"count"),
     ("param_set_range_resp", "PARAM SET response: RANGE",
      hdr(PARAM, 3, 15, True) + u8(8)),
+    ("reset_req", "MGMT RESET request, seq 16",
+     hdr(MGMT, 4, 16)),
+    ("reset_resp", "MGMT RESET response: the device restarts",
+     hdr(MGMT, 4, 16, True) + u8(0)),
+    ("reset_no_session_resp", "MGMT RESET response: no session",
+     hdr(MGMT, 4, 16, True) + u8(1)),
+    ("file_checksum_req", "FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.cfg",
+     hdr(FILE, 9, 17) + u32(0) + u32(65536) + b"/int/boot.cfg"),
+    ("file_checksum_resp", "FILE CHECKSUM response: 39 bytes covered, the whole file",
+     hdr(FILE, 9, 17, True) + u8(0) + u32(len(boot_chunk)) + u32(zlib.crc32(boot_chunk))),
 ]
 
 
