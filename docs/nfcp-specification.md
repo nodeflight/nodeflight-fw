@@ -323,6 +323,8 @@ Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 | `PARAM SET`  | Status `BLOCKED`, the value is not written |
 | `MGMT RESET` | Result 2, the device does not restart      |
 
+The device reads the input at each request. A link to a module output resolves only at the end of the load; until it resolves, and after a load that stops before it resolves, the input reads as true.
+
 No other request is blocked, and the set is fixed: a configuration cannot change it. Reads stay open. `FILE` stays open, as a volume such as the SD card serves external sensors and logging in flight. `SIM` is not blocked: it exists on the native target only, which does not fly.
 
 ## 7. Classes
@@ -1275,14 +1277,14 @@ Frame:
 67 07 5e 7e
 ```
 
-#### E19. FILE OPEN response: 39 bytes
+#### E19. FILE OPEN response: 75 bytes
 
 ```
 Packet:
-0b 02 09 00 00 00 00 27
-CRC: aa 2b
+0b 02 09 00 00 00 00 4b
+CRC: 07 01
 Frame:
-0b 02 09 00 00 00 00 27 aa 2b 7e
+0b 02 09 00 00 00 00 4b 07 01 7e
 ```
 
 #### E20. FILE READ request, seq 10, offset 0, length 112
@@ -1295,21 +1297,26 @@ Frame:
 0a 03 0a 00 00 00 00 00 70 aa 34 7e
 ```
 
-#### E21. FILE READ response: 39 bytes, the end of the file
+#### E21. FILE READ response: 75 bytes, the end of the file
 
-CRC-32 `10341f9c` of the data `per ser_usb usb_vcp\nmod - nfcp ser_usb\n`.
+CRC-32 `92ff9233` of the data `per ser_usb usb_vcp\nvar nfcp_lock bool false\nmod - nfcp ser_usb @nfcp_lock\n`.
 
 ```
 Packet:
-0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f
-75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20
-2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a
-CRC: 73 72
+0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f
+75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20
+6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66
+61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20
+73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f
+63 6b 0a
+CRC: 76 3b
 Frame:
-0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f
-75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20
-2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a 73
-72 7e
+0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f
+75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20
+6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66
+61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20
+73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f
+63 6b 0a 76 3b 7e
 ```
 
 #### E22. FILE WRITE request, seq 11, offset 0, data `sch ctrl 1\n`
@@ -1456,16 +1463,16 @@ Frame:
 62 6f 6f 74 2e 63 66 67 ab ef 7e
 ```
 
-#### E35. FILE CHECKSUM response: 39 bytes covered, the whole file
+#### E35. FILE CHECKSUM response: 75 bytes covered, the whole file
 
-The file of E21: CRC-32 `10341f9c` of its 39 bytes.
+The file of E21: CRC-32 `92ff9233` of its 75 bytes.
 
 ```
 Packet:
-0b 09 11 00 00 00 00 27 10 34 1f 9c
-CRC: a3 f9
+0b 09 11 00 00 00 00 4b 92 ff 92 33
+CRC: fe 99
 Frame:
-0b 09 11 00 00 00 00 27 10 34 1f 9c a3 f9 7e
+0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e
 ```
 
 ## 11. Status in the firmware
@@ -1485,10 +1492,10 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`)                 |
 | `PARAM`                      | All ops                                                                |
 | `MONITOR`, `SIM`             | Not implemented (later)                                                |
-| `BLOCKED`                    | Not implemented (prohibit-write input); next steps                     |
+| `BLOCKED`                    | Implemented: `PARAM SET` and `MGMT RESET` (prohibit-write input)       |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E35 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E35 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. `MGMT` and `CAP` still write their tails by hand. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

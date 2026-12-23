@@ -253,7 +253,13 @@ nfcp_op_status_t nfcp_cls_op_reset(
     int length)
 {
     /* A payload is ignored, so that a later version can add fields */
-    uint8_t result = nfcp_cls_mgmt_has_session(nfcp) ? NFCP_CLS_MGMT_RESET_RESTART : NFCP_CLS_MGMT_RESET_NO_SESSION;
+    uint8_t result = NFCP_CLS_MGMT_RESET_RESTART;
+
+    if (!nfcp_cls_mgmt_has_session(nfcp)) {
+        result = NFCP_CLS_MGMT_RESET_NO_SESSION;
+    } else if (nfcp_write_prohibited(nfcp)) {
+        result = NFCP_CLS_MGMT_RESET_BLOCKED;
+    }
 
     if (0 == nfcp_tx_take(nfcp)) {
         int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);

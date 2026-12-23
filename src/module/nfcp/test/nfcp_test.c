@@ -300,8 +300,8 @@ static int nfcp_test_e17(
 }
 
 /* The file of E21 */
-static const char nfcp_test_boot_cfg[] = "per ser_usb usb_vcp\nmod - nfcp ser_usb\n";
-#define NFCP_TEST_BOOT_CFG_CRC32 0x10341f9c
+static const char nfcp_test_boot_cfg[] = "per ser_usb usb_vcp\nvar nfcp_lock bool false\nmod - nfcp ser_usb @nfcp_lock\n";
+#define NFCP_TEST_BOOT_CFG_CRC32 0x92ff9233
 
 /* The chunk of E22 */
 static const char nfcp_test_chunk[] = "sch ctrl 1\n";
@@ -595,16 +595,21 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66\n"
      "67 07 5e 7e",
      nfcp_test_e18},
-    {"E19", "0b 02 09 00 00 00 00 27", "0b 02 09 00 00 00 00 27 aa 2b 7e", nfcp_test_e19},
+    {"E19", "0b 02 09 00 00 00 00 4b", "0b 02 09 00 00 00 00 4b 07 01 7e", nfcp_test_e19},
     {"E20", "0a 03 0a 00 00 00 00 00 70", "0a 03 0a 00 00 00 00 00 70 aa 34 7e", nfcp_test_e20},
     {"E21",
-     "0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f\n"
-     "75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20\n"
-     "2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a",
-     "0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f\n"
-     "75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20\n"
-     "2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a 73\n"
-     "72 7e",
+     "0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f\n"
+     "75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20\n"
+     "6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66\n"
+     "61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20\n"
+     "73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f\n"
+     "63 6b 0a",
+     "0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f\n"
+     "75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20\n"
+     "6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66\n"
+     "61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20\n"
+     "73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f\n"
+     "63 6b 0a 76 3b 7e",
      nfcp_test_e21},
     {"E22",
      "0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63\n"
@@ -642,7 +647,7 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
      "62 6f 6f 74 2e 63 66 67 ab ef 7e",
      nfcp_test_e34},
-    {"E35", "0b 09 11 00 00 00 00 27 10 34 1f 9c", "0b 09 11 00 00 00 00 27 10 34 1f 9c a3 f9 7e", nfcp_test_e35},
+    {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e", nfcp_test_e35},
 };
 
 /**
@@ -776,11 +781,13 @@ static int nfcp_test_tx_write(
  */
 static jmp_buf nfcp_test_reset_jmp;
 static bool nfcp_test_reset_armed;
+static int nfcp_test_drains;
 
 static void nfcp_test_tx_wait_done(
     if_serial_t *iface,
     rtos_tick_t timeout)
 {
+    nfcp_test_drains++;
     if (nfcp_test_reset_armed) {
         nfcp_test_reset_armed = false;
         longjmp(nfcp_test_reset_jmp, 1);
@@ -792,8 +799,12 @@ static if_serial_t nfcp_test_serial = {
     .tx_wait_done = nfcp_test_tx_wait_done
 };
 
+/* The prohibit-write input, false unless a test of it sets it */
+static bool nfcp_test_prohibit_write;
+
 static nfcp_t nfcp_test_nfcp = {
-    .if_ser = &nfcp_test_serial
+    .if_ser = &nfcp_test_serial,
+    .prohibit_write = &nfcp_test_prohibit_write
 };
 
 /**
@@ -2494,10 +2505,86 @@ SUITE(nfcp_param)
     RUN_TEST(nfcp_test_param_set_all);
 }
 
-/* RESET after FILE: the session path checks that the end of the session closes the open file */
+/**
+ * Checks the requests while the prohibit-write input blocks: SET gets BLOCKED and RESET result 2, nothing else changes
+ */
+static enum greatest_test_res nfcp_test_blocked(
+    void)
+{
+    uint32_t changes = param_get_change_count();
+    int drains = nfcp_test_drains;
+    uint8_t fixed[5] = {LK_TYPE_INT, 0, 0, 0, 1};
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    /* The value and the change count stay; a malformed SET stays INVALID */
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 5, NFCP_STATUS_BLOCKED));
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_BOOL, 0, NFCP_STATUS_BLOCKED));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 5, "ki", 2, NFCP_STATUS_BLOCKED));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 4, "", 0, NFCP_STATUS_INVALID));
+    ASSERT_EQ(changes, param_get_change_count());
+
+    /* RESET keeps the session, and does not drain for a restart */
+    CHECK_CALL(nfcp_test_handle_hex("02 04 12", "03 04 12 02"));
+    ASSERT(nfcp_cls_mgmt_has_session(&nfcp_test_nfcp));
+    ASSERT_EQ(drains, nfcp_test_drains);
+
+    /* The reads of PARAM and all of FILE stay open */
+    CHECK_CALL(nfcp_test_param_get(nfcp_test_params[1].name, (int) strlen(nfcp_test_params[1].name),
+        &nfcp_test_params[1], NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\0", 2, "", 0, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET_DIGEST, "", 0, "", 0, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_get("/int/boot.cfg", (const uint8_t *) nfcp_test_boot_cfg,
+        sizeof(nfcp_test_boot_cfg) - 1));
+    CHECK_CALL(nfcp_test_file_put("/ext/blocked.bin", (const uint8_t *) "abc", 3));
+    CHECK_CALL(nfcp_test_file_get("/ext/blocked.bin", (const uint8_t *) "abc", 3));
+
+    /* Without a session, RESET answers 1 */
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E31")->packet, nfcp_test_example("E33")->packet));
+    PASS();
+}
+
+TEST nfcp_test_prohibit_write_true(
+    void)
+{
+    nfcp_test_prohibit_write = true;
+    CHECK_CALL(nfcp_test_blocked());
+    nfcp_test_prohibit_write = false;
+    PASS();
+}
+
+/* A link to a module output that has not resolved blocks as true does */
+TEST nfcp_test_prohibit_write_unresolved(
+    void)
+{
+    nfcp_test_nfcp.prohibit_write = NULL;
+    CHECK_CALL(nfcp_test_blocked());
+    nfcp_test_nfcp.prohibit_write = &nfcp_test_prohibit_write;
+    PASS();
+}
+
+/* False again, after true: SET writes; RESET restarts, in nfcp_test_reset_session() */
+TEST nfcp_test_prohibit_write_false(
+    void)
+{
+    uint32_t changes = param_get_change_count();
+
+    CHECK_CALL(nfcp_test_param_set(1, LK_TYPE_INT, 5, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_set(2, LK_TYPE_BOOL, 0, NFCP_STATUS_OK));
+    ASSERT_EQ(changes + 2, param_get_change_count());
+    PASS();
+}
+
+/*
+ * RESET after FILE and PARAM: the session path checks that the end of the session closes the open file, and the
+ * tests of the prohibit-write input work on the parameters of the last test of PARAM
+ */
 SUITE(nfcp_mgmt_reset)
 {
     RUN_TEST(nfcp_test_reset_no_session);
+    RUN_TEST(nfcp_test_prohibit_write_true);
+    RUN_TEST(nfcp_test_prohibit_write_unresolved);
+    RUN_TEST(nfcp_test_prohibit_write_false);
     RUN_TEST(nfcp_test_reset_session);
 }
 

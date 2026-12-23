@@ -201,6 +201,9 @@ static int nfcp_cls_param_set_build(
     if (nfcp_cls_param_pkt_set_req_unpack(&sreq, req, req_len) < 0) {
         return nfcp_cls_param_status(dst, NFCP_STATUS_INVALID);
     }
+    if (nfcp_write_prohibited(nfcp)) {
+        return nfcp_cls_param_status(dst, NFCP_STATUS_BLOCKED);
+    }
     param = nfcp_cls_param_find(sreq.name, sreq.name_len);
     if (param == NULL) {
         return nfcp_cls_param_status(dst, NFCP_STATUS_NOT_FOUND);

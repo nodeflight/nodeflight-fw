@@ -92,7 +92,7 @@ u32 = lambda v: struct.pack(">I", v)
 i32 = lambda v: struct.pack(">i", v)
 f32 = lambda v: struct.pack(">f", v)
 
-boot_chunk = b"per ser_usb usb_vcp\nmod - nfcp ser_usb\n"
+boot_chunk = b"per ser_usb usb_vcp\nvar nfcp_lock bool false\nmod - nfcp ser_usb @nfcp_lock\n"
 
 EXAMPLES = [
     ("session_req", "MGMT SESSION_ID request, seq 1, session 0x1234abcd",
@@ -131,11 +131,11 @@ EXAMPLES = [
      hdr(STATE, 3, 8, True) + u8(0) + u16(1) + u32(4000) + u32(1000) + u32(1012) + u32(37) + u32(52) + b"ctrl"),
     ("file_open_req", "FILE OPEN request, seq 9, read /int/boot.cfg",
      hdr(FILE, 2, 9) + u8(0) + b"/int/boot.cfg"),
-    ("file_open_resp", "FILE OPEN response: 39 bytes",
+    ("file_open_resp", "FILE OPEN response: 75 bytes",
      hdr(FILE, 2, 9, True) + u8(0) + u32(len(boot_chunk))),
     ("file_read_req", "FILE READ request, seq 10, offset 0, length 112",
      hdr(FILE, 3, 10) + u32(0) + u16(112)),
-    ("file_read_resp", "FILE READ response: 39 bytes, the end of the file",
+    ("file_read_resp", "FILE READ response: 75 bytes, the end of the file",
      hdr(FILE, 3, 10, True) + u8(0) + u32(zlib.crc32(boot_chunk)) + boot_chunk),
     ("file_write_req", "FILE WRITE request, seq 11, offset 0, data `sch ctrl 1\\n`",
      hdr(FILE, 4, 11) + u32(0) + u32(zlib.crc32(b"sch ctrl 1\n")) + b"sch ctrl 1\n"),
@@ -163,7 +163,7 @@ EXAMPLES = [
      hdr(MGMT, 4, 16, True) + u8(1)),
     ("file_checksum_req", "FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.cfg",
      hdr(FILE, 9, 17) + u32(0) + u32(65536) + b"/int/boot.cfg"),
-    ("file_checksum_resp", "FILE CHECKSUM response: 39 bytes covered, the whole file",
+    ("file_checksum_resp", "FILE CHECKSUM response: 75 bytes covered, the whole file",
      hdr(FILE, 9, 17, True) + u8(0) + u32(len(boot_chunk)) + u32(zlib.crc32(boot_chunk))),
 ]
 

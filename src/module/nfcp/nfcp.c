@@ -26,6 +26,7 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 #include "core/config.h"
+#include "core/link.h"
 #include "lib/hdlc.h"
 #include "integration/rtos.h"
 
@@ -89,6 +90,11 @@ int nfcp_init(
     nfcp_t *nfcp;
 
     nfcp = rtos_malloc(sizeof(nfcp_t));
+
+    /* Before the task starts, which reads it */
+    if (lk_request(args[NFCP_ARG_PROHIBIT_WRITE].name, LK_TYPE_BOOL, (void **) &nfcp->prohibit_write) < 0) {
+        return -1;
+    }
 
     nfcp->if_ser = IF_SERIAL(args[NFCP_ARG_SERIAL].iface);
 

@@ -6,4 +6,7 @@ module nfcp {
     arg serial kind=peripheral type=serial {
         doc "Serial port to the host, configured to 230400 baud where the port has a baud rate."
     }
+    arg prohibit_write kind=link type=bool {
+        doc "While true, PARAM SET gets BLOCKED and MGMT RESET gets result 2; read at each request. A link to a module output reads as true until it resolves at the end of the load."
+    }
 }

@@ -83,6 +83,12 @@ struct nfcp_s {
     rtos_task_t *task;
     rtos_tick_t session_end_time;
 
+    /*
+     * The prohibit-write input, a link: read at each request, as the configuration drives it in flight. NULL until a
+     * link to a module output resolves.
+     */
+    const bool *prohibit_write;
+
     /* Recursive sempaphore. Can be taken from the same task prior to transmission, to also guard tx_buffer */
     rtos_recursive_mutex_t *tx_mutex;
 
@@ -155,6 +161,18 @@ void nfcp_reset(
  */
 void nfcp_refresh_session(
     nfcp_t *nfcp);
+
+/**
+ * Returns true while the prohibit-write input blocks PARAM SET and MGMT RESET (specification section 6)
+ *
+ * An unresolved link blocks: a link to a module output resolves only at the end of the load, and does not resolve
+ * after a stop before that.
+ */
+static inline bool nfcp_write_prohibited(
+    const nfcp_t *nfcp)
+{
+    return nfcp->prohibit_write == NULL || *nfcp->prohibit_write;
+}
 
 /**
  * Writes the packet header to tx_buf
