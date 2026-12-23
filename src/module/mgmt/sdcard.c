@@ -33,11 +33,74 @@
 #include <stdbool.h>
 #define SDCARD_SPI_STARTUP_BAUD_RATE    1000000UL
 #define SDCARD_SPI_RUNNING_BAUD_RATE    20000000UL
-#define SDCARD_INIT_RETRIES             10
 
-#define SDCARD_TIMEOUT_ITERATIONS       50000
+/*
+ * Timeouts of the SanDisk microSD OEM Product Manual 2.0, 2.1.2 Table 3: ACMD41 to ready after power-up 1 s, block
+ * read 100 ms, block write 250 ms; SDXC allows 500 ms for a write (SD Physical Layer Specification 3.00, 4.6.2).
+ * The initialization tries again until its budget ends, for a card that starts slowly at power-up.
+ */
+#define SDCARD_INIT_BUDGET_MS           1000
+#define SDCARD_READ_TIMEOUT_MS          100
+#define SDCARD_WRITE_TIMEOUT_MS         500
+
+/* R1 follows a command within NCR, at most 8 bytes (SanDisk SD Card Product Manual v2.2, 5.24 Table 5-5) */
+#define SDCARD_NCR_MAX_BYTES            8
 
 #define SDCARD_REQUEST_QUEUE_LENGTH     4
+
+/* Notification of the calling task at the end of a job: bit 24, and the result in bits 25 to 31 */
+#define SDCARD_NOTIFY_MASK              0xff000000UL
+#define SDCARD_NOTIFY_DONE              0x01000000UL
+#define SDCARD_NOTIFY_RESULT_POS        25
+
+/* The only block length of SD card writes (SanDisk SD Card Product Manual v2.2, 5.1) */
+#define SDCARD_BLOCK_SIZE               512
+
+/*
+ * A reset of the MCU during a transfer leaves the card in it. After CMD17, the card sends the rest of the block and
+ * answers no command until its end (5.4). Deselected, the card releases DO and its transfer waits (5.23.2), so the
+ * remainder is clocked out selected: start token, block and CRC. A card that waits for the data of a write takes
+ * these bytes as the block and rejects it for its CRC.
+ */
+#define SDCARD_DRAIN_BYTES              (1 + SDCARD_BLOCK_SIZE + 2)
+
+/* CMD0 tries after the drain: the first R1 may still be a byte of the transfer */
+#define SDCARD_GO_IDLE_TRIES            4
+
+/* Command indexes (SanDisk SD Card Product Manual v2.2, 5.17) */
+#define SDCARD_CMD_GO_IDLE_STATE        0
+#define SDCARD_CMD_SEND_IF_COND         8
+#define SDCARD_CMD_SEND_CSD             9
+#define SDCARD_CMD_SEND_CID             10
+#define SDCARD_CMD_STOP_TRANSMISSION    12
+#define SDCARD_CMD_SEND_STATUS          13
+#define SDCARD_CMD_SET_BLOCKLEN         16
+#define SDCARD_CMD_READ_SINGLE_BLOCK    17
+#define SDCARD_CMD_WRITE_BLOCK          24
+#define SDCARD_CMD_WRITE_MULTIPLE_BLOCK 25
+#define SDCARD_CMD_APP_CMD              55
+#define SDCARD_CMD_READ_OCR             58
+#define SDCARD_ACMD_SD_SEND_OP_COND     41
+
+/* R1 bits (5.18.1) */
+#define SDCARD_R1_IDLE_STATE            0x01
+#define SDCARD_R1_ILLEGAL_COMMAND       0x04
+
+/* Data tokens (5.19) */
+#define SDCARD_TOKEN_START_BLOCK        0xfe
+#define SDCARD_TOKEN_START_BLOCK_MULTI  0xfc
+#define SDCARD_TOKEN_STOP_TRAN          0xfd
+
+/* Data response token xxx0sss1, sss = 010 for data accepted (5.18.6) */
+#define SDCARD_DATA_RESPONSE_MASK       0x1f
+#define SDCARD_DATA_RESPONSE_ACCEPTED   0x05
+
+/*
+ * CMD8 argument: 2.7-3.6 V and the check pattern 0xaa, echoed in R7. Bit 30 of the OCR: HCS in the ACMD41
+ * argument, CCS in the response to CMD58 (SD Physical Layer Specification 3.00, 4.3 and 5.1)
+ */
+#define SDCARD_IF_COND                  0x000001aaUL
+#define SDCARD_OCR_CCS                  0x40000000UL
 
 #define DEBUG_COMMANDS                  0
 #define DEBUG_CALLS                     0
@@ -72,6 +135,16 @@ typedef enum sdcard_job_id_s {
     SDCARD_JOB_ID_IOCTL
 } sdcard_job_id_t;
 
+/*
+ * Card of the last initialization. CCS in the OCR selects the address unit of the data commands: bytes on a
+ * standard capacity card, blocks on SDHC and SDXC (SD Physical Layer Specification 3.00, 4.3)
+ */
+typedef enum sdcard_type_s {
+    SDCARD_TYPE_NONE,
+    SDCARD_TYPE_BYTE_ADDRESS,
+    SDCARD_TYPE_BLOCK_ADDRESS
+} sdcard_type_t;
+
 struct sdcard_s {
     if_spi_t *if_spi;
     if_gpio_t *if_cs;
@@ -79,10 +152,9 @@ struct sdcard_s {
     rtos_task_t *task;
     rtos_queue_t *jobs;
 
-    bool card_available;
-    uint32_t reg_ocr;
+    sdcard_type_t type;
+    /* CSD of the card; read only while type is not SDCARD_TYPE_NONE */
     uint8_t reg_csd[16];
-    uint8_t reg_cid[16];
 };
 
 struct sdcard_job_s {
@@ -114,37 +186,77 @@ static void sdcard_spi_configure_running(
     sdcard_t *sdc);
 
 static uint8_t sdcard_crc7(
-    uint8_t *ptr,
+    const uint8_t *ptr,
     int len);
 
+static rtos_tick_t sdcard_deadline(
+    uint32_t ms);
+
+static bool sdcard_expired(
+    rtos_tick_t deadline);
+
 static uint8_t sdcard_wait_token(
-    sdcard_t *sdc);
+    sdcard_t *sdc,
+    rtos_tick_t deadline);
+
+static int sdcard_wait_ready(
+    sdcard_t *sdc,
+    rtos_tick_t deadline);
 
 static int sdcard_send_command(
     sdcard_t *sdc,
     uint8_t command,
-    uint32_t arg);
+    uint32_t arg,
+    rtos_tick_t deadline);
 
 static uint8_t sdcard_read_r1(
     sdcard_t *sdc);
 
-static uint8_t sdcard_read_r3(
+static uint8_t sdcard_command(
     sdcard_t *sdc,
-    uint32_t *var);
+    uint8_t command,
+    uint32_t arg,
+    rtos_tick_t deadline);
+
+static uint32_t sdcard_read_u32(
+    sdcard_t *sdc);
 
 static int sdcard_read_block(
     sdcard_t *sdc,
     uint8_t command,
     uint32_t arg,
-    uint8_t data_token,
     uint8_t *dst,
-    int size);
+    int size,
+    rtos_tick_t deadline);
+
+static int sdcard_write_data(
+    sdcard_t *sdc,
+    uint8_t token,
+    const uint8_t *src);
+
+static uint32_t sdcard_address(
+    const sdcard_t *sdc,
+    LBA_t sector);
+
+static DRESULT sdcard_write_blocks(
+    sdcard_t *sdc,
+    const uint8_t *buff,
+    LBA_t sector,
+    UINT count);
+
+static uint32_t sdcard_csd_bits(
+    const uint8_t *csd,
+    uint8_t msb,
+    uint8_t width);
+
+static DRESULT sdcard_ioctl(
+    sdcard_t *sdc,
+    BYTE cmd,
+    void *buff);
 
 static int sdcard_init_card(
-    sdcard_t *sdc);
-
-static void sdcard_disconnect(
-    sdcard_t *sdc);
+    sdcard_t *sdc,
+    rtos_tick_t deadline);
 
 static void sdcard_task(
     void *storage);
@@ -186,6 +298,7 @@ int sdcard_init(
     disk_access_t *dacc;
 
     sdc = rtos_malloc(sizeof(sdcard_t));
+    sdc->type = SDCARD_TYPE_NONE;
 
     sdc->if_spi = IF_SPI(args[SDCARD_ARG_SPI].iface);
     sdcard_spi_configure_statup(sdc);
@@ -235,7 +348,7 @@ void sdcard_spi_configure_running(
 }
 
 uint8_t sdcard_crc7(
-    uint8_t *ptr,
+    const uint8_t *ptr,
     int len)
 {
     uint16_t crc = 0;
@@ -254,35 +367,60 @@ uint8_t sdcard_crc7(
     return crc | 1;
 }
 
+rtos_tick_t sdcard_deadline(
+    uint32_t ms)
+{
+    /* One tick more: the current tick is partly over */
+    return rtos_tick_count() + rtos_ms_to_ticks(ms) + 1;
+}
+
+bool sdcard_expired(
+    rtos_tick_t deadline)
+{
+    /* The unsigned difference wraps: past the deadline it lies in the lower half of the range */
+    return (rtos_tick_t) (rtos_tick_count() - deadline) <= ((rtos_tick_t) -1) / 2;
+}
+
 uint8_t sdcard_wait_token(
-    sdcard_t *sdc)
+    sdcard_t *sdc,
+    rtos_tick_t deadline)
 {
     uint8_t rx;
-    int time_left = SDCARD_TIMEOUT_ITERATIONS;
     do {
         sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1);
-    } while(rx == 0xff && time_left--);
+    } while(rx == 0xff && !sdcard_expired(deadline));
     return rx;
+}
+
+int sdcard_wait_ready(
+    sdcard_t *sdc,
+    rtos_tick_t deadline)
+{
+    /* A busy card holds DO low (SanDisk SD Card Product Manual v2.2, 5.5) */
+    uint8_t rx;
+    for (;;) {
+        sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1);
+        if (rx == 0xff) {
+            return 0;
+        }
+        if (sdcard_expired(deadline)) {
+            return -1;
+        }
+    }
 }
 
 int sdcard_send_command(
     sdcard_t *sdc,
     uint8_t command,
-    uint32_t arg)
+    uint32_t arg,
+    rtos_tick_t deadline)
 {
     uint8_t buf[6];
 
-    int time_left = SDCARD_TIMEOUT_ITERATIONS;
-
     /* Wait until not busy, for all commands except GO_TO_IDLE */
-    if (command != 0) {
-        do {
-            sdc->if_spi->transfer(sdc->if_spi, NULL, buf, 1);
-            if (time_left-- == 0) {
-                D_COMMAND_PRINTLN("!cmd=%u: timeout", command);
-                return -1;
-            }
-        } while(buf[0] != 0xff);
+    if (command != SDCARD_CMD_GO_IDLE_STATE && sdcard_wait_ready(sdc, deadline) != 0) {
+        D_COMMAND_PRINTLN("!cmd=%u: timeout", command);
+        return -1;
     }
 
     /* Pack command and send */
@@ -312,55 +450,54 @@ uint8_t sdcard_read_r1(
     sdcard_t *sdc)
 {
     uint8_t r1;
-    int time_left = SDCARD_TIMEOUT_ITERATIONS;
+    int bytes_left = SDCARD_NCR_MAX_BYTES;
     do {
         sdc->if_spi->transfer(sdc->if_spi, NULL, &r1, 1);
-    } while((r1 & 0x80) != 0 && time_left--);
+    } while((r1 & 0x80) != 0 && --bytes_left > 0);
     return r1;
 }
 
-uint8_t sdcard_read_r3(
+uint8_t sdcard_command(
     sdcard_t *sdc,
-    uint32_t *var)
+    uint8_t command,
+    uint32_t arg,
+    rtos_tick_t deadline)
 {
-    uint8_t r1 = sdcard_read_r1(sdc);
-    uint8_t buf[4];
-    if ((r1 & 0x80) == 0) {
-        sdc->if_spi->transfer(sdc->if_spi, NULL, buf, 4);
-        *var = ((uint32_t) buf[0]) << 24
-            | ((uint32_t) buf[1]) << 16
-            | ((uint32_t) buf[2]) << 8
-            | ((uint32_t) buf[3]) << 0;
-    } else {
-        *var = 0;
+    if (0 != sdcard_send_command(sdc, command, arg, deadline)) {
+        return 0xff;
     }
-    return r1;
+    return sdcard_read_r1(sdc);
+}
+
+uint32_t sdcard_read_u32(
+    sdcard_t *sdc)
+{
+    uint8_t buf[4];
+    sdc->if_spi->transfer(sdc->if_spi, NULL, buf, 4);
+    return ((uint32_t) buf[0]) << 24
+        | ((uint32_t) buf[1]) << 16
+        | ((uint32_t) buf[2]) << 8
+        | ((uint32_t) buf[3]) << 0;
 }
 
 int sdcard_read_block(
     sdcard_t *sdc,
     uint8_t command,
     uint32_t arg,
-    uint8_t data_token,
     uint8_t *dst,
-    int size)
+    int size,
+    rtos_tick_t deadline)
 {
     uint8_t crc[2];
-    uint8_t r1;
     uint16_t exp_crc;
 
     sdc->if_cs->set_value(sdc->if_cs, false);
 
-    /* CMD=9 (SEND_CSD) */
-    if (0 != sdcard_send_command(sdc, command, arg)) {
-        goto error;
-    }
-    r1 = sdcard_read_r1(sdc);
-    if (r1 != 0x00) {
+    if (sdcard_command(sdc, command, arg, deadline) != 0x00) {
         goto error;
     }
 
-    if (sdcard_wait_token(sdc) != data_token) {
+    if (sdcard_wait_token(sdc, deadline) != SDCARD_TOKEN_START_BLOCK) {
         goto error;
     }
     sdc->if_spi->transfer(sdc->if_spi, NULL, dst, size);
@@ -378,124 +515,261 @@ error:
     return -1;
 }
 
+int sdcard_write_data(
+    sdcard_t *sdc,
+    uint8_t token,
+    const uint8_t *src)
+{
+    uint16_t crc = crc16(src, SDCARD_BLOCK_SIZE, 0, CRC16_POLY_CCITT);
+    /* NWR: at least one byte before the start token (SanDisk SD Card Product Manual v2.2, 5.24 Table 5-5) */
+    uint8_t buf[2] = {
+        0xff, token
+    };
+    uint8_t response;
+
+    sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2);
+    sdc->if_spi->transfer(sdc->if_spi, src, NULL, SDCARD_BLOCK_SIZE);
+    buf[0] = crc >> 8;
+    buf[1] = crc & 0xff;
+    sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2);
+
+    /* The data response token follows the CRC, then the card holds DO low while it programs (5.5, 5.18.6) */
+    sdc->if_spi->transfer(sdc->if_spi, NULL, &response, 1);
+    if ((response & SDCARD_DATA_RESPONSE_MASK) != SDCARD_DATA_RESPONSE_ACCEPTED) {
+        D_ERROR_PRINTLN("sdcard:! data response %02x", response);
+        return -1;
+    }
+    return sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+}
+
+uint32_t sdcard_address(
+    const sdcard_t *sdc,
+    LBA_t sector)
+{
+    if (sdc->type == SDCARD_TYPE_BLOCK_ADDRESS) {
+        return sector;
+    }
+    return sector * SDCARD_BLOCK_SIZE;
+}
+
+DRESULT sdcard_write_blocks(
+    sdcard_t *sdc,
+    const uint8_t *buff,
+    LBA_t sector,
+    UINT count)
+{
+    int res;
+    UINT i;
+    uint8_t status;
+    rtos_tick_t deadline = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
+
+    sdc->if_cs->set_value(sdc->if_cs, false);
+
+    if (count == 1) {
+        res = sdcard_command(sdc, SDCARD_CMD_WRITE_BLOCK, sdcard_address(sdc, sector), deadline) == 0x00 ? 0 : -1;
+        if (res == 0) {
+            res = sdcard_write_data(sdc, SDCARD_TOKEN_START_BLOCK, buff);
+        }
+    } else {
+        res = sdcard_command(sdc, SDCARD_CMD_WRITE_MULTIPLE_BLOCK, sdcard_address(sdc, sector), deadline) == 0x00 ? 0 : -1;
+        if (res == 0) {
+            for (i = 0; i < count && res == 0; i++) {
+                res = sdcard_write_data(sdc, SDCARD_TOKEN_START_BLOCK_MULTI, buff + SDCARD_BLOCK_SIZE * i);
+            }
+            if (res == 0) {
+                /* Stop Tran token, then NBR: up to one byte before the busy (5.19, 5.24 Table 5-5) */
+                uint8_t stop[2] = {
+                    SDCARD_TOKEN_STOP_TRAN, 0xff
+                };
+                sdc->if_spi->transfer(sdc->if_spi, stop, NULL, 2);
+                res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+            } else {
+                /* A rejected block in a multiple block write ends with CMD12 (5.18.6) */
+                deadline = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
+                sdcard_command(sdc, SDCARD_CMD_STOP_TRANSMISSION, 0, deadline);
+                sdcard_wait_ready(sdc, deadline);
+            }
+        }
+    }
+
+    /* Errors such as a write protect violation show only after programming, in the status (5.5) */
+    status = sdcard_command(sdc, SDCARD_CMD_SEND_STATUS, 0, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+    if (status == 0x00) {
+        sdc->if_spi->transfer(sdc->if_spi, NULL, &status, 1);
+    }
+
+    sdc->if_cs->set_value(sdc->if_cs, true);
+    return (res == 0 && status == 0x00) ? RES_OK : RES_ERROR;
+}
+
+uint32_t sdcard_csd_bits(
+    const uint8_t *csd,
+    uint8_t msb,
+    uint8_t width)
+{
+    /* Bit 127 of the CSD is the most significant bit of byte 0 */
+    uint32_t value = 0;
+    uint8_t i;
+    for (i = 0; i < width; i++) {
+        uint8_t bit = msb - i;
+        value = (value << 1) | ((csd[15 - bit / 8] >> (bit % 8)) & 1);
+    }
+    return value;
+}
+
+DRESULT sdcard_ioctl(
+    sdcard_t *sdc,
+    BYTE cmd,
+    void *buff)
+{
+    const uint8_t *csd = sdc->reg_csd;
+    int res;
+
+    if (sdc->type == SDCARD_TYPE_NONE) {
+        return RES_NOTRDY;
+    }
+
+    switch (cmd) {
+    case CTRL_SYNC:
+        /* Writes end after the busy of the card; this covers a card that still programs */
+        sdc->if_cs->set_value(sdc->if_cs, false);
+        res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+        sdc->if_cs->set_value(sdc->if_cs, true);
+        return res == 0 ? RES_OK : RES_ERROR;
+
+    case GET_SECTOR_COUNT:
+        if (sdcard_csd_bits(csd, 127, 2) == 1) {
+            /* CSD 2.0: C_SIZE [69:48] in units of 512 KiB (SD Physical Layer Specification 3.00, 5.3.3) */
+            *(LBA_t *) buff = (sdcard_csd_bits(csd, 69, 22) + 1) << 10;
+        } else {
+            /*
+             * CSD 1.0: (C_SIZE [73:62] + 1) * 2^(C_SIZE_MULT [49:47] + 2) blocks of 2^READ_BL_LEN [83:80] bytes
+             * (SanDisk SD Card Product Manual v2.2, 3.5.3)
+             */
+            *(LBA_t *) buff = (sdcard_csd_bits(csd, 73, 12) + 1)
+                << (sdcard_csd_bits(csd, 49, 3) + 2 + sdcard_csd_bits(csd, 83, 4) - 9);
+        }
+        return RES_OK;
+
+    case GET_BLOCK_SIZE:
+        /*
+         * Erase sector: SECTOR_SIZE [45:39] + 1 blocks of 2^WRITE_BL_LEN [25:22] bytes, in both CSD versions
+         * (SanDisk SD Card Product Manual v2.2, 3.5.3)
+         */
+        *(DWORD *) buff = (sdcard_csd_bits(csd, 45, 7) + 1) << (sdcard_csd_bits(csd, 25, 4) - 9);
+        return RES_OK;
+
+    default:
+        return RES_PARERR;
+    }
+}
+
 int sdcard_init_card(
-    sdcard_t *sdc)
+    sdcard_t *sdc,
+    rtos_tick_t deadline)
 {
     uint8_t r1;
-    uint32_t var;
+    uint8_t reg_cid[16];
+    uint32_t hcs;
+    sdcard_type_t type;
+    rtos_tick_t ready;
+    int tries = SDCARD_GO_IDLE_TRIES;
+
+    sdc->type = SDCARD_TYPE_NONE;
 
     /* Startup with >=74 clock pulses deselected */
     sdc->if_cs->set_value(sdc->if_cs, true);
     sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, 16);
     sdc->if_cs->set_value(sdc->if_cs, false);
 
-    /* Send CMD0 (GO_IDLE_STATE) - reset the SD card */
-    if (0 != sdcard_send_command(sdc, 0, 0)) {
-        goto error;
+    /*
+     * End a transfer that a reset interrupted, and the programming of a write. A card fresh from power-up is in SD bus
+     * mode and drives DO only after CMD0 (5.2), so a low DO is a busy card or an undriven line held low: the wait ends
+     * after the longest programming of a write, within the budget, and CMD0 follows either way
+     */
+    sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, SDCARD_DRAIN_BYTES);
+    ready = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
+    /* The wrapping comparison of sdcard_expired(): ready at or past the deadline */
+    if ((rtos_tick_t) (ready - deadline) <= ((rtos_tick_t) -1) / 2) {
+        ready = deadline;
     }
-    r1 = sdcard_read_r1(sdc);
-    if (r1 != 0x01) {
+    sdcard_wait_ready(sdc, ready);
+
+    /* CMD0 (GO_IDLE_STATE) resets the card */
+    while (sdcard_command(sdc, SDCARD_CMD_GO_IDLE_STATE, 0, deadline) != SDCARD_R1_IDLE_STATE) {
+        if (--tries == 0) {
+            goto error;
+        }
+    }
+
+    /* CMD8 is an illegal command for a card of version 1.x, which knows no HCS (Physical Layer 3.00, 4.3) */
+    r1 = sdcard_command(sdc, SDCARD_CMD_SEND_IF_COND, SDCARD_IF_COND, deadline);
+    if (r1 == SDCARD_R1_IDLE_STATE) {
+        if ((sdcard_read_u32(sdc) & 0xfff) != SDCARD_IF_COND) {
+            goto error;
+        }
+        hcs = SDCARD_OCR_CCS;
+    } else if (r1 == (SDCARD_R1_IDLE_STATE | SDCARD_R1_ILLEGAL_COMMAND)) {
+        hcs = 0;
+    } else {
         goto error;
     }
 
-    /* Send CMD=8 - illegal for SDC 1 and MMC */
-    if (0 != sdcard_send_command(sdc, 8, 0x000001aa)) {
-        goto error;
-    }
-    r1 = sdcard_read_r3(sdc, &var);
-    if (r1 != 0x01 || (var & 0x000001ff) != 0x000001aa) {
-        /* Only SDHC supported */
-        goto error;
-    }
-
-    /* ACMD=42 - Synchronize and negotiate operation voltage */
+    /* ACMD41 until the card leaves the idle state */
     do {
-        /* Send CMD=5 (APP_CMD) - Next command is app command */
-        if (0 != sdcard_send_command(sdc, 55, 0)) {
+        if ((sdcard_command(sdc, SDCARD_CMD_APP_CMD, 0, deadline) & ~SDCARD_R1_IDLE_STATE) != 0) {
             goto error;
         }
-        r1 = sdcard_read_r1(sdc);
-        if (r1 != 0x01) {
-            goto error;
-        }
-
-        /* Send ACMD=41 (APP_CMD) - Next command is app command */
-        if (0 != sdcard_send_command(sdc, 41, 0x40000000)) {
-            goto error;
-        }
-        r1 = sdcard_read_r1(sdc);
-        if (r1 != 0x01 && r1 != 0x00) {
+        r1 = sdcard_command(sdc, SDCARD_ACMD_SD_SEND_OP_COND, hcs, deadline);
+        if ((r1 & ~SDCARD_R1_IDLE_STATE) != 0 || (r1 != 0x00 && sdcard_expired(deadline))) {
             goto error;
         }
     } while(r1 != 0x00);
 
-    /* Finish by reading OCR register */
-
-    /* CMD=58 (READ_OCR) */
-    if (0 != sdcard_send_command(sdc, 58, 0)) {
+    if (sdcard_command(sdc, SDCARD_CMD_READ_OCR, 0, deadline) != 0x00) {
         goto error;
     }
-    r1 = sdcard_read_r3(sdc, &sdc->reg_ocr);
-    if (r1 != 0x00) {
-        goto error;
+    if ((sdcard_read_u32(sdc) & SDCARD_OCR_CCS) != 0) {
+        type = SDCARD_TYPE_BLOCK_ADDRESS;
+    } else {
+        /* A 2 GB card has a block length of 1024 bytes; writes need 512 (SanDisk v2.2, 4.4.1 and 4.4.4) */
+        type = SDCARD_TYPE_BYTE_ADDRESS;
+        if (sdcard_command(sdc, SDCARD_CMD_SET_BLOCKLEN, SDCARD_BLOCK_SIZE, deadline) != 0x00) {
+            goto error;
+        }
     }
 
     sdc->if_cs->set_value(sdc->if_cs, true);
 
-    /* Card operation complete, read card information */
-
-    /* Read CSD */
-    if (sdcard_read_block(sdc, 9, 0, 0xfe, sdc->reg_csd, 16) != 0) {
+    if (sdcard_read_block(sdc, SDCARD_CMD_SEND_CSD, 0, sdc->reg_csd, 16, deadline) != 0) {
         D_ERROR_PRINTLN("sdcard:! can't read CSD");
         goto error;
     }
 
-    /* Only allow high capacity cards (SDHC/SDXC), for now */
-    if ((sdc->reg_ocr & 0x40000000) == 0) {
-        D_ERROR_PRINTLN("sdcard:! OCR missing high capacity bit");
+    /* CSD versions 1.0 and 2.0, with block lengths of at least 512 bytes for the shifts of sdcard_ioctl() */
+    if (sdcard_csd_bits(sdc->reg_csd, 127, 2) > 1
+        || sdcard_csd_bits(sdc->reg_csd, 83, 4) < 9
+        || sdcard_csd_bits(sdc->reg_csd, 25, 4) < 9) {
+        D_ERROR_PRINTLN("sdcard:! invalid CSD");
         goto error;
     }
 
-    /* Only allow CSD version 2, which is SDHC/SDXC cards */
-    if ((sdc->reg_csd[0] & 0xc0) != 0x40) {
-        D_ERROR_PRINTLN("sdcard:! invalid CSD version %u", sdc->reg_csd[0] >> 6);
-        goto error;
-    }
-
-    /* Read CID */
-    if (sdcard_read_block(sdc, 10, 0, 0xfe, sdc->reg_cid, 16) != 0) {
+    if (sdcard_read_block(sdc, SDCARD_CMD_SEND_CID, 0, reg_cid, 16, deadline) != 0) {
         D_ERROR_PRINTLN("sdcard:! can't read CID");
         goto error;
     }
 
-    /* Verify CID CRC */
-    if (sdcard_crc7(sdc->reg_cid, 15) != sdc->reg_cid[15]) {
+    if (sdcard_crc7(reg_cid, 15) != reg_cid[15]) {
         D_ERROR_PRINTLN("sdcard:! invalid CID CRC");
         goto error;
     }
 
-    sdc->card_available = true;
+    sdc->type = type;
     return 0;
 
 error:
     sdc->if_cs->set_value(sdc->if_cs, true);
     return -1;
-}
-
-void sdcard_disconnect(
-    sdcard_t *sdc)
-{
-    int i;
-    sdc->card_available = false;
-
-    /* Clear card specific info */
-    sdc->reg_ocr = 0;
-    for (i = 0; i < 16; i++) {
-        sdc->reg_csd[i] = 0;
-    }
-    for (i = 0; i < 16; i++) {
-        sdc->reg_cid[i] = 0;
-    }
 }
 
 void sdcard_task(
@@ -511,42 +785,37 @@ void sdcard_task(
             switch (job.job_id) {
             case SDCARD_JOB_ID_INITIALIZE:
             {
-                int retries = SDCARD_INIT_RETRIES;
+                rtos_tick_t deadline = sdcard_deadline(SDCARD_INIT_BUDGET_MS);
                 sdcard_spi_configure_statup(sdc);
                 do {
-                    int res = sdcard_init_card(sdc);
-                    if (res < 0) {
-                        /* Error initialization */
-                        result = 1;
-                    } else {
-                        result = 0;
-                    }
-                } while(result != 0 && --retries);
+                    result = sdcard_init_card(sdc, deadline) == 0 ? 0 : 1;
+                } while(result != 0 && !sdcard_expired(deadline));
                 sdcard_spi_configure_running(sdc);
             }
             break;
 
             case SDCARD_JOB_ID_STATUS:
             {
-                result = sdc->card_available ? 0 : STA_NODISK;
+                /* FatFs initializes the disk again only on STA_NOINIT */
+                result = sdc->type != SDCARD_TYPE_NONE ? 0 : STA_NOINIT | STA_NODISK;
             }
             break;
 
             case SDCARD_JOB_ID_READ:
             {
-                int i;
-                if (!sdc->card_available) {
+                UINT i;
+                if (sdc->type == SDCARD_TYPE_NONE) {
                     result = RES_NOTRDY;
                 } else {
                     result = RES_OK;
                     for (i = 0; i < job.arg.read.count && result == RES_OK; i++) {
                         if (0 != sdcard_read_block(
                             sdc,
-                            17,
-                            job.arg.read.sector + i,
-                            0xfe,
-                            job.arg.read.buff + 512 * i,
-                            512)
+                            SDCARD_CMD_READ_SINGLE_BLOCK,
+                            sdcard_address(sdc, job.arg.read.sector + i),
+                            job.arg.read.buff + SDCARD_BLOCK_SIZE * i,
+                            SDCARD_BLOCK_SIZE,
+                            sdcard_deadline(SDCARD_READ_TIMEOUT_MS))
                         ) {
                             result = RES_ERROR;
                         }
@@ -557,39 +826,44 @@ void sdcard_task(
 
             case SDCARD_JOB_ID_WRITE:
             {
-                /* Not yet implemented */
-                result = RES_ERROR;
+                if (sdc->type == SDCARD_TYPE_NONE) {
+                    result = RES_NOTRDY;
+                } else {
+                    result = sdcard_write_blocks(sdc, job.arg.write.buff, job.arg.write.sector, job.arg.write.count);
+                }
             }
+            break;
 
             case SDCARD_JOB_ID_IOCTL:
             {
-                /* Not yet implemented */
-                result = RES_ERROR;
+                result = sdcard_ioctl(sdc, job.arg.ioctl.cmd, job.arg.ioctl.buff);
             }
             break;
             }
-            rtos_task_notify(job.calling_task, 0x01000000 | (((uint32_t) result) << 25));
+            rtos_task_notify(job.calling_task, SDCARD_NOTIFY_DONE | (((uint32_t) result) << SDCARD_NOTIFY_RESULT_POS));
         }
     }
-
-    (void) sdcard_disconnect;
 }
 
 uint8_t sdcard_dacc_exec_job(
     sdcard_t *sdc,
     sdcard_job_t *job)
 {
-    uint32_t notify_value;
+    uint32_t notify_value = 0;
     job->calling_task = rtos_task_current();
 
-    rtos_task_notify_clear(0xff000000);
-    if (rtos_queue_send(sdc->jobs, job, RTOS_WAIT_FOREVER)) {
-        rtos_task_notify_wait(0xff000000, &notify_value, RTOS_WAIT_FOREVER);
-        uint8_t result = notify_value >> 25;
-        return result;
-    } else {
+    rtos_task_notify_clear(SDCARD_NOTIFY_MASK);
+    if (!rtos_queue_send(sdc->jobs, job, RTOS_WAIT_FOREVER)) {
         return 0xff;
     }
+    /*
+     * Other notifications of the calling task, such as those of usb_vcp to nfcp, end a wait as well. Returning
+     * before the job ends lets the caller change a buffer that the job still reads or writes.
+     */
+    do {
+        rtos_task_notify_wait(SDCARD_NOTIFY_MASK, &notify_value, RTOS_WAIT_FOREVER);
+    } while ((notify_value & SDCARD_NOTIFY_DONE) == 0);
+    return notify_value >> SDCARD_NOTIFY_RESULT_POS;
 }
 
 DSTATUS sdcard_dacc_initialize(
@@ -602,7 +876,7 @@ DSTATUS sdcard_dacc_initialize(
     if (result == 0) {
         return 0;
     } else {
-        return STA_NODISK;
+        return STA_NOINIT | STA_NODISK;
     }
 }
 
@@ -616,7 +890,7 @@ DSTATUS sdcard_dacc_status(
     if (result != 0xff) {
         return result;
     } else {
-        return STA_NODISK;
+        return STA_NOINIT | STA_NODISK;
     }
 }
 
@@ -671,7 +945,7 @@ DRESULT sdcard_dacc_ioctl (
 {
     D_CALL_PRINTLN("sdcard_dacc_ioctl(%u, %p)", cmd, buff);
     uint8_t result = sdcard_dacc_exec_job((sdcard_t *) storage, &(sdcard_job_t) {
-        .job_id = SDCARD_JOB_ID_WRITE,
+        .job_id = SDCARD_JOB_ID_IOCTL,
         .arg.ioctl = {
             .cmd = cmd,
             .buff = buff

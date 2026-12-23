@@ -48,7 +48,7 @@ struct spi_if_s {
     if_spi_t header;
     spi_def_t def;
 
-    uint8_t *tx_ptr;
+    const uint8_t *tx_ptr;
     int tx_left;
 
     uint8_t *rx_ptr;

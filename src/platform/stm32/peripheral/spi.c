@@ -39,7 +39,7 @@ static int spi_configure(
 
 static void spi_transfer(
     if_spi_t *iface,
-    uint8_t *tx_buf,
+    const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length);
 
@@ -149,7 +149,7 @@ int spi_configure(
 
 void spi_transfer(
     if_spi_t *iface,
-    uint8_t *tx_buf,
+    const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length)
 {
