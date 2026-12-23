@@ -52,6 +52,7 @@
 
 #include "greatest.h"
 
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -408,6 +409,35 @@ static int nfcp_test_e26(
     return nfcp_test_file_status(buf, NFCP_CLS_FILE_OP_OPEN, 13, NFCP_STATUS_READ_ONLY);
 }
 
+static int nfcp_test_e31(
+    uint8_t *buf)
+{
+    return nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, false, 16);
+}
+
+static int nfcp_test_reset_resp(
+    uint8_t *buf,
+    uint8_t result)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, 16);
+    return len + nfcp_cls_mgmt_pkt_reset_resp_pack(&buf[len], NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
+        &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
+        .result = result
+    });
+}
+
+static int nfcp_test_e32(
+    uint8_t *buf)
+{
+    return nfcp_test_reset_resp(buf, NFCP_CLS_MGMT_RESET_RESTART);
+}
+
+static int nfcp_test_e33(
+    uint8_t *buf)
+{
+    return nfcp_test_reset_resp(buf, NFCP_CLS_MGMT_RESET_NO_SESSION);
+}
+
 static int nfcp_test_e34(
     uint8_t *buf)
 {
@@ -537,6 +567,9 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "67 e7 8d 7e",
      nfcp_test_e25},
     {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
+    {"E31", "02 04 10", "02 04 10 b0 95 7e", nfcp_test_e31},
+    {"E32", "03 04 10 00", "03 04 10 00 44 6f 7e", nfcp_test_e32},
+    {"E33", "03 04 10 01", "03 04 10 01 54 4e 7e", nfcp_test_e33},
     {"E34",
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
      "62 6f 6f 74 2e 63 66 67",
@@ -671,8 +704,26 @@ static int nfcp_test_tx_write(
     return bytes;
 }
 
+/*
+ * RESET drains the transmitter, then restarts the device. While nfcp_test_reset_armed, the drain jumps back to the
+ * test instead, so the restart is never reached.
+ */
+static jmp_buf nfcp_test_reset_jmp;
+static bool nfcp_test_reset_armed;
+
+static void nfcp_test_tx_wait_done(
+    if_serial_t *iface,
+    rtos_tick_t timeout)
+{
+    if (nfcp_test_reset_armed) {
+        nfcp_test_reset_armed = false;
+        longjmp(nfcp_test_reset_jmp, 1);
+    }
+}
+
 static if_serial_t nfcp_test_serial = {
-    .tx_write = nfcp_test_tx_write
+    .tx_write = nfcp_test_tx_write,
+    .tx_wait_done = nfcp_test_tx_wait_done
 };
 
 static nfcp_t nfcp_test_nfcp = {
@@ -1876,6 +1927,51 @@ TEST nfcp_test_file_session(
     PASS();
 }
 
+TEST nfcp_test_reset_no_session(
+    void)
+{
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E31")->packet, nfcp_test_example("E33")->packet));
+    /* A payload is ignored */
+    CHECK_CALL(nfcp_test_handle_hex("02 04 11 00", "03 04 11 01"));
+    PASS();
+}
+
+TEST nfcp_test_reset_session(
+    void)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    char expected[64];
+    int req_len = nfcp_test_hex(req, nfcp_test_example("E31")->packet);
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/r.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_OK));
+
+    if (setjmp(nfcp_test_reset_jmp) == 0) {
+        nfcp_test_reset_armed = true;
+        nfcp_test_call(req, req_len);
+        nfcp_test_reset_armed = false;
+        FAILm("No drain of the transmitter before the restart");
+    }
+
+    /* The response, then the abort sequence of the end of the session, before the drain */
+    snprintf(expected, sizeof(expected), "%s 7d 7e", nfcp_test_example("E32")->frame);
+    CHECK_CALL(nfcp_test_compare(expected, nfcp_test_sent, nfcp_test_sent_len));
+    ASSERT(!nfcp_cls_mgmt_has_session(&nfcp_test_nfcp));
+    /* The end of the session closed the open file, which wrote its data */
+    CHECK_CALL(nfcp_test_file_stat("/ext/r.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 3));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, "\0\0\0\0\0\x0a", 6, "", 0, NFCP_STATUS_NOT_OPEN));
+    PASS();
+}
+
+/* RESET after FILE: the session path checks that the end of the session closes the open file */
+SUITE(nfcp_mgmt_reset)
+{
+    RUN_TEST(nfcp_test_reset_no_session);
+    RUN_TEST(nfcp_test_reset_session);
+}
+
 /* In order: each test works on the files of the tests before */
 SUITE(nfcp_file)
 {
@@ -1990,6 +2086,7 @@ static void nfcp_test_task(
     RUN_SUITE(nfcp_identity);
     RUN_SUITE(nfcp_state);
     RUN_SUITE(nfcp_file);
+    RUN_SUITE(nfcp_mgmt_reset);
 
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

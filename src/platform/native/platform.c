@@ -33,6 +33,9 @@
 #include "task.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +44,10 @@
 #include <unistd.h>
 
 #define L1CONF_ENV "NODEFLIGHT_L1CONF"
+
+/* Room for the command line of platform_reset() */
+#define PLATFORM_CMDLINE_SIZE 4096
+#define PLATFORM_ARGS_MAX     64
 
 /* The internal disk, defined by native.ld. Read-only for the rest of the core */
 extern uint8_t __l1conf_start[];
@@ -119,6 +126,53 @@ uint8_t platform_get_chip_id(
     /* A process has no chip; the ID is empty, which NFCP STATE GET_CHIP_ID allows */
     *id = (const uint8_t *) "";
     return 0;
+}
+
+/**
+ * Executes the program again, with the arguments and the environment it was started with, in the same process
+ *
+ * The arguments come from /proc/self/cmdline, as main() of the native target takes none. Exits the process if it
+ * cannot execute.
+ */
+void platform_reset(
+    void)
+{
+    static char cmdline[PLATFORM_CMDLINE_SIZE];
+    static char *argv[PLATFORM_ARGS_MAX + 1];
+    sigset_t all;
+    ssize_t len = -1;
+    ssize_t i;
+    int argc = 0;
+    int fd;
+
+    fd = open("/proc/self/cmdline", O_RDONLY);
+    if (fd >= 0) {
+        len = read(fd, cmdline, sizeof(cmdline) - 1);
+        close(fd);
+    }
+    if (len <= 0) {
+        fprintf(stderr, "[io error]: Cannot read /proc/self/cmdline: %s\n", strerror(errno));
+        exit(EXIT_FAILURE);
+    }
+    /* Each argument ends with a 0x00 */
+    cmdline[len] = '\0';
+    for (i = 0; i < len && argc < PLATFORM_ARGS_MAX; i += (ssize_t) strlen(&cmdline[i]) + 1) {
+        argv[argc++] = &cmdline[i];
+    }
+    argv[argc] = NULL;
+
+    fflush(stdout);
+    fflush(stderr);
+    /*
+     * The tick of the POSIX port is SIGALRM, whose handler execv() resets to the default, which ends the process:
+     * blocked, a pending tick waits for the handler of the new program. The mask is inherited, and FreeRTOS sets its
+     * own at start.
+     */
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, NULL);
+    execv("/proc/self/exe", argv);
+    fprintf(stderr, "[os error]: Cannot execute /proc/self/exe: %s\n", strerror(errno));
+    exit(EXIT_FAILURE);
 }
 
 /**

@@ -25,6 +25,14 @@ field = [
     { name = "max_packet", bytes = 2, type = "uint" },
 ]
 
+# The response of RESET; the request is empty
+[struct.reset_resp]
+name = "nfcp_cls_mgmt_pkt_reset_resp"
+field = [
+    # NFCP_CLS_MGMT_RESET_*
+    { name = "result", bytes = 1, type = "uint" },
+]
+
 # The start of LOG_MESSAGE; the task name, a tab and the message follow it,
 # to the end of the packet
 [struct.log_message]

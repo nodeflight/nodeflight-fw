@@ -24,8 +24,12 @@
 #include "core/log.h"
 
 #include "integration/rtos.h"
+#include "platform/platform.h"
 
 #define NFCP_SESSION_ID_NONE       0x00000000
+
+/* Longest wait for the response of RESET to leave the transmitter */
+#define NFCP_CLS_MGMT_RESET_DRAIN_MS 100
 
 #define NFCP_CLS_MGMT_DEBUG        0
 
@@ -82,6 +86,14 @@ static nfcp_op_status_t nfcp_cls_op_invalid_operation(
     uint8_t *payload,
     int length);
 
+static nfcp_op_status_t nfcp_cls_op_reset(
+    nfcp_t *nfcp,
+    void *cls_storage,
+    bool is_call,
+    uint8_t seq_nr,
+    uint8_t *payload,
+    int length);
+
 static void nfcp_cls_mgmt_log_handler(
     rtos_task_t *task,
     rtos_tick_t tick,
@@ -104,6 +116,10 @@ const static nfcp_operation_t nfcp_cls_mgmt_ops[NFCP_CLS_MGMT_NUM_OPS] = {
     [NFCP_CLS_MGMT_OP_INVALID_OPERATION] = {
         .handler = nfcp_cls_op_invalid_operation,
         .handle_info = true
+    },
+    [NFCP_CLS_MGMT_OP_RESET] = {
+        .handler = nfcp_cls_op_reset,
+        .handle_call = true
     }
 };
 
@@ -225,6 +241,36 @@ nfcp_op_status_t nfcp_cls_op_invalid_operation(
     int length)
 {
     /* Nothing that can be done from FW point of view. Accept to not send a status back */
+    return NFCP_OP_STATUS_SUCCESS;
+}
+
+nfcp_op_status_t nfcp_cls_op_reset(
+    nfcp_t *nfcp,
+    void *cls_storage,
+    bool is_call,
+    uint8_t seq_nr,
+    uint8_t *payload,
+    int length)
+{
+    /* A payload is ignored, so that a later version can add fields */
+    uint8_t result = nfcp_cls_mgmt_has_session(nfcp) ? NFCP_CLS_MGMT_RESET_RESTART : NFCP_CLS_MGMT_RESET_NO_SESSION;
+
+    if (0 == nfcp_tx_take(nfcp)) {
+        int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);
+        len += nfcp_cls_mgmt_pkt_reset_resp_pack(&nfcp->tx_buffer[len], NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
+            &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
+            .result = result
+        });
+        nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
+        nfcp_tx_give(nfcp);
+    }
+
+    if (result == NFCP_CLS_MGMT_RESET_RESTART) {
+        /* The end of the session closes the open file, which writes its data to the volume, and sends the abort */
+        nfcp_reset(nfcp);
+        nfcp->if_ser->tx_wait_done(nfcp->if_ser, rtos_ms_to_ticks(NFCP_CLS_MGMT_RESET_DRAIN_MS));
+        platform_reset();
+    }
     return NFCP_OP_STATUS_SUCCESS;
 }
 

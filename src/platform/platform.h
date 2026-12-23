@@ -46,3 +46,9 @@ uint32_t platform_random_get(
  */
 uint8_t platform_get_chip_id(
     const uint8_t **id);
+
+/**
+ * Restarts the device as after power-on: the configuration loads again
+ */
+__attribute__((noreturn)) void platform_reset(
+    void);

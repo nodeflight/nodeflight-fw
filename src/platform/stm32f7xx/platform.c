@@ -119,3 +119,9 @@ uint8_t platform_get_chip_id(
     *id = (const uint8_t *) UID_BASE;
     return 12;
 }
+
+void platform_reset(
+    void)
+{
+    NVIC_SystemReset();
+}
