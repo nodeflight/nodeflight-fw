@@ -3,6 +3,7 @@
 # capabilities and management.
 lib.merge [
     lib.lang.c.mod { src = ["${cwd}/nfcp.c", "${cwd}/nfcp_cls_cap.c", "${cwd}/nfcp_cls_mgmt.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.kdl",]; },
     # Packet layouts, see the .toml files; strings at the end of a packet are
     # written by hand after the packed part
     lib.lang.sp.mod {

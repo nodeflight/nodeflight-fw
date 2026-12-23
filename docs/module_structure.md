@@ -334,6 +334,17 @@ link argument; `lk_request()` does that at connect time.
 `MD_OUTPUT_DECL(_name, _type)` lists outputs by position. A link names an
 output `<instance>.<_name>`.
 
+### Description
+
+Each C file with `MD_DECL` has a description `<file>.kdl` beside it, for
+host tooling: the arguments and outputs of each module type with names,
+kinds, types, quantities, ranges and documentation. It is not compiled into
+the firmware. The module's `.pbb` registers it with `lib.lang.moddesc.mod`,
+and the build fails when a module C file has no description, or when a
+description differs from `MD_DECL` in names, kinds, types, modes or counts.
+See [module_descriptions.md](module_descriptions.md), which also lists the
+steps to add a module.
+
 ### Init function
 
 ```c

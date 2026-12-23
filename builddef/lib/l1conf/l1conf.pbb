@@ -15,22 +15,22 @@
 #                       one write to the flash.
 #   l1conf.cmd_readelf  The readelf that reads the region, set by the target.
 #
+# The image also gets the directory `modules` with the module descriptions
+# of the target, `moddesc.dir` of the language moddesc. ninja cannot clean
+# a directory that a build declares as its output, so the build of moddesc
+# declares the files in it, and the image depends on those files and names
+# the directory to l1conf.sh, which copies it recursively.
+#
 # The hex file uses `outfmt.cmd_objcopy`. Nothing is built unless it is asked
 # for, as with outfmt.
-#
-# The module descriptions of the build go to /int/modules/ in a later step:
-# a field of their own, merged from the modules of src/, made into a
-# directory `modules` by a build, and added to `input` of `tmpl_img` after
-# `files`. l1conf.sh copies a directory recursively; ninja tracks the build
-# that makes it, not the files below it.
 let
     script = "${cwd}/l1conf.sh";
 
     tmpl_img = |self|
     let
         { cmd_readelf, files, outdir, ... } = self.l1conf;
-        rule = pb.rule (|{ input, output, readelf, ... }| {
-            command = [script, "image", readelf, output, input];
+        rule = pb.rule (|{ input, output, readelf, modules, ... }| {
+            command = [script, "image", readelf, output, input, modules];
             description = "IMG ${output}";
         });
     in
@@ -39,7 +39,8 @@ let
         input = [elf,] ++ files;
         output = outdir / "l1conf.img";
         readelf = cmd_readelf;
-        deps = [script,];
+        modules = self.moddesc.dir;
+        deps = [script,] ++ self.moddesc.out;
     };
 
     tmpl_hex = |self|

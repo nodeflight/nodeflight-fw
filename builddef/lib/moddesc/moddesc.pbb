@@ -1,0 +1,95 @@
+|{ cwd, pb, ... }|
+# The language `moddesc`: the module descriptions of a target, see
+# docs/module_descriptions.md. One KDL file beside each module C file,
+# registered by the .pbb of the module, so the gating of the module selects
+# its description too.
+#
+#   moddesc.src        Descriptions of modules that the native target builds:
+#                      compared with the declarations that `nodeflight
+#                      --modules` of the native build prints.
+#   moddesc.unchecked  Descriptions of modules that the native target does
+#                      not build. Parsed and paired with their C file, not
+#                      compared. The .pbb that lists one says why.
+#   moddesc.helper     The program of the native build, set by the build for
+#                      every target.
+#   moddesc.out        The descriptions, checked, copied to
+#                      `<config.outdir>/modules/`.
+#   moddesc.dir        That directory, for the image of the internal disk.
+#
+# The check (moddesc.py) also reads the C sources of the target (`c.src`):
+# each C file with MD_DECL needs its description beside it. The descriptions
+# are copied only when every check passes, so a failed check fails the
+# build. Each entry of src and unchecked is { name, path }: pb has no
+# basename, and the copies are named by `name`.
+let
+    script = "${cwd}/moddesc.py";
+
+    tmpl_check = |self|
+    let
+        { src, unchecked, dir, ... } = self.moddesc;
+        rule = pb.rule (|{ input, output, helper, outdir, flags, checked, unchecked, sources, ... }| {
+            command = [
+                "python3",
+                script,
+                "--helper",
+                helper,
+                "--outdir",
+                outdir,
+                flags,
+                "--checked",
+                checked,
+                "--unchecked",
+                unchecked,
+                "--sources",
+                sources,
+            ];
+            description = "MODDESC ${outdir}";
+        });
+        paths = |entries| [ |e| e.path for entries ];
+    in
+    |helper| rule {
+        input = [helper,] ++ paths src ++ paths unchecked ++ self.c.src;
+        output = [ |e| dir / e.name for (src ++ unchecked) ];
+        helper = helper;
+        outdir = self.config.outdir;
+        # The sources of the native target are those of the helper
+        flags = switch (self.config.arch == "native") {
+            true => ["--native",];
+            false => [];
+        };
+        checked = paths src;
+        unchecked = paths unchecked;
+        sources = self.c.src;
+        deps = [script,];
+    };
+in
+{
+    merge = {
+        src = |a b| a ++ b;
+        unchecked = |a b| a ++ b;
+        helper = |a b| b;
+        out = |a b| a ++ b;
+        dir = |a b| b;
+    };
+
+    base = |self| {
+        moddesc = {
+            src = [];
+            unchecked = [];
+            dir = self.config.outdir / "modules";
+            out = tmpl_check self self.moddesc.helper;
+        };
+    };
+
+    export = {
+        # The descriptions in the directory `dir`, by file name
+        mod = |{ dir, src ? [], unchecked ? [], ... } _| {
+            moddesc = {
+                src = [ |name| { name = name; path = dir / name; } for src ];
+                unchecked = [ |name| { name = name; path = dir / name; } for unchecked ];
+            };
+        };
+        # The native program that prints the module declarations
+        helper = |helper _| { moddesc = { helper = helper; }; };
+    };
+}

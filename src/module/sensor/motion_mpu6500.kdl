@@ -1,0 +1,39 @@
+// Module descriptions of motion_mpu6500.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module motion_mpu6500 {
+    doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g."
+    arg spi kind=peripheral type=spi {
+        doc "SPI bus of the sensor: 1 MHz while it starts, then up to 20 MHz."
+    }
+    arg cs kind=peripheral type=gpio {
+        doc "Chip select pin of the sensor, low while selected."
+    }
+    arg int kind=peripheral type=gpio {
+        doc "Interrupt pin of the sensor, active low."
+    }
+    arg schedule kind=scheduler dir=out {
+        doc "Schedule triggered after each sample. Nominal period 125 µs."
+    }
+    output gyro_x type=float quantity="angle/time" {
+        doc "Angular rate about the x axis of the sensor."
+    }
+    output gyro_y type=float quantity="angle/time" {
+        doc "Angular rate about the y axis of the sensor."
+    }
+    output gyro_z type=float quantity="angle/time" {
+        doc "Angular rate about the z axis of the sensor."
+    }
+    output accel_x type=float quantity="acceleration" {
+        doc "Acceleration along the x axis of the sensor, gravity included."
+    }
+    output accel_y type=float quantity="acceleration" {
+        doc "Acceleration along the y axis of the sensor, gravity included."
+    }
+    output accel_z type=float quantity="acceleration" {
+        doc "Acceleration along the z axis of the sensor, gravity included."
+    }
+    output temperature type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Raw die temperature reading divided by 32768. Not converted to °C."
+    }
+}

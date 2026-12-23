@@ -1,0 +1,15 @@
+// Module descriptions of sch_timer.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module sch_timer {
+    doc "Triggers a schedule at a fixed rate from a hardware timer."
+    arg timer kind=peripheral type=pwm {
+        doc "Timer that generates the rate, clocked at 1000 times frequency, with a period of 1000 ticks."
+    }
+    arg schedule kind=scheduler dir=out {
+        doc "Schedule triggered on each timer period."
+    }
+    arg frequency kind=const type=int quantity="1/time" min=1 {
+        doc "Rate of the schedule in Hz. Sets the nominal period of the schedule to 1/frequency."
+    }
+}

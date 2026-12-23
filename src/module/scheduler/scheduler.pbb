@@ -1,3 +1,6 @@
 |{ cwd, include, ... } { lib, ... }|
 # Sources of scheduling: decimation and timers.
-lib.lang.c.mod { src = ["${cwd}/sch_decim.c", "${cwd}/sch_timer.c",]; }
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/sch_decim.c", "${cwd}/sch_timer.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sch_decim.kdl", "sch_timer.kdl",]; },
+]

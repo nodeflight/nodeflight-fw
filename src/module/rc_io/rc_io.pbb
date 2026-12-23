@@ -1,3 +1,6 @@
 |{ cwd, include, ... } { lib, ... }|
 # Radio control input and output: the FPort receiver, and servos.
-lib.lang.c.mod { src = ["${cwd}/fport.c", "${cwd}/servo.c",]; }
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/fport.c", "${cwd}/servo.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["fport.kdl", "servo.kdl",]; },
+]

@@ -1,0 +1,79 @@
+// Module descriptions of arithmetic.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module add_f {
+    doc "Adds two float links on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the addition."
+    }
+    arg in_1 kind=link type=float quantity="x" {
+        doc "First term."
+    }
+    arg in_2 kind=link type=float quantity="x" {
+        doc "Second term."
+    }
+    output out type=float quantity="x" {
+        doc "in_1 + in_2, from the last run; 0 before the first."
+    }
+}
+
+module sub_f {
+    doc "Subtracts one float link from another on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the subtraction."
+    }
+    arg in_1 kind=link type=float quantity="x" {
+        doc "Minuend."
+    }
+    arg in_2 kind=link type=float quantity="x" {
+        doc "Subtrahend."
+    }
+    output out type=float quantity="x" {
+        doc "in_1 - in_2, from the last run; 0 before the first."
+    }
+}
+
+module mul_f {
+    doc "Multiplies two float links on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the multiplication."
+    }
+    arg in_1 kind=link type=float quantity="x" {
+        doc "First factor."
+    }
+    arg in_2 kind=link type=float quantity="y" {
+        doc "Second factor."
+    }
+    output out type=float quantity="x*y" {
+        doc "in_1 * in_2, from the last run; 0 before the first."
+    }
+}
+
+module div_f {
+    doc "Divides one float link by another on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the division."
+    }
+    arg in_1 kind=link type=float quantity="x" {
+        doc "Dividend."
+    }
+    arg in_2 kind=link type=float quantity="y" {
+        doc "Divisor. A divisor of 0 gives an infinity or NaN, as IEEE 754 defines."
+    }
+    output out type=float quantity="x/y" {
+        doc "in_1 / in_2, from the last run; 0 before the first."
+    }
+}
+
+module neg_f {
+    doc "Negates a float link on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the negation."
+    }
+    arg in_1 kind=link type=float quantity="x" {
+        doc "Value to negate."
+    }
+    output out type=float quantity="x" {
+        doc "-in_1, from the last run; 0 before the first."
+    }
+}

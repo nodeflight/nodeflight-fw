@@ -1,0 +1,12 @@
+// Module descriptions of sdcard.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module sdcard {
+    doc "SD card on SPI, mounted under the instance name, which is required: `mod ext sdcard ...` gives /ext. The card initializes on the first access, with up to 10 tries. Read only: writes and ioctl requests fail."
+    arg spi kind=peripheral type=spi {
+        doc "SPI bus of the card: 1 MHz while the card initializes, then up to 20 MHz."
+    }
+    arg cs kind=peripheral type=gpio {
+        doc "Chip select pin of the card, low while selected."
+    }
+}

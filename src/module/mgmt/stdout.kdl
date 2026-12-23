@@ -1,0 +1,9 @@
+// Module descriptions of stdout.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module stdout {
+    doc "Writes the log to a serial port, one line per message with time and task name. Messages before the first stdout instance are not shown."
+    arg serial kind=peripheral type=serial {
+        doc "Serial port of the log, configured to 1000000 baud. Lines are cut at 127 bytes."
+    }
+}

@@ -38,7 +38,7 @@ NodeFlight is built up of a set of main components:
 | Links      | lk    | Pointers from module inputs to module outputs, `<module>.<output>`    |                                     |
 | Config     | cf    | Loads the configuration files and reports rejected lines              |                                     |
 
-For the declaration macros and how the parts interact, see [Module structure](module_structure.md).
+For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and checked by the build against its declaration: see [Module descriptions](module_descriptions.md).
 
 ## Configuration
 

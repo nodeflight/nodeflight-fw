@@ -45,27 +45,36 @@
             src,
         ];
 
+        # The program of the native build, which prints the module declarations
+        # for the check of the module descriptions of every target
+        moddesc_helper = (lib.combine (firmware_mods "native")).common.out;
+
+        # The modules of a target, with what the module descriptions need
+        target_mods = |target| firmware_mods target ++ [lib.lang.moddesc.helper moddesc_helper,];
+
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
-        # `nodeflight.bin` and `nodeflight.hex` beside it. For the native target,
-        # the program `nodeflight` only: it runs on the build machine.
+        # `nodeflight.bin` and `nodeflight.hex` beside it, and the checked module
+        # descriptions in `modules/`. For the native target, the program
+        # `nodeflight` and the descriptions: it runs on the build machine.
         firmware = |target|
         let
-            app = lib.combine (firmware_mods target);
+            app = lib.combine (target_mods target);
         in
         switch (target == "native") {
-            true => app.common.out;
-            false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex;
+            true => app.common.out ++ app.moddesc.out;
+            false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.moddesc.out;
         };
 
         # The outputs of a deployment, in out/<name>/: `l1conf.img`, the image of
-        # its internal disk, and for an STM32 target `flash.hex`, the program
+        # its internal disk with the module descriptions of the target in
+        # `modules/`, and for an STM32 target `flash.hex`, the program
         # and the image to flash in one write. The firmware is combined again
         # with the files of the deployment; its builds are the same as those of
         # `firmware`, which pb writes once.
         deployment = |name|
         let
             { target, files, ... } = deployments.{name};
-            app = lib.combine (firmware_mods target ++ [
+            app = lib.combine (target_mods target ++ [
                 lib.lang.l1conf.mod {
                     files = files;
                     outdir = pb.lock (repo / "out" / name);

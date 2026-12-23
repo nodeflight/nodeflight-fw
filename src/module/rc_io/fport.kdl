@@ -1,0 +1,75 @@
+// Module descriptions of fport.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module fport {
+    doc "FrSky FPort receiver on an inverted half-duplex serial port at 115200 baud. Decodes control frames into 18 channels; no telemetry."
+    arg serial kind=peripheral type=serial {
+        doc "Serial port of the receiver."
+    }
+    arg schedule kind=scheduler dir=out optional=#true {
+        doc "Schedule triggered by each control frame, and every 50 ms without data. Nominal period 9 ms. `-` triggers nothing."
+    }
+    output ch1 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 1. Raw values 192 to 1792 map to -1 to 1; raw values outside give values outside."
+    }
+    output ch2 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 2, as ch1."
+    }
+    output ch3 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 3, as ch1."
+    }
+    output ch4 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 4, as ch1."
+    }
+    output ch5 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 5, as ch1."
+    }
+    output ch6 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 6, as ch1."
+    }
+    output ch7 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 7, as ch1."
+    }
+    output ch8 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 8, as ch1."
+    }
+    output ch9 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 9, as ch1."
+    }
+    output ch10 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 10, as ch1."
+    }
+    output ch11 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 11, as ch1."
+    }
+    output ch12 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 12, as ch1."
+    }
+    output ch13 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 13, as ch1."
+    }
+    output ch14 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 14, as ch1."
+    }
+    output ch15 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 15, as ch1."
+    }
+    output ch16 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 16, as ch1."
+    }
+    output ch17 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Digital channel 17 of the flags byte: -1 or 1."
+    }
+    output ch18 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Digital channel 18 of the flags byte: -1 or 1."
+    }
+    output rssi type=float quantity="1" min=0.0 max=255.0 {
+        doc "Received signal strength as the receiver reports it, 0 to 255."
+    }
+    output failsafe type=bool {
+        doc "Failsafe flag of the last control frame; true from start and after 50 ms without data."
+    }
+    output signal_loss type=bool {
+        doc "Frame lost flag of the last control frame; true from start and after 50 ms without data."
+    }
+}

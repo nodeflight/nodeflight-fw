@@ -36,15 +36,17 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
+`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file. The build checks each against the `MD_DECL` declarations that the native program prints with `out/native/nodeflight --modules`, and fails on a mismatch; the native target is built first for this. See [Module descriptions](module_descriptions.md).
+
 ### Deployments
 
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.cfg` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`.
 
 The default build writes to `out/<name>/`:
-- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target, as set by the linker script of the target.
+- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target, as set by the linker script of the target.
 - `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
 
-The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file rebuilds them.
+The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file or a module description rebuilds them.
 
 ### Packet definitions
 
@@ -66,6 +68,13 @@ To run the tests of the generator:
 python3 builddef/lib/structpack/structpack_tests.py
 ```
 
+### Module descriptions
+
+A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The format, the check and the registration are in [Module descriptions](module_descriptions.md). To run the tests of the parser and the check:
+```
+python3 builddef/lib/moddesc/moddesc_tests.py
+```
+
 To build a deployment and flash it using st-link, the program and the internal disk in one write:
 ```
 ./tools/deploy.sh deployments/nucleo-f722ze
@@ -83,3 +92,5 @@ To build and run it, with the internal disk of the deployment `deployments/nativ
 ```
 
 The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`.
+
+`out/native/nodeflight --modules` prints the module declarations of the build and exits, for the check of the module descriptions.

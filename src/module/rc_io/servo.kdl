@@ -1,0 +1,15 @@
+// Module descriptions of servo.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module servo {
+    doc "Drives a servo with 50 Hz PWM: pulses of 1 ms to 2 ms, 1.5 ms until the first run."
+    arg pwm_out kind=peripheral type=pwm {
+        doc "PWM output of the servo signal."
+    }
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that reads value; the pulse width changes from the next PWM period."
+    }
+    arg value kind=link type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Servo command: -1 gives 1 ms, 0 gives 1.5 ms, 1 gives 2 ms. Values outside -1 to 1 are clamped."
+    }
+}

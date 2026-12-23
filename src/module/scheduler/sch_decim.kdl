@@ -1,0 +1,18 @@
+// Module descriptions of sch_decim.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module sch_decim {
+    doc "Triggers a schedule on every n-th run of another schedule."
+    arg schedule_in kind=scheduler dir=in {
+        doc "Schedule whose runs are counted."
+    }
+    arg schedule_out kind=scheduler dir=out {
+        doc "Schedule triggered on every decimation_factor-th run of schedule_in."
+    }
+    arg decimation_factor kind=const type=int quantity="1" min=1 {
+        doc "Runs of schedule_in per run of schedule_out."
+    }
+    arg out_frequency kind=const type=int quantity="1/time" min=1 {
+        doc "Nominal rate of schedule_out in Hz, which sets its nominal period. Not derived from schedule_in: give the rate of schedule_in divided by decimation_factor."
+    }
+}

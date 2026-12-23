@@ -1,0 +1,15 @@
+// Module descriptions of calculus.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module int_f {
+    doc "Integrates a float link over time: adds in times the nominal period of the schedule on each run."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to integrate."
+    }
+    output out type=float quantity="x*time" {
+        doc "Sum of in * period over all runs, starting at 0. Never reset."
+    }
+}

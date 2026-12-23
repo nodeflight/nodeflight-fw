@@ -1,3 +1,6 @@
 |{ cwd, include, ... } { lib, ... }|
 # Arithmetic and calculus on links.
-lib.lang.c.mod { src = ["${cwd}/arithmetic.c", "${cwd}/calculus.c",]; }
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/arithmetic.c", "${cwd}/calculus.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.kdl", "calculus.kdl",]; },
+]

@@ -2,11 +2,13 @@
 # The native target: nodeflight as a process on the build machine, on the
 # POSIX port of FreeRTOS. The platform (the internal disk from an image file,
 # random numbers and time of the host), the configuration of FreeRTOS, the
-# serial port host_stdio on the standard output, and native.ld, an addition
-# to the default linker script of the host.
+# serial port host_stdio on the standard output, native.ld, an addition to
+# the default linker script of the host, and `nodeflight --modules`, which
+# prints the module declarations for the check of the module descriptions
+# (module_list.c).
 lib.merge [
     (lib.lang.c.mod {
-        src = ["${cwd}/host_stdio.c", "${cwd}/platform.c", "${cwd}/systime.c",];
+        src = ["${cwd}/host_stdio.c", "${cwd}/module_list.c", "${cwd}/platform.c", "${cwd}/systime.c",];
         inc = ["${cwd}",];
     }),
     (lib.lang.c.config {
