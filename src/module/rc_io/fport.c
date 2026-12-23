@@ -43,7 +43,7 @@
 #define FPORT_FLAG_FAILSAFE        0x08
 #define FPORT_FLAG_FRAME_LOST      0x04
 #define FPORT_FLAG_CH18            0x02
-#define FPORT_FLAG_CH17            0x04
+#define FPORT_FLAG_CH17            0x01
 
 #define FPORT_TIMEOUT_MS           50
 
