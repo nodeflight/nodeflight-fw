@@ -1,13 +1,15 @@
 |{ cwd, include, ... } { lib, ... }|
 # NFCP, the protocol to a host: the transport and its classes for
-# management, capabilities and state. The unit test (test/nfcp_test.c)
-# checks the example packets of docs/nfcp-specification.md and the handlers
-# of the class STATE.
+# management, capabilities, files and state. The unit test
+# (test/nfcp_test.c) checks the example packets of
+# docs/nfcp-specification.md, the handlers of the class STATE, and those of
+# FILE on a disk in RAM.
 lib.merge [
     lib.lang.c.mod {
         src = [
             "${cwd}/nfcp.c",
             "${cwd}/nfcp_cls_cap.c",
+            "${cwd}/nfcp_cls_file.c",
             "${cwd}/nfcp_cls_mgmt.c",
             "${cwd}/nfcp_cls_state.c",
             "${cwd}/nfcp_frame.c",
@@ -22,6 +24,7 @@ lib.merge [
         src = [
             "${cwd}/nfcp_pkt.toml",
             "${cwd}/nfcp_cls_cap_pkt.toml",
+            "${cwd}/nfcp_cls_file_pkt.toml",
             "${cwd}/nfcp_cls_mgmt_pkt.toml",
             "${cwd}/nfcp_cls_state_pkt.toml",
         ];

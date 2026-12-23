@@ -1,0 +1,133 @@
+# Payloads of the class FILE, see docs/nfcp-specification.md, section 7.3.
+# Every response starts with the status byte; a response other than OK is
+# the status byte alone. Paths are tails without a terminator.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# A response of the status byte alone: an error, or the reply of WRITE,
+# CLOSE, RENAME, REMOVE and MKDIR
+[struct.status]
+name = "nfcp_cls_file_pkt_status"
+field = [
+    # nfcp_status_t
+    { name = "status", bytes = 1, type = "uint" },
+]
+
+# The request of STAT, REMOVE and MKDIR
+[struct.path_req]
+name = "nfcp_cls_file_pkt_path_req"
+field = [
+    { name = "path", type = "str" },
+]
+
+# The response of STAT: the status and the entry
+[struct.stat_resp]
+name = "nfcp_cls_file_pkt_stat_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # NFCP_CLS_FILE_TYPE_*
+    { name = "type", bytes = 1, type = "uint" },
+    # NFCP_CLS_FILE_FLAG_*
+    { name = "flags", bytes = 1, type = "uint" },
+    # 0 for a directory
+    { name = "size", bytes = 4, type = "uint" },
+]
+
+# The request of LIST
+[struct.list_req]
+name = "nfcp_cls_file_pkt_list_req"
+field = [
+    { name = "index", bytes = 2, type = "uint" },
+    # The directory, or / for the volumes
+    { name = "path", type = "str" },
+]
+
+# The response of LIST: the status, the entry and the name
+[struct.list_resp]
+name = "nfcp_cls_file_pkt_list_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # NFCP_CLS_FILE_TYPE_*; NONE after the last entry
+    { name = "type", bytes = 1, type = "uint" },
+    { name = "flags", bytes = 1, type = "uint" },
+    { name = "size", bytes = 4, type = "uint" },
+    # Without the directory; empty after the last entry
+    { name = "name", type = "str" },
+]
+
+# The request of OPEN
+[struct.open_req]
+name = "nfcp_cls_file_pkt_open_req"
+field = [
+    # NFCP_CLS_FILE_MODE_*
+    { name = "mode", bytes = 1, type = "uint" },
+    { name = "path", type = "str" },
+]
+
+# The response of OPEN
+[struct.open_resp]
+name = "nfcp_cls_file_pkt_open_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # 0 in mode write
+    { name = "size", bytes = 4, type = "uint" },
+]
+
+# The request of READ
+[struct.read_req]
+name = "nfcp_cls_file_pkt_read_req"
+field = [
+    { name = "offset", bytes = 4, type = "uint" },
+    # Bytes to read at most
+    { name = "length", bytes = 2, type = "uint" },
+]
+
+# The response of READ
+[struct.read_resp]
+name = "nfcp_cls_file_pkt_read_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # CRC-32 of data
+    { name = "crc32", bytes = 4, type = "uint" },
+    { name = "data", type = "data" },
+]
+
+# The request of WRITE
+[struct.write_req]
+name = "nfcp_cls_file_pkt_write_req"
+field = [
+    { name = "offset", bytes = 4, type = "uint" },
+    # CRC-32 of data
+    { name = "crc32", bytes = 4, type = "uint" },
+    { name = "data", type = "data" },
+]
+
+# The request of RENAME
+[struct.rename_req]
+name = "nfcp_cls_file_pkt_rename_req"
+field = [
+    # NFCP_CLS_FILE_RENAME_*
+    { name = "flags", bytes = 1, type = "uint" },
+    # from, 0x00, to
+    { name = "paths", type = "str" },
+]
+
+# The request of CHECKSUM
+[struct.checksum_req]
+name = "nfcp_cls_file_pkt_checksum_req"
+field = [
+    { name = "offset", bytes = 4, type = "uint" },
+    # Bytes of the range at most
+    { name = "length", bytes = 4, type = "uint" },
+    { name = "path", type = "str" },
+]
+
+# The response of CHECKSUM
+[struct.checksum_resp]
+name = "nfcp_cls_file_pkt_checksum_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # Bytes from offset that crc32 covers
+    { name = "covered", bytes = 4, type = "uint" },
+    { name = "crc32", bytes = 4, type = "uint" },
+]

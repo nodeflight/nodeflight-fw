@@ -17,11 +17,12 @@
  */
 
 /*
- * Checks the example packets of classes MGMT, CAP and STATE in docs/nfcp-specification.md section 10 against the
- * packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
+ * Checks the example packets of classes MGMT, CAP, FILE and STATE in docs/nfcp-specification.md section 10 against
+ * the packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
  * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
- * keeps what it is given.
+ * keeps what it is given. The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable, as
+ * the SD card of the examples, and `int`, write-protected once it holds the boot.cfg of E21, as the internal disk.
  *
  * The tests run in a task of the RTOS, as the handlers do on a device: the mutexes of the scheduler and of the
  * transmission need a running scheduler. The schedules are never triggered, so their timing stays 0. The build ID
@@ -35,14 +36,19 @@
 #include "module/nfcp/nfcp_cls_mgmt_pkt.h"
 #include "module/nfcp/nfcp_cls_cap.h"
 #include "module/nfcp/nfcp_cls_cap_pkt.h"
+#include "module/nfcp/nfcp_cls_file.h"
+#include "module/nfcp/nfcp_cls_file_pkt.h"
 #include "module/nfcp/nfcp_cls_state.h"
 #include "module/nfcp/nfcp_cls_state_pkt.h"
 #include "module/nfcp/nfcp_identity.h"
+#include "core/disk_access.h"
 #include "core/identity.h"
 #include "core/scheduler.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
+
+#include "ff.h"
 
 #include "greatest.h"
 
@@ -282,6 +288,151 @@ static int nfcp_test_e17(
     });
 }
 
+/* The file of E21 */
+static const char nfcp_test_boot_cfg[] = "per ser_usb usb_vcp\nmod - nfcp ser_usb\n";
+#define NFCP_TEST_BOOT_CFG_CRC32 0x10341f9c
+
+/* The chunk of E22 */
+static const char nfcp_test_chunk[] = "sch ctrl 1\n";
+#define NFCP_TEST_CHUNK_CRC32    0xee903170
+
+static int nfcp_test_open_req(
+    uint8_t *buf,
+    uint8_t seq_nr,
+    uint8_t mode)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_OPEN, true, false, seq_nr);
+    return len + nfcp_cls_file_pkt_open_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_open_req_t) {
+        .mode = mode,
+        .path = "/int/boot.cfg",
+        .path_len = 13
+    });
+}
+
+static int nfcp_test_file_status(
+    uint8_t *buf,
+    uint8_t op,
+    uint8_t seq_nr,
+    nfcp_status_t status)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, op, true, true, seq_nr);
+    return len + nfcp_cls_file_pkt_status_pack(&buf[len], NFCP_CLS_FILE_PKT_STATUS_LEN,
+        &(const nfcp_cls_file_pkt_status_t) {
+        .status = status
+    });
+}
+
+static int nfcp_test_e18(
+    uint8_t *buf)
+{
+    return nfcp_test_open_req(buf, 9, NFCP_CLS_FILE_MODE_READ);
+}
+
+static int nfcp_test_e19(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_OPEN, true, true, 9);
+    return len + nfcp_cls_file_pkt_open_resp_pack(&buf[len], NFCP_CLS_FILE_PKT_OPEN_RESP_LEN,
+        &(const nfcp_cls_file_pkt_open_resp_t) {
+        .status = NFCP_STATUS_OK,
+        .size = sizeof(nfcp_test_boot_cfg) - 1
+    });
+}
+
+static int nfcp_test_e20(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_READ, true, false, 10);
+    return len + nfcp_cls_file_pkt_read_req_pack(&buf[len], NFCP_CLS_FILE_PKT_READ_REQ_LEN,
+        &(const nfcp_cls_file_pkt_read_req_t) {
+        .offset = 0,
+        .length = 112
+    });
+}
+
+static int nfcp_test_e21(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_READ, true, true, 10);
+    return len + nfcp_cls_file_pkt_read_resp_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_read_resp_t) {
+        .status = NFCP_STATUS_OK,
+        .crc32 = NFCP_TEST_BOOT_CFG_CRC32,
+        .data = (const uint8_t *) nfcp_test_boot_cfg,
+        .data_len = sizeof(nfcp_test_boot_cfg) - 1
+    });
+}
+
+static int nfcp_test_e22(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_WRITE, true, false, 11);
+    return len + nfcp_cls_file_pkt_write_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_write_req_t) {
+        .offset = 0,
+        .crc32 = NFCP_TEST_CHUNK_CRC32,
+        .data = (const uint8_t *) nfcp_test_chunk,
+        .data_len = sizeof(nfcp_test_chunk) - 1
+    });
+}
+
+static int nfcp_test_e23(
+    uint8_t *buf)
+{
+    return nfcp_test_file_status(buf, NFCP_CLS_FILE_OP_WRITE, 11, NFCP_STATUS_OK);
+}
+
+static int nfcp_test_e24(
+    uint8_t *buf)
+{
+    static const char paths[] = "/ext/nf/main.tmp\0/ext/nf/main.cfg";
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_RENAME, true, false, 12);
+    return len + nfcp_cls_file_pkt_rename_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_rename_req_t) {
+        .flags = NFCP_CLS_FILE_RENAME_REPLACE,
+        .paths = paths,
+        .paths_len = sizeof(paths) - 1
+    });
+}
+
+static int nfcp_test_e25(
+    uint8_t *buf)
+{
+    return nfcp_test_open_req(buf, 13, NFCP_CLS_FILE_MODE_WRITE);
+}
+
+static int nfcp_test_e26(
+    uint8_t *buf)
+{
+    return nfcp_test_file_status(buf, NFCP_CLS_FILE_OP_OPEN, 13, NFCP_STATUS_READ_ONLY);
+}
+
+static int nfcp_test_e34(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CHECKSUM, true, false, 17);
+    return len + nfcp_cls_file_pkt_checksum_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_checksum_req_t) {
+        .offset = 0,
+        .length = NFCP_CLS_FILE_CHECKSUM_MAX,
+        .path = "/int/boot.cfg",
+        .path_len = 13
+    });
+}
+
+static int nfcp_test_e35(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CHECKSUM, true, true, 17);
+    return len + nfcp_cls_file_pkt_checksum_resp_pack(&buf[len], NFCP_CLS_FILE_PKT_CHECKSUM_RESP_LEN,
+        &(const nfcp_cls_file_pkt_checksum_resp_t) {
+        .status = NFCP_STATUS_OK,
+        .covered = sizeof(nfcp_test_boot_cfg) - 1,
+        .crc32 = NFCP_TEST_BOOT_CFG_CRC32
+    });
+}
+
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
@@ -347,7 +498,69 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "03 f4 00 00 00 25 00 00 00 34 63 74 72 6c b1 f3\n"
      "7e",
      nfcp_test_e17},
+    {"E18",
+     "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66\n"
+     "67",
+     "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66\n"
+     "67 07 5e 7e",
+     nfcp_test_e18},
+    {"E19", "0b 02 09 00 00 00 00 27", "0b 02 09 00 00 00 00 27 aa 2b 7e", nfcp_test_e19},
+    {"E20", "0a 03 0a 00 00 00 00 00 70", "0a 03 0a 00 00 00 00 00 70 aa 34 7e", nfcp_test_e20},
+    {"E21",
+     "0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f\n"
+     "75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20\n"
+     "2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a",
+     "0b 03 0a 00 10 34 1f 9c 70 65 72 20 73 65 72 5f\n"
+     "75 73 62 20 75 73 62 5f 76 63 70 0a 6d 6f 64 20\n"
+     "2d 20 6e 66 63 70 20 73 65 72 5f 75 73 62 0a 73\n"
+     "72 7e",
+     nfcp_test_e21},
+    {"E22",
+     "0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63\n"
+     "74 72 6c 20 31 0a",
+     "0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63\n"
+     "74 72 6c 20 31 0a 9d 09 7e",
+     nfcp_test_e22},
+    {"E23", "0b 04 0b 00", "0b 04 0b 00 1e 25 7e", nfcp_test_e23},
+    {"E24",
+     "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
+     "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
+     "6e 2e 63 66 67",
+     "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
+     "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
+     "6e 2e 63 66 67 b3 86 7e",
+     nfcp_test_e24},
+    {"E25",
+     "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66\n"
+     "67",
+     "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66\n"
+     "67 e7 8d 7e",
+     nfcp_test_e25},
+    {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
+    {"E34",
+     "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
+     "62 6f 6f 74 2e 63 66 67",
+     "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
+     "62 6f 6f 74 2e 63 66 67 ab ef 7e",
+     nfcp_test_e34},
+    {"E35", "0b 09 11 00 00 00 00 27 10 34 1f 9c", "0b 09 11 00 00 00 00 27 10 34 1f 9c a3 f9 7e", nfcp_test_e35},
 };
+
+/**
+ * Returns the example of name, as "E18"
+ */
+static const nfcp_test_example_t *nfcp_test_example(
+    const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(nfcp_test_examples) / sizeof(nfcp_test_examples[0]); i++) {
+        if (strcmp(nfcp_test_examples[i].name, name) == 0) {
+            return &nfcp_test_examples[i];
+        }
+    }
+    return NULL;
+}
 
 TEST nfcp_test_crc_check_value(
     void)
@@ -467,7 +680,51 @@ static nfcp_t nfcp_test_nfcp = {
 };
 
 /**
- * Runs the handler of a request packet of class STATE, and unframes the packet it sends into sent
+ * Returns the class of the handlers under test of number cls, or NULL
+ */
+static const nfcp_cls_t *nfcp_test_class(
+    uint8_t cls)
+{
+    switch (cls) {
+    case NFCP_CLS_MGMT:
+        return &nfcp_cls_mgmt;
+    case NFCP_CLS_FILE:
+        return &nfcp_cls_file;
+    case NFCP_CLS_STATE:
+        return &nfcp_cls_state;
+    default:
+        return NULL;
+    }
+}
+
+/**
+ * Runs the handler of a request packet, with the storage of its class in nfcp_test_nfcp, and leaves what it sends,
+ * framed, in nfcp_test_sent
+ */
+static enum greatest_test_res nfcp_test_call(
+    const uint8_t *request,
+    int request_len)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    nfcp_pkt_hdr_call_t hdr;
+    const nfcp_cls_t *cls;
+
+    memcpy(req, request, (size_t) request_len);
+    ASSERT_GTE(nfcp_pkt_hdr_call_unpack(&hdr, req, request_len), 0);
+    cls = nfcp_test_class(hdr.cls);
+    ASSERT(cls != NULL);
+    ASSERT(hdr.is_call && !hdr.is_resp);
+    ASSERT_GT(cls->num_ops, hdr.op);
+
+    nfcp_test_sent_len = 0;
+    ASSERT_EQ(NFCP_OP_STATUS_SUCCESS, cls->ops[hdr.op].handler(&nfcp_test_nfcp,
+        nfcp_test_nfcp.class_storage[hdr.cls], true, hdr.seq_nr, &req[NFCP_PKT_HDR_CALL_LEN],
+        request_len - NFCP_PKT_HDR_CALL_LEN));
+    PASS();
+}
+
+/**
+ * Runs the handler of a request packet, and unframes the packet it sends into sent
  */
 static enum greatest_test_res nfcp_test_run(
     const uint8_t *request,
@@ -475,18 +732,7 @@ static enum greatest_test_res nfcp_test_run(
     uint8_t *sent,
     int *sent_len)
 {
-    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
-    nfcp_pkt_hdr_call_t hdr;
-
-    memcpy(req, request, (size_t) request_len);
-    ASSERT_GTE(nfcp_pkt_hdr_call_unpack(&hdr, req, request_len), 0);
-    ASSERT_EQ(NFCP_CLS_STATE, hdr.cls);
-    ASSERT(hdr.is_call && !hdr.is_resp);
-    ASSERT_GT(nfcp_cls_state.num_ops, hdr.op);
-
-    nfcp_test_sent_len = 0;
-    ASSERT_EQ(NFCP_OP_STATUS_SUCCESS, nfcp_cls_state.ops[hdr.op].handler(&nfcp_test_nfcp, NULL, true, hdr.seq_nr,
-        &req[NFCP_PKT_HDR_CALL_LEN], request_len - NFCP_PKT_HDR_CALL_LEN));
+    CHECK_CALL(nfcp_test_call(request, request_len));
 
     memcpy(sent, nfcp_test_sent, (size_t) nfcp_test_sent_len);
     *sent_len = nfcp_frame_decode(sent, nfcp_test_sent_len);
@@ -496,7 +742,7 @@ static enum greatest_test_res nfcp_test_run(
 }
 
 /**
- * Runs the handler of a request packet of class STATE, and compares the packet it sends with the expected one
+ * Runs the handler of a request packet, and compares the packet it sends with the expected one
  */
 static enum greatest_test_res nfcp_test_handle(
     const uint8_t *request,
@@ -887,6 +1133,770 @@ TEST nfcp_test_chip_id_stm32(
     PASS();
 }
 
+/* The disks of FILE in RAM, 256 KiB each */
+#define NFCP_TEST_DISK_SECTORS 512
+
+typedef struct {
+    uint8_t data[NFCP_TEST_DISK_SECTORS * FF_MAX_SS];
+    bool read_only;
+} nfcp_test_disk_t;
+
+static nfcp_test_disk_t nfcp_test_disk_ext;
+static nfcp_test_disk_t nfcp_test_disk_int;
+
+static DSTATUS nfcp_test_disk_status(
+    void *storage)
+{
+    return ((nfcp_test_disk_t *) storage)->read_only ? STA_PROTECT : 0;
+}
+
+static DRESULT nfcp_test_disk_read(
+    void *storage,
+    BYTE *buff,
+    LBA_t sector,
+    UINT count)
+{
+    nfcp_test_disk_t *disk = storage;
+
+    if (sector + count > NFCP_TEST_DISK_SECTORS) {
+        return RES_PARERR;
+    }
+    memcpy(buff, &disk->data[sector * FF_MAX_SS], count * FF_MAX_SS);
+    return RES_OK;
+}
+
+static DRESULT nfcp_test_disk_write(
+    void *storage,
+    const BYTE *buff,
+    LBA_t sector,
+    UINT count)
+{
+    nfcp_test_disk_t *disk = storage;
+
+    if (disk->read_only) {
+        return RES_WRPRT;
+    }
+    if (sector + count > NFCP_TEST_DISK_SECTORS) {
+        return RES_PARERR;
+    }
+    memcpy(&disk->data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
+    return RES_OK;
+}
+
+static DRESULT nfcp_test_disk_ioctl(
+    void *storage,
+    BYTE cmd,
+    void *buff)
+{
+    switch (cmd) {
+    case CTRL_SYNC:
+        return RES_OK;
+    case GET_SECTOR_COUNT:
+        *(LBA_t *) buff = NFCP_TEST_DISK_SECTORS;
+        return RES_OK;
+    case GET_BLOCK_SIZE:
+        *(DWORD *) buff = 1;
+        return RES_OK;
+    default:
+        return RES_PARERR;
+    }
+}
+
+static disk_access_t nfcp_test_dacc_ext = {
+    .name = "ext",
+    .initialize = nfcp_test_disk_status,
+    .status = nfcp_test_disk_status,
+    .read = nfcp_test_disk_read,
+    .write = nfcp_test_disk_write,
+    .ioctl = nfcp_test_disk_ioctl,
+    .storage = &nfcp_test_disk_ext
+};
+
+static disk_access_t nfcp_test_dacc_int = {
+    .name = "int",
+    .initialize = nfcp_test_disk_status,
+    .status = nfcp_test_disk_status,
+    .read = nfcp_test_disk_read,
+    .write = nfcp_test_disk_write,
+    .ioctl = nfcp_test_disk_ioctl,
+    .storage = &nfcp_test_disk_int
+};
+
+/**
+ * CRC-32/ISO-HDLC bit by bit, independent of lib/crc32.c
+ */
+static uint32_t nfcp_test_crc32(
+    const uint8_t *data,
+    size_t len)
+{
+    uint32_t crc = 0xffffffff;
+    size_t i;
+    int bit;
+
+    for (i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (bit = 0; bit < 8; bit++) {
+            crc = (crc & 1) ? (crc >> 1) ^ 0xedb88320 : crc >> 1;
+        }
+    }
+    return ~crc;
+}
+
+/* The last response to nfcp_test_file(): header and payload */
+static uint8_t nfcp_test_resp[NFCP_PACKET_BUFFER_SIZE];
+static int nfcp_test_resp_len;
+static uint8_t nfcp_test_seq;
+
+/* Fields of the response payload, after the status byte at offset 3 */
+#define NFCP_TEST_RESP_U8(_offset)  (nfcp_test_resp[NFCP_PKT_HDR_CALL_LEN + (_offset)])
+#define NFCP_TEST_RESP_U32(_offset) nfcp_test_get_u32(&nfcp_test_resp[NFCP_PKT_HDR_CALL_LEN + (_offset)])
+
+/**
+ * Sends a FILE request of op with the payload fixed, then tail, and checks the header and the status of the
+ * response, which stays in nfcp_test_resp
+ */
+static enum greatest_test_res nfcp_test_file(
+    uint8_t op,
+    const void *fixed,
+    int fixed_len,
+    const void *tail,
+    int tail_len,
+    nfcp_status_t status)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    int len = nfcp_set_header(req, NFCP_CLS_FILE, op, true, false, ++nfcp_test_seq);
+
+    memcpy(&req[len], fixed, (size_t) fixed_len);
+    len += fixed_len;
+    memcpy(&req[len], tail, (size_t) tail_len);
+    len += tail_len;
+    CHECK_CALL(nfcp_test_run(req, len, nfcp_test_resp, &nfcp_test_resp_len));
+    ASSERT_GTE(nfcp_test_resp_len, NFCP_PKT_HDR_CALL_LEN + 1);
+    ASSERT_EQ_FMT(req[0] | 1u, (unsigned) nfcp_test_resp[0], "0x%02x");
+    ASSERT_EQ(op, nfcp_test_resp[1]);
+    ASSERT_EQ(nfcp_test_seq, nfcp_test_resp[2]);
+    ASSERT_EQ_FMT((unsigned) status, (unsigned) NFCP_TEST_RESP_U8(0), "%u");
+    if (status != NFCP_STATUS_OK) {
+        ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + 1, nfcp_test_resp_len);
+    }
+    PASS();
+}
+
+/**
+ * nfcp_test_file() of a request of a path alone: STAT, REMOVE, MKDIR
+ */
+static enum greatest_test_res nfcp_test_file_path(
+    uint8_t op,
+    const char *path,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_file(op, "", 0, path, (int) strlen(path), status));
+    PASS();
+}
+
+/**
+ * nfcp_test_file() of a request of one byte, then a path: OPEN, RENAME
+ */
+static enum greatest_test_res nfcp_test_file_byte_path(
+    uint8_t op,
+    uint8_t byte,
+    const char *path,
+    int path_len,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_file(op, &byte, 1, path, path_len, status));
+    PASS();
+}
+
+static enum greatest_test_res nfcp_test_file_open(
+    uint8_t mode,
+    const char *path,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_file_byte_path(NFCP_CLS_FILE_OP_OPEN, mode, path, (int) strlen(path), status));
+    PASS();
+}
+
+/**
+ * RENAME of from to to
+ */
+static enum greatest_test_res nfcp_test_file_rename(
+    uint8_t flags,
+    const char *from,
+    const char *to,
+    nfcp_status_t status)
+{
+    char paths[2 * NFCP_CLS_FILE_PATH_MAX + 2];
+    int len = snprintf(paths, sizeof(paths), "%s%c%s", from, '\0', to);
+
+    CHECK_CALL(nfcp_test_file_byte_path(NFCP_CLS_FILE_OP_RENAME, flags, paths, len, status));
+    PASS();
+}
+
+static enum greatest_test_res nfcp_test_file_write(
+    uint32_t offset,
+    const void *data,
+    int len,
+    nfcp_status_t status)
+{
+    uint8_t fixed[8];
+
+    nfcp_test_u32(fixed, offset);
+    nfcp_test_u32(&fixed[4], nfcp_test_crc32(data, (size_t) len));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_WRITE, fixed, sizeof(fixed), data, len, status));
+    PASS();
+}
+
+/**
+ * READ of the open file; checks that the response holds expected_len bytes and their CRC-32, and copies them to data
+ */
+static enum greatest_test_res nfcp_test_file_read(
+    uint32_t offset,
+    uint16_t length,
+    uint8_t *data,
+    int expected_len)
+{
+    uint8_t fixed[6];
+    int len;
+
+    nfcp_test_u32(fixed, offset);
+    fixed[4] = (uint8_t) (length >> 8);
+    fixed[5] = (uint8_t) length;
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, fixed, sizeof(fixed), "", 0, NFCP_STATUS_OK));
+    len = nfcp_test_resp_len - NFCP_PKT_HDR_CALL_LEN - NFCP_CLS_FILE_PKT_READ_RESP_LEN;
+    ASSERT_EQ(expected_len, len);
+    memcpy(data, &nfcp_test_resp[NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_READ_RESP_LEN], (size_t) len);
+    ASSERT_EQ_FMT(nfcp_test_crc32(data, (size_t) len), NFCP_TEST_RESP_U32(1), "0x%08x");
+    PASS();
+}
+
+static enum greatest_test_res nfcp_test_file_close(
+    void)
+{
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CLOSE, "", 0, "", 0, NFCP_STATUS_OK));
+    PASS();
+}
+
+/**
+ * CHECKSUM of path; checks covered and the CRC-32 of expected, which holds covered bytes
+ */
+static enum greatest_test_res nfcp_test_file_checksum(
+    const char *path,
+    uint32_t offset,
+    uint32_t length,
+    const uint8_t *expected,
+    uint32_t covered)
+{
+    uint8_t fixed[8];
+
+    nfcp_test_u32(fixed, offset);
+    nfcp_test_u32(&fixed[4], length);
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, fixed, sizeof(fixed), path, (int) strlen(path),
+        NFCP_STATUS_OK));
+    ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_CHECKSUM_RESP_LEN, nfcp_test_resp_len);
+    ASSERT_EQ(covered, NFCP_TEST_RESP_U32(1));
+    /* The CRC-32 of 0 bytes is 0 */
+    ASSERT_EQ_FMT(nfcp_test_crc32(expected, covered), NFCP_TEST_RESP_U32(5), "0x%08x");
+    PASS();
+}
+
+/**
+ * STAT of path; checks the entry
+ */
+static enum greatest_test_res nfcp_test_file_stat(
+    const char *path,
+    uint8_t type,
+    uint8_t flags,
+    uint32_t size)
+{
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, path, NFCP_STATUS_OK));
+    ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_STAT_RESP_LEN, nfcp_test_resp_len);
+    ASSERT_EQ(type, NFCP_TEST_RESP_U8(1));
+    ASSERT_EQ_FMT(flags, NFCP_TEST_RESP_U8(2), "0x%02x");
+    ASSERT_EQ(size, NFCP_TEST_RESP_U32(3));
+    PASS();
+}
+
+/**
+ * LIST of entry index of path; checks the entry and its name
+ */
+static enum greatest_test_res nfcp_test_file_list(
+    const char *path,
+    uint16_t index,
+    uint8_t type,
+    uint8_t flags,
+    uint32_t size,
+    const char *name)
+{
+    uint8_t fixed[2] = {(uint8_t) (index >> 8), (uint8_t) index};
+    int name_len;
+
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, fixed, sizeof(fixed), path, (int) strlen(path),
+        NFCP_STATUS_OK));
+    name_len = nfcp_test_resp_len - NFCP_PKT_HDR_CALL_LEN - NFCP_CLS_FILE_PKT_LIST_RESP_LEN;
+    ASSERT_EQ(type, NFCP_TEST_RESP_U8(1));
+    ASSERT_EQ_FMT(flags, NFCP_TEST_RESP_U8(2), "0x%02x");
+    ASSERT_EQ(size, NFCP_TEST_RESP_U32(3));
+    ASSERT_EQ(strlen(name), (size_t) name_len);
+    ASSERT_MEM_EQ(name, &nfcp_test_resp[NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_LIST_RESP_LEN], (size_t) name_len);
+    PASS();
+}
+
+/**
+ * Writes a file through OPEN, WRITE and CLOSE, in chunks of the largest size
+ */
+static enum greatest_test_res nfcp_test_file_put(
+    const char *path,
+    const uint8_t *data,
+    uint32_t len)
+{
+    /* The maximum packet size minus 11 */
+    const uint32_t chunk = NFCP_MAX_PACKET_LENGTH - 11;
+    uint32_t offset;
+
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
+    ASSERT_EQ(0, NFCP_TEST_RESP_U32(1));
+    for (offset = 0; offset < len; offset += chunk) {
+        CHECK_CALL(nfcp_test_file_write(offset, &data[offset], (int) ((len - offset < chunk) ? len - offset : chunk),
+            NFCP_STATUS_OK));
+    }
+    CHECK_CALL(nfcp_test_file_close());
+    PASS();
+}
+
+/**
+ * Reads a file through OPEN, READ and CLOSE, and compares it with expected
+ */
+static enum greatest_test_res nfcp_test_file_get(
+    const char *path,
+    const uint8_t *expected,
+    uint32_t len)
+{
+    /* The maximum packet size minus 8 */
+    const uint32_t chunk = NFCP_MAX_PACKET_LENGTH - 8;
+    uint8_t data[NFCP_MAX_PACKET_LENGTH];
+    uint32_t offset;
+    uint32_t n;
+
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, path, NFCP_STATUS_OK));
+    ASSERT_EQ(len, NFCP_TEST_RESP_U32(1));
+    for (offset = 0; offset <= len; offset += chunk) {
+        n = (len - offset < chunk) ? len - offset : chunk;
+        /* A length above the chunk size gets the chunk size */
+        CHECK_CALL(nfcp_test_file_read(offset, 1000, data, (int) n));
+        ASSERT_MEM_EQ(&expected[offset], data, n);
+    }
+    CHECK_CALL(nfcp_test_file_close());
+    PASS();
+}
+
+/**
+ * Opens a session of id through MGMT SESSION_ID, or ends it with id 0
+ */
+static enum greatest_test_res nfcp_test_session(
+    uint32_t id)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+
+    CHECK_CALL(nfcp_test_call(req, nfcp_test_session_req(req, ++nfcp_test_seq, id)));
+    ASSERT_EQ(id != 0, nfcp_cls_mgmt_has_session(&nfcp_test_nfcp));
+    PASS();
+}
+
+/* A file of more than one CHECKSUM range */
+#define NFCP_TEST_BIG_LEN 70000
+static uint8_t nfcp_test_big[NFCP_TEST_BIG_LEN];
+
+TEST nfcp_test_file_format(
+    void)
+{
+    static BYTE work[FF_MAX_SS];
+    const MKFS_PARM parm = {
+        .fmt = FM_FAT
+    };
+    FIL fil;
+    UINT written;
+    uint32_t i;
+
+    disk_access_init();
+    ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_ext));
+    ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_int));
+    ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
+    ASSERT_EQ(FR_OK, f_mkfs("/int", &parm, work, sizeof(work)));
+    ASSERT_EQ(FR_OK, f_open(&fil, "/int/boot.cfg", FA_WRITE | FA_CREATE_NEW));
+    ASSERT_EQ(FR_OK, f_write(&fil, nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1, &written));
+    ASSERT_EQ(FR_OK, f_close(&fil));
+    nfcp_test_disk_int.read_only = true;
+
+    for (i = 0; i < NFCP_TEST_BIG_LEN; i++) {
+        nfcp_test_big[i] = (uint8_t) (i * 7 % 251);
+    }
+    /* The writes of FILE need a load that has ended */
+    nfcp_test_load();
+    identity_load_complete();
+    PASS();
+}
+
+/* The examples of the internal disk, on the handlers */
+TEST nfcp_test_file_examples_int(
+    void)
+{
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E18")->packet, nfcp_test_example("E19")->packet));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E20")->packet, nfcp_test_example("E21")->packet));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E25")->packet, nfcp_test_example("E26")->packet));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E34")->packet, nfcp_test_example("E35")->packet));
+    PASS();
+}
+
+/* The deployment of section 7.3, with E22 to E24 */
+TEST nfcp_test_file_deploy(
+    void)
+{
+    static const char old[] = "old\n";
+    static const char rest[] = "mod sch_timer ctrl 1000\n";
+    uint8_t data[NFCP_MAX_PACKET_LENGTH];
+    char expected[64];
+    int len = snprintf(expected, sizeof(expected), "%s%s", nfcp_test_chunk, rest);
+
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/nf", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/nf", NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_file_put("/ext/nf/main.cfg", (const uint8_t *) old, sizeof(old) - 1));
+
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/nf/main.tmp", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E22")->packet, nfcp_test_example("E23")->packet));
+    CHECK_CALL(nfcp_test_file_write(sizeof(nfcp_test_chunk) - 1, rest, sizeof(rest) - 1, NFCP_STATUS_OK));
+    /* Mode write allows READ before CLOSE */
+    CHECK_CALL(nfcp_test_file_read(0, 112, data, len));
+    ASSERT_MEM_EQ(expected, data, (size_t) len);
+    CHECK_CALL(nfcp_test_file_close());
+
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/nf/main.tmp", "/ext/nf/main.cfg", NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 00"));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/nf/main.tmp", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_stat("/ext/nf/main.cfg", NFCP_CLS_FILE_TYPE_FILE, 0, (uint32_t) len));
+    /* Repeated, without the stored reply: from is gone, and to stays */
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 02"));
+    CHECK_CALL(nfcp_test_file_get("/ext/nf/main.cfg", (const uint8_t *) expected, (uint32_t) len));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/nf/main.cfg", 0, NFCP_CLS_FILE_CHECKSUM_MAX,
+        (const uint8_t *) expected, (uint32_t) len));
+    PASS();
+}
+
+TEST nfcp_test_file_checksum_ranges(
+    void)
+{
+    CHECK_CALL(nfcp_test_file_put("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
+    CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 0, 0xffffffff, nfcp_test_big, NFCP_CLS_FILE_CHECKSUM_MAX));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", NFCP_CLS_FILE_CHECKSUM_MAX, 0xffffffff,
+        &nfcp_test_big[NFCP_CLS_FILE_CHECKSUM_MAX], NFCP_TEST_BIG_LEN - NFCP_CLS_FILE_CHECKSUM_MAX));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", NFCP_TEST_BIG_LEN, 0xffffffff, NULL, 0));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 0xffffffff, 10, NULL, 0));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 1, 10, &nfcp_test_big[1], 10));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 5, 0, NULL, 0));
+    PASS();
+}
+
+TEST nfcp_test_file_list_dirs(
+    void)
+{
+    static char long_name[160];
+    static char path[200];
+    FIL fil;
+
+    /* The volumes, in the order of registration */
+    CHECK_CALL(nfcp_test_file_list("/", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "ext"));
+    CHECK_CALL(nfcp_test_file_list("/", 1, NFCP_CLS_FILE_TYPE_DIR, NFCP_CLS_FILE_FLAG_READ_ONLY, 0, "int"));
+    CHECK_CALL(nfcp_test_file_list("/", 2, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
+    CHECK_CALL(nfcp_test_file_list("/", 300, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
+
+    /* In the order of creation; a lower index reads from the start again, a higher one continues */
+    CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
+    CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
+    CHECK_CALL(nfcp_test_file_list("/ext", 2, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
+    CHECK_CALL(nfcp_test_file_list("/ext", 3, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
+    CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
+    CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
+    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.cfg"));
+    CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
+    CHECK_CALL(nfcp_test_file_list("/ext/nf", 1, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
+    CHECK_CALL(nfcp_test_file_list("/int", 0, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
+        sizeof(nfcp_test_boot_cfg) - 1, "boot.cfg"));
+    /* Names compare without case within a volume */
+    CHECK_CALL(nfcp_test_file_list("/ext/NF", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.cfg"));
+
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/ext/big.bin", 12, NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/ext/none", 9, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/sd", 3, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/ext/", 5, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0", 1, "", 0, NFCP_STATUS_INVALID));
+
+    /*
+     * Names longer than the 118 bytes of a LIST response, made with FatFs, as a path of FILE has at most 60 bytes.
+     * The second has a 2-byte character at bytes 117 and 118: cut before it.
+     */
+    ASSERT_EQ(FR_OK, f_mkdir("/ext/long"));
+    memset(long_name, 'a', 118);
+    long_name[118] = '\0';
+    snprintf(path, sizeof(path), "/ext/long/%s", long_name);
+    ASSERT_EQ(FR_OK, f_open(&fil, path, FA_WRITE | FA_CREATE_NEW));
+    ASSERT_EQ(FR_OK, f_close(&fil));
+    memcpy(&long_name[117], "\xc3\xa9", 2);
+    memset(&long_name[119], 'b', 20);
+    long_name[139] = '\0';
+    snprintf(path, sizeof(path), "/ext/long/%s", long_name);
+    ASSERT_EQ(FR_OK, f_open(&fil, path, FA_WRITE | FA_CREATE_NEW));
+    ASSERT_EQ(FR_OK, f_close(&fil));
+
+    memset(long_name, 'a', 118);
+    long_name[118] = '\0';
+    CHECK_CALL(nfcp_test_file_list("/ext/long", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 0, long_name));
+    ASSERT_EQ(NFCP_MAX_PACKET_LENGTH, nfcp_test_resp_len);
+    long_name[117] = '\0';
+    CHECK_CALL(nfcp_test_file_list("/ext/long", 1, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_NAME_CUT, 0,
+        long_name));
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *path;
+    /* 0: strlen(path) */
+    int len;
+    nfcp_status_t status;
+} nfcp_test_path_t;
+
+/* STAT of paths that break a rule, or name what does not exist */
+static const nfcp_test_path_t nfcp_test_paths[] = {
+    {"empty", "", 0, NFCP_STATUS_INVALID},
+    {"root", "/", 0, NFCP_STATUS_INVALID},
+    {"relative", "ext/nf", 0, NFCP_STATUS_INVALID},
+    {"trailing_slash", "/ext/nf/", 0, NFCP_STATUS_INVALID},
+    {"empty_component", "/ext//nf", 0, NFCP_STATUS_INVALID},
+    {"dot", "/ext/./nf", 0, NFCP_STATUS_INVALID},
+    {"dotdot", "/ext/nf/..", 0, NFCP_STATUS_INVALID},
+    {"backslash", "/ext/nf\\main.cfg", 0, NFCP_STATUS_INVALID},
+    {"nul", "/ext/n\0f", 8, NFCP_STATUS_INVALID},
+    {"61_bytes", "/ext/12345678901234567890123456789012345678901234567890123456", 0, NFCP_STATUS_INVALID},
+    {"60_bytes", "/ext/1234567890123456789012345678901234567890123456789012345", 0, NFCP_STATUS_NOT_FOUND},
+    {"dot_name", "/ext/.nf", 0, NFCP_STATUS_NOT_FOUND},
+    {"volume_case", "/EXT/nf", 0, NFCP_STATUS_NOT_FOUND},
+    {"unknown_volume", "/sd/nf", 0, NFCP_STATUS_NOT_FOUND},
+    {"no_dir", "/ext/none/main.cfg", 0, NFCP_STATUS_NOT_FOUND},
+};
+
+TEST nfcp_test_file_stat_path(
+    const nfcp_test_path_t *test)
+{
+    int len = (test->len != 0) ? test->len : (int) strlen(test->path);
+
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_STAT, "", 0, test->path, len, test->status));
+    PASS();
+}
+
+TEST nfcp_test_file_stat_entries(
+    void)
+{
+    CHECK_CALL(nfcp_test_file_stat("/ext", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
+    CHECK_CALL(nfcp_test_file_stat("/int", NFCP_CLS_FILE_TYPE_DIR, NFCP_CLS_FILE_FLAG_READ_ONLY, 0));
+    CHECK_CALL(nfcp_test_file_stat("/ext/nf", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
+    CHECK_CALL(nfcp_test_file_stat("/ext/NF/MAIN.CFG", NFCP_CLS_FILE_TYPE_FILE, 0, 35));
+    CHECK_CALL(nfcp_test_file_stat("/int/boot.cfg", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
+        sizeof(nfcp_test_boot_cfg) - 1));
+    PASS();
+}
+
+TEST nfcp_test_file_errors(
+    void)
+{
+    static const uint8_t read_req[6] = {0, 0, 0, 0, 0, 10};
+    static const uint8_t write_bad_crc[8] = {0, 0, 0, 0, 0x12, 0x34, 0x56, 0x78};
+    uint8_t data[NFCP_MAX_PACKET_LENGTH];
+
+    /* No open file */
+    CHECK_CALL(nfcp_test_file_close());
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, read_req, sizeof(read_req), "", 0, NFCP_STATUS_NOT_OPEN));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_NOT_OPEN));
+
+    /* Malformed */
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, read_req, 5, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, read_req, 6, "x", 1, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_WRITE, write_bad_crc, 8, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_WRITE, write_bad_crc, 7, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CLOSE, "", 0, "x", 1, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_OPEN, "", 0, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_open(2, "/ext/w.bin", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, write_bad_crc, 7, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_RENAME, "", 0, "", 0, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_rename(2, "/ext/nf/main.cfg", "/ext/nf/x.cfg", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_byte_path(NFCP_CLS_FILE_OP_RENAME, 0, "/ext/nf/main.cfg", 16, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/a/../b", NFCP_STATUS_INVALID));
+
+    /* Directories where a file is needed */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/nf", NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/nf", NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext", NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, write_bad_crc, 8, "/ext/nf", 7, NFCP_STATUS_DENIED));
+
+    /* What does not exist */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/none", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/none/w.bin", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, write_bad_crc, 8, "/ext/none", 9, NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/none/d", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/none", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/none", "/ext/w.bin", NFCP_STATUS_NOT_FOUND));
+
+    /* Writes: the CRC first, then the mode, then the offset; never a gap */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/w.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_WRITE, write_bad_crc, 8, "abc", 3, NFCP_STATUS_CHECKSUM));
+    CHECK_CALL(nfcp_test_file_read(0, 10, data, 0));
+    CHECK_CALL(nfcp_test_file_write(1, "abc", 3, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(3, "de", 2, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(1, "X", 1, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(6, "f", 1, NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_test_file_read(0, 10, data, 5));
+    ASSERT_MEM_EQ("aXcde", data, 5);
+    /* At and after the end: 0 bytes, and the file does not grow */
+    CHECK_CALL(nfcp_test_file_read(5, 10, data, 0));
+    CHECK_CALL(nfcp_test_file_read(1000, 10, data, 0));
+    CHECK_CALL(nfcp_test_file_read(3, 0, data, 0));
+
+    /* An open file blocks RENAME and REMOVE */
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/w.bin", "/ext/w2.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/w.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_close());
+    CHECK_CALL(nfcp_test_file_stat("/ext/w.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 5));
+
+    /* Mode read */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/w.bin", NFCP_STATUS_OK));
+    ASSERT_EQ(5, NFCP_TEST_RESP_U32(1));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_close());
+
+    /* RENAME */
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/w.bin", "/int/w.bin", NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/w.bin", "/ext/none/w.bin", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/w.bin", "/ext/nf", NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/w.bin", "/ext/nf", NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_file_stat("/ext/nf", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
+    /* Onto itself, in other case: renamed, not removed */
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/w.bin", "/ext/W.BIN", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_stat("/ext/w.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 5));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/w.bin", "/ext/w2.bin", NFCP_STATUS_OK));
+
+    /* REMOVE and MKDIR */
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/nf", NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/w2.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/w2.bin", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/d", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/d", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/d", NFCP_STATUS_NOT_FOUND));
+    PASS();
+}
+
+TEST nfcp_test_file_read_only(
+    void)
+{
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/int/new.cfg", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/int/d", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/int/boot.cfg", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_rename(0, "/int/boot.cfg", "/int/b.cfg", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/int/none", "/int/boot.cfg",
+        NFCP_STATUS_READ_ONLY));
+    /* A file of a read-only volume opens in mode read only */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/int/boot.cfg", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_DENIED));
+    CHECK_CALL(nfcp_test_file_close());
+    CHECK_CALL(nfcp_test_file_get("/int/boot.cfg", (const uint8_t *) nfcp_test_boot_cfg,
+        sizeof(nfcp_test_boot_cfg) - 1));
+    PASS();
+}
+
+TEST nfcp_test_file_busy(
+    void)
+{
+    /* A load that runs blocks the writes, and nothing else */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/b.bin", NFCP_STATUS_OK));
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_close());
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/b.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/d", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/b.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/b.bin", "/ext/c.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_stat("/ext/b.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 0));
+    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.cfg"));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 1, 10, &nfcp_test_big[1], 10));
+    CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
+    identity_load_complete();
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/b.bin", NFCP_STATUS_OK));
+    PASS();
+}
+
+TEST nfcp_test_file_session(
+    void)
+{
+    uint8_t data[NFCP_MAX_PACKET_LENGTH];
+
+    /* OPEN closes the open file first, which writes its data */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/s.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "xy", 2, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/big.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_stat("/ext/s.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 2));
+
+    /* CHECKSUM leaves the open file as it is, also for the same file */
+    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 100, 50, &nfcp_test_big[100], 50));
+    CHECK_CALL(nfcp_test_file_read(10, 10, data, 10));
+    ASSERT_MEM_EQ(&nfcp_test_big[10], data, 10);
+
+    /* An OPEN that fails leaves no file open */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/none", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, "\0\0\0\0\0\x0a", 6, "", 0, NFCP_STATUS_NOT_OPEN));
+
+    /* Data written to the open file counts for CHECKSUM from CLOSE on */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/s.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "hello", 5, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/s.bin", 0, 100, NULL, 0));
+    CHECK_CALL(nfcp_test_file_read(0, 10, data, 5));
+    ASSERT_MEM_EQ("hello", data, 5);
+
+    /* The end of the session closes the open file, which writes its data */
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_file_checksum("/ext/s.bin", 0, 100, (const uint8_t *) "hello", 5));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, "\0\0\0\0\0\x0a", 6, "", 0, NFCP_STATUS_NOT_OPEN));
+
+    /* Without a session: OPEN refused, the rest served */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/s.bin", NFCP_STATUS_NO_SESSION));
+    CHECK_CALL(nfcp_test_file_stat("/ext/s.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 5));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/s.bin", NFCP_STATUS_OK));
+    PASS();
+}
+
+/* In order: each test works on the files of the tests before */
+SUITE(nfcp_file)
+{
+    size_t i;
+
+    RUN_TEST(nfcp_test_file_format);
+    RUN_TEST(nfcp_test_file_examples_int);
+    RUN_TEST(nfcp_test_file_deploy);
+    RUN_TEST(nfcp_test_file_checksum_ranges);
+    RUN_TEST(nfcp_test_file_list_dirs);
+    for (i = 0; i < sizeof(nfcp_test_paths) / sizeof(nfcp_test_paths[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_paths[i].name);
+        RUN_TEST1(nfcp_test_file_stat_path, &nfcp_test_paths[i]);
+    }
+    RUN_TEST(nfcp_test_file_stat_entries);
+    RUN_TEST(nfcp_test_file_errors);
+    RUN_TEST(nfcp_test_file_read_only);
+    RUN_TEST(nfcp_test_file_busy);
+    RUN_TEST(nfcp_test_file_session);
+}
+
 SUITE(nfcp_crc)
 {
     RUN_TEST(nfcp_test_crc_check_value);
@@ -971,12 +1981,15 @@ static void nfcp_test_task(
     void *storage)
 {
     nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
+    nfcp_test_nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp);
+    nfcp_test_nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp);
 
     RUN_SUITE(nfcp_crc);
     RUN_SUITE(nfcp_examples);
     RUN_SUITE(nfcp_drop);
     RUN_SUITE(nfcp_identity);
     RUN_SUITE(nfcp_state);
+    RUN_SUITE(nfcp_file);
 
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct disk_access_s disk_access_t;
@@ -69,3 +70,15 @@ int disk_access_register(
  */
 disk_access_t *disk_access_get(
     const char *name);
+
+/**
+ * Returns the registered disk at index, from 0 in the order of registration, or NULL at or after the last one
+ */
+disk_access_t *disk_access_get_by_index(
+    uint16_t index);
+
+/**
+ * Returns true for a disk that cannot be written: its status has STA_PROTECT
+ */
+bool disk_access_is_read_only(
+    const disk_access_t *dacc);

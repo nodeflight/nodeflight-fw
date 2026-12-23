@@ -86,6 +86,18 @@ disk_access_t *disk_access_get(
     return NULL;
 }
 
+disk_access_t *disk_access_get_by_index(
+    uint16_t index)
+{
+    return (index < disks_mounted) ? disk_access[index] : NULL;
+}
+
+bool disk_access_is_read_only(
+    const disk_access_t *dacc)
+{
+    return (dacc->status(dacc->storage) & STA_PROTECT) != 0;
+}
+
 /*
  * diskio interface for fatfs
  */

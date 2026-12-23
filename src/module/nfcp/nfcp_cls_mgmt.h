@@ -20,6 +20,8 @@
 
 #include "module/nfcp/nfcp.h"
 
+#include <stdbool.h>
+
 extern const nfcp_cls_t nfcp_cls_mgmt;
 
 #define NFCP_CLS_MGMT                       0
@@ -28,3 +30,9 @@ extern const nfcp_cls_t nfcp_cls_mgmt;
 #define NFCP_CLS_MGMT_OP_INVALID_CLASS      2
 #define NFCP_CLS_MGMT_OP_INVALID_OPERATION  3
 #define NFCP_CLS_MGMT_NUM_OPS               4
+
+/**
+ * Returns true while a session is open on nfcp
+ */
+bool nfcp_cls_mgmt_has_session(
+    nfcp_t *nfcp);

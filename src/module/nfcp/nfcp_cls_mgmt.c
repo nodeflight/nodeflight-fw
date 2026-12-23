@@ -228,6 +228,14 @@ nfcp_op_status_t nfcp_cls_op_invalid_operation(
     return NFCP_OP_STATUS_SUCCESS;
 }
 
+bool nfcp_cls_mgmt_has_session(
+    nfcp_t *nfcp)
+{
+    const nfcp_cls_mgmt_t *mgmt = nfcp->class_storage[NFCP_CLS_MGMT];
+
+    return mgmt->session_id != NFCP_SESSION_ID_NONE;
+}
+
 void nfcp_cls_mgmt_log_handler(
     rtos_task_t *task,
     rtos_tick_t tick,
