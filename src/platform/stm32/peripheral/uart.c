@@ -22,6 +22,7 @@
 #include "core/resource.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
+#include "core/log.h"
 #include "platform/stm32/peripheral/uart.h"
 #include "platform/stm32/resource/gpio.h"
 #include "platform/stm32/resource/dma.h"
@@ -44,7 +45,8 @@
 /*
  * The USART of the F7 has the registers ISR, ICR, RDR and TDR, and inverts the TX and RX levels (TXINV, RXINV). The
  * USART of the F4 has SR and DR, and no inversion (RM0090 rev 23, 30.6, pages 1002-1013; RM0383 rev 4, 19.6,
- * page 544; RM0390 rev 9, 25.6, page 814). uart_configure() of the F4 refuses inverted levels.
+ * page 544; RM0390 rev 9, 25.6, page 814). uart_configure() of the F4 logs a warning for inverted levels and
+ * configures normal levels.
  */
 #if defined(USART_ICR_ORECF)
 #define UART_FLAG_RXNE LL_USART_ISR_RXNE
@@ -127,7 +129,7 @@ int uart_configure(
 
 #if !defined(USART_CR2_TXINV)
     if (config->flags & (IF_SERIAL_INVERTED_TX | IF_SERIAL_INVERTED_RX)) {
-        return -1;
+        log_println("[uart warning]: No inversion on F4, needs external inverter");
     }
 #endif
 

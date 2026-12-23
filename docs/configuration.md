@@ -63,7 +63,7 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 
 The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.kdl`, see [Hardware descriptions](hardware_descriptions.md)).
 
-The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets no working serial port there.
+The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line.
 
 ### Errors
 
