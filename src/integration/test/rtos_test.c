@@ -27,6 +27,7 @@
 
 #include "greatest.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -129,6 +130,109 @@ TEST rtos_test_clear_leaves_other_kind(
     PASS();
 }
 
+TEST rtos_test_atomic_u32_basic(
+    void)
+{
+    rtos_atomic_u32_t a = { 0 };
+
+    ASSERT_EQ(0, rtos_atomic_u32_load(&a));
+    rtos_atomic_u32_store(&a, 5);
+    ASSERT_EQ(5, rtos_atomic_u32_load(&a));
+    ASSERT_EQ(6, rtos_atomic_u32_add(&a, 1));
+    ASSERT_EQ(10, rtos_atomic_u32_add(&a, 4));
+    ASSERT_EQ(10, rtos_atomic_u32_load(&a));
+    PASS();
+}
+
+TEST rtos_test_atomic_u32_wrap(
+    void)
+{
+    rtos_atomic_u32_t a = { UINT32_MAX };
+
+    ASSERT_EQ(0, rtos_atomic_u32_add(&a, 1));
+    ASSERT_EQ(0, rtos_atomic_u32_load(&a));
+    rtos_atomic_u32_store(&a, UINT32_MAX - 1);
+    ASSERT_EQ(2, rtos_atomic_u32_add(&a, 4));
+    PASS();
+}
+
+/* Two tasks of the same priority, time-sliced by the tick, are preempted in the middle of the adds */
+#define RTOS_TEST_ATOMIC_ADDS 100000
+
+static rtos_atomic_u32_t rtos_test_atomic_hammer;
+
+static void rtos_test_atomic_task(
+    void *storage)
+{
+    const rtos_test_notifier_t *notifier = storage;
+
+    for (int i = 0; i < RTOS_TEST_ATOMIC_ADDS; i++) {
+        rtos_atomic_u32_add(&rtos_test_atomic_hammer, 1);
+    }
+    rtos_task_notify(notifier->target, notifier->kind, notifier->bits);
+    rtos_task_suspend_self();
+}
+
+TEST rtos_test_atomic_u32_tasks(
+    void)
+{
+    static rtos_test_notifier_t done[2];
+    uint32_t seen = 0;
+    uint32_t value;
+
+    rtos_atomic_u32_store(&rtos_test_atomic_hammer, 0);
+    for (int i = 0; i < 2; i++) {
+        done[i] = (rtos_test_notifier_t) { .target = rtos_task_current(), .kind = RTOS_NOTIFY_EVENT, .bits = 1u << i };
+        rtos_task_create_system(NULL, rtos_test_atomic_task, &done[i], "atomic",
+            RTOS_TEST_NOTIFIER_STACK_WORDS, RTOS_TEST_NOTIFIER_PRIORITY);
+    }
+    while (seen != 0x3) {
+        ASSERT(rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &value, RTOS_WAIT_FOREVER));
+        seen |= value;
+    }
+    ASSERT_EQ(2 * RTOS_TEST_ATOMIC_ADDS, rtos_atomic_u32_load(&rtos_test_atomic_hammer));
+    PASS();
+}
+
+#ifdef RTOS_ATOMIC_STDATOMIC
+/* The host branch is atomic across plain threads, which run in parallel on the host */
+static void *rtos_test_atomic_thread(
+    void *arg)
+{
+    (void) arg;
+    for (int i = 0; i < RTOS_TEST_ATOMIC_ADDS; i++) {
+        rtos_atomic_u32_add(&rtos_test_atomic_hammer, 1);
+    }
+    return NULL;
+}
+
+TEST rtos_test_atomic_u32_threads(
+    void)
+{
+    pthread_t threads[2];
+
+    rtos_atomic_u32_store(&rtos_test_atomic_hammer, 0);
+    for (int i = 0; i < 2; i++) {
+        ASSERT_EQ(0, pthread_create(&threads[i], NULL, rtos_test_atomic_thread, NULL));
+    }
+    for (int i = 0; i < 2; i++) {
+        pthread_join(threads[i], NULL);
+    }
+    ASSERT_EQ(2 * RTOS_TEST_ATOMIC_ADDS, rtos_atomic_u32_load(&rtos_test_atomic_hammer));
+    PASS();
+}
+#endif
+
+SUITE(rtos_atomic)
+{
+    RUN_TEST(rtos_test_atomic_u32_basic);
+    RUN_TEST(rtos_test_atomic_u32_wrap);
+    RUN_TEST(rtos_test_atomic_u32_tasks);
+#ifdef RTOS_ATOMIC_STDATOMIC
+    RUN_TEST(rtos_test_atomic_u32_threads);
+#endif
+}
+
 SUITE(rtos_notify)
 {
     RUN_TEST(rtos_test_other_kind_does_not_end_wait);
@@ -142,6 +246,7 @@ static void rtos_test_task(
     void *storage)
 {
     RUN_SUITE(rtos_notify);
+    RUN_SUITE(rtos_atomic);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

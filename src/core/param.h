@@ -31,7 +31,8 @@
  * A parameter, defined by a `var` line
  *
  * The current value is one word (float, int32_t or bool, by the type), stored in place: a module reads it through a
- * pointer, like a link, and a write replaces it with one store, without synchronization.
+ * pointer, like a link, and a write replaces it with one store, without synchronization. Writes of the same parameter
+ * from several tasks leave the value of the last store.
  */
 typedef struct param_s param_t;
 
@@ -146,7 +147,8 @@ void *param_get_value_ptr(
 /**
  * Writes the current value, the member of type of value, and counts the write
  *
- * Writers are not synchronized with each other; a single task writes parameters.
+ * Several tasks may write, such as the tasks of two nfcp instances. The value store is one word and atomic. The change
+ * counter increments atomically, so no write is lost from the count.
  *
  * @return 0, or -1 for a parameter of another type or a value outside its range, a float NaN included, which leaves
  *         the value unchanged

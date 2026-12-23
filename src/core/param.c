@@ -65,7 +65,7 @@ static uint16_t param_count;
 static param_entry_t *param_order;
 static uint16_t *param_sorted;
 
-static uint32_t param_change_count;
+static rtos_atomic_u32_t param_change_count;
 
 /* NaN fails both comparisons, so it is outside every float range */
 static bool param_in_range(
@@ -325,12 +325,13 @@ int param_set_value(
         return -1;
     }
     param->value = value;
-    param_change_count++;
+    /* Several nfcp instances write from separate tasks: a plain increment loses a count when two writes interleave. */
+    rtos_atomic_u32_add(&param_change_count, 1);
     return 0;
 }
 
 uint32_t param_get_change_count(
     void)
 {
-    return param_change_count;
+    return rtos_atomic_u32_load(&param_change_count);
 }

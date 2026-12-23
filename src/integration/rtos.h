@@ -39,6 +39,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Word exclusives (LDREX/STREX) exist on ARMv7-M, ARMv8-M Mainline and Baseline; ARMv6-M and the host have none. The
+ * host uses <stdatomic.h>. On ARMv6-M, libatomic-fallback.a of ATfE implements __atomic_fetch_add_4 as a plain
+ * ldr/adds/str, which is not atomic, so <stdatomic.h> loses counts there and a critical section is used instead. */
+#if defined(__ARM_FEATURE_LDREX) && (__ARM_FEATURE_LDREX & 0x4)
+#define RTOS_ATOMIC_EXCLUSIVE 1
+#include "cmsis_compiler.h"
+#elif !defined(__arm__)
+#define RTOS_ATOMIC_STDATOMIC 1
+#include <stdatomic.h>
+#endif
+
 /**
  * Tick count or timeout in ticks
  *
@@ -359,6 +370,86 @@ static inline void rtos_critical_exit(
     void)
 {
     taskEXIT_CRITICAL();
+}
+
+/*
+ * Atomic counters
+ */
+
+/**
+ * Word that tasks and interrupt handlers update without a critical section
+ *
+ * A struct, so that `++` and assignment do not compile; access goes through the rtos_atomic_u32_*() functions. The
+ * functions order the access to the word only, not other memory.
+ *
+ * The mechanism depends on the target:
+ * - Cores with word exclusives (ARMv7-M, ARMv8-M): add is an LDREX/STREX loop that retries a failed store.
+ * - Other Arm cores (ARMv6-M): add runs in a critical section, atomic against tasks and interrupts of the RTOS.
+ * - The host: C11 atomics with relaxed ordering, atomic across host threads as well.
+ */
+typedef struct {
+#ifdef RTOS_ATOMIC_STDATOMIC
+    _Atomic uint32_t value;
+#else
+    volatile uint32_t value;
+#endif
+} rtos_atomic_u32_t;
+
+/**
+ * Reads the word
+ *
+ * An aligned word read is atomic.
+ */
+static inline uint32_t rtos_atomic_u32_load(
+    const rtos_atomic_u32_t *a)
+{
+#ifdef RTOS_ATOMIC_STDATOMIC
+    return atomic_load_explicit(&a->value, memory_order_relaxed);
+#else
+    return a->value;
+#endif
+}
+
+/**
+ * Writes the word
+ *
+ * An aligned word write is atomic.
+ */
+static inline void rtos_atomic_u32_store(
+    rtos_atomic_u32_t *a,
+    uint32_t v)
+{
+#ifdef RTOS_ATOMIC_STDATOMIC
+    atomic_store_explicit(&a->value, v, memory_order_relaxed);
+#else
+    a->value = v;
+#endif
+}
+
+/**
+ * Adds v to the word, wrapping at 2^32, and returns the new value
+ */
+static inline uint32_t rtos_atomic_u32_add(
+    rtos_atomic_u32_t *a,
+    uint32_t v)
+{
+    uint32_t n;
+
+#if defined(RTOS_ATOMIC_EXCLUSIVE)
+    /* The core is single, so no barrier is needed: an exception between the load and the store clears the exclusive
+     * monitor, the store fails, and the loop runs again */
+    do {
+        n = __LDREXW(&a->value) + v;
+    } while (__STREXW(n, &a->value) != 0U);
+#elif defined(RTOS_ATOMIC_STDATOMIC)
+    n = atomic_fetch_add_explicit(&a->value, v, memory_order_relaxed) + v;
+#else
+    rtos_critical_enter();
+    n = a->value + v;
+    a->value = n;
+    rtos_critical_exit();
+#endif
+    return n;
 }
 
 /*
