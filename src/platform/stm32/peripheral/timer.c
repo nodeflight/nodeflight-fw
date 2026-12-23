@@ -64,6 +64,8 @@ int timer_init(
 
     if_pwm->def = *((const timer_def_t *) if_pwm->header.header.peripheral->storage);
     if_pwm->timer = &timers[if_pwm->def.timer_id];
+    if_pwm->pulses = NULL;
+    if_pwm->pulses_count = 0;
     return 0;
 }
 
@@ -102,12 +104,18 @@ int timer_configure(
         return -1;
     }
 
-    if_pwm->dma = dma_get(rscs[TIMER_ARG_DMA].decl->ref);
-    if_pwm->pulses_count = config->pulses_count;
+    /* The heap has no free. The buffer is allocated at the first configure and reused; the DMA stream points at it,
+     * so a different size cannot be served. */
+    if (if_pwm->pulses == NULL) {
+        if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * config->pulses_count);
+        if_pwm->pulses_count = config->pulses_count;
+    } else if (if_pwm->pulses_count != config->pulses_count) {
+        return -1;
+    }
+
     if_pwm->update_values_cb = config->update_values_cb;
     if_pwm->storage = config->storage;
-
-    if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * config->pulses_count);
+    if_pwm->dma = dma_get(rscs[TIMER_ARG_DMA].decl->ref);
 
     /* No DMA is only allowed for software controlled pulse width */
     if (config->pulses_count != 1 && if_pwm->dma == NULL) {
