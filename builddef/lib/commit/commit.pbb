@@ -1,0 +1,59 @@
+|{ cwd, pb, ... } { commit }|
+# The language `commit`: the git commit of the build as a C string,
+# `const char <name>[] = "<commit>";` in `<name>.c` of the object directory,
+# compiled to `<name>.o` and linked into the program.
+#
+#   commit       The text of the commit, given to the build by configure.sh:
+#                the hash of HEAD, with `-dirty` when a tracked file differs
+#                from HEAD, or `unknown` outside a git work tree.
+#   commit.src   The strings, each { name }: `name` is the symbol and the
+#                file name.
+#
+# The build reads no git state: the commit is an argument of pb, and part of
+# the command line of the generator. ninja runs the generator, and compiles
+# and links again, only when that command line changes, so after a commit
+# only configure.sh makes the new commit part of the build.
+let
+    script = "${cwd}/commit.sh";
+
+    tmpl_commit = |self|
+    let
+        { cmd_cc, cflags, ... } = self.c;
+        rule_gen = pb.rule (|{ output, value, symbol, ... }| {
+            command = [script, value, symbol, output];
+            description = "COMMIT ${symbol}";
+        });
+        rule_compile = pb.rule (|{ input, output, ... }| {
+            command = [cmd_cc, "-c", "-o", output, input,] ++ cflags;
+            description = "CC ${cmd_cc} ${input}";
+        });
+    in
+    |entry| rule_compile {
+        input = rule_gen {
+            output = self.config.objdir / "${entry.name}.c";
+            value = commit;
+            symbol = entry.name;
+            deps = [script,];
+        };
+        output = self.config.objdir / "${entry.name}.o";
+    };
+in
+{
+    merge = { src = |a b| a ++ b; };
+
+    base = |self| {
+        commit = { src = []; };
+        c = {
+            obj =
+            let
+                gen = tmpl_commit self;
+            in
+            [ |entry| gen entry for (self.commit.src) ];
+        };
+    };
+
+    export = {
+        # The string `name`
+        mod = |{ name, ... } _| { commit = { src = [{ name = name; },]; }; };
+    };
+}

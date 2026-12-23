@@ -1,7 +1,7 @@
 |_ { paths, arm_clang }|
 # The targets, by name: the chip, its toolchain and its flags. The toolchain
 # is the Arm Toolchain for Embedded (clang) in the directory `arm_clang`, and
-# gcc from PATH for the native target.
+# gcc from PATH for the targets native and test.
 # Which sources a chip builds is not decided here: the modules select them by
 # config.arch and config.variant.
 let
@@ -63,20 +63,22 @@ let
         l1conf = { cmd_readelf = "${arm_clang}/bin/llvm-readelf"; };
     };
 
-    # The target of the build machine, x86_64 Linux: nodeflight as a
-    # process on the POSIX port of FreeRTOS, built by the host's gcc from
-    # PATH. The same warnings as the STM32 chips; its C library is the
-    # host's, so no --specs, and no --short-enums, which the C library of the
-    # host is not built with.
-    native_target = |_|
+    # A target of the build machine, x86_64 Linux: nodeflight as a process on
+    # the POSIX port of FreeRTOS, built by the host's gcc from PATH. The same
+    # warnings as the STM32 chips; its C library is the host's, so no
+    # --specs, and no --short-enums, which the C library of the host is not
+    # built with. `variant` is the name of the target: `native`, the program,
+    # or `test`, the unit tests, which the modules build as native but
+    # without main() (core/core.pbb).
+    host_target = |variant|
     let
         common_flags = ["-g", "-O2",];
     in
-    {
+    |_| {
         config = {
             arch = "native";
-            variant = "native";
-        } // paths "native";
+            variant = variant;
+        } // paths variant;
 
         c = {
             cmd_cc = "gcc";
@@ -107,13 +109,14 @@ let
             ldflags = common_flags ++ ["-Wl,--gc-sections,--build-id=sha1",];
             defines = {
                 # The name of the target, as a C string
-                NF_TARGET = "\\\"nodeflight-native\\\"";
+                NF_TARGET = "\\\"nodeflight-${variant}\\\"";
             };
         };
     };
 in
 {
-    native = native_target;
+    native = host_target "native";
+    test = host_target "test";
     stm32f405xg = stm32_target "stm32f405xg" cortex_m4;
     stm32f722xe = stm32_target "stm32f722xe" cortex_m7;
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;

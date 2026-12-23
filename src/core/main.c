@@ -16,9 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/main.h"
 #include "core/config.h"
-
-#include "platform/platform.h"
 
 #include "core/disk_int.h"
 #include "core/identity.h"
@@ -35,7 +34,6 @@
 
 #include "ff.h"
 
-#include "systime.h"
 #include "core/task_trace.h"
 
 #include <string.h>
@@ -60,9 +58,6 @@ static void print_boot_message(
     log_println("");
 }
 
-static void main_task(
-    void *storage);
-
 /**
  * Logs the identity with the stop of the load, and halts the load
  */
@@ -75,20 +70,7 @@ static void main_stop(
     }
 }
 
-int main(
-    void)
-{
-    rtos_init();
-    platform_init();
-    systime_init();
-
-    RTOS_TASK_SYSTEM(MAIN, NULL, main_task, NULL);
-
-    rtos_start();
-    return 0;
-}
-
-static void main_task(
+void main_task(
     void *storage)
 {
     log_init();

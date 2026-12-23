@@ -32,3 +32,6 @@
 [submodule "vendor/tinyusb"]
 	path = vendor/tinyusb
 	url = https://github.com/hathach/tinyusb.git
+[submodule "vendor/greatest"]
+	path = vendor/greatest
+	url = https://github.com/silentbicycle/greatest.git

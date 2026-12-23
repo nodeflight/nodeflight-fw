@@ -47,5 +47,16 @@ download_verified \
     "$ATFE_SHA256" \
     assets/
 
-pb -P arm_clang="$ATFE_DIR" "$@"
+# The commit of the work tree, an argument of the build: the build itself
+# reads no git state (docs/identity.md). Untracked files do not make it dirty,
+# so build outputs and notes stay out of it.
+if commit=$(git rev-parse HEAD 2>/dev/null); then
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        commit="$commit-dirty"
+    fi
+else
+    commit=unknown
+fi
+
+pb -P arm_clang="$ATFE_DIR" -P commit="$commit" "$@"
 ninja -t compdb > compile_commands.json

@@ -74,8 +74,7 @@ array. `src/lib/varsection.h` has two variants:
 ```
 
 Three sections exist in the firmware: `nf_peripheral`, `nf_resource`,
-`nf_module`. The unit tests add `nf_testcase` (`src/unittest/main.c`). The
-linker scripts `src/platform/stm32/linker/STM32.ld` and
+`nf_module`. The linker scripts `src/platform/stm32/linker/STM32.ld` and
 `src/platform/native/native.ld` use the same pattern for each:
 
 ```
@@ -503,7 +502,10 @@ Schedule sources:
 
 ## 6. Load sequence
 
-`main_task()` in `src/core/main.c` runs the sequence.
+`main()` in `src/core/main_entry.c` starts the RTOS with the task
+`main_task()` of `src/core/main.c`, which runs the sequence. The test build
+leaves `main_entry.c` out: each unit test is a program with a `main()` of its
+own.
 
 ```mermaid
 sequenceDiagram

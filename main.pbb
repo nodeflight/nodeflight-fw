@@ -1,9 +1,14 @@
 |{ cwd, include, args, ... }|
 # The build of nodeflight: the firmware for each target, to out/<target>/.
-# `all`, the default, builds the targets native, stm32f722xe and
-# stm32f746xg; each target is also a target of ninja of its own name. The
-# argument `arm_clang` is the directory of the Arm Toolchain for Embedded,
-# set by configure.sh; native is built by gcc from PATH.
+# `all` builds the targets native, stm32f722xe and stm32f746xg and the
+# deployments; each target is also a target of ninja of its own name. `test`
+# builds and runs the unit tests, with the report in test_report.log. ninja
+# builds all of them by default. The arguments, set by configure.sh:
+#
+#   arm_clang  The directory of the Arm Toolchain for Embedded; native is
+#              built by gcc from PATH
+#   commit     The git commit of the work tree, written into the firmware
+#              (docs/identity.md)
 #
 # See builddef/ for how it is put together.
 (include "${cwd}/builddef/build.pbb" { repo = cwd; }).main args

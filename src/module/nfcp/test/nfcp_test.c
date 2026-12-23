@@ -19,9 +19,14 @@
 /*
  * Checks the example packets of classes MGMT, CAP and STATE in docs/nfcp-specification.md section 10 against the
  * packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
- * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, with stubs
- * of their data sources and of the transmission, and their responses are compared. Runs on the build machine;
- * exits with 0 when every check passes.
+ * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
+ * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
+ * keeps what it is given.
+ *
+ * The tests run in a task of the RTOS, as the handlers do on a device: the mutexes of the scheduler and of the
+ * transmission need a running scheduler. The schedules are never triggered, so their timing stays 0. The build ID
+ * and the commit are those of the test program, so the expected identity takes them from core/identity.h;
+ * nfcp_identity_commit() is checked on its own with fixed commits.
  */
 
 #include "module/nfcp/nfcp.h"
@@ -36,10 +41,13 @@
 #include "core/identity.h"
 #include "core/scheduler.h"
 #include "integration/heap.h"
-#include "platform/platform.h"
+#include "integration/rtos.h"
 #include "lib/crc.h"
 
+#include "greatest.h"
+
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -341,264 +349,174 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      nfcp_test_e17},
 };
 
-static int nfcp_test_compare(
-    const char *name,
-    const char *what,
-    const uint8_t *got,
-    int got_len,
-    const uint8_t *expected,
-    int expected_len)
-{
-    int i;
-
-    if (got_len == expected_len && memcmp(got, expected, (size_t) got_len) == 0) {
-        return 0;
-    }
-    printf("[test error]: %s, %s mismatch\n  got     ", name, what);
-    for (i = 0; i < got_len; i++) {
-        printf(" %02x", got[i]);
-    }
-    printf("\n  expected");
-    for (i = 0; i < expected_len; i++) {
-        printf(" %02x", expected[i]);
-    }
-    printf("\n");
-    return -1;
-}
-
-static int nfcp_test_run(
-    const nfcp_test_example_t *ex)
-{
-    uint8_t packet[NFCP_MAX_PACKET_LENGTH];
-    uint8_t frame[NFCP_PACKET_BUFFER_SIZE];
-    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
-    int packet_len = nfcp_test_hex(packet, ex->packet);
-    int frame_len = nfcp_test_hex(frame, ex->frame);
-    int len;
-    int status = 0;
-    nfcp_pkt_hdr_info_t hdr;
-
-    len = ex->build(buf);
-    status |= nfcp_test_compare(ex->name, "packet from codecs", buf, len, packet, packet_len);
-
-    memcpy(buf, packet, (size_t) packet_len);
-    len = nfcp_frame_encode(buf, packet_len);
-    status |= nfcp_test_compare(ex->name, "frame", buf, len, frame, frame_len);
-
-    memcpy(buf, frame, (size_t) frame_len);
-    len = nfcp_frame_decode(buf, frame_len);
-    status |= nfcp_test_compare(ex->name, "unframed packet", buf, len, packet, packet_len);
-
-    /* Byte 0 is class << 2 | call << 1 | resp */
-    if (nfcp_pkt_hdr_info_unpack(&hdr, packet, packet_len) < 0 || hdr.cls != packet[0] >> 2
-        || hdr.is_call != ((packet[0] >> 1) & 1) || hdr.is_resp != (packet[0] & 1) || hdr.op != packet[1]) {
-        printf("[test error]: %s, header unpack mismatch\n", ex->name);
-        status = -1;
-    }
-    return status;
-}
-
-/* Frames that the receiver drops */
-static int nfcp_test_drop(
+TEST nfcp_test_crc_check_value(
     void)
 {
-    static const char *const frames[] = {
-        "7e",                                   /* Empty frame */
-        "02 00 01 12 34 ab cd ec 7d 7e",        /* E1 cut by the abort sequence */
-        "02 00 01 12 34 ab cd ec 7d 5c 7e",     /* E1 with a wrong CRC */
-        "03 7e",                                /* Shorter than the CRC */
-    };
-    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
-    int status = 0;
-    size_t i;
-
-    for (i = 0; i < sizeof(frames) / sizeof(frames[0]); i++) {
-        if (nfcp_frame_decode(buf, nfcp_test_hex(buf, frames[i])) >= 0) {
-            printf("[test error]: Frame not dropped: %s\n", frames[i]);
-            status = -1;
-        }
-    }
-    return status;
-}
-
-/*
- * Stubs of the data sources and the transmission of the class STATE. nfcp_test_src holds what they return; the
- * last packet sent lands in nfcp_test_sent.
- */
-
-struct sc_s {
-    const char *name;
-    sc_timing_t timing;
-};
-
-#define NFCP_TEST_SCHEDULES 2
-
-static struct {
-    identity_load_state_t load_state;
-    const char *path;
-    uint32_t line;
-    const char *reason;
-    uint8_t config_digest[32];
-    uint8_t build_id[20];
-    const char *commit;
-    uint16_t schedule_count;
-    sc_t schedules[NFCP_TEST_SCHEDULES];
-    uint32_t heap_size;
-    uint32_t heap_used;
-    TickType_t tick;
-    uint8_t chip_id_len;
-} nfcp_test_src;
-
-static uint8_t nfcp_test_sent[NFCP_PACKET_BUFFER_SIZE];
-static int nfcp_test_sent_len;
-
-identity_load_state_t identity_get_load_state(
-    void)
-{
-    return nfcp_test_src.load_state;
-}
-
-/* Ignores the state, as a stop that happens after the read of the state would */
-const char *identity_get_load_reason(
-    void)
-{
-    return nfcp_test_src.reason;
-}
-
-const char *identity_get_load_path(
-    uint32_t *line)
-{
-    if (nfcp_test_src.path != NULL) {
-        *line = nfcp_test_src.line;
-    }
-    return nfcp_test_src.path;
-}
-
-const uint8_t *identity_get_config_digest(
-    void)
-{
-    return (nfcp_test_src.load_state == IDENTITY_LOAD_RUNNING) ? NULL : nfcp_test_src.config_digest;
-}
-
-uint8_t identity_get_build_id(
-    const uint8_t **id)
-{
-    *id = nfcp_test_src.build_id;
-    return sizeof(nfcp_test_src.build_id);
-}
-
-const char *identity_get_commit(
-    void)
-{
-    return nfcp_test_src.commit;
-}
-
-uint16_t sc_get_count(
-    void)
-{
-    return nfcp_test_src.schedule_count;
-}
-
-sc_t *sc_get_by_index(
-    uint16_t index)
-{
-    return (index < nfcp_test_src.schedule_count) ? &nfcp_test_src.schedules[index] : NULL;
-}
-
-const char *sc_get_name(
-    const sc_t *sched)
-{
-    return sched->name;
-}
-
-void sc_get_timing(
-    const sc_t *sched,
-    sc_timing_t *timing)
-{
-    *timing = sched->timing;
-}
-
-uint32_t heap_get_size(
-    void)
-{
-    return nfcp_test_src.heap_size;
-}
-
-uint32_t heap_get_usage(
-    void)
-{
-    return nfcp_test_src.heap_used;
-}
-
-TickType_t xTaskGetTickCount(
-    void)
-{
-    return nfcp_test_src.tick;
-}
-
-uint8_t platform_get_chip_id(
-    const uint8_t **id)
-{
-    static const uint8_t chip_id[12] = {
-        0x2e, 0x00, 0x39, 0x00, 0x0b, 0x51, 0x37, 0x31, 0x34, 0x34, 0x30, 0x36
-    };
-    *id = chip_id;
-    return nfcp_test_src.chip_id_len;
-}
-
-int nfcp_tx_take(
-    nfcp_t *nfcp)
-{
-    return 0;
-}
-
-void nfcp_tx_give(
-    nfcp_t *nfcp)
-{
-}
-
-int nfcp_tx_packet(
-    nfcp_t *nfcp,
-    uint8_t *buf,
-    int len)
-{
-    memcpy(nfcp_test_sent, buf, (size_t) len);
-    nfcp_test_sent_len = len;
-    return 0;
-}
-
-/* The source of the examples E2, E15 and E17 */
-static void nfcp_test_src_reset(
-    void)
-{
-    int i;
-
-    memset(&nfcp_test_src, 0, sizeof(nfcp_test_src));
-    nfcp_test_src.load_state = IDENTITY_LOAD_STOP_CONFIG;
-    nfcp_test_src.path = "/ext/nf/main.cfg";
-    nfcp_test_src.line = 12;
-    nfcp_test_src.reason = "Unknown type foo";
-    nfcp_test_hex(nfcp_test_src.config_digest, NFCP_TEST_CONFIG_DIGEST);
-    for (i = 0; i < 20; i++) {
-        nfcp_test_src.build_id[i] = (uint8_t) (0x10 + i);
-    }
-    nfcp_test_src.commit = NFCP_TEST_COMMIT;
-    nfcp_test_src.schedule_count = 1;
-    nfcp_test_src.schedules[0] = (sc_t) {
-        .name = "ctrl",
-        .timing = {.runs = 4000, .period_last_us = 1000, .period_max_us = 1012, .exec_last_us = 37, .exec_max_us = 52}
-    };
-    nfcp_test_src.heap_size = 0x00010000;
-    nfcp_test_src.heap_used = 0x1234;
-    nfcp_test_src.tick = 0x89abcdef;
-    nfcp_test_src.chip_id_len = 12;
+    /* The check value of CRC-16/XMODEM, section 4.1 */
+    ASSERT_EQ_FMT(0x31c3, crc16((const uint8_t *) "123456789", 9, 0, CRC16_POLY_CCITT), "0x%04x");
+    PASS();
 }
 
 /**
- * Runs the handler of a request packet, given as hex, and compares the packet it sends with the expected hex
+ * Compares a packet with the hex bytes of the specification
  */
-static int nfcp_test_handle(
-    const char *name,
+static enum greatest_test_res nfcp_test_compare(
+    const char *expected_hex,
+    const uint8_t *got,
+    int got_len)
+{
+    uint8_t expected[NFCP_PACKET_BUFFER_SIZE];
+    int expected_len = nfcp_test_hex(expected, expected_hex);
+
+    ASSERT_EQ(expected_len, got_len);
+    ASSERT_MEM_EQ(expected, got, (size_t) got_len);
+    PASS();
+}
+
+TEST nfcp_test_example_codec(
+    const nfcp_test_example_t *ex)
+{
+    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
+    int len = ex->build(buf);
+
+    CHECK_CALL(nfcp_test_compare(ex->packet, buf, len));
+    PASS();
+}
+
+TEST nfcp_test_example_frame(
+    const nfcp_test_example_t *ex)
+{
+    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
+    int len = nfcp_frame_encode(buf, nfcp_test_hex(buf, ex->packet));
+
+    CHECK_CALL(nfcp_test_compare(ex->frame, buf, len));
+    PASS();
+}
+
+TEST nfcp_test_example_unframe(
+    const nfcp_test_example_t *ex)
+{
+    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
+    int len = nfcp_frame_decode(buf, nfcp_test_hex(buf, ex->frame));
+
+    CHECK_CALL(nfcp_test_compare(ex->packet, buf, len));
+    PASS();
+}
+
+TEST nfcp_test_example_header(
+    const nfcp_test_example_t *ex)
+{
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+    int packet_len = nfcp_test_hex(packet, ex->packet);
+    nfcp_pkt_hdr_info_t hdr;
+
+    ASSERT_GTE(nfcp_pkt_hdr_info_unpack(&hdr, packet, packet_len), 0);
+    /* Byte 0 is class << 2 | call << 1 | resp */
+    ASSERT_EQ(packet[0] >> 2, hdr.cls);
+    ASSERT_EQ((packet[0] >> 1) & 1, hdr.is_call);
+    ASSERT_EQ(packet[0] & 1, hdr.is_resp);
+    ASSERT_EQ(packet[1], hdr.op);
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *frame;
+} nfcp_test_drop_t;
+
+/* Frames that the receiver drops */
+static const nfcp_test_drop_t nfcp_test_drops[] = {
+    {"empty", "7e"},
+    {"abort", "02 00 01 12 34 ab cd ec 7d 7e"},         /* E1 cut by the abort sequence */
+    {"crc", "02 00 01 12 34 ab cd ec 7d 5c 7e"},        /* E1 with a wrong CRC */
+    {"short", "03 7e"},                                 /* Shorter than the CRC */
+};
+
+TEST nfcp_test_drop(
+    const nfcp_test_drop_t *drop)
+{
+    uint8_t buf[NFCP_PACKET_BUFFER_SIZE];
+
+    ASSERTm(drop->frame, nfcp_frame_decode(buf, nfcp_test_hex(buf, drop->frame)) < 0);
+    PASS();
+}
+
+/* The NFCP instance of the handlers, on a serial port that keeps the frames it is given in nfcp_test_sent */
+static uint8_t nfcp_test_sent[NFCP_PACKET_BUFFER_SIZE];
+static int nfcp_test_sent_len;
+
+static int nfcp_test_tx_write(
+    if_serial_t *iface,
+    const void *buf,
+    int bytes)
+{
+    if (bytes > (int) sizeof(nfcp_test_sent) - nfcp_test_sent_len) {
+        bytes = (int) sizeof(nfcp_test_sent) - nfcp_test_sent_len;
+    }
+    memcpy(&nfcp_test_sent[nfcp_test_sent_len], buf, (size_t) bytes);
+    nfcp_test_sent_len += bytes;
+    return bytes;
+}
+
+static if_serial_t nfcp_test_serial = {
+    .tx_write = nfcp_test_tx_write
+};
+
+static nfcp_t nfcp_test_nfcp = {
+    .if_ser = &nfcp_test_serial
+};
+
+/**
+ * Runs the handler of a request packet of class STATE, and unframes the packet it sends into sent
+ */
+static enum greatest_test_res nfcp_test_run(
+    const uint8_t *request,
+    int request_len,
+    uint8_t *sent,
+    int *sent_len)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    nfcp_pkt_hdr_call_t hdr;
+
+    memcpy(req, request, (size_t) request_len);
+    ASSERT_GTE(nfcp_pkt_hdr_call_unpack(&hdr, req, request_len), 0);
+    ASSERT_EQ(NFCP_CLS_STATE, hdr.cls);
+    ASSERT(hdr.is_call && !hdr.is_resp);
+    ASSERT_GT(nfcp_cls_state.num_ops, hdr.op);
+
+    nfcp_test_sent_len = 0;
+    ASSERT_EQ(NFCP_OP_STATUS_SUCCESS, nfcp_cls_state.ops[hdr.op].handler(&nfcp_test_nfcp, NULL, true, hdr.seq_nr,
+        &req[NFCP_PKT_HDR_CALL_LEN], request_len - NFCP_PKT_HDR_CALL_LEN));
+
+    memcpy(sent, nfcp_test_sent, (size_t) nfcp_test_sent_len);
+    *sent_len = nfcp_frame_decode(sent, nfcp_test_sent_len);
+    ASSERTm("Invalid frame of response", *sent_len >= 0);
+    ASSERT_GTE(NFCP_MAX_PACKET_LENGTH, *sent_len);
+    PASS();
+}
+
+/**
+ * Runs the handler of a request packet of class STATE, and compares the packet it sends with the expected one
+ */
+static enum greatest_test_res nfcp_test_handle(
+    const uint8_t *request,
+    int request_len,
+    const uint8_t *expected,
+    int expected_len)
+{
+    uint8_t sent[NFCP_PACKET_BUFFER_SIZE];
+    int len;
+
+    CHECK_CALL(nfcp_test_run(request, request_len, sent, &len));
+    ASSERT_EQ(expected_len, len);
+    ASSERT_MEM_EQ(expected, sent, (size_t) len);
+    PASS();
+}
+
+/**
+ * nfcp_test_handle() on hex bytes
+ */
+static enum greatest_test_res nfcp_test_handle_hex(
     const char *request,
     const char *expected)
 {
@@ -606,85 +524,203 @@ static int nfcp_test_handle(
     uint8_t exp[NFCP_PACKET_BUFFER_SIZE];
     int req_len = nfcp_test_hex(req, request);
     int exp_len = nfcp_test_hex(exp, expected);
-    nfcp_pkt_hdr_call_t hdr;
-    const nfcp_operation_t *op;
-    nfcp_t nfcp;
 
-    if (nfcp_pkt_hdr_call_unpack(&hdr, req, req_len) < 0 || hdr.cls != NFCP_CLS_STATE || !hdr.is_call
-        || hdr.is_resp || hdr.op >= nfcp_cls_state.num_ops) {
-        printf("[test error]: %s, invalid request\n", name);
-        return -1;
+    CHECK_CALL(nfcp_test_handle(req, req_len, exp, exp_len));
+    PASS();
+}
+
+/* The configuration of E2, as the loader splits it */
+static char *const nfcp_test_config[] = {"per", "console", "host_stdio"};
+
+/**
+ * Starts a load of the configuration of E2
+ */
+static void nfcp_test_load(
+    void)
+{
+    identity_init();
+    identity_config_line(3, nfcp_test_config);
+}
+
+/* The stop of E15 */
+static void nfcp_test_load_stop_e15(
+    void)
+{
+    nfcp_test_load();
+    identity_load_stop_config("/ext/nf/main.cfg", 12, "Unknown type foo");
+}
+
+/* The identity block of E2 from its offset 6, with the build ID and the commit of the test program */
+#define NFCP_TEST_E2_IDENTITY 6
+
+/**
+ * Writes the response to GET_IDENTITY with sequence number seq_nr, in load state 1 as in E2, or in state 0 without
+ * the config digest
+ *
+ * @return the length of the packet
+ */
+static int nfcp_test_identity(
+    uint8_t *dst,
+    uint8_t seq_nr,
+    bool loading)
+{
+    uint8_t e2[NFCP_PACKET_BUFFER_SIZE];
+    uint8_t *block = &dst[NFCP_PKT_HDR_CALL_LEN + 1];
+    const char *commit = identity_get_commit();
+    const uint8_t *build_id;
+    uint8_t build_id_len = identity_get_build_id(&build_id);
+    char commit_hex[2 * NFCP_IDENTITY_COMMIT_SIZE + 1];
+    size_t digits = strspn(commit, "0123456789abcdef");
+
+    nfcp_test_hex(e2, nfcp_test_examples[1].packet);
+    dst[0] = NFCP_CLS_STATE << 2 | 3;
+    dst[1] = NFCP_CLS_STATE_OP_GET_IDENTITY;
+    dst[2] = seq_nr;
+    dst[3] = NFCP_STATUS_OK;
+    memcpy(block, &e2[NFCP_TEST_E2_IDENTITY], NFCP_IDENTITY_LEN);
+
+    /* Build ID: at offset 3, its length at 2 */
+    block[2] = build_id_len;
+    memcpy(&block[3], build_id, build_id_len);
+
+    /* Commit: at offset 23; flag bit 0 for 40 hex digits, bit 1 with -dirty after them */
+    memset(&block[23], 0, NFCP_IDENTITY_COMMIT_SIZE);
+    block[1] = 0;
+    if (digits == 2 * NFCP_IDENTITY_COMMIT_SIZE && (commit[digits] == '\0' || strcmp(&commit[digits], "-dirty") == 0)) {
+        memcpy(commit_hex, commit, digits);
+        commit_hex[digits] = '\0';
+        nfcp_test_hex(&block[23], commit_hex);
+        block[1] = (commit[digits] == '\0') ? NFCP_IDENTITY_FLAG_COMMIT :
+            NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY;
     }
-    op = &nfcp_cls_state.ops[hdr.op];
-    nfcp_test_sent_len = -1;
-    op->handler(&nfcp, NULL, true, hdr.seq_nr, &req[NFCP_PKT_HDR_CALL_LEN], req_len - NFCP_PKT_HDR_CALL_LEN);
-    if (nfcp_test_sent_len > NFCP_MAX_PACKET_LENGTH) {
-        printf("[test error]: %s, response of %d bytes\n", name, nfcp_test_sent_len);
-        return -1;
+
+    /* Config digest: at offset 43 */
+    if (loading) {
+        block[0] = IDENTITY_LOAD_RUNNING;
+        memset(&block[43], 0, NFCP_IDENTITY_DIGEST_SIZE);
     }
-    return nfcp_test_compare(name, "response of handler", nfcp_test_sent, nfcp_test_sent_len, exp, exp_len);
+    return NFCP_PKT_HDR_CALL_LEN + 1 + NFCP_IDENTITY_LEN;
+}
+
+TEST nfcp_test_get_identity(
+    void)
+{
+    uint8_t req[] = {0x12, 0x00, 0x21};
+    uint8_t expected[NFCP_PACKET_BUFFER_SIZE];
+    const uint8_t *build_id;
+
+    /* GNU ld writes 20 bytes for --build-id=sha1, the size of the field */
+    ASSERT_EQ(NFCP_IDENTITY_BUILD_ID_SIZE, identity_get_build_id(&build_id));
+    nfcp_test_load();
+    identity_load_complete();
+    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x21, false)));
+    PASS();
+}
+
+TEST nfcp_test_get_identity_loading(
+    void)
+{
+    uint8_t req[] = {0x12, 0x00, 0x23};
+    uint8_t expected[NFCP_PACKET_BUFFER_SIZE];
+
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x23, true)));
+    PASS();
+}
+
+TEST nfcp_test_get_identity_payload(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex("12 00 22 00", "13 00 22 01"));
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *commit;
+    uint8_t flags;
+    /* The commit field, as hex */
+    const char *field;
+} nfcp_test_commit_t;
+
+#define NFCP_TEST_NO_COMMIT "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+
+static const nfcp_test_commit_t nfcp_test_commits[] = {
+    {"clean", NFCP_TEST_COMMIT, NFCP_IDENTITY_FLAG_COMMIT, NFCP_TEST_COMMIT},
+    {"dirty", NFCP_TEST_COMMIT "-dirty", NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY, NFCP_TEST_COMMIT},
+    /* A commit that is no hex: no commit */
+    {"unknown", "unknown", 0, NFCP_TEST_NO_COMMIT},
+    /* One digit short, after the field is partly written */
+    {"short", "e9b8b8853e578bbf5937cb75c483d05789c315a", 0, NFCP_TEST_NO_COMMIT},
+};
+
+TEST nfcp_test_commit(
+    const nfcp_test_commit_t *test)
+{
+    uint8_t field[NFCP_IDENTITY_COMMIT_SIZE] = {0};
+    uint8_t expected[NFCP_IDENTITY_COMMIT_SIZE];
+
+    nfcp_test_hex(expected, test->field);
+    ASSERT_EQ_FMT(test->flags, nfcp_identity_commit(field, test->commit), "0x%02x");
+    ASSERT_MEM_EQ(expected, field, sizeof(field));
+    PASS();
+}
+
+TEST nfcp_test_get_load_e15(
+    void)
+{
+    nfcp_test_load_stop_e15();
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_examples[13].packet, nfcp_test_examples[14].packet));
+    PASS();
+}
+
+TEST nfcp_test_get_load_running(
+    void)
+{
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_handle_hex("12 01 30", "13 01 30 00 00 00 00 00 00"));
+    PASS();
+}
+
+TEST nfcp_test_get_load_complete(
+    void)
+{
+    nfcp_test_load();
+    identity_load_complete();
+    CHECK_CALL(nfcp_test_handle_hex("12 01 31", "13 01 31 00 01 00 00 00 00"));
+    PASS();
+}
+
+TEST nfcp_test_get_load_link(
+    void)
+{
+    nfcp_test_load();
+    identity_load_stop_link("No link x.y");
+    CHECK_CALL(nfcp_test_handle_hex("12 01 32", "13 01 32 00 03 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79"));
+    PASS();
+}
+
+TEST nfcp_test_get_load_payload(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex("12 01 33 00", "13 01 33 01"));
+    PASS();
 }
 
 /* 47 characters, the longest reason */
 #define NFCP_TEST_REASON_47 "Reason of forty-seven characters, the longest.."
 
-/* The handlers of STATE */
-static int nfcp_test_state(
+TEST nfcp_test_get_load_long_path(
     void)
 {
     static char path[201];
-    static char name[201];
     char expected[4 * NFCP_MAX_PACKET_LENGTH];
-    int status = 0;
     int i;
 
-    /* The examples */
-    nfcp_test_src_reset();
-    status |= nfcp_test_handle("E14 to E15", nfcp_test_examples[13].packet, nfcp_test_examples[14].packet);
-    status |= nfcp_test_handle("E16 to E17", nfcp_test_examples[15].packet, nfcp_test_examples[16].packet);
-
-    /* GET_IDENTITY: the status byte, then the identity block of E2, from its offset 6 */
-    nfcp_test_src.load_state = IDENTITY_LOAD_COMPLETE;
-    snprintf(expected, sizeof(expected), "13 00 21 00 %s", nfcp_test_examples[1].packet + 3 * 6);
-    status |= nfcp_test_handle("GET_IDENTITY", "12 00 21", expected);
-    status |= nfcp_test_handle("GET_IDENTITY with payload", "12 00 22 00", "13 00 22 01");
-
-    /* A dirty build, while loading: no digest */
-    nfcp_test_src.commit = NFCP_TEST_COMMIT "-dirty";
-    nfcp_test_src.load_state = IDENTITY_LOAD_RUNNING;
-    i = snprintf(expected, sizeof(expected), "13 00 23 00 00 03 14 %.*s", 3 * 40 - 1,
-        nfcp_test_examples[1].packet + 3 * 9);
-    for (; i < 3 * (3 + 1 + NFCP_IDENTITY_LEN) - 1; i += 3) {
-        memcpy(&expected[i], " 00", 4);
-    }
-    status |= nfcp_test_handle("GET_IDENTITY dirty, loading", "12 00 23", expected);
-    /* A commit that is no hex: no commit */
-    nfcp_test_src.commit = "unknown";
-    nfcp_test_src.load_state = IDENTITY_LOAD_COMPLETE;
-    snprintf(expected, sizeof(expected), "13 00 24 00 01 00 %s", nfcp_test_examples[1].packet + 3 * 8);
-    memcpy(expected + 3 * 7 + 3 * 20, "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ", 3 * 20);
-    status |= nfcp_test_handle("GET_IDENTITY unknown commit", "12 00 24", expected);
-
-    /* GET_LOAD in the other states */
-    nfcp_test_src_reset();
-    nfcp_test_src.load_state = IDENTITY_LOAD_RUNNING;
-    status |= nfcp_test_handle("GET_LOAD running, stop meanwhile", "12 01 30", "13 01 30 00 00 00 00 00 00");
-    nfcp_test_src.load_state = IDENTITY_LOAD_COMPLETE;
-    nfcp_test_src.path = NULL;
-    nfcp_test_src.reason = NULL;
-    status |= nfcp_test_handle("GET_LOAD complete", "12 01 31", "13 01 31 00 01 00 00 00 00");
-    nfcp_test_src.load_state = IDENTITY_LOAD_STOP_LINK;
-    nfcp_test_src.reason = "No link x.y";
-    status |= nfcp_test_handle("GET_LOAD stop at link", "12 01 32",
-        "13 01 32 00 03 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79");
-    status |= nfcp_test_handle("GET_LOAD with payload", "12 01 33 00", "13 01 33 01");
-
     /* A path too long for the packet is cut at its end, so the reason fits */
-    nfcp_test_src.load_state = IDENTITY_LOAD_STOP_CONFIG;
     memset(path, 'p', sizeof(path) - 1);
-    nfcp_test_src.path = path;
-    nfcp_test_src.line = 0x01020304;
-    nfcp_test_src.reason = NFCP_TEST_REASON_47;
+    nfcp_test_load();
+    identity_load_stop_config(path, 0x01020304, NFCP_TEST_REASON_47);
     i = snprintf(expected, sizeof(expected), "13 01 34 00 02 01 02 03 04");
     for (; i < 3 * (9 + 71) - 1; i += 3) {
         memcpy(&expected[i], " 70", 4);
@@ -693,56 +729,269 @@ static int nfcp_test_state(
     for (const char *c = NFCP_TEST_REASON_47; *c != '\0'; c++) {
         i += snprintf(&expected[i], sizeof(expected) - (size_t) i, " %02x", *c);
     }
-    status |= nfcp_test_handle("GET_LOAD long path", "12 01 34", expected);
+    CHECK_CALL(nfcp_test_handle_hex("12 01 34", expected));
+    PASS();
+}
 
-    /* GET_HEALTH */
-    status |= nfcp_test_handle("GET_HEALTH", "12 02 40", "13 02 40 00 89 ab cd ef 00 01 00 00 00 00 12 34");
-    status |= nfcp_test_handle("GET_HEALTH with payload", "12 02 41 01 02", "13 02 41 01");
+/**
+ * Writes v as 4 bytes, MSB first
+ */
+static void nfcp_test_u32(
+    uint8_t *dst,
+    uint32_t v)
+{
+    dst[0] = (uint8_t) (v >> 24);
+    dst[1] = (uint8_t) (v >> 16);
+    dst[2] = (uint8_t) (v >> 8);
+    dst[3] = (uint8_t) v;
+}
 
-    /* GET_SCHEDULE beyond the schedules, with none, malformed, and a name too long for the packet */
-    nfcp_test_src_reset();
-    status |= nfcp_test_handle("GET_SCHEDULE index 1 of 1", "12 03 50 00 01", "13 03 50 02");
-    status |= nfcp_test_handle("GET_SCHEDULE index 256 of 1", "12 03 51 01 00", "13 03 51 02");
-    status |= nfcp_test_handle("GET_SCHEDULE short", "12 03 52 00", "13 03 52 01");
-    status |= nfcp_test_handle("GET_SCHEDULE long", "12 03 53 00 00 00", "13 03 53 01");
-    nfcp_test_src.schedule_count = 2;
-    memset(name, 'n', sizeof(name) - 1);
-    nfcp_test_src.schedules[1] = (sc_t) {
-        .name = name, .timing = {.runs = 1, .exec_last_us = 0xfffffffe, .exec_max_us = 0xffffffff}
-    };
-    i = snprintf(expected, sizeof(expected), "13 03 54 00 00 02 00 00 00 01 00 00 00 00 00 00 00 00 "
-        "ff ff ff fe ff ff ff ff");
+/**
+ * Reads 4 bytes, MSB first
+ */
+static uint32_t nfcp_test_get_u32(
+    const uint8_t *src)
+{
+    return (uint32_t) src[0] << 24 | (uint32_t) src[1] << 16 | (uint32_t) src[2] << 8 | src[3];
+}
+
+TEST nfcp_test_get_health(
+    void)
+{
+    uint8_t req[] = {0x12, 0x02, 0x40};
+    uint8_t expected[16] = {0x13, 0x02, 0x40, 0x00};
+    uint8_t sent[NFCP_PACKET_BUFFER_SIZE];
+    int len;
+    uint32_t before;
+    uint32_t after;
+    uint32_t uptime;
+
+    /* The heap holds the RTOS objects of the test */
+    ASSERT_GT(heap_get_size(), heap_get_usage());
+    ASSERT_GT(heap_get_usage(), 0);
+    nfcp_test_u32(&expected[8], heap_get_size());
+    nfcp_test_u32(&expected[12], heap_get_usage());
+
+    /* The uptime runs: it lies between the reads of the tick count before and after */
+    before = rtos_ticks_to_ms(rtos_tick_count());
+    CHECK_CALL(nfcp_test_run(req, sizeof(req), sent, &len));
+    after = rtos_ticks_to_ms(rtos_tick_count());
+    ASSERT_EQ(sizeof(expected), len);
+    uptime = nfcp_test_get_u32(&sent[4]);
+    ASSERT_GTE(uptime, before);
+    ASSERT_GTE(after, uptime);
+    memcpy(&expected[4], &sent[4], 4);
+    ASSERT_MEM_EQ(expected, sent, sizeof(expected));
+    PASS();
+}
+
+TEST nfcp_test_get_health_payload(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex("12 02 41 01 02", "13 02 41 01"));
+    PASS();
+}
+
+TEST nfcp_test_get_schedule_none(
+    void)
+{
+    ASSERT_EQ(0, sc_get_count());
+    CHECK_CALL(nfcp_test_handle_hex("12 03 55 00 00", "13 03 55 02"));
+    PASS();
+}
+
+/* E17 with the timing of a schedule that has not run */
+TEST nfcp_test_get_schedule_e16(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_examples[15].packet,
+        "13 03 08 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 63 74 72 6c"));
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *request;
+    const char *response;
+} nfcp_test_status_t;
+
+/* Requests of GET_SCHEDULE answered by a status byte alone, with the schedule "ctrl" defined */
+static const nfcp_test_status_t nfcp_test_schedule_status[] = {
+    {"index_1_of_1", "12 03 50 00 01", "13 03 50 02"},
+    {"index_256_of_1", "12 03 51 01 00", "13 03 51 02"},
+    {"short", "12 03 52 00", "13 03 52 01"},
+    {"long", "12 03 53 00 00 00", "13 03 53 01"},
+};
+
+TEST nfcp_test_get_schedule_status(
+    const nfcp_test_status_t *test)
+{
+    CHECK_CALL(nfcp_test_handle_hex(test->request, test->response));
+    PASS();
+}
+
+/* Index 0 is the schedule defined last: sc_define() prepends */
+TEST nfcp_test_get_schedule_long_name(
+    void)
+{
+    char expected[4 * NFCP_MAX_PACKET_LENGTH];
+    int i;
+
+    i = snprintf(expected, sizeof(expected), "13 03 54 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 "
+        "00 00 00 00 00 00 00 00");
     for (; i < 3 * NFCP_MAX_PACKET_LENGTH - 1; i += 3) {
         memcpy(&expected[i], " 6e", 4);
     }
-    status |= nfcp_test_handle("GET_SCHEDULE long name", "12 03 54 00 01", expected);
-    nfcp_test_src.schedule_count = 0;
-    status |= nfcp_test_handle("GET_SCHEDULE none", "12 03 55 00 00", "13 03 55 02");
+    CHECK_CALL(nfcp_test_handle_hex("12 03 54 00 00", expected));
+    PASS();
+}
 
-    /* GET_CHIP_ID, of an STM32 and of the native target */
-    status |= nfcp_test_handle("GET_CHIP_ID", "12 04 60",
-        "13 04 60 00 2e 00 39 00 0b 51 37 31 34 34 30 36");
-    nfcp_test_src.chip_id_len = 0;
-    status |= nfcp_test_handle("GET_CHIP_ID empty", "12 04 61", "13 04 61 00");
-    status |= nfcp_test_handle("GET_CHIP_ID with payload", "12 04 62 00", "13 04 62 01");
-    return status;
+TEST nfcp_test_get_schedule_second(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex("12 03 56 00 01",
+        "13 03 56 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 63 74 72 6c"));
+    PASS();
+}
+
+TEST nfcp_test_get_chip_id(
+    void)
+{
+    /* The native target has no chip ID */
+    CHECK_CALL(nfcp_test_handle_hex("12 04 61", "13 04 61 00"));
+    PASS();
+}
+
+TEST nfcp_test_get_chip_id_payload(
+    void)
+{
+    CHECK_CALL(nfcp_test_handle_hex("12 04 62 00", "13 04 62 01"));
+    PASS();
+}
+
+/* The response to GET_CHIP_ID of an STM32, which the native target has no ID for: the codec alone */
+TEST nfcp_test_chip_id_stm32(
+    void)
+{
+    static const uint8_t chip_id[12] = {
+        0x2e, 0x00, 0x39, 0x00, 0x0b, 0x51, 0x37, 0x31, 0x34, 0x34, 0x30, 0x36
+    };
+    uint8_t buf[NFCP_MAX_PACKET_LENGTH];
+    int len = nfcp_cls_state_pkt_chip_id_resp_pack(buf, sizeof(buf), &(const nfcp_cls_state_pkt_chip_id_resp_t) {
+        .status = NFCP_STATUS_OK,
+        .id = chip_id,
+        .id_len = sizeof(chip_id)
+    });
+
+    CHECK_CALL(nfcp_test_compare("00 2e 00 39 00 0b 51 37 31 34 34 30 36", buf, len));
+    PASS();
+}
+
+SUITE(nfcp_crc)
+{
+    RUN_TEST(nfcp_test_crc_check_value);
+}
+
+SUITE(nfcp_examples)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(nfcp_test_examples) / sizeof(nfcp_test_examples[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_examples[i].name);
+        RUN_TEST1(nfcp_test_example_codec, &nfcp_test_examples[i]);
+        greatest_set_test_suffix(nfcp_test_examples[i].name);
+        RUN_TEST1(nfcp_test_example_frame, &nfcp_test_examples[i]);
+        greatest_set_test_suffix(nfcp_test_examples[i].name);
+        RUN_TEST1(nfcp_test_example_unframe, &nfcp_test_examples[i]);
+        greatest_set_test_suffix(nfcp_test_examples[i].name);
+        RUN_TEST1(nfcp_test_example_header, &nfcp_test_examples[i]);
+    }
+}
+
+SUITE(nfcp_drop)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(nfcp_test_drops) / sizeof(nfcp_test_drops[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_drops[i].name);
+        RUN_TEST1(nfcp_test_drop, &nfcp_test_drops[i]);
+    }
+}
+
+SUITE(nfcp_identity)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(nfcp_test_commits) / sizeof(nfcp_test_commits[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_commits[i].name);
+        RUN_TEST1(nfcp_test_commit, &nfcp_test_commits[i]);
+    }
+}
+
+/* Every test sets the load state it needs; the schedules are defined between the tests, as they cannot be removed */
+SUITE(nfcp_state)
+{
+    static char long_name[201];
+    size_t i;
+
+    RUN_TEST(nfcp_test_get_identity);
+    RUN_TEST(nfcp_test_get_identity_loading);
+    RUN_TEST(nfcp_test_get_identity_payload);
+
+    RUN_TEST(nfcp_test_get_load_e15);
+    RUN_TEST(nfcp_test_get_load_running);
+    RUN_TEST(nfcp_test_get_load_complete);
+    RUN_TEST(nfcp_test_get_load_link);
+    RUN_TEST(nfcp_test_get_load_payload);
+    RUN_TEST(nfcp_test_get_load_long_path);
+
+    RUN_TEST(nfcp_test_get_health);
+    RUN_TEST(nfcp_test_get_health_payload);
+
+    RUN_TEST(nfcp_test_get_schedule_none);
+    sc_define("ctrl", 0);
+    RUN_TEST(nfcp_test_get_schedule_e16);
+    for (i = 0; i < sizeof(nfcp_test_schedule_status) / sizeof(nfcp_test_schedule_status[0]); i++) {
+        greatest_set_test_suffix(nfcp_test_schedule_status[i].name);
+        RUN_TEST1(nfcp_test_get_schedule_status, &nfcp_test_schedule_status[i]);
+    }
+    memset(long_name, 'n', sizeof(long_name) - 1);
+    sc_define(long_name, 0);
+    RUN_TEST(nfcp_test_get_schedule_long_name);
+    RUN_TEST(nfcp_test_get_schedule_second);
+
+    RUN_TEST(nfcp_test_get_chip_id);
+    RUN_TEST(nfcp_test_get_chip_id_payload);
+    RUN_TEST(nfcp_test_chip_id_stm32);
+}
+
+GREATEST_MAIN_DEFS();
+
+static void nfcp_test_task(
+    void *storage)
+{
+    nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
+
+    RUN_SUITE(nfcp_crc);
+    RUN_SUITE(nfcp_examples);
+    RUN_SUITE(nfcp_drop);
+    RUN_SUITE(nfcp_identity);
+    RUN_SUITE(nfcp_state);
+
+    GREATEST_PRINT_REPORT();
+    exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 
 int main(
-    void)
+    int argc,
+    char **argv)
 {
-    int status = 0;
-    size_t i;
+    GREATEST_MAIN_BEGIN();
 
-    /* The check value of CRC-16/XMODEM, section 4.1 */
-    if (crc16((const uint8_t *) "123456789", 9, 0, CRC16_POLY_CCITT) != 0x31c3) {
-        printf("[test error]: CRC check value mismatch\n");
-        status = -1;
-    }
-    for (i = 0; i < sizeof(nfcp_test_examples) / sizeof(nfcp_test_examples[0]); i++) {
-        status |= nfcp_test_run(&nfcp_test_examples[i]);
-    }
-    status |= nfcp_test_drop();
-    status |= nfcp_test_state();
-    return status != 0;
+    rtos_init();
+    sc_init();
+    RTOS_TASK_SYSTEM(MAIN, NULL, nfcp_test_task, NULL);
+    rtos_start();
+    fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
+    return EXIT_FAILURE;
 }

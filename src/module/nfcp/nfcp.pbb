@@ -1,7 +1,8 @@
-|{ cwd, include, ... } { lib, srcdir, ... }|
+|{ cwd, include, ... } { lib, ... }|
 # NFCP, the protocol to a host: the transport and its classes for
-# management, capabilities and state. The native build runs the test of the
-# example packets of docs/nfcp-specification.md (test/nfcp_test.c).
+# management, capabilities and state. The unit test (test/nfcp_test.c)
+# checks the example packets of docs/nfcp-specification.md and the handlers
+# of the class STATE.
 lib.merge [
     lib.lang.c.mod {
         src = [
@@ -12,6 +13,7 @@ lib.merge [
             "${cwd}/nfcp_frame.c",
             "${cwd}/nfcp_identity.c",
         ];
+        tests = ["${cwd}/test/nfcp_test.c",];
     },
     lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.kdl",]; },
     # Packet layouts, see the .toml files; in MGMT and CAP, strings at the
@@ -24,16 +26,4 @@ lib.merge [
             "${cwd}/nfcp_cls_state_pkt.toml",
         ];
     },
-    (lib.gate (|self| self.config.arch == "native") (lib.lang.ctest.mod {
-        name = "nfcp_test";
-        # The class STATE runs on stubs of its data sources, in the test
-        src = [
-            "${cwd}/test/nfcp_test.c",
-            "${cwd}/nfcp_frame.c",
-            "${cwd}/nfcp_cls_state.c",
-            "${cwd}/nfcp_identity.c",
-            "${srcdir}/lib/crc.c",
-            "${srcdir}/lib/hdlc.c",
-        ];
-    })),
 ]

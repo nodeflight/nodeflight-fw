@@ -35,6 +35,17 @@
 #define NFCP_IDENTITY_FLAG_PARAM_DIGEST 0x04 /* The parameter digest field holds the digest */
 
 /**
+ * Writes the commit field of the identity block from the text of a commit, as core/identity.h gives it: the 40 hex
+ * digits of the commit as 20 bytes, into dst, which the caller zeroes
+ *
+ * @return NFCP_IDENTITY_FLAG_COMMIT, with NFCP_IDENTITY_FLAG_DIRTY for a commit followed by `-dirty`; 0, with dst
+ *         zeroed, for any other text, such as "unknown" outside a git work tree
+ */
+uint8_t nfcp_identity_commit(
+    uint8_t *dst,
+    const char *commit);
+
+/**
  * Writes the identity block of the device, from core/identity.h
  *
  * @return NFCP_IDENTITY_LEN

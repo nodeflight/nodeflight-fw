@@ -1,18 +1,23 @@
 |{ cwd, include, pb, ... } { repo }|
 # The build of the repository `repo`, see main.pbb: the firmware of each
 # target in `built`, from the vendor code and src/ (one module each, the
-# same for every target) and the target of targets.pbb; and the internal disk
-# of each deployment of deployments/.
+# same for every target) and the target of targets.pbb; the internal disk
+# of each deployment of deployments/; and the report of the unit tests.
 #
 # Returns `main args`, a function giving `all`, the firmware of every built
-# target and the outputs of every deployment, and the firmware by the name of
-# each target, as a target of ninja of its own.
+# target and the outputs of every deployment; `test`, the report of the unit
+# tests; and the firmware by the name of each target, as a target of ninja of
+# its own. ninja builds all of them by default.
 {
-    main = |{ arm_clang }|
+    main = |{ arm_clang, commit }|
     let
-        # lead-lib, with the languages outfmt (the images of a program, .bin and
-        # .hex) and sp (packets from TOML files), see lib/lib.pbb
-        lib = include "${cwd}/lib/lib.pbb" { repo; };
+        # lead-lib, with the languages of lib/lib.pbb. pb takes its arguments
+        # as paths, so `commit` comes as a path relative to the repository and
+        # goes on as its text.
+        lib = include "${cwd}/lib/lib.pbb" {
+            repo;
+            commit = pb.rebase { path = commit; base = repo; };
+        };
 
         # Where the build of a target goes, as the config of the target: objects
         # to build/<target>/, programs to out/<target>/
@@ -55,14 +60,13 @@
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
         # `nodeflight.bin` and `nodeflight.hex` beside it, and the checked module
         # descriptions in `modules/`. For the native target, the program
-        # `nodeflight`, the descriptions and the stamps of the C tests that the
-        # build runs (`tests/`): it runs on the build machine.
+        # `nodeflight` and the descriptions: it runs on the build machine.
         firmware = |target|
         let
             app = lib.combine (target_mods target);
         in
         switch (target == "native") {
-            true => app.common.out ++ app.moddesc.out ++ app.ctest.out;
+            true => app.common.out ++ app.moddesc.out;
             false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.moddesc.out;
         };
 
@@ -91,7 +95,14 @@
         # left out: its sources do not build, see plan_bugs.md.
         built = ["native", "stm32f722xe", "stm32f746xg",];
 
+        # The unit tests: each file of a `tests` list in src/ is a program of
+        # its own, linked with every object of the target test, which is the
+        # native build without main() (out/test/testcases/). The report is
+        # written to the root, where build.sh reads it, also when a test fails.
+        test = lib.test_report (repo / "test_report.log") [targets.test, vendor, src,];
+
         outputs = {
+            test = test;
             all = lib.tk.flatten (
                 [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ]
             );

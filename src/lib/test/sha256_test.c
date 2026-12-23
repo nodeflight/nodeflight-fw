@@ -18,41 +18,44 @@
 
 /*
  * Checks lib/sha256.c against the test vectors of FIPS 180-4 (NIST CSRC examples) and FIPS 180-2 appendix B.3.
- * Runs on the build machine; exits with 0 when every digest matches.
  */
 
 #include "lib/sha256.h"
+
+#include "greatest.h"
 
 #include <stdio.h>
 #include <string.h>
 
 typedef struct {
+    const char *name;
     const char *message;
     uint32_t repeat;
     const char *digest;
 } sha256_test_vector_t;
 
 static const sha256_test_vector_t sha256_test_vectors[] = {
-    {"", 1, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-    {"abc", 1, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
-    {"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 1,
+    {"empty", "", 1, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    {"abc", "abc", 1, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    {"448_bits", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 1,
      "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"},
-    {"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrst"
+    {"896_bits",
+     "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrst"
      "nopqrstu", 1, "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"},
-    {"a", 1000000, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"},
+    {"million_a", "a", 1000000, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"},
     /*
      * 55, 56 and 64 bytes: the length fits in the last block, needs a block of its own, or follows a full block.
      * Digests from coreutils sha256sum.
      */
-    {"0123456789012345678901234567890123456789012345678901234", 1,
+    {"55_bytes", "0123456789012345678901234567890123456789012345678901234", 1,
      "f34d5a0f80c0cbf84c8c0b90218c22637abd199965249da736a20143c8c9c9d9"},
-    {"01234567890123456789012345678901234567890123456789012345", 1,
+    {"56_bytes", "01234567890123456789012345678901234567890123456789012345", 1,
      "83aa034bda83e458a0dc9cbce0d4e354716aa0ff770ed37ac0ed2b292052e4af"},
-    {"0123456789012345678901234567890123456789012345678901234567890123", 1,
+    {"64_bytes", "0123456789012345678901234567890123456789012345678901234567890123", 1,
      "9674d9e078535b7cec43284387a6ee39956188e735a85452b0050b55341cda56"},
 };
 
-static int sha256_test_run(
+TEST sha256_test_vector(
     const sha256_test_vector_t *vec)
 {
     sha256_t ctx;
@@ -75,24 +78,27 @@ static int sha256_test_run(
     for (i = 0; i < SHA256_SIZE; i++) {
         snprintf(&hex[2 * i], 3, "%02x", digest[i]);
     }
-    if (strcmp(hex, vec->digest) != 0) {
-        printf("[test error]: Digest mismatch, %u x \"%.16s\": %s, expected %s\n", (unsigned) vec->repeat,
-            vec->message, hex, vec->digest);
-        return -1;
-    }
-    return 0;
+    ASSERT_STR_EQ(vec->digest, hex);
+    PASS();
 }
 
-int main(
-    void)
+SUITE(sha256_vectors)
 {
-    int status = 0;
     size_t i;
 
     for (i = 0; i < sizeof(sha256_test_vectors) / sizeof(sha256_test_vectors[0]); i++) {
-        if (sha256_test_run(&sha256_test_vectors[i]) < 0) {
-            status = 1;
-        }
+        greatest_set_test_suffix(sha256_test_vectors[i].name);
+        RUN_TEST1(sha256_test_vector, &sha256_test_vectors[i]);
     }
-    return status;
+}
+
+GREATEST_MAIN_DEFS();
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+    RUN_SUITE(sha256_vectors);
+    GREATEST_MAIN_END();
 }

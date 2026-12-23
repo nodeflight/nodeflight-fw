@@ -75,19 +75,23 @@ A module C file has a description `<file>.kdl` beside it, registered in the `.pb
 python3 builddef/lib/moddesc/moddesc_tests.py
 ```
 
-### C tests
+### Unit tests
 
-A C test is a program of its own, with a `main`, built from its sources only and run by the native build; it passes when it exits with 0. The language `ctest` (`builddef/lib/ctest/`) builds `out/native/tests/<name>` and writes `out/native/tests/<name>.ok` when it passes, so a failing test fails the build. A `.pbb` registers a test gated on the native target, as `src/lib/lib.pbb` does for `src/lib/test/sha256_test.c`:
+The unit tests use the test support of lead-lib (`lib.test_report`, the recipe *Running Tests* of the lead-build documentation) and the header-only framework [greatest](https://github.com/silentbicycle/greatest) (`vendor/greatest`, added to the build of the tests only, by `vendor/greatest.pbb`). A module lists its test files beside its sources, in `tests` of its `lib.lang.c.mod`, as `src/lib/lib.pbb` does:
 ```
-lib.gate (|self| self.config.arch == "native") (lib.lang.ctest.mod {
-    name = "sha256_test";
-    src = ["${cwd}/test/sha256_test.c", "${cwd}/sha256.c",];
-})
+lib.lang.c.mod {
+    src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
+    tests = ["${cwd}/test/crc_test.c", "${cwd}/test/sha256_test.c",];
+}
 ```
+
+Each test file is a program of its own with a `main()`, compiled and linked with every object of the target `test` (`builddef/targets.pbb`) into `out/test/testcases/<path of the file without .c>`. The target `test` is the native target (arch `native`, variant `test`) without `main()` of the firmware: `src/core/core.pbb` leaves `src/core/main_entry.c` out of it. A test passes when it exits with 0.
+
+`ninja test` builds and runs the tests and writes the report to `test_report.log` in the root of the repository; the output of a failed test is in the report. The report is written also when tests fail, so `ninja` succeeds; `./build.sh` prints the report and exits with 1 when it holds a `FAIL`. The default build includes the report.
 
 ### Git commit
 
-The language `gitcommit` (`builddef/lib/gitcommit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). Its generator runs on every build, so `ninja` never reports `no work to do`; it compiles and links again only when the commit or the dirty state changes.
+The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit and passes it to pb as `-P commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
 
 To build a deployment and flash it using st-link, the program and the internal disk in one write:
 ```

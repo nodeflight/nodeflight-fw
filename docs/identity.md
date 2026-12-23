@@ -25,7 +25,9 @@ llvm-readelf -n out/stm32f746xg/nodeflight.elf
 
 The build writes the commit of the work tree into the firmware as a string: the 40 hex digits of `HEAD`, followed by `-dirty` when a tracked file differs from `HEAD` (staged or not; untracked files do not count), or `unknown` outside a git work tree.
 
-The pb language `gitcommit` (`builddef/lib/gitcommit/`) generates `build/<target>/nodeflight/identity_commit.c` with the string `identity_commit` (`src/core/identity_commit.h`) and compiles it on its own. The generator runs on every build; it rewrites the file only when the text changes, and ninja (`restat`) compiles and links again only then. A new commit, a checkout, or an edit of a tracked file thus updates the string on the next build, without rebuilding any other object.
+The build reads no git state. `configure.sh` computes the commit (`git rev-parse HEAD`, and `git status --porcelain --untracked-files=no` for `-dirty`) and passes it to pb as the argument `commit`. The pb language `commit` (`builddef/lib/commit/`) generates `build/<target>/nodeflight/identity_commit.c` with the string `identity_commit` (`src/core/identity_commit.h`) and compiles it on its own. The commit is part of the command line of the generator, so ninja generates, compiles and links again only when the commit passed by the last configure differs; no other object is rebuilt.
+
+`build.sh` runs `configure.sh` before `ninja`, so each full build has the current commit. A bare `ninja` keeps the commit of the last configure: after a new commit, a checkout, or an edit of a tracked file, the string updates on the next `./build.sh` or `./configure.sh`.
 
 The commit is part of the image, so it also changes the build ID.
 

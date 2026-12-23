@@ -21,47 +21,40 @@
 
 #include "core/identity.h"
 
-#include <stdbool.h>
 #include <string.h>
 
-/**
- * Writes the 40 hex digits of a commit, up to a NUL or `-dirty`, as bytes into dst, zeroed by the caller
- *
- * @return false, with dst zeroed, for any other text, such as "unknown" outside a git work tree
- */
-static bool nfcp_identity_commit(
+uint8_t nfcp_identity_commit(
     uint8_t *dst,
-    const char *hex)
+    const char *commit)
 {
     uint8_t i;
     uint8_t nibble;
 
     /* The bound is the end of the text, not a constant, so the compiler keeps a loop instead of unrolling it */
-    for (i = 0; hex[i] != '\0' && hex[i] != '-'; i++) {
-        nibble = (uint8_t) (hex[i] - '0');
+    for (i = 0; commit[i] != '\0' && commit[i] != '-'; i++) {
+        nibble = (uint8_t) (commit[i] - '0');
         if (nibble > 9) {
-            nibble = (uint8_t) (hex[i] - 'a' + 10);
+            nibble = (uint8_t) (commit[i] - 'a' + 10);
         }
         if (nibble > 15 || i >= 2 * NFCP_IDENTITY_COMMIT_SIZE) {
             break;
         }
         dst[i / 2] = (uint8_t) (dst[i / 2] << 4 | nibble);
     }
-    if (i != 2 * NFCP_IDENTITY_COMMIT_SIZE || (hex[i] != '\0' && hex[i] != '-')) {
+    if (i != 2 * NFCP_IDENTITY_COMMIT_SIZE || (commit[i] != '\0' && commit[i] != '-')) {
         memset(dst, 0, NFCP_IDENTITY_COMMIT_SIZE);
-        return false;
+        return 0;
     }
-    return true;
+    return (commit[i] == '-') ? NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY : NFCP_IDENTITY_FLAG_COMMIT;
 }
 
 int nfcp_identity_pack(
     uint8_t *dst)
 {
     uint8_t *cur = dst + NFCP_PKT_IDENTITY_LEN;
-    const char *commit = identity_get_commit();
     const uint8_t *bytes;
     uint8_t build_id_len = identity_get_build_id(&bytes);
-    uint8_t flags = 0;
+    uint8_t flags;
     /* Read once, as the load may end meanwhile: the digest is final in every state but running, and never changes */
     identity_load_state_t load_state = identity_get_load_state();
 
@@ -72,12 +65,7 @@ int nfcp_identity_pack(
     memcpy(cur, bytes, build_id_len);
     cur += NFCP_IDENTITY_BUILD_ID_SIZE;
 
-    if (nfcp_identity_commit(cur, commit)) {
-        flags |= NFCP_IDENTITY_FLAG_COMMIT;
-        if (commit[2 * NFCP_IDENTITY_COMMIT_SIZE] == '-') {
-            flags |= NFCP_IDENTITY_FLAG_DIRTY;
-        }
-    }
+    flags = nfcp_identity_commit(cur, identity_get_commit());
     cur += NFCP_IDENTITY_COMMIT_SIZE;
 
     /* Zero while loading, as the specification says */

@@ -2,7 +2,9 @@
 # The core: startup, configuration, the registries of interfaces, modules,
 # peripherals, resources, links and parameters, the scheduler, logging, the
 # internal disk, and the identity of the device with the git commit of the
-# build (identity_commit, generated).
+# build (identity_commit, generated). main() (main_entry.c) is left out of the
+# target `test`, whose tests each have a main() of their own; the load
+# sequence (main.c) stays in every build.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -23,5 +25,6 @@ lib.merge [
             "${cwd}/task_trace.c",
         ];
     }),
-    (lib.lang.gitcommit.mod { name = "identity_commit"; dir = cwd; }),
+    (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
+    (lib.lang.commit.mod { name = "identity_commit"; }),
 ]

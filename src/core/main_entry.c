@@ -16,21 +16,29 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/**
- * Mockup for FreeRTOS method that is used within unit testing
- *
- * Some library methods uses memory allocation, which needs to be mocked
+/*
+ * main(), the entry of the firmware: starts the RTOS with the task MAIN, which runs the load sequence
+ * (core/main.c). The test build leaves this file out, as each test is a program with a main() of its own
+ * (core/core.pbb).
  */
 
-#pragma once
+#include "core/main.h"
 
-#include <stdlib.h>
+#include "platform/platform.h"
 
-/**
- * Mock method for allocation during unit testing
- */
-static inline void *pvPortMalloc(
-    size_t size)
+#include "integration/rtos.h"
+
+#include "systime.h"
+
+int main(
+    void)
 {
-    return malloc(size);
+    rtos_init();
+    platform_init();
+    systime_init();
+
+    RTOS_TASK_SYSTEM(MAIN, NULL, main_task, NULL);
+
+    rtos_start();
+    return 0;
 }

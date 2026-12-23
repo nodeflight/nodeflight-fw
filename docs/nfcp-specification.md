@@ -1373,6 +1373,6 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The native build checks the examples E1 to E17 against the packet codecs and the framing of the firmware, and runs the `STATE` handlers on E14 and E16 and on further requests, with stubs of their data sources (`src/module/nfcp/test/nfcp_test.c`).
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E17 against the packet codecs and the framing of the firmware, and runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. `MGMT` and `CAP` still write their tails by hand. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

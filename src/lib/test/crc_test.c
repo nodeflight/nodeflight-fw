@@ -16,18 +16,43 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#pragma once
-
-#include "lib/varsection.h"
-#include <check.h>
-
-/**
- * Define a unit test case for nodeflight
- *
- * Same as libcheck START_TEST (no END_TEST actually needed), but also registers the test case for execution
+/*
+ * Checks lib/crc.c: CRC-16 with the CCITT polynomial, initial value 0 (CRC-16/XMODEM).
  */
-#define NF_TESTCASE(_name) \
-    static void _name ## _fn(int _i CK_ATTRIBUTE_UNUSED); \
-    static const TTest _name ## _ttest = {""# _name, _name ## _fn, __FILE__, __LINE__}; \
-    static const TTest *_name VARSECTION_ATTR(nf_testcase) = &_name ## _ttest; \
-    static void _name ## _fn(int _i CK_ATTRIBUTE_UNUSED)
+
+#include "lib/crc.h"
+
+#include "greatest.h"
+
+#include <stddef.h>
+
+TEST crc_test_bytes(
+    void)
+{
+    ASSERT_EQ_FMT(0x0d03, crc16((const uint8_t[]) {0x01, 0x02, 0x03, 0x04}, 4, 0, CRC16_POLY_CCITT), "0x%04x");
+    PASS();
+}
+
+TEST crc_test_empty(
+    void)
+{
+    ASSERT_EQ_FMT(0x0000, crc16(NULL, 0, 0, CRC16_POLY_CCITT), "0x%04x");
+    PASS();
+}
+
+SUITE(crc16_ccitt)
+{
+    RUN_TEST(crc_test_bytes);
+    RUN_TEST(crc_test_empty);
+}
+
+GREATEST_MAIN_DEFS();
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+    RUN_SUITE(crc16_ccitt);
+    GREATEST_MAIN_END();
+}

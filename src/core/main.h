@@ -16,33 +16,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>
-#include "lib/varsection.h"
-#include "unittest/testcase.h"
+#pragma once
 
-VARSECTION_ACCESS(TTest *, nf_testcase)
-
-int main(
-    void)
-{
-    Suite *s;
-    TCase *tc;
-    int i;
-    int number_failed;
-    SRunner *sr;
-
-    /* Create suite */
-    s = suite_create("NodeFlight");
-    tc = tcase_create("unit tests");
-    suite_add_tcase(s, tc);
-    for (i = 0; &__nf_testcase_start[i] < __nf_testcase_end; i++) {
-        tcase_add_test(tc, __nf_testcase_start[i]);
-    }
-
-    /* Execute tests */
-    sr = srunner_create(s);
-    srunner_run_all(sr, CK_ENV);
-    number_failed = srunner_ntests_failed(sr);
-    srunner_free(sr);
-    return (number_failed == 0) ? 0 : 1;
-}
+/**
+ * Runs the load sequence: initializes the core, loads /int/boot.cfg, connects the links and the schedule clients,
+ * then enables the schedules
+ *
+ * The task MAIN of integration/sys_allocation.h, created by main() (main_entry.c). Suspends itself at the end, also
+ * when the load stops.
+ */
+void main_task(
+    void *storage);

@@ -1,0 +1,13 @@
+|{ cwd, ... } { lib, ... }|
+# greatest, the unit test framework of the C tests: its header only, and
+# only in the build of the tests (lib.lang.tests.for_test), so the firmware
+# does not see it.
+lib.lang.tests.for_test (lib.lang.c.mod {
+    inc = ["${cwd}/greatest",];
+    defines = {
+        # Its timing computes in double with a literal that
+        # -fsingle-precision-constant makes float, which -Wdouble-promotion
+        # rejects. The test report times each program instead.
+        GREATEST_USE_TIME = 0;
+    };
+})
