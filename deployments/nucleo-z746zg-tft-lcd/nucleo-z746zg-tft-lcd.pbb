@@ -2,5 +2,5 @@
 # The NUCLEO-F746ZG test bed for the host tools.
 {
     target = "stm32f746xg";
-    files = ["${cwd}/boot.cfg",];
+    files = ["${cwd}/boot.nfll",];
 }

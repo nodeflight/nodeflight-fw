@@ -1,7 +1,7 @@
 |{ cwd, ... }|
-# The NUCLEO-F722ZE test bed for the host tools, with an SD card. sensors.cfg
-# is on the internal disk as a reference; boot.cfg does not load it.
+# The NUCLEO-F722ZE test bed for the host tools, with an SD card. sensors.nfll
+# is on the internal disk as a reference; boot.nfll does not load it.
 {
     target = "stm32f722xe";
-    files = ["${cwd}/boot.cfg", "${cwd}/sensors.cfg",];
+    files = ["${cwd}/boot.nfll", "${cwd}/sensors.nfll",];
 }

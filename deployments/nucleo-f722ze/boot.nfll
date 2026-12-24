@@ -1,5 +1,5 @@
 # Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB, SD card.
-# No sensors; sensors.cfg holds the external sensor setup for reference.
+# No sensors; sensors.nfll holds the external sensor setup for reference.
 
 begin boot 0.1
 

@@ -1,5 +1,5 @@
 # Reference of the external sensors: MPU6500 on SPI4, servos on TIM2/TIM3.
-# Not loaded by boot.cfg; `inc /int/sensors.cfg` loads it.
+# Not loaded by boot.nfll; `inc /int/sensors.nfll` loads it.
 
 begin sensors 0.1
 
@@ -14,7 +14,7 @@ mod - sch_decim gyro pid 2 4000
 
 per motion_cs gpio_d04 pin_d04
 per motion_int gpio_c00 pin_c00
-# Alternative on SPI2; dma_1_4 clashes with uart_st of boot.cfg
+# Alternative on SPI2; dma_1_4 clashes with uart_st of boot.nfll
 #per motion_spi spi2 pin_d03 pin_c03 pin_c02 dma_1_4 dma_1_3
 per motion_spi spi4 pin_e02 pin_e06 pin_e05 dma_2_4 dma_2_3
 mod motion motion_mpu6500 motion_spi motion_cs motion_int gyro

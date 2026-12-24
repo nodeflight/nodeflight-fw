@@ -3,5 +3,5 @@
 # the standard output of the process.
 {
     target = "native";
-    files = ["${cwd}/boot.cfg",];
+    files = ["${cwd}/boot.nfll",];
 }

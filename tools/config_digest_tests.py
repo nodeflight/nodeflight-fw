@@ -35,7 +35,7 @@ import config_digest as cd  # noqa: E402
 class ReadLinesTest(unittest.TestCase):
     def read(self, data):
         with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "boot.cfg")
+            path = os.path.join(directory, "boot.nfll")
             with open(path, "wb") as file:
                 file.write(data)
             return list(cd.read_lines(path))
@@ -61,7 +61,7 @@ class ReadLinesTest(unittest.TestCase):
     def test_digest_equal_with_and_without_nul(self):
         def stream(data):
             with tempfile.TemporaryDirectory() as directory:
-                with open(os.path.join(directory, "boot.cfg"), "wb") as file:
+                with open(os.path.join(directory, "boot.nfll"), "wb") as file:
                     file.write(data)
                 return cd.canonical_stream(directory)
 

@@ -40,7 +40,7 @@ The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and
 
 ### Deployments
 
-A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.cfg` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`.
+A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfll` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`.
 
 The default build writes to `out/<name>/`:
 - `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on an STM32 chip the region `FLASH_L1CONF`, the last flash sector of the chip, generated from its hardware description into `hwdesc/memory.ld`.

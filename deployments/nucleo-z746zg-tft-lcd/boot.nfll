@@ -36,5 +36,5 @@ end boot
 
 # The boot block runs also when the configuration of the SD card fails
 
-#inc /ext/boot.cfg
+#inc /ext/nf/main.nfll
 

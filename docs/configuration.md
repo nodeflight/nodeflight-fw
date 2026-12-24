@@ -77,7 +77,7 @@ per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 mod ext sdcard sdcard_spi sdcard_cs
 end boot
 
-inc /ext/boot.cfg
+inc /ext/nf/main.nfll
 ```
 
 The log and the SD card of the `boot` block run also when the configuration on the SD card fails.
@@ -104,24 +104,24 @@ The UARTs of the STM32F4 have no inverted levels: a module that asks for them, s
 Loading stops at the first rejected line. The block of the line does not start; the blocks started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
 
 ```
-[config error]: /int/boot.cfg:5: Args 3, need 4
+[config error]: /int/boot.nfll:5: Args 3, need 4
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 0f3c...
-load: stop /int/boot.cfg:5: Args 3, need 4
+load: stop /int/boot.nfll:5: Args 3, need 4
 ```
 
 A stop after a started block is a degraded run. The log shows `loaded block: <name>` at the `end` of each block that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the block that did not start (`stop outside a block` for a stop outside any block, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
 
 ```
 loaded block: boot
-[config error]: /ext/nav.cfg:3: Unknown type foo
+[config error]: /ext/nav.nfll:3: Unknown type foo
 
 
 NodeFlight loaded
 WARNING: DEGRADED, block nav not started
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 9a41...
-load: degraded, stop /ext/nav.cfg:3: Unknown type foo
+load: degraded, stop /ext/nav.nfll:3: Unknown type foo
 memory usage: ...
 ```
 
@@ -131,7 +131,7 @@ A module whose initialization fails may log a line of its own before:
 
 ```
 [link error]: Dup source rx
-[config error]: /int/boot.cfg:6: Cannot init fport
+[config error]: /int/boot.nfll:6: Cannot init fport
 ```
 
 The log shows lines only once a `stdout` module is loaded, so the log output is best defined first.
@@ -274,10 +274,10 @@ The disk is read-only over USB when its status has write protection (`STA_PROTEC
 ## Boot sequence
 
 1. NodeFlight mounts internal flash storage as `/int`
-2. The configuration `/int/boot.cfg` is loaded
-3. A block of `/int/boot.cfg` configures and mounts an external storage, preferably as `/ext`, and starts
-4. `/int/boot.cfg` adds an external configuration file as config source, preferrably `/ext/boot.cfg`, after its block
-5. `/ext/boot.cfg` includes application specific configration files needed
+2. The configuration `/int/boot.nfll` is loaded
+3. A block of `/int/boot.nfll` configures and mounts an external storage, preferably as `/ext`, and starts
+4. `/int/boot.nfll` adds an external configuration file as config source, preferrably `/ext/nf/main.nfll` (the layout of the NodeFlight compiler), after its block
+5. `/ext/nf/main.nfll` includes application specific configration files needed
 
 ## Best practice
 
@@ -285,8 +285,8 @@ On board flash is not intended to be updated by the end user, but by the board d
 
 Therefore, the following convention is used for configuration files:
 
-### `/int/boot.cfg`
-Bare minimum for configuration of external flash and load `/ext/boot.cfg`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
+### `/int/boot.nfll`
+Bare minimum for configuration of external flash and load `/ext/nf/main.nfll`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
 
 Example:
 ```
@@ -303,10 +303,10 @@ end boot
 
 # Load external configuration
 
-inc /ext/boot.cfg
+inc /ext/nf/main.nfll
 ```
 
-### `/int/defaults.cfg`
+### `/int/defaults.nfll`
 Include `per` lines mapping peripherals to pins, without instancing. Should be possible to include to simplify loading of modules, without significant overhead, and without occupying resources, even though multiple `per` lines may use the same. No `mod` lines is allowed.
 
 Those lines acts as defaults, and can be overridden by application configuration.
@@ -329,14 +329,14 @@ per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
 end defaults
 ```
 
-### `/ext/boot.cfg`
+### `/ext/nf/main.nfll`
 Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its blocks, in the order of their criticality: a block that fails leaves the blocks of the files before running.
 
 Example:
 ```
-inc /int/defaults.cfg
-inc /ext/control-loop.cfg
-inc /ext/sensors.cfg
-inc /ext/telemetry.cfg
-inc /ext/glue.cfg
+inc /int/defaults.nfll
+inc /ext/nf/control-loop.nfll
+inc /ext/nf/sensors.nfll
+inc /ext/nf/telemetry.nfll
+inc /ext/nf/glue.nfll
 ```

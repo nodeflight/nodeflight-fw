@@ -734,15 +734,15 @@ Examples: E34, E35.
 
 #### Deployment
 
-A host deploys `/ext/nf/main.cfg`:
+A host deploys `/ext/nf/main.nfll`:
 
 1. `MKDIR /ext/nf`; `EXISTS` is fine.
 2. `OPEN` mode 1 `/ext/nf/main.tmp`.
 3. `WRITE` the chunks, at offsets 0, n, 2n, ...
 4. Optionally `READ` the file back and compare.
 5. `CLOSE`.
-6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.cfg`.
-7. Optionally `CHECKSUM` `/ext/nf/main.cfg` and compare with the local file.
+6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.nfll`.
+7. Optionally `CHECKSUM` `/ext/nf/main.nfll` and compare with the local file.
 
 ### 7.4 MONITOR, class 3 (later)
 
@@ -1224,20 +1224,20 @@ Frame:
 12 01 07 6e d5 7e
 ```
 
-#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.cfg line 12
+#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfll line 12
 
-Status `OK`, state 2, line 12, `/ext/nf/main.cfg`, 0x00, `Unknown type foo`.
+Status `OK`, state 2, line 12, `/ext/nf/main.nfll`, 0x00, `Unknown type foo`.
 
 ```
 Packet:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 63 66 67 00 55 6e 6b 6e 6f 77
-6e 20 74 79 70 65 20 66 6f 6f
-CRC: 36 bd
+2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f
+77 6e 20 74 79 70 65 20 66 6f 6f
+CRC: a0 a3
 Frame:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 63 66 67 00 55 6e 6b 6e 6f 77
-6e 20 74 79 70 65 20 66 6f 6f 36 bd 7e
+2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f
+77 6e 20 74 79 70 65 20 66 6f 6f a0 a3 7e
 ```
 
 #### E16. STATE GET_SCHEDULE request, seq 8, index 0
@@ -1265,16 +1265,16 @@ Frame:
 7e
 ```
 
-#### E18. FILE OPEN request, seq 9, read /int/boot.cfg
+#### E18. FILE OPEN request, seq 9, read /int/boot.nfll
 
 ```
 Packet:
-0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66
-67
-CRC: 07 5e
+0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
+6c 6c
+CRC: 66 b1
 Frame:
-0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66
-67 07 5e 7e
+0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
+6c 6c 66 b1 7e
 ```
 
 #### E19. FILE OPEN response: 75 bytes
@@ -1341,30 +1341,30 @@ Frame:
 0b 04 0b 00 1e 25 7e
 ```
 
-#### E24. FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.cfg, replacing it
+#### E24. FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.nfll, replacing it
 
 ```
 Packet:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
-6e 2e 63 66 67
-CRC: b3 86
+6e 2e 6e 66 6c 6c
+CRC: 59 ee
 Frame:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
-6e 2e 63 66 67 b3 86 7e
+6e 2e 6e 66 6c 6c 59 ee 7e
 ```
 
-#### E25. FILE OPEN request, seq 13, write /int/boot.cfg
+#### E25. FILE OPEN request, seq 13, write /int/boot.nfll
 
 ```
 Packet:
-0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66
-67
-CRC: e7 8d
+0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
+6c 6c
+CRC: 48 9f
 Frame:
-0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 63 66
-67 e7 8d 7e
+0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
+6c 6c 48 9f 7e
 ```
 
 #### E26. FILE OPEN response: READ_ONLY
@@ -1451,16 +1451,16 @@ Frame:
 03 04 10 01 54 4e 7e
 ```
 
-#### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.cfg
+#### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.nfll
 
 ```
 Packet:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
-62 6f 6f 74 2e 63 66 67
-CRC: ab ef
+62 6f 6f 74 2e 6e 66 6c 6c
+CRC: a3 d7
 Frame:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
-62 6f 6f 74 2e 63 66 67 ab ef 7e
+62 6f 6f 74 2e 6e 66 6c 6c a3 d7 7e
 ```
 
 #### E35. FILE CHECKSUM response: 75 bytes covered, the whole file
