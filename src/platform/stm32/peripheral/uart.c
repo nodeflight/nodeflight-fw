@@ -254,8 +254,12 @@ int uart_tx_write_dma(
         }
         memcpy(if_uart->tx_buf, ((const uint8_t *) buf) + i, cur_bytes);
         LL_DMA_SetDataLength(if_uart->tx_dma->reg, if_uart->tx_dma->stream, cur_bytes);
-        LL_DMA_EnableStream(if_uart->tx_dma->reg, if_uart->tx_dma->stream);
+        /*
+         * Clear TC before the stream starts: TC then stays clear until the last byte is out (RM0090 rev 23, page 996;
+         * RM0385 rev 9, page 1046). Cleared after, it can erase the TC of a short transfer
+         */
         LL_USART_ClearFlag_TC(if_uart->def.reg);
+        LL_DMA_EnableStream(if_uart->tx_dma->reg, if_uart->tx_dma->stream);
     }
 
     return bytes;
@@ -297,9 +301,21 @@ void uart_tx_wait_done(
     rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
+    USART_TypeDef *reg = if_uart->def.reg;
+    rtos_tick_t left = timeout;
+    TimeOut_t start;
     if_uart->tx_task = rtos_task_current();
-    while (!LL_USART_IsActiveFlag_TC(if_uart->def.reg)) {
-        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, timeout);
+
+    /*
+     * TC of the previous transmission stays set until the interrupt handler writes the next byte, so the IRQ mode
+     * buffer must be empty too; in DMA mode it always is. TCIE is enabled after tx_task is set and after the check:
+     * a TC set in between raises the interrupt at once. Only the handler disables TCIE, at TC, also after a timeout
+     */
+    vTaskSetTimeOutState(&start);
+    while (!(if_uart->tx_buf_head == if_uart->tx_buf_tail && LL_USART_IsActiveFlag_TC(reg))
+        && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
+        LL_USART_EnableIT_TC(reg);
+        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, left);
     }
     if_uart->tx_task = NULL;
 }
@@ -340,11 +356,7 @@ void uart_tx_tc_irq(
     const dma_stream_def_t *def,
     void *storage)
 {
-    uart_if_t *if_uart = (uart_if_t *) storage;
     LL_DMA_DisableStream(def->reg, def->stream);
-    if (if_uart->tx_task != NULL) {
-        rtos_task_notify_from_isr(if_uart->tx_task, RTOS_NOTIFY_DRIVER, 0);
-    }
 }
 
 void uart_irqhandler(
@@ -352,7 +364,8 @@ void uart_irqhandler(
 {
 #if defined(USART_ICR_ORECF)
     uint32_t isr = if_uart->def.reg->ISR;
-    if_uart->def.reg->ICR = isr;
+    /* TC stays set for uart_tx_wait_done(); writing TDR clears it (RM0385 rev 9, page 1069) */
+    if_uart->def.reg->ICR = isr & ~USART_ICR_TCCF;
 #else
     /* Reading DR after SR clears RXNE and the error flags; writing DR clears TXE */
     uint32_t isr = if_uart->def.reg->SR;
@@ -383,15 +396,25 @@ void uart_irqhandler(
     if (isr & UART_FLAG_TXE && LL_USART_IsEnabledIT_TXE(if_uart->def.reg)) {
         /* Should not be possible to get here if no data is available */
         uint16_t head = if_uart->tx_buf_head;
+        /*
+         * The F4 documents the TC clear by a DR write only after an SR read (RM0090 rev 23, page 1003), and the RX
+         * branch reads DR in between. A stale TC would end uart_tx_wait_done() before this byte is out
+         */
+        LL_USART_ClearFlag_TC(if_uart->def.reg);
         LL_USART_TransmitData8(if_uart->def.reg, if_uart->tx_buf[head]);
         head = (head + 1) % if_uart->tx_buf_size;
         if_uart->tx_buf_head = head;
         if (head == if_uart->tx_buf_tail) {
             /* Buffer empty */
             LL_USART_DisableIT_TXE(if_uart->def.reg);
-            if (if_uart->tx_task != NULL) {
-                rtos_task_notify_from_isr(if_uart->tx_task, RTOS_NOTIFY_DRIVER, 0);
-            }
+        }
+    }
+    /* Read TC again: the TXE branch above clears it */
+    if (LL_USART_IsEnabledIT_TC(if_uart->def.reg) && LL_USART_IsActiveFlag_TC(if_uart->def.reg)) {
+        /* Plain read-modify-write: exception entry makes the LDREX/STREX of the task side retry */
+        CLEAR_BIT(if_uart->def.reg->CR1, USART_CR1_TCIE);
+        if (if_uart->tx_task != NULL) {
+            rtos_task_notify_from_isr(if_uart->tx_task, RTOS_NOTIFY_DRIVER, 0);
         }
     }
 }
