@@ -1,8 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # Helpers without dependencies on the platform: CRC-16, CRC-32, HDLC framing,
-# maps, SHA-256 and string operations. Part of every build; the linker drops
-# what a target does not use. The unit tests check CRC-16, CRC-32, SHA-256 and the splitting of words.
+# maps, the pseudo-random generator, SHA-256 and string operations. Part of every build; the linker drops
+# what a target does not use. The unit tests check CRC-16, CRC-32, the pseudo-random generator, SHA-256 and the splitting of words.
 lib.lang.c.mod {
-    src = ["${cwd}/crc.c", "${cwd}/crc32.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
-    tests = ["${cwd}/test/crc_test.c", "${cwd}/test/crc32_test.c", "${cwd}/test/sha256_test.c", "${cwd}/test/strops_test.c",];
+    src = ["${cwd}/crc.c", "${cwd}/crc32.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/prng.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
+    tests = ["${cwd}/test/crc_test.c", "${cwd}/test/crc32_test.c", "${cwd}/test/prng_test.c", "${cwd}/test/sha256_test.c", "${cwd}/test/strops_test.c",];
 }

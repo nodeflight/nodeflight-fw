@@ -18,6 +18,8 @@
 
 #include "stm32.h"
 
+#include "lib/prng.h"
+
 #include "platform/platform.h"
 
 /*
@@ -66,6 +68,73 @@
 static void platform_clock_config(
     void);
 
+#if !defined(RNG)
+/* Conversions while seeding, alternating between the temperature sensor and VREFINT */
+#define PLATFORM_NOISE_SAMPLES 64
+
+/*
+ * Polls of one conversion before it counts as lost. A conversion takes 492 ADC clocks of 4 PCLK2 cycles, and PCLK2
+ * is at least half the CPU clock: at most 3936 CPU cycles, against at least 2^16 for the polls.
+ */
+#define PLATFORM_NOISE_POLLS (UINT32_C(1) << 16)
+
+static prng_t platform_prng;
+
+/*
+ * Absorbs the unique ID of the chip and the low-bit noise of ADC1 on the internal temperature sensor and VREFINT into
+ * prng
+ *
+ * Needs the clocks of platform_init(): ADC1 runs on PCLK2. Leaves ADC1 at its reset state, with its clock enable as
+ * found. Bounded: a conversion that does not finish costs a timeout, not a hang.
+ */
+static void platform_noise_absorb(
+    prng_t *prng)
+{
+    const uint32_t *uid = (const uint32_t *) UID_BASE;
+    uint32_t clock_en = RCC->APB2ENR & RCC_APB2ENR_ADC1EN;
+
+    for (uint32_t i = 0; i < 3; i++) {
+        prng_absorb(prng, uid[i]);
+    }
+
+    RCC->APB2ENR |= RCC_APB2ENR_ADC1EN;
+    __DSB();
+
+    /*
+     * ADCCLK at most 36 MHz: PCLK2 / 4 is 24 MHz on the F411 and 22.5 MHz on the F446 with the clocks above. 480
+     * cycles are above the 10 us of sampling that the temperature sensor and VREFINT need: a settled sample carries
+     * the noise of the sensor and the ADC, not the charge left from the other channel, which is deterministic.
+     */
+    LL_ADC_SetCommonClock(__LL_ADC_COMMON_INSTANCE(ADC1), LL_ADC_CLOCK_SYNC_PCLK_DIV4);
+    LL_ADC_SetCommonPathInternalCh(__LL_ADC_COMMON_INSTANCE(ADC1), LL_ADC_PATH_INTERNAL_TEMPSENSOR);
+    LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_TEMPSENSOR, LL_ADC_SAMPLINGTIME_480CYCLES);
+    LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_VREFINT, LL_ADC_SAMPLINGTIME_480CYCLES);
+    LL_ADC_Enable(ADC1);
+
+    /*
+     * The first conversions fall into the start-up of the ADC and the temperature sensor: their values are off, but
+     * still mixed in, which costs nothing
+     */
+    for (uint32_t i = 0; i < PLATFORM_NOISE_SAMPLES; i++) {
+        uint32_t polls = PLATFORM_NOISE_POLLS;
+
+        LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1,
+                                     (i & 1) ? LL_ADC_CHANNEL_VREFINT : LL_ADC_CHANNEL_TEMPSENSOR);
+        LL_ADC_REG_StartConversionSWStart(ADC1);
+        while (!LL_ADC_IsActiveFlag_EOCS(ADC1) && --polls != 0) {
+        }
+        /* Reading DR clears EOC */
+        prng_absorb(prng, LL_ADC_REG_ReadConversionData12(ADC1));
+    }
+
+    /* The reset of all ADCs, common registers included, leaves them as after power-on for their later users */
+    RCC->APB2RSTR |= RCC_APB2RSTR_ADCRST;
+    RCC->APB2RSTR &= ~RCC_APB2RSTR_ADCRST;
+    RCC->APB2ENR = (RCC->APB2ENR & ~RCC_APB2ENR_ADC1EN) | clock_en;
+    __DSB();
+}
+#endif
+
 void platform_init(
     void)
 {
@@ -91,6 +160,9 @@ void platform_init(
 
 #if defined(RNG)
     LL_RNG_Enable(RNG);
+#else
+    prng_init(&platform_prng, 0);
+    platform_noise_absorb(&platform_prng);
 #endif
 }
 
@@ -160,21 +232,23 @@ static void platform_clock_config(
     SystemCoreClockUpdate();
 }
 
-#if defined(RNG)
 /**
  * Get a random number
  *
- * Does not have to be thread safe. Only the F405 has an RNG; on the F411 and F446 a use of platform_random_get()
- * fails the link.
+ * Does not have to be thread safe. The F405 has a hardware RNG; the F411 and F446 have none and use the
+ * pseudo-random generator of lib/prng.h, seeded at init from ADC noise.
  */
 uint32_t platform_random_get(
     void)
 {
+#if defined(RNG)
     while (!LL_RNG_IsActiveFlag_DRDY(RNG)) {
     }
     return LL_RNG_ReadRandData32(RNG);
-}
+#else
+    return prng_get(&platform_prng);
 #endif
+}
 
 uint8_t platform_get_chip_id(
     const uint8_t **id)

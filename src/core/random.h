@@ -33,7 +33,8 @@ void random_init(
  *
  * For fast random numbers, consider using a pseudorandom library, for which this can be used as seed.
  *
- * @return 32 bit true random number
+ * @return 32 bit random number: true random from a hardware RNG, pseudo-random on chips without one (the F411
+ *         and F446), not fit for cryptography there
  */
 uint32_t random_get(
     void);

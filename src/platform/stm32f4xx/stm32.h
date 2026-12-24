@@ -21,6 +21,7 @@
 /* Just to be able to include the correct HAL drivers independent of platform */
 
 #include "stm32f4xx.h"
+#include "stm32f4xx_ll_adc.h"
 #include "stm32f4xx_ll_dma.h"
 #include "stm32f4xx_ll_exti.h"
 #include "stm32f4xx_ll_pwr.h"
