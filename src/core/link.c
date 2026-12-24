@@ -54,6 +54,8 @@ static map_t *lk_sources;
 /** Requests in configuration order, resolved by lk_connect() */
 static lk_request_t *lk_requests;
 static lk_request_t **lk_requests_tail;
+/** The link to the first request after the last lk_connect(); the requests from there on are not resolved */
+static lk_request_t **lk_requests_unresolved;
 
 static int lk_output_count(
     const lk_named_type_t *outputs)
@@ -66,21 +68,9 @@ static int lk_output_count(
 }
 
 /**
- * Logs a request that does not resolve; the first one is the reason of the load stop
+ * Resolves a request; returns NULL, or the first word of the error
  */
-static int lk_resolve_error(
-    const char *what,
-    const lk_request_t *req)
-{
-    char reason[LOG_MAX_LEN + 1];
-
-    tfp_snprintf(reason, sizeof(reason), "%s %s.%s", what, req->module, req->output);
-    log_println("[link error]: %s", reason);
-    identity_load_stop_link(reason);
-    return -1;
-}
-
-static int lk_resolve(
+static const char *lk_resolve(
     const lk_request_t *req)
 {
     const lk_source_t *src;
@@ -88,20 +78,20 @@ static int lk_resolve(
 
     src = map_get(lk_sources, req->module);
     if (src == NULL) {
-        return lk_resolve_error("Unknown", req);
+        return "Unknown";
     }
 
     for (i = 0; i < lk_output_count(src->outputs); i++) {
         if (strops_cmp(src->outputs[i].name, req->output) == 0) {
             if (src->outputs[i].type != req->type) {
-                return lk_resolve_error("Bad type", req);
+                return "Bad type";
             }
             *req->target = src->storage[i];
-            return 0;
+            return NULL;
         }
     }
 
-    return lk_resolve_error("Unknown", req);
+    return "Unknown";
 }
 
 void lk_init(
@@ -110,20 +100,30 @@ void lk_init(
     lk_sources = map_create();
     lk_requests = NULL;
     lk_requests_tail = &lk_requests;
+    lk_requests_unresolved = &lk_requests;
 }
 
 int lk_connect(
-    void)
+    char *reason)
 {
     const lk_request_t *req;
+    const char *what;
+    char text[LOG_MAX_LEN + 1];
     int status = 0;
 
-    /* Every request is resolved, so the log names every broken link of the configuration */
-    for (req = lk_requests; req != NULL; req = req->next) {
-        if (lk_resolve(req) < 0) {
+    /* Every request is resolved, so the log names every broken link of the block */
+    for (req = *lk_requests_unresolved; req != NULL; req = req->next) {
+        what = lk_resolve(req);
+        if (what != NULL) {
+            tfp_snprintf(text, sizeof(text), "%s %s.%s", what, req->module, req->output);
+            log_println("[link error]: %s", text);
+            if (status == 0) {
+                tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s", text);
+            }
             status = -1;
         }
     }
+    lk_requests_unresolved = lk_requests_tail;
     return status;
 }
 

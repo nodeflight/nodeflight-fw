@@ -819,7 +819,7 @@ Response:
 | ------ | ---- | ----- | -------------- | -------------------------------------------------------- |
 | 0      | 1    | `u8`  | status         | Section 6                                                |
 | 1      | 2    | `u16` | count          | Number of schedules                                      |
-| 3      | 4    | `u32` | runs           | Runs since the schedules started                         |
+| 3      | 4    | `u32` | runs           | Runs since the block of the schedule started             |
 | 7      | 4    | `u32` | period_last_us | Time between the starts of the last two runs, µs         |
 | 11     | 4    | `u32` | period_max_us  | Largest such time, µs                                    |
 | 15     | 4    | `u32` | exec_last_us   | Execution time of the last run, all clients, µs          |
@@ -998,10 +998,10 @@ Argument type and subtype:
 | 0     | running             | The configuration is loading; the config digest is not final          |
 | 1     | complete            | Loaded; the schedules run                                              |
 | 2     | stopped at a line   | A line of a configuration file was rejected: path, line, reason        |
-| 3     | stopped at a link   | All lines executed; a link does not resolve: reason                    |
-| 4     | stopped at schedule | All lines executed; a schedule has no period source: reason            |
+| 3     | stopped at a link   | At the end of a block, a link of the block does not resolve: reason    |
+| 4     | stopped at schedule | At the end of a block, a schedule of the block has no period source: reason |
 
-In states 2 to 4 no schedule runs; the device stays reachable over NFCP.
+In states 2 to 4 only the schedules of started blocks run; the device stays reachable over NFCP.
 
 ### 8.5 Identity block
 

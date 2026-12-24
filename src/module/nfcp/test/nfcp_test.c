@@ -923,7 +923,7 @@ static void nfcp_test_load_stop_e15(
     void)
 {
     nfcp_test_load();
-    identity_load_stop_config("/ext/nf/main.cfg", 12, "Unknown type foo");
+    identity_load_stop_config("/ext/nf/main.cfg", 12, "Unknown type foo", NULL);
 }
 
 /* The identity block of E2 from its offset 6, with the build ID and the commit of the test program */
@@ -1075,7 +1075,7 @@ TEST nfcp_test_get_load_link(
     void)
 {
     nfcp_test_load();
-    identity_load_stop_link("No link x.y");
+    identity_load_stop_link("No link x.y", "b1");
     CHECK_CALL(nfcp_test_handle_hex("12 01 32", "13 01 32 00 03 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79"));
     PASS();
 }
@@ -1100,7 +1100,7 @@ TEST nfcp_test_get_load_long_path(
     /* A path too long for the packet is cut at its end, so the reason fits */
     memset(path, 'p', sizeof(path) - 1);
     nfcp_test_load();
-    identity_load_stop_config(path, 0x01020304, NFCP_TEST_REASON_47);
+    identity_load_stop_config(path, 0x01020304, NFCP_TEST_REASON_47, NULL);
     i = snprintf(expected, sizeof(expected), "13 01 34 00 02 01 02 03 04");
     for (; i < 3 * (9 + 71) - 1; i += 3) {
         memcpy(&expected[i], " 70", 4);
@@ -2107,8 +2107,8 @@ static nfcp_test_param_t nfcp_test_params[] = {
 #define NFCP_TEST_PARAM_COUNT ((uint16_t) (sizeof(nfcp_test_params) / sizeof(nfcp_test_params[0])))
 
 /**
- * Writes text to NFCP_TEST_VAR_PATH and loads it as the configuration, from a new set of parameters; a load that
- * returns 0 is completed
+ * Writes text, as the lines of a block from line 2 on, to NFCP_TEST_VAR_PATH and loads it as the configuration, from
+ * a new set of parameters
  */
 static enum greatest_test_res nfcp_test_var_load(
     const char *text,
@@ -2116,16 +2116,18 @@ static enum greatest_test_res nfcp_test_var_load(
 {
     FIL fil;
     UINT written;
+    char block[256];
+    int len;
 
+    len = snprintf(block, sizeof(block), "begin var 0.1\n%send var\n", text);
+    ASSERT(len > 0 && len < (int) sizeof(block));
     ASSERT_EQ(FR_OK, f_open(&fil, NFCP_TEST_VAR_PATH, FA_WRITE | FA_CREATE_ALWAYS));
-    ASSERT_EQ(FR_OK, f_write(&fil, text, (UINT) strlen(text), &written));
+    ASSERT_EQ(FR_OK, f_write(&fil, block, (UINT) len, &written));
     ASSERT_EQ(FR_OK, f_close(&fil));
+    lk_init();
     param_init();
     identity_init();
     ASSERT_EQ(rc, cf_init(NFCP_TEST_VAR_PATH));
-    if (rc == 0) {
-        identity_load_complete();
-    }
     PASS();
 }
 
@@ -2308,7 +2310,7 @@ TEST nfcp_test_param_bad_name(
     ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
     ASSERT_STR_EQ("Bad var name", identity_get_load_reason());
     ASSERT_STR_EQ(NFCP_TEST_VAR_PATH, identity_get_load_path(&line));
-    ASSERT_EQ(2, line);
+    ASSERT_EQ(3, line);
     ASSERT_EQ(1, param_get_count());
     CHECK_CALL(nfcp_test_handle_hex("16 02 44 6f 6b", "17 02 44 00 03 00 00 00 01"));
     PASS();
@@ -2671,14 +2673,15 @@ SUITE(nfcp_state)
     RUN_TEST(nfcp_test_get_health_payload);
 
     RUN_TEST(nfcp_test_get_schedule_none);
-    sc_define("ctrl", 0);
+    /* A period source: the end of a block in the tests of PARAM starts every schedule without one */
+    sc_configure_source(sc_define("ctrl", 0), 0.001f);
     RUN_TEST(nfcp_test_get_schedule_e16);
     for (i = 0; i < sizeof(nfcp_test_schedule_status) / sizeof(nfcp_test_schedule_status[0]); i++) {
         greatest_set_test_suffix(nfcp_test_schedule_status[i].name);
         RUN_TEST1(nfcp_test_get_schedule_status, &nfcp_test_schedule_status[i]);
     }
     memset(long_name, 'n', sizeof(long_name) - 1);
-    sc_define(long_name, 0);
+    sc_configure_source(sc_define(long_name, 0), 0.001f);
     RUN_TEST(nfcp_test_get_schedule_long_name);
     RUN_TEST(nfcp_test_get_schedule_second);
 

@@ -48,6 +48,7 @@ static void print_boot_message(
     log_println("");
     log_println("");
     log_println("NodeFlight loaded");
+    identity_log_degraded();
     identity_log();
 
     mem_size = heap_get_size();
@@ -59,7 +60,7 @@ static void print_boot_message(
 }
 
 /**
- * Logs the identity with the stop of the load, and halts the load
+ * Logs the identity with the stop of the load, and halts the load; a stop without a started block runs nothing
  */
 static void main_stop(
     void)
@@ -85,16 +86,13 @@ void main_task(
 
     task_trace_init();
 
-    /* Each step records why it stops in the load status; the identity log shows it */
+    /* The loader starts each block at its end and records a stop in the load status; the identity log shows it */
     identity_init();
-    if (0 != cf_init("/int/boot.cfg") || 0 != lk_connect() || 0 != sc_init_clients()) {
+    if (0 != cf_init("/int/boot.cfg") && identity_get_blocks_started() == 0) {
         main_stop();
     }
-    identity_load_complete();
 
     print_boot_message();
-
-    sc_enable();
 
     task_trace_run();
     rtos_task_suspend_self();

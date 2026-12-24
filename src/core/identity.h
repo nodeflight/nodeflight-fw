@@ -29,15 +29,18 @@
 /* Bytes of the reason of a load stop, with the terminator */
 #define IDENTITY_REASON_SIZE 48
 
+/* Bytes of the name of the block of a load stop, with the terminator */
+#define IDENTITY_BLOCK_SIZE 32
+
 typedef enum {
     /* Loading; the config digest is not final */
     IDENTITY_LOAD_RUNNING = 0,
     IDENTITY_LOAD_COMPLETE,
     /* Stopped at a rejected line of a configuration file: path, line and reason */
     IDENTITY_LOAD_STOP_CONFIG,
-    /* Stopped after the files, at the resolution of the links: reason */
+    /* Stopped at the end of a block, at the resolution of its links: reason */
     IDENTITY_LOAD_STOP_LINK,
-    /* Stopped after the files, at the initialization of the scheduler clients: reason */
+    /* Stopped at the end of a block, at the start of its schedules: reason */
     IDENTITY_LOAD_STOP_CLIENTS,
 } identity_load_state_t;
 
@@ -55,6 +58,12 @@ void identity_config_line(
     char *const *argv);
 
 /**
+ * Counts a started configuration block; a stop with started blocks is a degraded run
+ */
+void identity_block_started(
+    void);
+
+/**
  * Ends the load as complete
  *
  * The first end of a load counts; a later call changes nothing, as for the stops below.
@@ -67,23 +76,28 @@ void identity_load_complete(
  *
  * @param path kept as a pointer: the heap never frees, so the path of a loaded file stays valid
  * @param reason copied, cut to IDENTITY_REASON_SIZE - 1 characters
+ * @param block name of the block that the stop leaves unstarted, copied, cut to IDENTITY_BLOCK_SIZE - 1 characters;
+ *     NULL for a stop outside of a block
  */
 void identity_load_stop_config(
     const char *path,
     uint32_t line,
-    const char *reason);
+    const char *reason,
+    const char *block);
 
 /**
- * Ends the load at the resolution of the links
+ * Ends the load at the resolution of the links of a block
  */
 void identity_load_stop_link(
-    const char *reason);
+    const char *reason,
+    const char *block);
 
 /**
- * Ends the load at the initialization of the scheduler clients
+ * Ends the load at the start of the schedules of a block
  */
 void identity_load_stop_clients(
-    const char *reason);
+    const char *reason,
+    const char *block);
 
 /**
  * Returns the state of the load
@@ -92,9 +106,22 @@ identity_load_state_t identity_get_load_state(
     void);
 
 /**
+ * Returns the number of started configuration blocks: so far while loading, at the end in every other state
+ */
+uint16_t identity_get_blocks_started(
+    void);
+
+/**
  * Returns the reason of a stopped load, or NULL while loading and after a complete load
  */
 const char *identity_get_load_reason(
+    void);
+
+/**
+ * Returns the name of the block that a stopped load leaves unstarted, "" for a stop outside of a block, or NULL while
+ * loading and after a complete load
+ */
+const char *identity_get_load_block(
     void);
 
 /**
@@ -125,4 +152,11 @@ const char *identity_get_commit(
  * Logs the build ID (first 8 bytes) and commit, the config digest and the load status, one line each
  */
 void identity_log(
+    void);
+
+/**
+ * Logs `WARNING: DEGRADED, block <name> not started`, or `WARNING: DEGRADED, stop outside a block`, after a stop with
+ * started blocks; logs nothing in any other state
+ */
+void identity_log_degraded(
     void);

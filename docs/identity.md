@@ -39,7 +39,8 @@ The config digest is SHA-256 over the canonical stream of the executed configura
 - Lines contribute in execution order: `/int/boot.cfg` first, then each file queued by `inc`, in the order the `inc` lines executed (first in, first out). A queued file loads after the file being loaded ends.
 - Comments (a line whose first word starts with `#`) and lines without words are left out.
 - A rejected line is left out. Loading stops at it, so the digest covers the lines executed before it.
-- After a stop at the link resolution or at the scheduler clients, every line was executed: the digest covers all of them.
+- `begin` and `end` lines are ordinary lines of the stream.
+- After a stop at the link resolution or at the schedules of a block, the digest covers the lines up to the `end` line of the block, that line included.
 
 The words are split as `strops_split_argv()` in `src/lib/strops.c` does:
 
@@ -73,12 +74,14 @@ The load status is one of:
 | State          | Data                       | Set by                                                       |
 | -------------- | -------------------------- | ------------------------------------------------------------ |
 | running        | none                       | `identity_init()`, before the first file                           |
-| complete       | none                       | `main_task()`, after `sc_init_clients()`                     |
-| stop at line   | file, line, reason         | `cf_error()`: a rejected line of a configuration file        |
-| stop at link   | reason                     | `lk_connect()`: the first link that does not resolve         |
-| stop at sched  | reason                     | `sc_init_clients()`: a schedule without a period source      |
+| complete       | none                       | `cf_init()`, after the last file                             |
+| stop at line   | file, line, reason, block  | `cf_error()`: a rejected line of a configuration file        |
+| stop at link   | reason, block              | `cf_init()` at an `end` line: the first link of the block that does not resolve (`lk_connect()`) |
+| stop at sched  | reason, block              | `cf_init()` at an `end` line: a schedule of the block without a period source (`sc_start()`) |
 
-The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened.
+Beside the state, the status counts the started blocks (`identity_get_blocks_started()`): the blocks started so far while running, the blocks started before the end of the load in every other state. A stop after at least one started block is a degraded run: the started blocks keep running, with their schedules ([Blocks](configuration.md#blocks)).
+
+The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the block that it leaves unstarted (`identity_get_load_block()`), empty for a stop outside of a block, such as a file that cannot be opened. The name is stored in the stop states only.
 
 `src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` returns NULL unless the load stopped, `identity_get_load_path()` returns NULL unless it stopped at a line, and `identity_get_config_digest()` returns NULL while loading.
 
@@ -96,9 +99,13 @@ load: complete
 | ------------------------------------- | ------------------------------------------------------------ |
 | `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
 | `config: <64 hex>`                    | Config digest                                                |
-| `load: complete`                      | Load complete; the schedules start                           |
+| `load: complete`                      | Load complete; every block started                           |
 | `load: stop <file>:<line>: <reason>`  | Stopped at a rejected line                                   |
 | `load: stop link: <reason>`           | Stopped at the link resolution, e.g. `Unknown nosuch.out`    |
-| `load: stop sch: <reason>`            | Stopped at the scheduler clients: `No period <schedule>`     |
+| `load: stop sch: <reason>`            | Stopped at the schedules: `No period <schedule>`             |
+| `load: degraded, stop ...`            | A stop as above, after at least one started block            |
+| `loaded block: <name>`                | At the `end` of a block, after its links and schedules started |
+| `WARNING: DEGRADED, block <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a block or at its `end` |
+| `WARNING: DEGRADED, stop outside a block` | After `NodeFlight loaded`, after a degraded stop outside any block |
 
-A build ID shorter than 8 bytes, or none, logs as zeros. After a complete load, `NodeFlight loaded` comes before these lines; after a stop, no schedule starts.
+A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started block, only the identity lines are logged and no schedule runs.

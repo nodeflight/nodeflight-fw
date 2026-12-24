@@ -20,6 +20,7 @@
 #include "core/identity.h"
 #include "lib/strops.h"
 #include <stdatomic.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -53,13 +54,14 @@ struct sc_s {
     rtos_task_t *task;
     volatile int clients_initialized;
     float period_sec;
+    /* Set by sc_start(); before, the task runs no client and keeps no timing */
+    volatile bool started;
     /* Written by sc_task only */
     sc_timing_t timing;
 };
 
 static sc_t *sc_schedulers;
 static rtos_mutex_t *sc_mutex;
-static volatile bool sc_is_enabled;
 
 static void sc_task(
     void *storage);
@@ -169,13 +171,6 @@ void sc_init(
 {
     sc_schedulers = NULL;
     sc_mutex = rtos_mutex_create();
-    sc_is_enabled = false;
-}
-
-void sc_enable(
-    void)
-{
-    sc_is_enabled = true;
 }
 
 sc_client_t *sc_register_client(
@@ -291,27 +286,31 @@ void sc_trigger(
     rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
 }
 
-int sc_init_clients(
-    void)
+int sc_start(
+    char *reason)
 {
     sc_t *sched;
     sc_client_pool_t *pool;
     int cur_client;
     int i;
-    char reason[IDENTITY_REASON_SIZE];
 
     if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No mutex");
         return -1;
     }
 
+    /* Checked before any client initializes, so no client of a failing start runs */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
-        if (sched->period_sec < 0.0f) {
+        if (!sched->started && sched->period_sec < 0.0f) {
             /* No module of the configuration drives the schedule */
-            tfp_snprintf(reason, sizeof(reason), "No period %s", sched->name);
-            identity_load_stop_clients(reason);
+            tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
             rtos_mutex_give(sc_mutex);
             return -1;
         }
+    }
+
+    /* Also the clients that joined a running schedule: its task runs a client once the count includes it */
+    for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         cur_client = 0;
         for (pool = sched->clients; pool != NULL; pool = pool->next) {
             for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
@@ -322,6 +321,7 @@ int sc_init_clients(
                 cur_client++;
             }
         }
+        sched->started = true;
     }
 
     rtos_mutex_give(sc_mutex);
@@ -345,12 +345,12 @@ void sc_task(
     last_start = 0;
     for (;;) {
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
-        if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sc_is_enabled) {
+        if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sched->started) {
             start = systime_get_runtime();
             /*
-             * Clients are never removed, and the count rises only after a client is initialized: every client within
-             * the count is complete. A registration may append a pool meanwhile; the walk ends at the count, before it
-             * enters a pool beyond.
+             * Clients are never removed, and sc_start() raises the count only after a client is initialized: every
+             * client within the count is complete. A later block may append a pool meanwhile; the walk ends at the
+             * count, before it enters a pool beyond.
              */
             clients_left = sched->clients_initialized;
             for (pool = sched->clients; pool != NULL && clients_left > 0; pool = pool->next) {

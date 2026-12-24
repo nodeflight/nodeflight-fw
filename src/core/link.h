@@ -42,15 +42,19 @@ void lk_init(
     void);
 
 /**
- * Resolves every requested link to a pointer into the storage of its source
+ * Resolves the links requested since the last call to pointers into the
+ * storage of their sources
  *
- * Runs once, after all configuration is loaded. Logs each link that has no
- * registered source, or whose type differs from the request.
+ * Runs at the end of each configuration block, so a link resolves to a source
+ * of its own block or of an earlier one. Logs each link that has no registered
+ * source, or whose type differs from the request.
  *
+ * @param reason receives the error of the first link that fails,
+ *               IDENTITY_REASON_SIZE bytes (core/identity.h)
  * @return 0 on success, negative on error
  */
 int lk_connect(
-    void);
+    char *reason);
 
 /**
  * Registers the outputs of a module instance as link sources

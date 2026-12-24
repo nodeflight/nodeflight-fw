@@ -28,6 +28,8 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 
 | Instruction                               | Description                                                                                                                      |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `begin <name> <major>.<minor>`            | Opens a block, see [Blocks](#blocks)                                                                                             |
+| `end <name>`                              | Closes the open block `<name>` and starts it                                                                                     |
 | `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
 | `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.kdl`). `-` as `<name>` gives an unnamed instance |
 | `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
@@ -35,18 +37,50 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 | `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
 | `# ...`                                   | Comment                                                                                                                          |
 
+`per`, `mod`, `sch` and `var` lines belong to a block; `inc` lines, comments and empty lines are outside of blocks.
+
 A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out.
 
 Example:
 
 ```
+begin boot 0.1
 per uart_st uart3 pin_d08 pin_d09 dma_1_3 dma_1_1
 mod - stdout uart_st
+end boot
 ```
 
 The example registers a configuration for an _interface_ in the first line, and creates an stdout _module_ using the an _interface_ defined in the previous line, connecting stdout to uart3. (adding debug output functionality)
 
 Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation. A later `per` line with the same tag replaces the template.
+
+### Blocks
+
+A block is a part of the configuration that starts as a whole: `begin <name> <major>.<minor>`, its lines, `end <name>`. Each line takes effect at once: a `mod` line creates its module and starts its tasks, such as the log, USB or the SD card. At `end`, the block starts: the links requested in the block resolve ([Links](#links)), the schedule clients of its modules initialize, and its schedules start. A schedule runs only the clients of started blocks.
+
+The blocks start in order. A block that fails stops the load; the blocks started before keep running, and later blocks are not loaded. Blocks of different criticality follow each other: basic flight first, navigation or maps later. Nothing of a failed block is undone: its modules stay created and their tasks keep running, its links stay unconnected and its schedules never start.
+
+- `<name>` is 1 to 31 bytes of printable ASCII (0x21 to 0x7e), unique within the load. `end` names the open block.
+- `<major>.<minor>` is the version of nodeflight-fw the block is written for: two decimal integers. The major equals the major of the firmware, and the minor is at most the minor of the firmware. The firmware is version 0.1 (`src/core/version.h`). Until the first release the syntax may change in any version.
+- A block lives in one file: a file that ends inside a block stops the load at the `begin` line, and `inc` is rejected inside a block, since the queued file loads after the current one.
+- Blocks do not nest.
+- A module of a block may join a schedule of an earlier, running block, such as navigation nodes in a loop of low criticality. Its clients run from the `end` of its block on. A schedule needs its period source by the `end` of the block that defines it.
+
+A file cut short inside a block lacks the `end`, so the block does not start. A file cut between two blocks, or before an `inc` line, loads as complete.
+
+```
+begin boot 0.1
+per uart_st uart3 pin_d08 pin_none dma_1_4 dma_none
+mod - stdout uart_st
+per sdcard_cs gpio_d02 pin_d02
+per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
+mod ext sdcard sdcard_spi sdcard_cs
+end boot
+
+inc /ext/boot.cfg
+```
+
+The log and the SD card of the `boot` block run also when the configuration on the SD card fails.
 
 ### Resource slots
 
@@ -67,7 +101,7 @@ The UARTs of the STM32F4 have no inverted levels: a module that asks for them, s
 
 ### Errors
 
-Loading stops at the first rejected line. No schedule starts; tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
+Loading stops at the first rejected line. The block of the line does not start; the blocks started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
 
 ```
 [config error]: /int/boot.cfg:5: Args 3, need 4
@@ -75,6 +109,23 @@ build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 0f3c...
 load: stop /int/boot.cfg:5: Args 3, need 4
 ```
+
+A stop after a started block is a degraded run. The log shows `loaded block: <name>` at the `end` of each block that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the block that did not start (`stop outside a block` for a stop outside any block, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
+
+```
+loaded block: boot
+[config error]: /ext/nav.cfg:3: Unknown type foo
+
+
+NodeFlight loaded
+WARNING: DEGRADED, block nav not started
+build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
+config: 9a41...
+load: degraded, stop /ext/nav.cfg:3: Unknown type foo
+memory usage: ...
+```
+
+The log reaches the user only if a started block set up its output; otherwise the lines go nowhere. A stop before the first started block prints the identity lines only and nothing runs.
 
 A module whose initialization fails may log a line of its own before:
 
@@ -93,6 +144,15 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Words >32`              | Line of more than 32 words                                                     |
 | `Unknown instr <word>`   | First word is not an instruction                                               |
 | `Args <n>, need <m>`     | `<n>` words after the instruction, `<m>` required                              |
+| `Not in block`           | `per`, `mod`, `sch`, `var` or `end` outside of a block                         |
+| `Inc in block`           | `inc` inside a block                                                           |
+| `Begin in block`         | `begin` inside a block; blocks do not nest                                     |
+| `Bad block name`         | `begin`: name not 1 to 31 bytes of printable ASCII (0x21 to 0x7e)              |
+| `Bad version <v>`        | `begin`: version not of the form `<major>.<minor>`, two decimal integers       |
+| `Version <v>, need <f>`  | `begin`: version `<v>` not supported by the firmware of version `<f>`          |
+| `Dup block <name>`       | `begin`: block `<name>` begun before in the load                               |
+| `End <name>, open <b>`   | `end`: the open block is `<b>`                                                 |
+| `No end <name>`          | The file ends inside block `<name>`. Reported at its `begin` line              |
 | `Unknown peripheral <p>` | `per`: no peripheral `<p>` on this chip                                        |
 | `Bad resource <r>`       | `per`: resource `<r>` cannot fill its slot of the peripheral                   |
 | `Bad int <word>`         | Not a decimal integer in the range of `int32_t`                                |
@@ -113,7 +173,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |
 | `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
-`[link error]` lines come from links: during a `mod` line for a source or a link name, after the last file for the resolution of the links. The resolution logs every link that fails; the first is the reason of the load status, `load: stop link: <reason>`, and no schedule starts. A schedule that no module drives stops the load after the links, as `load: stop sch: No period <name>`.
+`[link error]` lines come from links: during a `mod` line for a source or a link name, at the `end` of a block for the resolution of its links. The resolution logs every link of the block that fails; the first is the reason of the load status, `load: stop link: <reason>`, and the block does not start. A schedule of the block that no module drives stops the load after the links, as `load: stop sch: No period <name>`. After a started block, both read `load: degraded, stop ...`.
 
 | Message                      | Meaning                                               |
 | ---------------------------- | ----------------------------------------------------- |
@@ -135,7 +195,7 @@ mod sum add_f fast rx.ch1 rx.ch2
 mod acc int_f fast sum.out
 ```
 
-Links are resolved after every configuration file is read, so a `mod` line may refer to an instance defined further down. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
+Links are resolved at the `end` of their block, so a `mod` line may refer to an instance defined further down in the block, or in an earlier block. A link to an instance of a later block is unknown. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
 
 ## Parameters
 
@@ -156,11 +216,11 @@ var roll_kp float 0.42 0 2
 mod roll_p mul_f fast roll_err.out @roll_kp
 ```
 
-`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
+`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started blocks read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
 ## Schedule timing
 
-Every schedule measures, from the start of the schedules, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+Every schedule measures, from the start of its block, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
@@ -215,8 +275,8 @@ The disk is read-only over USB when its status has write protection (`STA_PROTEC
 
 1. NodeFlight mounts internal flash storage as `/int`
 2. The configuration `/int/boot.cfg` is loaded
-3. `/int/boot.cfg` Configure and mount an external storage, preferably as `/ext`
-4. `/int/boot.cfg` adds an external configuration file as config source, preferrably `/ext/boot.cfg`
+3. A block of `/int/boot.cfg` configures and mounts an external storage, preferably as `/ext`, and starts
+4. `/int/boot.cfg` adds an external configuration file as config source, preferrably `/ext/boot.cfg`, after its block
 5. `/ext/boot.cfg` includes application specific configration files needed
 
 ## Best practice
@@ -230,12 +290,16 @@ Bare minimum for configuration of external flash and load `/ext/boot.cfg`. May a
 
 Example:
 ```
+begin boot 0.1
+
 # Setup SD card interface
 
 per sdcard_cs gpio_a15 pin_a15
 per sdcard_spi spi1 pin_a05 pin_a07 pin_a06 dma_none dma_none
 
 mod ext sdcard sdcard_spi sdcard_cs
+
+end boot
 
 # Load external configuration
 
@@ -249,6 +313,8 @@ Those lines acts as defaults, and can be overridden by application configuration
 
 Example:
 ```
+begin defaults 0.1
+
 # mpu6500 interface
 per mpu6500_cs gpio_d04 pin_d04
 per mpu6500_int gpio_c00 pin_c00
@@ -259,10 +325,12 @@ per uart2_full uart2 pin_d05 pin_d06 dma_1_6 dma_1_5
 
 # uart2 half duplex
 per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
+
+end defaults
 ```
 
 ### `/ext/boot.cfg`
-Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements.
+Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its blocks, in the order of their criticality: a block that fails leaves the blocks of the files before running.
 
 Example:
 ```

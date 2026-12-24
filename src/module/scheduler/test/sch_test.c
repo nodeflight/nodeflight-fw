@@ -50,10 +50,12 @@ TEST sch_test_decim_refuses(
     void)
 {
     static const char cfg[] =
+        "begin t 0.1\n"
         "sch src 0\n"
         "sch tgt 1\n"
         "mod - sch_decim src tgt 2 100\n"
-        "mod - sch_decim src tgt 2 100\n";
+        "mod - sch_decim src tgt 2 100\n"
+        "end t\n";
 
     ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
     ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());

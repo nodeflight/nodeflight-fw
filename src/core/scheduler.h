@@ -25,8 +25,9 @@ typedef struct sc_client_s sc_client_t;
 typedef struct sc_timing_s sc_timing_t;
 
 /*
- * Timing of a schedule, from sc_enable() on; durations in microseconds. A period needs two runs, an execution time
- * one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71 minutes) or more wraps.
+ * Timing of a schedule, from its start (sc_start()) on; durations in microseconds. A period needs two runs, an
+ * execution time one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71 minutes) or
+ * more wraps.
  */
 struct sc_timing_s {
     uint32_t runs;
@@ -51,16 +52,6 @@ typedef void (*sc_clinet_run_t)(
     void *storage);
 
 void sc_init(
-    void);
-
-/**
- * Enable schedulers
- *
- * Before running this function, no schedulers are allowed to run.
- *
- * Making sure all pointers are resolved prior to enabling the schedulers, runtime integrity checks can be skipped
- */
-void sc_enable(
     void);
 
 sc_t *sc_define(
@@ -121,5 +112,16 @@ void sc_trigger_from_isr(
 void sc_trigger(
     sc_t *scheduler);
 
-int sc_init_clients(
-    void);
+/**
+ * Starts the schedules defined since the last start, at the end of a configuration block
+ *
+ * Fails, before any client initializes, if one of these schedules has no period source. Otherwise initializes every
+ * client not yet initialized, also the clients that joined a schedule started before, and starts the new schedules.
+ * A schedule runs only the clients initialized before the run; the links are connected before (lk_connect()), so the
+ * clients need no checks of their links at run time.
+ *
+ * @param reason receives the reason of a failure, IDENTITY_REASON_SIZE bytes (core/identity.h)
+ * @return 0, or -1 after writing the reason
+ */
+int sc_start(
+    char *reason);

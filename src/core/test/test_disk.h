@@ -18,8 +18,8 @@
 
 /*
  * Support of the unit tests that load a configuration: a disk "int" of 256 KiB in RAM, formatted by f_mkfs(), with a
- * /int/boot.cfg of the given content, and the services that cf_init() needs (log, identity). Included by the test
- * programs of core and of the modules; each program runs test_disk_start() in its main().
+ * /int/boot.cfg of the given content, and the services that cf_init() needs (log, identity, links, parameters).
+ * Included by the test programs of core and of the modules; each program runs test_disk_start() in its main().
  */
 
 #pragma once
@@ -27,7 +27,9 @@
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/identity.h"
+#include "core/link.h"
 #include "core/log.h"
+#include "core/param.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 
@@ -119,18 +121,19 @@ static inline bool test_disk_start(
 }
 
 /**
- * Writes /int/boot.cfg from content, len bytes, and loads it with cf_init()
+ * Writes a file of the disk from content, len bytes
  *
- * @return the result of cf_init(), or -2 if the file cannot be written
+ * @return 0, or -2 if the file cannot be written
  */
-static inline int test_disk_load(
+static inline int test_disk_file(
+    const char *path,
     const char *content,
     size_t len)
 {
     FIL fil;
     UINT written;
 
-    if (f_open(&fil, "/int/boot.cfg", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+    if (f_open(&fil, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
         return -2;
     }
     if (f_write(&fil, content, (UINT) len, &written) != FR_OK || written != len) {
@@ -138,5 +141,25 @@ static inline int test_disk_load(
         return -2;
     }
     f_close(&fil);
+    return 0;
+}
+
+/**
+ * Writes /int/boot.cfg from content, len bytes, and loads it with cf_init() as a new load, as main_task() does
+ *
+ * The schedules stay: sc_init() runs once, so the schedules of each load of a program need names of their own.
+ *
+ * @return the result of cf_init(), or -2 if the file cannot be written
+ */
+static inline int test_disk_load(
+    const char *content,
+    size_t len)
+{
+    if (test_disk_file("/int/boot.cfg", content, len) < 0) {
+        return -2;
+    }
+    lk_init();
+    param_init();
+    identity_init();
     return cf_init("/int/boot.cfg");
 }

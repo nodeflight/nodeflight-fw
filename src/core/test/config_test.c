@@ -17,24 +17,125 @@
  */
 
 /*
- * Checks the line reader of core/config.c through cf_init(): NUL bytes in a line, and the limit of the
- * length of a line.
+ * Checks the loader of core/config.c through cf_init(): NUL bytes in a line, the limit of the length of a line, and the
+ * configuration blocks: their syntax, their version, and the start of each block at its end, with the blocks before a
+ * stop left running. The schedules of the tests run in their own tasks; a test triggers a schedule and waits for its
+ * run. Each schedule gets a period from a sch_decim on itself, which never triggers within a test.
  */
 
 #include "core/config.h"
 #include "core/identity.h"
+#include "core/link.h"
+#include "core/log.h"
+#include "core/param.h"
+#include "core/scheduler.h"
 #include "core/test/test_disk.h"
 
 #include "greatest.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* Ticks to wait for a schedule task or the log task, both of a higher priority than the test task */
+#define CONFIG_TEST_WAIT_TICKS 20
+
+#define CONFIG_TEST_LOG_LINES 8
+
+/* The last lines of the log, oldest first, written by the log task */
+static char config_test_log[CONFIG_TEST_LOG_LINES][LOG_MAX_LEN + 1];
+static int config_test_log_count;
+
+static void config_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    if (config_test_log_count == CONFIG_TEST_LOG_LINES) {
+        memmove(config_test_log[0], config_test_log[1], sizeof(config_test_log[0]) * (CONFIG_TEST_LOG_LINES - 1));
+        config_test_log_count--;
+    }
+    snprintf(config_test_log[config_test_log_count], sizeof(config_test_log[0]), "%s", message);
+    config_test_log_count++;
+}
+
+/**
+ * Loads text as /int/boot.cfg
+ */
+static int config_test_load(
+    const char *text)
+{
+    return test_disk_load(text, strlen(text));
+}
+
+/**
+ * Asserts a load stopped at a line, with its reason
+ */
+static enum greatest_test_res config_test_stop_at(
+    uint32_t line,
+    const char *reason)
+{
+    uint32_t stop_line = 0;
+
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ(reason, identity_get_load_reason());
+    ASSERT_STR_EQ("/int/boot.cfg", identity_get_load_path(&stop_line));
+    ASSERT_EQ_FMT(line, stop_line, "%u");
+    PASS();
+}
+
+/**
+ * Returns the output of a module of the last load, resolved the way a block resolves its links
+ */
+static const float *config_test_output(
+    const char *name)
+{
+    float *out = NULL;
+    char reason[IDENTITY_REASON_SIZE];
+
+    if (lk_request(name, LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
+        return NULL;
+    }
+    return out;
+}
+
+/**
+ * Gives a schedule of a load stopped at `No period` a period source: the schedules stay from load to load, and the end
+ * of a block of a later load starts every schedule not started before
+ */
+static void config_test_give_period(
+    const char *name)
+{
+    sc_configure_source(sc_get(name), 0.001f);
+}
+
+/**
+ * Triggers a schedule and waits for its run; returns its runs after
+ */
+static uint32_t config_test_run(
+    const char *name)
+{
+    sc_t *sched = sc_get(name);
+    sc_timing_t timing;
+
+    if (sched == NULL) {
+        return UINT32_MAX;
+    }
+    sc_trigger(sched);
+    rtos_delay(CONFIG_TEST_WAIT_TICKS);
+    sc_get_timing(sched, &timing);
+    return timing.runs;
+}
 
 /* f_gets() drops NUL bytes (the code page conversion of FF_STRF_ENCODE 0 has no character for them), so a line
  * of NULs reaches cf_line_too_long() as a newline, never as an empty string. The check of len > 0 there is defensive. */
 TEST config_test_nul_dropped(
     void)
 {
-    static const char cfg[] = "s\0ch a 0\n\0\0\nsch b 1\n";
+    static const char cfg[] = "begin n 0.1\nv\0ar a int 0\n\0\0\nvar b int 1\nend n\n";
 
     ASSERT_EQ(0, test_disk_load(cfg, sizeof(cfg) - 1));
+    ASSERT_EQ(2, param_get_count());
     PASS();
 }
 
@@ -54,10 +155,313 @@ TEST config_test_line_limit(
     PASS();
 }
 
+/* The end line connects the links of the block, initializes its clients and starts its schedules */
+TEST config_test_block_starts(
+    void)
+{
+    const float *x;
+    const float *y;
+
+    ASSERT_EQ(0, config_test_load(
+        "# Outside a block: comments, empty lines\n"
+        "\n"
+        "begin st 0.1\n"
+        "sch st_a 0\n"
+        "mod - sch_decim st_a st_a 1000 1\n"
+        "var k float 1\n"
+        "mod x add_f st_a @k @k\n"
+        "mod y add_f st_a x.out x.out\n"
+        "end st\n"));
+    ASSERT_EQ(IDENTITY_LOAD_COMPLETE, identity_get_load_state());
+    ASSERT_EQ(1, identity_get_blocks_started());
+    x = config_test_output("x.out");
+    y = config_test_output("y.out");
+    ASSERT(x != NULL && y != NULL);
+    ASSERT_EQ(0.0f, *y);
+    ASSERT_EQ(1, config_test_run("st_a"));
+    ASSERT_EQ(2.0f, *x);
+    ASSERT_EQ(4.0f, *y);
+    PASS();
+}
+
+TEST config_test_no_end(
+    void)
+{
+    ASSERT_EQ(-1, config_test_load("begin ne 0.1\nvar k float 1\n"));
+    CHECK_CALL(config_test_stop_at(1, "No end ne"));
+    ASSERT_EQ(0, identity_get_blocks_started());
+    PASS();
+}
+
+TEST config_test_end_name(
+    void)
+{
+    ASSERT_EQ(-1, config_test_load("begin en 0.1\nend x\n"));
+    CHECK_CALL(config_test_stop_at(2, "End x, open en"));
+    PASS();
+}
+
+TEST config_test_dup_name(
+    void)
+{
+    ASSERT_EQ(-1, config_test_load("begin dn 0.1\nend dn\nbegin dn 0.1\nend dn\n"));
+    CHECK_CALL(config_test_stop_at(3, "Dup block dn"));
+    ASSERT_EQ(1, identity_get_blocks_started());
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    const char *text;
+    uint32_t line;
+    const char *reason;
+} config_test_reject_t;
+
+static const config_test_reject_t config_test_rejects[] = {
+    {"inc", "begin ib 0.1\ninc /int/x.cfg\nend ib\n", 2, "Inc in block"},
+    {"mod", "mod - sch_decim a a 1 1\n", 1, "Not in block"},
+    {"var", "begin ob 0.1\nend ob\nvar k float 1\n", 3, "Not in block"},
+    {"end", "end x\n", 1, "Not in block"},
+    {"nested", "begin nb 0.1\nbegin nc 0.1\n", 2, "Begin in block"},
+    {"args", "begin ab\n", 1, "Args 1, need 2"},
+    {"unknown", "foo\n", 1, "Unknown instr foo"},
+    {"empty name", "begin \"\" 0.1\n", 1, "Bad block name"},
+    {"space name", "begin \"a b\" 0.1\n", 1, "Bad block name"},
+    {"name 32", "begin aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0.1\n", 1, "Bad block name"},
+    {"version 0.2", "begin vb 0.2\n", 1, "Version 0.2, need 0.1"},
+    {"version 1.0", "begin vb 1.0\n", 1, "Version 1.0, need 0.1"},
+    {"version 0", "begin vb 0\n", 1, "Bad version 0"},
+    {"version 0.1.0", "begin vb 0.1.0\n", 1, "Bad version 0.1.0"},
+    {"version a.b", "begin vb a.b\n", 1, "Bad version a.b"},
+    {"version -0.1", "begin vb -0.1\n", 1, "Bad version -0.1"},
+    {"version 0.", "begin vb 0.\n", 1, "Bad version 0."},
+    {"version .1", "begin vb .1\n", 1, "Bad version .1"},
+};
+
+TEST config_test_reject(
+    const config_test_reject_t *test)
+{
+    ASSERT_EQ(-1, config_test_load(test->text));
+    CHECK_CALL(config_test_stop_at(test->line, test->reason));
+    PASS();
+}
+
+TEST config_test_versions(
+    void)
+{
+    ASSERT_EQ(0, config_test_load("begin v0 0.0\nend v0\nbegin v1 0.1\nend v1\n"));
+    ASSERT_EQ(2, identity_get_blocks_started());
+    PASS();
+}
+
+TEST config_test_name_31(
+    void)
+{
+    ASSERT_EQ(0, config_test_load("begin aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0.1\nend aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"));
+    ASSERT_EQ(IDENTITY_LOAD_COMPLETE, identity_get_load_state());
+    PASS();
+}
+
+/* A link resolves at the end of its block: an output of a later block is unknown there */
+TEST config_test_link_later(
+    void)
+{
+    ASSERT_EQ(-1, config_test_load(
+        "begin l1 0.1\n"
+        "sch ll_a 0\n"
+        "mod - sch_decim ll_a ll_a 1000 1\n"
+        "mod y add_f ll_a z.out z.out\n"
+        "end l1\n"
+        "begin l2 0.1\n"
+        "var k float 1\n"
+        "mod z add_f ll_a @k @k\n"
+        "end l2\n"));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
+    ASSERT_STR_EQ("Unknown z.out", identity_get_load_reason());
+    ASSERT_EQ(0, identity_get_blocks_started());
+    PASS();
+}
+
+/* A later block joins a running schedule of an earlier one, and links to its outputs; across files */
+TEST config_test_join(
+    void)
+{
+    static const char block_2[] = "begin j2 0.1\nmod y add_f jn_a x.out x.out\nend j2\n";
+    const float *x;
+    const float *y;
+
+    ASSERT_EQ(0, test_disk_file("/int/j2.cfg", block_2, sizeof(block_2) - 1));
+    ASSERT_EQ(0, config_test_load(
+        "begin j1 0.1\n"
+        "sch jn_a 0\n"
+        "mod - sch_decim jn_a jn_a 1000 1\n"
+        "var k float 1\n"
+        "mod x add_f jn_a @k @k\n"
+        "end j1\n"
+        "inc /int/j2.cfg\n"));
+    ASSERT_EQ(2, identity_get_blocks_started());
+    x = config_test_output("x.out");
+    y = config_test_output("y.out");
+    ASSERT(x != NULL && y != NULL);
+    ASSERT_EQ(1, config_test_run("jn_a"));
+    ASSERT_EQ(2.0f, *x);
+    ASSERT_EQ(4.0f, *y);
+    PASS();
+}
+
+typedef struct {
+    const char *name;
+    /* Lines of block 2 after its first, which joins fs_a with y */
+    const char *block_2;
+    identity_load_state_t state;
+    const char *reason;
+} config_test_fail_t;
+
+static const config_test_fail_t config_test_fails[] = {
+    {"line", "mod - foo\n", IDENTITY_LOAD_STOP_CONFIG, "Unknown type foo"},
+    {"no end", "", IDENTITY_LOAD_STOP_CONFIG, "No end f2"},
+    {"link", "mod - add_f fs_a nosuch.out @k\nend f2\n", IDENTITY_LOAD_STOP_LINK, "Unknown nosuch.out"},
+    {"period", "sch fs_c 0\nend f2\n", IDENTITY_LOAD_STOP_CLIENTS, "No period fs_c"},
+};
+
+/*
+ * Block 1 starts and keeps running when block 2 fails: its links are connected, its clients initialized, its
+ * schedule runs. The client of block 2 in the schedule of block 1 never runs.
+ */
+TEST config_test_fail(
+    const config_test_fail_t *test)
+{
+    static int count;
+    char text[512];
+    char sched[16];
+    const float *x;
+    const float *y;
+    const float *z;
+    char *at;
+
+    /* A schedule of its own per load */
+    snprintf(sched, sizeof(sched), "fs_%d", count++);
+    snprintf(text, sizeof(text),
+        "begin f1 0.1\n"
+        "sch %s 0\n"
+        "mod - sch_decim %s %s 1000 1\n"
+        "var k float 1\n"
+        "mod x add_f %s @k @k\n"
+        "mod y add_f %s x.out x.out\n"
+        "end f1\n"
+        "begin f2 0.1\n"
+        "mod z add_f %s y.out y.out\n"
+        "%s",
+        sched, sched, sched, sched, sched, sched, test->block_2);
+    /* The schedule of the test case stands in for fs_a */
+    for (at = strstr(text, "fs_a"); at != NULL; at = strstr(at, "fs_a")) {
+        memcpy(at, sched, 4);
+    }
+    ASSERT_EQ(-1, config_test_load(text));
+    if (test->state == IDENTITY_LOAD_STOP_CLIENTS) {
+        config_test_give_period("fs_c");
+    }
+    ASSERT_EQ(test->state, identity_get_load_state());
+    ASSERT_STR_EQ(test->reason, identity_get_load_reason());
+    ASSERT_EQ(1, identity_get_blocks_started());
+    x = config_test_output("x.out");
+    y = config_test_output("y.out");
+    z = config_test_output("z.out");
+    ASSERT(x != NULL && y != NULL && z != NULL);
+    ASSERT_EQ(1, config_test_run(sched));
+    ASSERT_EQ(2.0f, *x);
+    ASSERT_EQ(4.0f, *y);
+    ASSERT_EQ(0.0f, *z);
+    PASS();
+}
+
+/**
+ * Logs the degraded warning and the identity, and asserts the load line and the warning
+ */
+static enum greatest_test_res config_test_log_end(
+    const char *warning,
+    const char *load)
+{
+    int first = (warning != NULL) ? 1 : 0;
+
+    rtos_delay(CONFIG_TEST_WAIT_TICKS);
+    config_test_log_count = 0;
+    identity_log_degraded();
+    identity_log();
+    rtos_delay(CONFIG_TEST_WAIT_TICKS);
+    ASSERT_EQ(first + 3, config_test_log_count);
+    if (warning != NULL) {
+        ASSERT_STR_EQ(warning, config_test_log[0]);
+    }
+    ASSERT_STR_EQ(load, config_test_log[first + 2]);
+    PASS();
+}
+
+/**
+ * Asserts that the log holds the line, after a delay for the log task
+ */
+static enum greatest_test_res config_test_log_has(
+    const char *line)
+{
+    int i;
+
+    rtos_delay(CONFIG_TEST_WAIT_TICKS);
+    for (i = 0; i < config_test_log_count; i++) {
+        if (0 == strcmp(line, config_test_log[i])) {
+            PASS();
+        }
+    }
+    FAILm(line);
+}
+
+/* A stop after a started block warns with the block that did not start; a stop before the first does not */
+TEST config_test_degraded_log(
+    void)
+{
+    config_test_log_count = 0;
+    ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nmod - foo\n"));
+    CHECK_CALL(config_test_log_has("loaded block: d1"));
+    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, block d2 not started",
+        "load: degraded, stop /int/boot.cfg:4: Unknown type foo"));
+    ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nsch dg_a 0\nend d2\n"));
+    config_test_give_period("dg_a");
+    CHECK_CALL(config_test_log_end(
+        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop sch: No period dg_a"));
+    ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\n"));
+    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, block d2 not started",
+        "load: degraded, stop /int/boot.cfg:3: No end d2"));
+    ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nend d2\nmod - foo\n"));
+    CHECK_CALL(config_test_log_has("loaded block: d2"));
+    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, stop outside a block",
+        "load: degraded, stop /int/boot.cfg:5: Not in block"));
+    ASSERT_EQ(-1, config_test_load("begin d1 0.1\nmod - foo\n"));
+    CHECK_CALL(config_test_log_end(NULL, "load: stop /int/boot.cfg:2: Unknown type foo"));
+    PASS();
+}
+
 SUITE(config_suite)
 {
+    int i;
+
     RUN_TEST(config_test_nul_dropped);
     RUN_TEST(config_test_line_limit);
+    RUN_TEST(config_test_block_starts);
+    RUN_TEST(config_test_no_end);
+    RUN_TEST(config_test_end_name);
+    RUN_TEST(config_test_dup_name);
+    for (i = 0; i < (int) (sizeof(config_test_rejects) / sizeof(config_test_rejects[0])); i++) {
+        greatest_set_test_suffix(config_test_rejects[i].name);
+        RUN_TEST1(config_test_reject, &config_test_rejects[i]);
+    }
+    RUN_TEST(config_test_versions);
+    RUN_TEST(config_test_name_31);
+    RUN_TEST(config_test_link_later);
+    RUN_TEST(config_test_join);
+    for (i = 0; i < (int) (sizeof(config_test_fails) / sizeof(config_test_fails[0])); i++) {
+        greatest_set_test_suffix(config_test_fails[i].name);
+        RUN_TEST1(config_test_fail, &config_test_fails[i]);
+    }
+    RUN_TEST(config_test_degraded_log);
 }
 
 GREATEST_MAIN_DEFS();
@@ -69,6 +473,7 @@ static void config_test_task(
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
+    log_register(config_test_log_handler, NULL);
     RUN_SUITE(config_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
