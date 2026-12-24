@@ -311,11 +311,18 @@ int uart_rx_read(
     rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
+    rtos_tick_t left = timeout;
+    TimeOut_t start;
     int out_size;
     if_uart->rx_task = rtos_task_current();
-    if (if_uart->rx_buf_head == if_uart->rx_buf_tail) {
-        /* If timeout, the buffer will still be empty afterwards, which means 0 size */
-        rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, timeout);
+
+    /*
+     * The interrupt handler notifies rx_task also while it does not wait, which ends its next wait at once. Returning
+     * 0 then reads as a timeout to the caller, such as a signal loss to fport
+     */
+    vTaskSetTimeOutState(&start);
+    while (if_uart->rx_buf_head == if_uart->rx_buf_tail && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
+        rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, left);
     }
     out_size = 0;
     while (if_uart->rx_buf_tail != if_uart->rx_buf_head && out_size < dst_size) {
