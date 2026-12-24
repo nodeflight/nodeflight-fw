@@ -28,8 +28,7 @@
 
 #include "core/log.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #define SPI_IRQ_PRIORITY 5
 
@@ -157,9 +156,8 @@ void spi_transfer(
     int length)
 {
     spi_if_t *spi = (spi_if_t *) iface;
-    uint32_t notify_value = 0;
 
-    spi->current_task = xTaskGetCurrentTaskHandle();
+    spi->current_task = rtos_task_current();
 
     /* Get to a defined state, flush input buffer */
     while (LL_SPI_IsActiveFlag_RXNE(spi->def.reg)) {
@@ -174,11 +172,10 @@ void spi_transfer(
     LL_SPI_EnableIT_RXNE(spi->def.reg);
     LL_SPI_EnableIT_TXE(spi->def.reg);
 
-    do{
-        xTaskNotifyWait(0, 0xff000000, &notify_value, pdMS_TO_TICKS(1000));
-    } while(!(notify_value & 0x01000000));
-
-    spi->current_task = NULL;
+    /* Other drivers of the task notify RTOS_NOTIFY_DRIVER as well; only the end of the transfer clears current_task */
+    do {
+        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, rtos_ms_to_ticks(1000));
+    } while (spi->current_task != NULL);
 }
 
 volatile int spi1_tx_count, spi1_rx_count;
@@ -189,10 +186,11 @@ volatile uint8_t *spi1_rx_ptr;
 static void spi_notify(
     spi_if_t *spi)
 {
-    if (spi->current_task != NULL) {
-        BaseType_t should_switch = pdFALSE;
-        xTaskNotifyFromISR(spi->current_task, 0x01000000, eSetBits, &should_switch);
-        portYIELD_FROM_ISR(should_switch);
+    rtos_task_t *task = spi->current_task;
+
+    if (task != NULL) {
+        spi->current_task = NULL;
+        rtos_task_notify_from_isr(task, RTOS_NOTIFY_DRIVER, 0);
     }
 }
 

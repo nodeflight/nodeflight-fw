@@ -121,7 +121,7 @@ int usb_device_register(
     if (usb_task == NULL) {
         RTOS_TASK_SYSTEM(USB, &usb_task, usb_device_task, NULL);
     } else {
-        xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_REGISTER, eSetBits);
+        rtos_task_notify(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_REGISTER);
     }
     return 0;
 }
@@ -129,7 +129,7 @@ int usb_device_register(
 void usb_device_wakeup(
     void)
 {
-    xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_WAKEUP, eSetBits);
+    rtos_task_notify(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_WAKEUP);
 }
 
 static void usb_device_build_config(
@@ -192,7 +192,7 @@ static bool usb_device_run(
     uint32_t flags = 0;
     int i;
 
-    xTaskNotifyWait(0, 0xffffffff, &flags, timeout);
+    rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &flags, timeout);
 
     tud_task_ext(0, false);
     for (i = 0; i < usb_num_functions; i++) {
@@ -240,11 +240,9 @@ void tud_event_hook_cb(
     bool in_isr)
 {
     if (in_isr) {
-        BaseType_t should_switch = pdFALSE;
-        xTaskNotifyFromISR(rtos_freertos_task(usb_task), USB_NOTIFY_EVENT, eSetBits, &should_switch);
-        portYIELD_FROM_ISR(should_switch);
+        rtos_task_notify_from_isr(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_EVENT);
     } else {
-        xTaskNotify(rtos_freertos_task(usb_task), USB_NOTIFY_EVENT, eSetBits);
+        rtos_task_notify(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_EVENT);
     }
 }
 

@@ -1,8 +1,10 @@
 |{ cwd, include, ... } { lib, ... }|
 # The glue to the vendor libraries: the heap and the hooks of FreeRTOS, the
 # RTOS interface of the core (rtos.h on FreeRTOS), and the system functions
-# and configuration (ffconf.h) of FatFs.
+# and configuration (ffconf.h) of FatFs. The unit test checks that the task
+# notifications of the waiter kinds of rtos.h stay apart.
 lib.lang.c.mod {
     src = ["${cwd}/fatfs/ffsystem.c", "${cwd}/freertos_hooks.c", "${cwd}/heap.c", "${cwd}/rtos.c"];
     inc = ["${cwd}/fatfs",];
+    tests = ["${cwd}/test/rtos_test.c",];
 }

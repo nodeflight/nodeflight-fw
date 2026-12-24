@@ -208,54 +208,93 @@ static inline void rtos_task_suspend_self(
 
 /*
  * Task notification
+ *
+ * Each task has one notification per waiter kind, with a value and a pending
+ * state of its own. A wait ends only on a notification of its own kind, and
+ * leaves the value and pending state of the other kinds alone. A wait ends on
+ * the pending state, not on bits: a notification that a wait of another kind
+ * took in a shared notification would leave its bits set, and the next wait of
+ * its own kind would block until its timeout.
+ *
+ * A task waits on one kind at a time, but may use several drivers of a kind,
+ * such as two serial ports. A notification of one of them can end a wait for
+ * the other, or arrive after its wait ended and end the next wait early.
+ * Waiters of RTOS_NOTIFY_DRIVER and RTOS_NOTIFY_RX therefore check the state
+ * of their own driver before and after each wait, and the bits carry no
+ * information.
  */
 
 /**
- * Sets bits in the notification value of a task
+ * Waiter kind, and index of its notification in every task
+ */
+typedef enum {
+    /* Events of the main loop of a task, such as a schedule trigger; bits defined by the task */
+    RTOS_NOTIFY_EVENT,
+    /* End of a driver operation that the task started: SPI transfer, serial transmission */
+    RTOS_NOTIFY_DRIVER,
+    /* Data received on a serial interface that the task reads */
+    RTOS_NOTIFY_RX,
+    /* End of a job that another task runs for the task; bits defined by the job */
+    RTOS_NOTIFY_JOB,
+    RTOS_NOTIFY_COUNT
+} rtos_notify_t;
+
+_Static_assert(RTOS_NOTIFY_COUNT == configTASK_NOTIFICATION_ARRAY_ENTRIES,
+    "configTASK_NOTIFICATION_ARRAY_ENTRIES must equal RTOS_NOTIFY_COUNT");
+
+/**
+ * Sets bits in the notification of a kind of a task, and makes it pending
  */
 static inline void rtos_task_notify(
     rtos_task_t *task,
+    rtos_notify_t kind,
     uint32_t bits)
 {
-    xTaskNotify(rtos_freertos_task(task), bits, eSetBits);
+    xTaskNotifyIndexed(rtos_freertos_task(task), kind, bits, eSetBits);
 }
 
 /**
- * Sets bits in the notification value of a task from an ISR, and switches to
- * the task on ISR exit if it has a higher priority than the interrupted one
+ * Sets bits in the notification of a kind of a task from an ISR, and makes it
+ * pending. Switches to the task on ISR exit if it has a higher priority than
+ * the interrupted one
  */
 static inline void rtos_task_notify_from_isr(
     rtos_task_t *task,
+    rtos_notify_t kind,
     uint32_t bits)
 {
     BaseType_t should_switch = pdFALSE;
-    xTaskNotifyFromISR(rtos_freertos_task(task), bits, eSetBits, &should_switch);
+    xTaskNotifyIndexedFromISR(rtos_freertos_task(task), kind, bits, eSetBits, &should_switch);
     portYIELD_FROM_ISR(should_switch);
 }
 
 /**
- * Waits for a notification of the calling task
+ * Waits for the notification of a kind of the calling task to be pending
  *
- * Stores the notification value in *value, then clears the bits clear_on_exit
- * in it.
+ * Stores the value of the notification in *value if value is not NULL, also
+ * on timeout. If notified, clears the pending state and the bits clear_on_exit
+ * of the value.
  *
  * @return true if notified, false on timeout
  */
 static inline bool rtos_task_notify_wait(
+    rtos_notify_t kind,
     uint32_t clear_on_exit,
     uint32_t *value,
     rtos_tick_t timeout)
 {
-    return pdTRUE == xTaskNotifyWait(0, clear_on_exit, value, timeout);
+    return pdTRUE == xTaskNotifyWaitIndexed(kind, 0, clear_on_exit, value, timeout);
 }
 
 /**
- * Clears bits in the notification value of the calling task
+ * Clears bits in the notification of a kind of the calling task; leaves the
+ * pending state
  */
 static inline void rtos_task_notify_clear(
+    rtos_notify_t kind,
     uint32_t bits)
 {
-    ulTaskNotifyValueClear(NULL, bits);
+    ulTaskNotifyValueClearIndexed(NULL, kind, bits);
 }
 
 /*

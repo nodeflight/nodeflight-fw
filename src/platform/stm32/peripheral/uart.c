@@ -30,17 +30,11 @@
 
 #include "integration/rtos.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
-
 #include <stddef.h>
 #include <string.h>
 
 #define UART_TX_DMA_IRQ_PRIORITY 11
 #define UART_RX_CHAR_IRQ_PRIORITY 10
-
-#define UART_TX_NOTIFY_FLAG 0x01000000
-#define UART_RX_NOTIFY_FLAG 0x02000000
 
 /*
  * The USART of the F7 has the registers ISR, ICR, RDR and TDR, and inverts the TX and RX levels (TXINV, RXINV). The
@@ -303,10 +297,9 @@ void uart_tx_wait_done(
     rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
-    uint32_t notify_value;
-    if_uart->tx_task = xTaskGetCurrentTaskHandle();
+    if_uart->tx_task = rtos_task_current();
     while (!LL_USART_IsActiveFlag_TC(if_uart->def.reg)) {
-        xTaskNotifyWait(0, UART_TX_NOTIFY_FLAG, &notify_value, timeout);
+        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, timeout);
     }
     if_uart->tx_task = NULL;
 }
@@ -318,15 +311,11 @@ int uart_rx_read(
     rtos_tick_t timeout)
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
-    uint32_t notify_value;
     int out_size;
-    if_uart->rx_task = xTaskGetCurrentTaskHandle();
+    if_uart->rx_task = rtos_task_current();
     if (if_uart->rx_buf_head == if_uart->rx_buf_tail) {
-        xTaskNotifyWait(0, UART_RX_NOTIFY_FLAG, &notify_value, timeout);
-        /*
-         * If timeout, the buffer will still be empty afterwards, which means 0 size. Other notificaitons shouldn't
-         * happen. If those happen, it will affect timeout
-         */
+        /* If timeout, the buffer will still be empty afterwards, which means 0 size */
+        rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, timeout);
     }
     out_size = 0;
     while (if_uart->rx_buf_tail != if_uart->rx_buf_head && out_size < dst_size) {
@@ -346,11 +335,9 @@ void uart_tx_tc_irq(
 {
     uart_if_t *if_uart = (uart_if_t *) storage;
     LL_DMA_DisableStream(def->reg, def->stream);
-    BaseType_t should_switch = pdFALSE;
     if (if_uart->tx_task != NULL) {
-        xTaskNotifyFromISR(if_uart->tx_task, UART_TX_NOTIFY_FLAG, eSetBits, &should_switch);
+        rtos_task_notify_from_isr(if_uart->tx_task, RTOS_NOTIFY_DRIVER, 0);
     }
-    portYIELD_FROM_ISR(should_switch);
 }
 
 void uart_irqhandler(
@@ -358,12 +345,10 @@ void uart_irqhandler(
 {
 #if defined(USART_ICR_ORECF)
     uint32_t isr = if_uart->def.reg->ISR;
-    BaseType_t should_switch = pdFALSE;
     if_uart->def.reg->ICR = isr;
 #else
     /* Reading DR after SR clears RXNE and the error flags; writing DR clears TXE */
     uint32_t isr = if_uart->def.reg->SR;
-    BaseType_t should_switch = pdFALSE;
 #endif
     if (isr & UART_FLAG_RXNE) {
         bool should_wakeup;
@@ -385,7 +370,7 @@ void uart_irqhandler(
             should_wakeup = remain < (if_uart->rx_buf_size / 4); /* If more than close to full, wakeup anyway */
         }
         if (should_wakeup && if_uart->rx_task != NULL) {
-            xTaskNotifyFromISR(if_uart->rx_task, UART_RX_NOTIFY_FLAG, eSetBits, &should_switch);
+            rtos_task_notify_from_isr(if_uart->rx_task, RTOS_NOTIFY_RX, 0);
         }
     }
     if (isr & UART_FLAG_TXE && LL_USART_IsEnabledIT_TXE(if_uart->def.reg)) {
@@ -398,11 +383,10 @@ void uart_irqhandler(
             /* Buffer empty */
             LL_USART_DisableIT_TXE(if_uart->def.reg);
             if (if_uart->tx_task != NULL) {
-                xTaskNotifyFromISR(if_uart->tx_task, UART_TX_NOTIFY_FLAG, eSetBits, &should_switch);
+                rtos_task_notify_from_isr(if_uart->tx_task, RTOS_NOTIFY_DRIVER, 0);
             }
         }
     }
-    portYIELD_FROM_ISR(should_switch);
 }
 
 /* *INDENT-OFF* */

@@ -844,7 +844,8 @@ void sdcard_task(
             }
             break;
             }
-            rtos_task_notify(job.calling_task, SDCARD_NOTIFY_DONE | (((uint32_t) result) << SDCARD_NOTIFY_RESULT_POS));
+            rtos_task_notify(job.calling_task, RTOS_NOTIFY_JOB,
+                SDCARD_NOTIFY_DONE | (((uint32_t) result) << SDCARD_NOTIFY_RESULT_POS));
         }
     }
 }
@@ -856,16 +857,17 @@ uint8_t sdcard_dacc_exec_job(
     uint32_t notify_value = 0;
     job->calling_task = rtos_task_current();
 
-    rtos_task_notify_clear(SDCARD_NOTIFY_MASK);
+    rtos_task_notify_clear(RTOS_NOTIFY_JOB, SDCARD_NOTIFY_MASK);
     if (!rtos_queue_send(sdc->jobs, job, RTOS_WAIT_FOREVER)) {
         return 0xff;
     }
     /*
-     * Other notifications of the calling task, such as those of usb_vcp to nfcp, end a wait as well. Returning
-     * before the job ends lets the caller change a buffer that the job still reads or writes.
+     * Only the end of the job notifies RTOS_NOTIFY_JOB of the calling task. The loop and the clear above keep any other
+     * notifier of the kind from returning before the job ends, which lets the caller change a buffer that the job
+     * still reads or writes.
      */
     do {
-        rtos_task_notify_wait(SDCARD_NOTIFY_MASK, &notify_value, RTOS_WAIT_FOREVER);
+        rtos_task_notify_wait(RTOS_NOTIFY_JOB, SDCARD_NOTIFY_MASK, &notify_value, RTOS_WAIT_FOREVER);
     } while ((notify_value & SDCARD_NOTIFY_DONE) == 0);
     return notify_value >> SDCARD_NOTIFY_RESULT_POS;
 }

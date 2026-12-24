@@ -21,8 +21,7 @@
 #include "core/interface_types.h"
 #include "usb/usb_vcp_md.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,7 +45,7 @@ struct usb_vcp_if_s {
     uint32_t tx_next;  /* Next byte to pass to TinyUSB */
     uint32_t tx_end;   /* Next byte to write */
     bool tx_stalled;   /* Data has been dropped, and the host has not read since */
-    TaskHandle_t tx_task;
+    rtos_task_t *tx_task;
 
-    TaskHandle_t rx_task;
+    rtos_task_t *rx_task;
 };

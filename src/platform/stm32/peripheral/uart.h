@@ -24,8 +24,7 @@
 
 #include "stm32.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 typedef struct uart_def_s uart_def_t;
 typedef struct uart_if_s uart_if_t;
@@ -50,7 +49,7 @@ struct uart_if_s {
     if_serial_cf_t config;
 
     /* TX common */
-    TaskHandle_t tx_task;
+    rtos_task_t *tx_task;
     uint8_t *tx_buf;
     uint16_t tx_buf_size;
 
@@ -62,7 +61,7 @@ struct uart_if_s {
     volatile uint16_t tx_buf_tail;
 
     /* RX common */
-    TaskHandle_t rx_task;
+    rtos_task_t *rx_task;
     uint8_t *rx_buf;
     uint16_t rx_buf_size;
 

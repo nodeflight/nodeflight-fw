@@ -131,9 +131,7 @@ static void mpu6500_wakeup(
     void *storage)
 {
     mpu6500_t *mpu = storage;
-    BaseType_t should_switch = pdFALSE;
-    xTaskNotifyFromISR(rtos_freertos_task(mpu->task), MPU6500_NOTIFY_INT, eSetBits, &should_switch);
-    portYIELD_FROM_ISR(should_switch);
+    rtos_task_notify_from_isr(mpu->task, RTOS_NOTIFY_EVENT, MPU6500_NOTIFY_INT);
 }
 
 static void mpu6500_write_reg(
@@ -230,7 +228,7 @@ void mpu6500_task(
     });
 
     for (;;) {
-        xTaskNotifyWait(0x00, UINT32_MAX, &notify_value, MPU6500_NOTIFY_TIMEOUT);
+        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, MPU6500_NOTIFY_TIMEOUT);
 
         /* Abort request if interrupt hasn't triggered (active low). failsafe */
         if (!(notify_value & MPU6500_NOTIFY_INT) && mpu->pin_int->get_value(mpu->pin_int)) {

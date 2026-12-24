@@ -24,8 +24,7 @@
 #include "core/interface_types.h"
 #include "platform/stm32/peripheral/spi_md.h"
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "integration/rtos.h"
 
 typedef struct spi_def_s spi_def_t;
 typedef struct spi_if_s spi_if_t;
@@ -54,5 +53,6 @@ struct spi_if_s {
     uint8_t *rx_ptr;
     int rx_left;
 
-    TaskHandle_t current_task;
+    /* The task in spi_transfer(); NULL once the transfer has ended */
+    rtos_task_t *volatile current_task;
 };

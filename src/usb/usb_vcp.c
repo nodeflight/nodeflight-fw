@@ -51,10 +51,6 @@
 
 #define USB_VCP_NOTIFY_EP_SIZE 8
 
-/* Distinct from the flags of uart.c: a task may use both */
-#define USB_VCP_TX_NOTIFY_FLAG 0x04000000
-#define USB_VCP_RX_NOTIFY_FLAG 0x08000000
-
 static int usb_vcp_configure(
     if_serial_t *iface,
     const if_serial_cf_t *config);
@@ -146,7 +142,6 @@ static bool usb_vcp_tx_reserve(
     vTaskSetTimeOutState(&start);
     for (;;) {
         bool expired = pdFALSE != xTaskCheckForTimeOut(&start, &left);
-        uint32_t notify_value;
         uint32_t limit;
         bool reserved;
         bool stalled;
@@ -164,7 +159,7 @@ static bool usb_vcp_tx_reserve(
             vcp->tx_stalled = true;
         }
         stalled = vcp->tx_stalled;
-        vcp->tx_task = (reserved || stalled) ? NULL : xTaskGetCurrentTaskHandle();
+        vcp->tx_task = (reserved || stalled) ? NULL : rtos_task_current();
         taskEXIT_CRITICAL();
 
         if (reserved) {
@@ -176,7 +171,7 @@ static bool usb_vcp_tx_reserve(
 
         /* Only transmission makes space, so it must not depend on an earlier wakeup */
         usb_device_wakeup();
-        xTaskNotifyWait(0, USB_VCP_TX_NOTIFY_FLAG, &notify_value, left);
+        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, left);
     }
 }
 
@@ -232,19 +227,18 @@ void usb_vcp_tx_wait_done(
     vTaskSetTimeOutState(&start);
     for (;;) {
         bool expired = pdFALSE != xTaskCheckForTimeOut(&start, &left);
-        uint32_t notify_value;
         bool done;
 
         /* With the terminal closed, the data stays in the buffer */
         taskENTER_CRITICAL();
         done = expired || vcp->tx_first == vcp->tx_end || !tud_cdc_connected();
-        vcp->tx_task = done ? NULL : xTaskGetCurrentTaskHandle();
+        vcp->tx_task = done ? NULL : rtos_task_current();
         taskEXIT_CRITICAL();
 
         if (done) {
             return;
         }
-        xTaskNotifyWait(0, USB_VCP_TX_NOTIFY_FLAG, &notify_value, left);
+        rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, left);
     }
 }
 
@@ -259,12 +253,11 @@ int usb_vcp_rx_read(
     TimeOut_t start;
     int out_size = 0;
 
-    vcp->rx_task = xTaskGetCurrentTaskHandle();
+    vcp->rx_task = rtos_task_current();
 
     vTaskSetTimeOutState(&start);
     while (tud_cdc_available() == 0 && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
-        uint32_t notify_value;
-        xTaskNotifyWait(0, USB_VCP_RX_NOTIFY_FLAG, &notify_value, left);
+        rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, left);
     }
 
     if (!(vcp->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER)) {
@@ -341,7 +334,7 @@ void tud_cdc_tx_complete_cb(
     uint8_t itf)
 {
     usb_vcp_if_t *vcp = usb_vcp_if;
-    TaskHandle_t waiting;
+    rtos_task_t *waiting;
 
     /* The endpoint is idle here. The host has all data passed to TinyUSB, except what is left in its FIFO */
     uint32_t left = CFG_TUD_CDC_TX_BUFSIZE - tud_cdc_write_available();
@@ -357,7 +350,7 @@ void tud_cdc_tx_complete_cb(
     taskEXIT_CRITICAL();
 
     if (waiting != NULL) {
-        xTaskNotify(waiting, USB_VCP_TX_NOTIFY_FLAG, eSetBits);
+        rtos_task_notify(waiting, RTOS_NOTIFY_DRIVER, 0);
     }
 }
 
@@ -381,6 +374,6 @@ void tud_cdc_rx_cb(
         /* No receiver. Data left in the FIFO blocks the host, which waits for it to drain when it closes the port */
         tud_cdc_read_flush();
     } else if (vcp->rx_task != NULL) {
-        xTaskNotify(vcp->rx_task, USB_VCP_RX_NOTIFY_FLAG, eSetBits);
+        rtos_task_notify(vcp->rx_task, RTOS_NOTIFY_RX, 0);
     }
 }

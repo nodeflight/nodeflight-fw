@@ -277,13 +277,13 @@ int sc_configure_source(
 void sc_trigger_from_isr(
     sc_t *sched)
 {
-    rtos_task_notify_from_isr(sched->task, SCHEDULER_NOTIFY_EXECUTE);
+    rtos_task_notify_from_isr(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
 }
 
 void sc_trigger(
     sc_t *sched)
 {
-    rtos_task_notify(sched->task, SCHEDULER_NOTIFY_EXECUTE);
+    rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
 }
 
 int sc_init_clients(
@@ -339,7 +339,7 @@ void sc_task(
 
     last_start = 0;
     for (;;) {
-        rtos_task_notify_wait(0x00ffffff, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
+        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sc_is_enabled) {
             start = systime_get_runtime();
             /*
