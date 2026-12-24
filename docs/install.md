@@ -107,6 +107,16 @@ To build a deployment and flash it using st-link, the program and the internal d
 
 `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected.
 
+### Board check
+
+`tools/nfcp_check.py` is a host-side smoke test of a flashed board over its NFCP USB CDC port. It compares the identity, the config digest, the files of `/int` and the parameters with the deployment, and sets `test_kp` and back:
+```
+python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
+    --deployment deployments/nucleo-f722ze
+```
+
+`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
+
 ## Native target
 
 The target `native` builds NodeFlight as a program of the build machine, on the POSIX port of FreeRTOS. It has no hardware peripherals; the serial port `host_stdio` is the standard output of the process.
