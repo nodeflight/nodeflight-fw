@@ -19,6 +19,7 @@
 #include "core/scheduler.h"
 #include "core/identity.h"
 #include "lib/strops.h"
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -206,13 +207,17 @@ sc_client_t *sc_register_client(
         last_pool = pool;
     }
 
-    /* No space left, add pool at end */
+    /* No space left, add pool at end. rtos_malloc() zeroes it: next and the free slots are NULL */
     pool = rtos_malloc(sizeof(sc_client_pool_t));
     pool->clients[0].init = init;
     pool->clients[0].run = run;
     pool->clients[0].storage = storage;
 
-    /* Attach new pool at end */
+    /*
+     * The task of a running schedule walks the pools without the mutex: the pool is complete before it is linked in.
+     * A single core: the compiler, not the CPU, could move the stores past the link.
+     */
+    atomic_signal_fence(memory_order_release);
     if (last_pool == NULL) {
         /* No pool in scheduler, add to scheduler */
         sched->clients = pool;
@@ -343,11 +348,12 @@ void sc_task(
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sc_is_enabled) {
             start = systime_get_runtime();
             /*
-             * Should not be an issue with races... Any registered client will always be registered, so
-             * sched->clients_initialized will only increase. Therefore all clients reached is properly initialized
+             * Clients are never removed, and the count rises only after a client is initialized: every client within
+             * the count is complete. A registration may append a pool meanwhile; the walk ends at the count, before it
+             * enters a pool beyond.
              */
             clients_left = sched->clients_initialized;
-            for (pool = sched->clients; pool != NULL; pool = pool->next) {
+            for (pool = sched->clients; pool != NULL && clients_left > 0; pool = pool->next) {
                 for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL && clients_left > 0; i++) {
                     if (pool->clients[i].run != NULL) {
                         pool->clients[i].run(pool->clients[i].storage);
