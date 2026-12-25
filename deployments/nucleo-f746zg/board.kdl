@@ -1,0 +1,14 @@
+// Board metadata of the NUCLEO-F746ZG test bed, see docs/board_metadata.md
+nodeflight-board version=1
+name "NUCLEO-F746ZG test bed"
+vendor "STMicroelectronics"
+target "stm32f746xg"
+
+nfcp "ser_usb"
+log "uart_st"
+log "usb_log"
+disk "int" kind="int"
+disk "ext" kind="sdcard"
+usb-msc "int"
+usb-msc "ext"
+chain "/ext/nf/main.nfll"

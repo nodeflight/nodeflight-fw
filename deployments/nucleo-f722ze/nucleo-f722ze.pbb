@@ -1,7 +1,13 @@
 |{ cwd, ... }|
-# The NUCLEO-F722ZE test bed for the host tools, with an SD card. sensors.nfll
-# is on the internal disk; /ext/nf/main.nfll of the test card loads it.
+# The NUCLEO-F722ZE test bed for the host tools, with an SD card.
+# defaults.nfll is on the internal disk; /ext/nf/main.nfll of the card loads
+# it and the setup of the breadboard, which the repository does not hold. board.kdl is checked against boot.nfll by the build.
 {
     target = "stm32f722xe";
-    files = ["${cwd}/boot.nfll", "${cwd}/sensors.nfll",];
+    board = true;
+    files = [
+        "${cwd}/boot.nfll",
+        "${cwd}/defaults.nfll",
+        "${cwd}/board.kdl",
+    ];
 }

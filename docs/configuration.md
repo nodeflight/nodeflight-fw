@@ -336,7 +336,9 @@ inc /ext/nf/main.nfll
 ### `/int/defaults.nfll`
 Include `per` lines mapping peripherals to pins, without instancing. Should be possible to include to simplify loading of modules, without significant overhead, and without occupying resources, even though multiple `per` lines may use the same. No `mod` lines is allowed.
 
-Those lines acts as defaults, and can be overridden by application configuration.
+Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfll` redefines a default by repeating its tag. A block of only comments and no lines loads.
+
+`defaults.nfll` holds only hardware that is soldered onto the board or is on the chip, such as an on-chip temperature sensor. Hardware that the user wires to the board, such as sensors on a breadboard, is application configuration on the card (`/ext/nf/sensors.nfll`). The repository holds no card files: a lab setup changes, and its files stay with the lab.
 
 Example:
 ```
@@ -355,6 +357,9 @@ per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
 
 end defaults
 ```
+
+### `/int/board.kdl`
+Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfll` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfll` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
 
 ### `/ext/nf/main.nfll`
 Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its blocks, in the order of their criticality: a block that fails leaves the blocks of the files before running.

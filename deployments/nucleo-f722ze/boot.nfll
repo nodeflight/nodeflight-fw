@@ -1,8 +1,8 @@
 # Test bed for host tools: log on the ST-LINK VCOM and a USB port, NFCP on
 # USB, SD card.
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
-# No sensors in this file: /ext/nf/main.nfll on the test card loads
-# /int/sensors.nfll.
+# No sensors in this file: they are on a breadboard, so their setup is
+# application configuration on the card, loaded by /ext/nf/main.nfll.
 
 begin boot 0.1
 
