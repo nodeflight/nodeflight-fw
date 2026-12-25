@@ -191,6 +191,15 @@ void rtos_task_create_schedule(
     uint16_t stack_words);
 
 /**
+ * Stops the compiler from moving a memory access across this point. The cores are single, so task and ISR
+ * observe each other's stores in program order and no hardware barrier is needed
+ */
+static inline void rtos_compiler_barrier(void)
+{
+    __asm__ volatile("" ::: "memory");
+}
+
+/**
  * Returns the handle of the calling task
  */
 static inline rtos_task_t *rtos_task_current(

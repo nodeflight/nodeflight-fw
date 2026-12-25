@@ -306,6 +306,9 @@ int uart_tx_write_irq(
             if_uart->tx_task = NULL;
         }
         if_uart->tx_buf[tail] = *ptr;
+        /* The interrupt handler reads tx_buf after it sees the new tail; the cores are single, so a compiler barrier
+         * suffices */
+        rtos_compiler_barrier();
         if_uart->tx.ring.tail = next;
 
         ptr++;
@@ -390,7 +393,11 @@ int uart_rx_read(
     out_size = 0;
     tail = if_uart->rx_buf_tail;
     while (tail != if_uart->rx_buf_head && out_size < dst_size) {
-        uint8_t c = if_uart->rx_buf[tail];
+        uint8_t c;
+        /* Load the byte after the head check, and before the tail store releases the slot */
+        rtos_compiler_barrier();
+        c = if_uart->rx_buf[tail];
+        rtos_compiler_barrier();
         dst[out_size++] = c;
         tail = (tail + 1) % if_uart->rx_buf_size;
         /* Store each byte, so the interrupt handler sees the space at once */
@@ -439,6 +446,7 @@ void uart_irqhandler(
         /* Enqueue byte; on a full ring keep the older bytes, which the reader has not consumed yet */
         if (next != if_uart->rx_buf_tail) {
             if_uart->rx_buf[head] = rx_byte;
+            rtos_compiler_barrier();
             if_uart->rx_buf_head = next;
         } else {
             if_uart->rx_dropped++;
@@ -468,7 +476,10 @@ void uart_irqhandler(
              * RX branch reads DR in between. A stale TC would end uart_tx_wait_tc() before this byte is out
              */
             LL_USART_ClearFlag_TC(if_uart->def.reg);
-            LL_USART_TransmitData8(if_uart->def.reg, if_uart->tx_buf[head]);
+            rtos_compiler_barrier();
+            uint8_t byte = if_uart->tx_buf[head];
+            rtos_compiler_barrier();
+            LL_USART_TransmitData8(if_uart->def.reg, byte);
             head = (head + 1) % if_uart->tx_buf_size;
             if_uart->tx.ring.head = head;
         }
