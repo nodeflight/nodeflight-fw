@@ -1,5 +1,6 @@
 # Reference of the external sensors: MPU6500 on SPI4, servos on TIM2/TIM3.
 # Not loaded by boot.nfll; `inc /int/sensors.nfll` loads it.
+# Test setup: the sensor outputs drive the servos only to exercise both.
 
 begin sensors 0.1
 
@@ -25,8 +26,14 @@ per pwm1 tim2_ch1 pin_a00 dma_none
 per pwm2 tim3_ch3 pin_b00 dma_none
 per pwm3 tim3_ch4 pin_b01 dma_none
 
-mod - servo pwm1 gyro motion.accel_y
-mod - servo pwm2 gyro motion.accel_z
-mod - servo pwm3 gyro motion.temperature
+# servo takes -1 to 1. map_f scales and clips: acceleration of +-1 g (m/s2), temperature of 20 to 40 degC.
+# The maps come after motion and before the servos, so a run of gyro reads the value of the same run.
+mod servo_1 map_f gyro motion.accel_y -9.80665 9.80665 -1 1
+mod servo_2 map_f gyro motion.accel_z -9.80665 9.80665 -1 1
+mod servo_3 map_f gyro motion.temperature 20 40 -1 1
+
+mod - servo pwm1 gyro servo_1.out
+mod - servo pwm2 gyro servo_2.out
+mod - servo pwm3 gyro servo_3.out
 
 end sensors
