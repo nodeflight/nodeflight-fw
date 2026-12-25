@@ -1,4 +1,4 @@
-|{ cwd, pb, ... } { kdl }|
+|{ cwd, pb, ... } { kdl, units }|
 # The language `moddesc`: the module and peripheral type descriptions of a
 # target, and the declarations of the firmware generated from them, see
 # docs/module_descriptions.md and docs/peripheral_descriptions.md. One KDL
@@ -12,11 +12,16 @@
 #   moddesc.inc          Directories of the sources whose generated headers
 #                        are included relative to them, as
 #                        `module/math/arithmetic_md.h`.
-#   moddesc.out          The module descriptions, validated, copied to
-#                        `<config.outdir>/modules/`.
+#   moddesc.out          The module descriptions, validated, and `units`,
+#                        copied to `<config.outdir>/modules/`.
 #   moddesc.dir          That directory, for the image of the internal disk.
 #
 # `kdl` is the KDL parser, builddef/lib/kdl.py, which moddesc.py imports.
+# `units` is src/module/units.kdl, the quantities that the quantity
+# expressions of the module descriptions name: an input of every rule that
+# reads a module description, so a change of it validates them again. Host
+# tooling reads the quantities beside the descriptions, so it is copied with
+# them.
 #
 # Each description `<file>.kdl` gives `<file>_md.c` and `<file>_md.h` in the
 # object directory, where `<file>.c` is in the source tree. The `_md.c` of a
@@ -37,6 +42,8 @@
 let
     script = "${cwd}/moddesc.py";
     deps = [script, kdl,];
+    # The rules that read module descriptions validate their quantities
+    md_deps = deps ++ [units,];
 
     src_to_obj = |self file| pb.translate {
         input = file;
@@ -47,7 +54,7 @@ let
     index_dir = |self| self.config.objdir / "moddesc";
 
     rule_generate = pb.rule (|{ input, output, out_c, out_h, ... }| {
-        command = ["python3", script, "generate", "--c", out_c, "--h", out_h, input,];
+        command = ["python3", script, "generate", "--units", units, "--c", out_c, "--h", out_h, input,];
         description = "MODDESC ${input}";
         restat = "1";
     });
@@ -59,7 +66,7 @@ let
     });
 
     rule_index = pb.rule (|{ input, output, out_c, out_h, headers, ... }| {
-        command = ["python3", script, "index", "--c", out_c, "--h", out_h, "--kdl", input, "--headers", headers,];
+        command = ["python3", script, "index", "--units", units, "--c", out_c, "--h", out_h, "--kdl", input, "--headers", headers,];
         description = "MODDESC ${out_c}";
         restat = "1";
     });
@@ -89,7 +96,7 @@ let
         output = { c = out_c; h = out_h; };
         out_c = out_c;
         out_h = out_h;
-        deps = deps;
+        deps = md_deps;
     };
 
     # The declarations of one peripheral type description: { c, h }
@@ -121,7 +128,7 @@ let
         out_c = out_c;
         out_h = out_h;
         headers = [ |g| g.h for generated ];
-        deps = deps;
+        deps = md_deps;
     };
 in
 {
@@ -157,8 +164,8 @@ in
             # built: a failed description leaves the copies older than it, so
             # the next build runs the generators again.
             out = rule_install {
-                input = [ |e| e.path for self.moddesc.src ];
-                output = [ |e| self.moddesc.dir / e.name for self.moddesc.src ];
+                input = [ |e| e.path for self.moddesc.src ] ++ [units,];
+                output = [ |e| self.moddesc.dir / e.name for self.moddesc.src ] ++ [self.moddesc.dir / "units.kdl",];
                 dir = self.moddesc.dir;
                 deps = deps ++ [self.moddesc.index.c, self.moddesc.index.h,];
             };

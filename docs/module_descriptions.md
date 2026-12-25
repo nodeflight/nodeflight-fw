@@ -13,8 +13,9 @@ firmware: the build generates the C declarations of the module types from
 them (see [Generated declarations](#generated-declarations)). The firmware
 contains the names, kinds, structural types and modes; quantities, ranges,
 defaults and documentation stay in the descriptions. The build copies the
-descriptions of the modules a target contains to `out/<target>/modules/` and
-to `/int/modules/` of each deployment of that target. The NFCP capability
+descriptions of the modules a target contains, and `units.kdl`, the
+quantities they name, to `out/<target>/modules/` and to `/int/modules/` of
+each deployment of that target. The NFCP capability
 class (`CAP`) reports what the firmware contains; `/int/modules/` is a
 separate copy and can differ from it.
 
@@ -120,7 +121,9 @@ only in the descriptions and in the language of the host tooling; the
 firmware checks structural types only.
 
 A quantity is named by what it is, not by its unit. The unit in the table is
-the unit of the value in the firmware.
+the unit of the value in the firmware. The quantities are the `unit` nodes of
+`src/module/units.kdl` (format `nodeflight-units version=1`), which the build
+validates every description against:
 
 | Quantity       | Unit                               | Used by                  |
 | -------------- | ---------------------------------- | ------------------------ |

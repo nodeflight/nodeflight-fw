@@ -17,7 +17,8 @@
 
 """
 Tests for moddesc.py and ../kdl.py: the KDL subset, the validation of
-module and peripheral type descriptions and the generated C declarations.
+the quantities, of module and peripheral type descriptions and the generated
+C declarations.
 
 Run with:
     python3 builddef/lib/moddesc/moddesc_tests.py
@@ -34,6 +35,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import kdl  # noqa: E402
 
 HEADER = "nodeflight-modules version=1\n"
+
+UNITS_HEADER = "nodeflight-units version=1\n"
+
+UNITS_KDL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "module", "units.kdl")
+
+UNITS = [moddesc.Unit("time", "s", "Time.", 1), moddesc.Unit("angle", "rad", "Angle.", 2)]
 
 ADD_F = """
 module add_f {
@@ -70,7 +77,11 @@ peripheral uart type=serial {
 
 
 def describe(text: str) -> list:
-    return moddesc.parse_description("t.kdl", HEADER + textwrap.dedent(text))
+    return moddesc.parse_description("t.kdl", HEADER + textwrap.dedent(text), UNITS)
+
+
+def describe_units(text: str) -> list:
+    return moddesc.parse_units("units.kdl", UNITS_HEADER + textwrap.dedent(text))
 
 
 def describe_pp(text: str) -> list:
@@ -117,10 +128,76 @@ class KdlSubset(unittest.TestCase):
                 self.assertIn(message, str(cm.exception))
 
 
+class Units(unittest.TestCase):
+    def test_valid(self):
+        units = describe_units("""
+            unit time symbol="s" {
+                doc "Time, in seconds."
+            }
+            unit acceleration symbol="m/s²" {
+                doc "Acceleration."
+            }
+            """)
+        self.assertEqual([(u.name, u.symbol, u.doc) for u in units], [
+            ("time", "s", "Time, in seconds."),
+            ("acceleration", "m/s²", "Acceleration."),
+        ])
+
+    def test_source_tree(self):
+        # The quantities of the build: every name a factor of an expression
+        units = moddesc.read_units(UNITS_KDL)
+        self.assertIn("time", [u.name for u in units])
+
+    def test_rejected(self):
+        unit = 'unit time symbol="s" {\n doc "T."\n}\n'
+        cases = {
+            'unit time {\n doc "T."\n}': "Missing property symbol of unit",
+            'unit time symbol="s" scale=1 {\n doc "T."\n}': "Unknown property scale of unit",
+            'unit time symbol=1 {\n doc "T."\n}': "Expected string for symbol",
+            'unit time symbol=" " {\n doc "T."\n}': "Empty symbol of unit time",
+            'unit time symbol="s"': "Expected one doc in unit time",
+            'unit time symbol="s" {\n doc "T."\n doc "U."\n}': "Expected one doc in unit time",
+            'unit time symbol="s" {\n doc "T."\n range 1\n}': "Unknown node range in unit",
+            'unit "a-b" symbol="s" {\n doc "T."\n}': "Invalid name 'a-b'",
+            'unit x symbol="s" {\n doc "T."\n}': "Invalid name 'x', one letter is a quantity variable",
+            'unit symbol="s" {\n doc "T."\n}': "Expected one string, the name, after unit",
+            unit + unit: "[moddesc error]: units.kdl:5: Duplicate unit time",
+            'quantity time {\n doc "T."\n}': "Unknown node quantity, expected unit",
+            "": "Missing unit",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_units(text)
+                self.assertIn(message, str(cm.exception))
+
+    def test_header(self):
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_units("units.kdl", 'unit time symbol="s" {\n doc "T."\n}\n')
+        self.assertIn("[moddesc error]: units.kdl:1: Missing nodeflight-units version=1 first", str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_units("units.kdl", "nodeflight-units version=2\n")
+        self.assertIn("Unsupported version 2", str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.read_units("missing/units.kdl")
+        self.assertIn("[moddesc error]: missing/units.kdl: Cannot read", str(cm.exception))
+
+    def test_quantities(self):
+        # A module description names the quantities of the units it is validated against
+        text = 'module m {\n doc "M."\n arg a kind=link type=float quantity="angle/time" {\n doc "A."\n }\n}'
+        describe(text)
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.kdl", HEADER + text, UNITS[:1])
+        self.assertIn("Unknown quantity 'angle' in 'angle/time'", str(cm.exception))
+
+
 class Descriptions(unittest.TestCase):
     def test_valid(self):
         (module,) = describe(ADD_F)
         self.assertEqual(module.name, "add_f")
+        self.assertEqual(module.doc, "Adds.")
+        self.assertEqual(module.args[1].doc, "First.")
+        self.assertEqual(module.args[1].node.props["quantity"], "x")
         self.assertEqual([a.sig for a in module.args], [
             ("schedule", "normal", "scheduler", "in"),
             ("in_1", "normal", "link", "float"),
@@ -187,14 +264,14 @@ class Descriptions(unittest.TestCase):
 
     def test_header(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", ADD_F)
+            moddesc.parse_description("t.kdl", ADD_F, UNITS)
         self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", "nodeflight-modules version=2\n" + ADD_F)
+            moddesc.parse_description("t.kdl", "nodeflight-modules version=2\n" + ADD_F, UNITS)
         self.assertIn("Unsupported version 2", str(cm.exception))
         # Errors of the KDL parser are errors of the description
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", HEADER + "/* c */\n")
+            moddesc.parse_description("t.kdl", HEADER + "/* c */\n", UNITS)
         self.assertIn("[moddesc error]: t.kdl:2: Unsupported KDL: block comment", str(cm.exception))
 
 
@@ -278,6 +355,14 @@ class Generate(unittest.TestCase):
                 self.assertIn(message, str(cm.exception))
 
 
+class Install(unittest.TestCase):
+    def test_duplicate(self):
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.install("unused", ["src/module/units.kdl", "src/a/units.kdl"])
+        self.assertIn("[moddesc error]: src/a/units.kdl: Duplicate file name units.kdl, also src/module/units.kdl",
+                      str(cm.exception))
+
+
 class Peripherals(unittest.TestCase):
     def test_valid(self):
         (pp,) = describe_pp(UART)
@@ -333,7 +418,7 @@ class Peripherals(unittest.TestCase):
             moddesc.parse_peripherals("t.kdl", HEADER + ADD_F)
         self.assertIn("[moddesc error]: t.kdl:1: Missing nodeflight-peripherals version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", PP_HEADER + UART)
+            moddesc.parse_description("t.kdl", PP_HEADER + UART, UNITS)
         self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_peripherals("t.kdl", "nodeflight-peripherals version=2\n" + UART)

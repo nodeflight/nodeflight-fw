@@ -36,7 +36,7 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
-`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module descriptions](module_descriptions.md).
+`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file, and `units.kdl`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module descriptions](module_descriptions.md).
 
 ### Deployments
 

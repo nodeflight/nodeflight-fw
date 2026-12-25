@@ -1,0 +1,18 @@
+// Quantities of the module descriptions and their units, see docs/module_descriptions.md
+nodeflight-units version=1
+
+unit time symbol="s" {
+    doc "Time, in seconds."
+}
+
+unit temperature symbol="°C" {
+    doc "Temperature, in degrees Celsius."
+}
+
+unit angle symbol="rad" {
+    doc "Plane angle, in radians."
+}
+
+unit acceleration symbol="m/s²" {
+    doc "Acceleration, in metres per second squared."
+}

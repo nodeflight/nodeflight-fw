@@ -21,20 +21,22 @@ The formats, the generated files and the checks are specified in
 docs/module_descriptions.md and docs/peripheral_descriptions.md. The KDL
 files are parsed by ../kdl.py.
 
-    moddesc.py generate --c <file>_md.c --h <file>_md.h <file>.kdl
+    moddesc.py generate --units <units.kdl> --c <file>_md.c --h <file>_md.h <file>.kdl
     moddesc.py peripheral --c <file>_md.c --h <file>_md.h --inc <dir>... <file>.kdl
-    moddesc.py index --c module_index.c --h module_index.h
+    moddesc.py index --units <units.kdl> --c module_index.c --h module_index.h
         --kdl <kdl>... --headers <_md.h>...
     moddesc.py install --dir <dir> <kdl>...
     moddesc.py stamp <file>
 
-`generate` validates one module description and writes its declarations.
+`--units` gives the quantities that the quantity expressions of the module
+descriptions name, src/module/units.kdl. `generate` validates one module
+description and writes its declarations.
 `peripheral` does the same for a peripheral type description; `--inc` gives
 the directories that headers are included relative to, one of which holds
 `<file>.kdl`. `index` validates the module descriptions of a target and
 writes the table of their modules, sorted by name; `--headers` gives the
 `_md.h` of each `--kdl`, in the same order. `install` copies the module
-descriptions to `<dir>`, and removes other files there. `stamp` creates an
+descriptions and units.kdl to `<dir>`, and removes other files there. `stamp` creates an
 empty file if it is missing.
 
 Every command writes a file only when its content changes, so that ninja,
@@ -48,7 +50,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from typing import Dict, List, NoReturn, Optional, Sequence, Tuple, Union
+from typing import Collection, Dict, List, NoReturn, Optional, Sequence, Tuple, Union
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
@@ -57,15 +59,8 @@ FORMAT_NAME = "nodeflight-modules"
 FORMAT_VERSION = 1
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSION = 1
-
-# The quantity table of docs/module_descriptions.md, by name: the unit of the
-# firmware for each. Keep both in sync.
-QUANTITIES = {
-    "time": "s",
-    "temperature": "°C",
-    "angle": "rad",
-    "acceleration": "m/s²",
-}
+UNITS_FORMAT_NAME = "nodeflight-units"
+UNITS_FORMAT_VERSION = 1
 
 PERIPHERAL_TYPES = ("any", "gpio", "serial", "pwm", "spi")
 # The interface types a peripheral type implements: every type but `any`
@@ -96,10 +91,19 @@ class ModdescError(Exception):
 
 @dataclass
 class Item:
-    """An argument, sig (name, mode, kind, type), or an output, sig (name, type)."""
+    """An argument, sig (name, mode, kind, type), or an output, sig (name, type), and its validated node, which
+    holds the properties and the doc that the firmware does not contain."""
 
     sig: Tuple[str, ...]
-    line: int
+    node: Node
+
+    @property
+    def line(self) -> int:
+        return self.node.line
+
+    @property
+    def doc(self) -> str:
+        return doc_text(self.node)
 
 
 @dataclass
@@ -107,8 +111,19 @@ class Module:
     name: str
     path: str
     line: int
+    doc: str
     args: List[Item]
     outputs: List[Item]
+
+
+@dataclass
+class Unit:
+    """A quantity of units.kdl: its name in quantity expressions, the symbol of its unit, and its doc."""
+
+    name: str
+    symbol: str
+    doc: str
+    line: int
 
 
 @dataclass(frozen=True)
@@ -141,9 +156,15 @@ class PeripheralType:
     args: List[Item]
 
 
+def doc_text(node: Node) -> str:
+    """Returns the text of the doc child of a validated node."""
+    return next(str(c.args[0]) for c in node.children if c.name == "doc")
+
+
 class _Validator:
-    def __init__(self, path: str):
+    def __init__(self, path: str, quantities: Collection[str] = ()):
         self.path = path
+        self.quantities = quantities
 
     def error(self, node: Node, message: str) -> NoReturn:
         raise ModdescError(f"{self.path}:{node.line}", message)
@@ -206,7 +227,7 @@ class _Validator:
                 continue
             if re.fullmatch(r"[a-z]", factor):
                 variables.append(factor)
-            elif factor not in QUANTITIES:
+            elif factor not in self.quantities:
                 self.error(node, f"Unknown quantity {factor!r} in {expr!r}")
         return variables
 
@@ -269,7 +290,7 @@ class _Validator:
             self.range(node, type_name, kind == "const" and not optional)
         self.children(node, ("doc",))
         self.doc(node)
-        return Item((name, mode, kind, type_name), node.line), variables
+        return Item((name, mode, kind, type_name), node), variables
 
     def output(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
@@ -279,7 +300,7 @@ class _Validator:
         self.range(node, type_name, False)
         self.children(node, ("doc",))
         self.doc(node)
-        return Item((name, type_name), node.line), variables
+        return Item((name, type_name), node), variables
 
     def module(self, node: Node) -> Module:
         name = self.name_arg(node)
@@ -291,7 +312,7 @@ class _Validator:
         order = [rank[c.name] for c in node.children]
         if order != sorted(order):
             self.error(node, f"Invalid order in module {name}, expected doc, args, outputs")
-        module = Module(name, self.path, node.line, [], [])
+        module = Module(name, self.path, node.line, doc_text(node), [], [])
         arg_vars = set()
         out_vars = []
         for child in node.children:
@@ -342,13 +363,42 @@ class _Validator:
             names.add(module.name)
         return modules
 
+    def unit(self, node: Node) -> Unit:
+        name = self.name_arg(node)
+        # A factor of one lowercase letter is a variable of the expression
+        if re.fullmatch(r"[a-z]", name):
+            self.error(node, f"Invalid name {name!r}, one letter is a quantity variable")
+        self.props(node, ("symbol",), ("symbol",))
+        symbol = self.string_prop(node, "symbol")
+        if not symbol.strip():
+            self.error(node, f"Empty symbol of unit {name}")
+        self.children(node, ("doc",))
+        self.doc(node)
+        return Unit(name, symbol, doc_text(node), node.line)
+
+    def units_document(self, nodes: List[Node]) -> List[Unit]:
+        header = self.header(nodes, UNITS_FORMAT_NAME, UNITS_FORMAT_VERSION)
+        units = []
+        for node in nodes[1:]:
+            if node.name != "unit":
+                self.error(node, f"Unknown node {node.name}, expected unit")
+            units.append(self.unit(node))
+        if not units:
+            self.error(header, "Missing unit")
+        names = set()
+        for unit in units:
+            if unit.name in names:
+                raise ModdescError(f"{self.path}:{unit.line}", f"Duplicate unit {unit.name}")
+            names.add(unit.name)
+        return units
+
     def pp_arg(self, node: Node) -> Item:
         name = self.name_arg(node)
         self.props(node, ("kind",), ("kind",))
         kind = self.string_prop(node, "kind", RESOURCE_KINDS)
         self.children(node, ("doc",))
         self.doc(node)
-        return Item((name, kind), node.line)
+        return Item((name, kind), node)
 
     def pp_units(self, node: Node) -> Numbered:
         if node.args or node.children:
@@ -417,13 +467,22 @@ def _read(path: str) -> str:
         raise ModdescError(path, f"Cannot read: {e.strerror}") from None
 
 
-def parse_description(path: str, text: str) -> List[Module]:
-    """Parses and validates a module description file; returns its modules."""
-    return _Validator(path).document(_parse(path, text))
+def parse_units(path: str, text: str) -> List[Unit]:
+    """Parses and validates the quantity file units.kdl; returns its units, in file order."""
+    return _Validator(path).units_document(_parse(path, text))
 
 
-def read_description(path: str) -> List[Module]:
-    return parse_description(path, _read(path))
+def read_units(path: str) -> List[Unit]:
+    return parse_units(path, _read(path))
+
+
+def parse_description(path: str, text: str, units: Sequence[Unit]) -> List[Module]:
+    """Parses and validates a module description file against the quantities of units; returns its modules."""
+    return _Validator(path, {u.name for u in units}).document(_parse(path, text))
+
+
+def read_description(path: str, units: Sequence[Unit]) -> List[Module]:
+    return parse_description(path, _read(path), units)
 
 
 def parse_peripherals(path: str, text: str) -> List[PeripheralType]:
@@ -665,8 +724,13 @@ def write_if_changed(path: str, data: bytes) -> None:
 
 def install(target: str, files: List[str]) -> None:
     """Copies the descriptions to the directory target, removing other files."""
+    wanted: Dict[str, str] = {}
+    for path in files:
+        name = os.path.basename(path)
+        if name in wanted:
+            raise ModdescError(path, f"Duplicate file name {name}, also {wanted[name]}")
+        wanted[name] = path
     os.makedirs(target, exist_ok=True)
-    wanted = {os.path.basename(p) for p in files}
     for name in os.listdir(target):
         if name not in wanted:
             os.remove(os.path.join(target, name))
@@ -682,7 +746,7 @@ def stamp(path: str) -> None:
 
 
 def cmd_generate(args: argparse.Namespace) -> None:
-    modules = read_description(args.kdl)
+    modules = read_description(args.kdl, read_units(args.units))
     write_if_changed(args.h, generate_header(args.kdl, modules).encode())
     write_if_changed(args.c, generate_source(args.kdl, modules, os.path.basename(args.h)).encode())
 
@@ -697,7 +761,8 @@ def cmd_peripheral(args: argparse.Namespace) -> None:
 def cmd_index(args: argparse.Namespace) -> None:
     if len(args.kdl) != len(args.headers):
         raise ModdescError(args.c, f"Expected one header per description, {len(args.headers)} for {len(args.kdl)}")
-    descriptions = [(path, read_description(path), header) for path, header in zip(args.kdl, args.headers)]
+    units = read_units(args.units)
+    descriptions = [(path, read_description(path, units), header) for path, header in zip(args.kdl, args.headers)]
     source, header = generate_index(descriptions, args.c)
     write_if_changed(args.h, header.encode())
     write_if_changed(args.c, source.encode())
@@ -707,6 +772,7 @@ def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generates module and peripheral type declarations from their descriptions")
     commands = parser.add_subparsers(dest="command", required=True)
     gen = commands.add_parser("generate", help="declarations of one description")
+    gen.add_argument("--units", required=True, help="the quantities, units.kdl")
     gen.add_argument("--c", required=True, help="output, the C file")
     gen.add_argument("--h", required=True, help="output, the header")
     gen.add_argument("kdl", help="the description")
@@ -718,6 +784,7 @@ def arguments() -> argparse.ArgumentParser:
     per.add_argument("kdl", help="the description")
     per.set_defaults(run=cmd_peripheral)
     index = commands.add_parser("index", help="table of the modules of a target")
+    index.add_argument("--units", required=True, help="the quantities, units.kdl")
     index.add_argument("--c", required=True, help="output, the C file")
     index.add_argument("--h", required=True, help="output, the header")
     index.add_argument("--kdl", nargs="*", default=[], help="the descriptions of the target")
