@@ -2,12 +2,14 @@
 # The build of the repository `repo`, see main.pbb: the firmware of each
 # target in `built`, from the vendor code and src/ (one module each, the
 # same for every target) and the target of targets.pbb; the internal disk
-# of each deployment of deployments/; and the report of the unit tests.
+# of each deployment of deployments/; the documentation in out/docs/, with
+# the module reference; and the report of the unit tests.
 #
 # Returns `main args`, a function giving `all`, the firmware of every built
-# target and the outputs of every deployment; `test`, the report of the unit
-# tests; and the firmware by the name of each target, as a target of ninja of
-# its own. ninja builds all of them by default.
+# target, the outputs of every deployment and the documentation; `docs`, the
+# documentation; `test`, the report of the unit tests; and the firmware by
+# the name of each target, as a target of ninja of its own. ninja builds all
+# of them by default.
 {
     main = |{ arm_clang, commit }|
     let
@@ -102,6 +104,25 @@
         # whose objects only the unit tests link
         built = [ |(t, _)| t for targets if |(t, _)| t != "test" ];
 
+        # The module descriptions of every built target, each once, by its
+        # path. pb gates them per target, and the module reference lists every
+        # module type of the source tree.
+        module_descriptions = [
+            |(_, path)| path
+            for {
+                |e| (pb.rebase { path = e.path; base = repo; }, e.path)
+                for lib.tk.flatten [ |t| (lib.combine (firmware_mods t)).moddesc.src for built ]
+            }
+        ];
+
+        # The documentation of docs/ in out/docs/, with the module reference
+        # generated from the module descriptions
+        docs = lib.lang.moddesc.docs ((include "${repo}/docs/docs.pbb") // {
+            modules = module_descriptions;
+            root = repo;
+            outdir = pb.lock (repo / "out" / "docs");
+        });
+
         # The unit tests: each file of a `tests` list in src/ is a program of
         # its own, linked with every object of the target test, which is the
         # native build without main() (out/test/testcases/). The report is
@@ -111,8 +132,9 @@
 
         outputs = {
             test = test;
+            docs = docs;
             all = lib.tk.flatten (
-                [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ]
+                [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ] ++ [docs,]
             );
         } // {
             |t| (t, firmware t)

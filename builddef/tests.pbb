@@ -25,6 +25,11 @@ in
         deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py", "${repo}/src/module/units.kdl"];
     },
     pytest {
+        tests = ["${bl}/moddesc/moddoc_tests.py"];
+        pythonpath = "${bl}/moddesc";
+        deps = ["${bl}/moddesc/moddoc.py", "${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];
+    },
+    pytest {
         tests = ["${bl}/hwdesc/hwdesc_tests.py"];
         pythonpath = "${bl}/hwdesc";
         deps = [

@@ -38,6 +38,11 @@ The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and
 
 `out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file, and `units.kdl`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module description format](module_description_format.md).
 
+`out/docs/` holds the documentation: the files of `docs/`, which `docs/docs.pbb` lists, with the module reference `module_descriptions.md` completed by the tables of the units and of the module types of every target, generated from the module descriptions ([NodeFlight modules](module_descriptions.md)). A file of `docs/` that `docs/docs.pbb` does not list fails the build. To build the documentation only:
+```
+ninja docs
+```
+
 ### Deployments
 
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfll` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.kdl`, which the build compares with `boot.nfll` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
@@ -73,6 +78,7 @@ python3 builddef/lib/structpack/structpack_tests.py
 A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The build generates the declarations of its module types from it: `<file>_md.c` and `<file>_md.h` in the build directory of the target, beside the path of the C file, and per target the table `moddesc/module_index.c`. The format, the generated files and the registration are in [Module description format](module_description_format.md). A peripheral driver C file has a description `<file>.kdl` beside it as well, registered in `peripherals` of `lib.lang.moddesc.mod`, from which the build generates its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). To run the tests of the parser (`builddef/lib/kdl.py`) and the generator:
 ```
 python3 builddef/lib/moddesc/moddesc_tests.py
+python3 builddef/lib/moddesc/moddoc_tests.py
 ```
 
 ### Hardware descriptions

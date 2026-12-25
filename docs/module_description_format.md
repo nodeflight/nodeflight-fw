@@ -296,10 +296,37 @@ lib.merge [
 `src/src.pbb` gives `inc = ["${cwd}",]` to `lib.lang.moddesc.mod`, so the
 generated headers are included relative to `src/`.
 
-The tests of the parser and the generator:
+### Module reference
+
+`builddef/lib/moddesc/moddoc.py` generates `out/docs/module_descriptions.md`
+from `docs/module_descriptions.md`: it replaces the marker line
+`<!-- moddoc: units -->` by the table of the quantities of `units.kdl`, and
+`<!-- moddoc: modules -->` by a quick reference and a section per module
+type. The module types are those of the descriptions of every target, the
+union of `moddesc.src` over the targets. Each marker is in the file once.
+The category of a module is the directory of its description below `src/`,
+without `module/`. The same rule copies the other files of `docs/`, which
+`docs/docs.pbb` lists, to `out/docs/`.
+
+The descriptions are validated as for the declarations, with the same
+errors. Errors of the reference itself:
+
+```
+[moddoc error]: docs/module_descriptions.md: Missing marker <!-- moddoc: units -->
+[moddoc error]: docs/module_descriptions.md:40: Duplicate marker <!-- moddoc: units -->, also line 16
+[moddoc error]: docs/new.md: Missing from the list of files of the documentation
+```
+
+A change of documentation regenerates the reference and recompiles
+nothing.
+
+### Tests
+
+The tests of the parser, the generator and the module reference:
 
 ```
 python3 builddef/lib/moddesc/moddesc_tests.py
+python3 builddef/lib/moddesc/moddoc_tests.py
 ```
 
 The unit test `src/core/test/module_test.c` checks that the table of the

@@ -1,0 +1,23 @@
+|{ cwd, ... }|
+# The documentation: the files of docs/, by name, which the build copies to
+# out/docs/, and among them the source of the module reference, which it
+# completes with the tables generated from the module descriptions
+# (builddef/lib/moddesc/moddoc.py). A file of docs/ that `files` does not
+# name, other than a .pbb file, fails the build.
+{
+    dir = cwd;
+    files = [
+        "board_metadata.md",
+        "configuration.md",
+        "hardware_descriptions.md",
+        "identity.md",
+        "index.md",
+        "install.md",
+        "module_description_format.md",
+        "module_descriptions.md",
+        "module_structure.md",
+        "nfcp-specification.md",
+        "peripheral_descriptions.md",
+    ];
+    reference = "module_descriptions.md";
+}
