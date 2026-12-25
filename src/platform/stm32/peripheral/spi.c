@@ -263,8 +263,8 @@ static void spi_notify(
  * The buffers of the callers are on the task stack or in the heap: in SRAM on the F4, in DTCM, SRAM1 or SRAM2 on the
  * F7. The DMA reaches these, DTCM through the AHBS port of the core (RM0431 rev 5, 2.1.6 and 2.1.8, pages 66-67), but
  * on the F4 neither the CCM RAM, which holds nothing, nor the flash (RM0090 rev 23, 2.1.4, page 63): a tx buffer in
- * flash ends the transfer with a DMA error there. The F7 runs with the D-cache off (no SCB_EnableDCache), so the
- * buffers need no cache maintenance.
+ * flash ends the transfer with a DMA error there. On the F7 the MPU keeps the SRAM out of the D-cache
+ * (stm32f7xx/platform.c), so the buffers need no cache maintenance.
  */
 void spi_transfer_dma(
     if_spi_t *iface,
