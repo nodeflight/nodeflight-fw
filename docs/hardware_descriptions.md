@@ -13,7 +13,7 @@ and the memory map of the firmware: the build generates the tables and the
 [Generated files](#generated-files)). The peripheral types of the
 instances are described beside their drivers, see
 [Peripheral type descriptions](peripheral_descriptions.md); the module types
-in [Module descriptions](module_descriptions.md).
+in [Module description format](module_description_format.md).
 
 | Family      | Description                              | Chips                      |
 | ----------- | ---------------------------------------- | -------------------------- |
@@ -44,9 +44,9 @@ not the DMA, and nothing is placed there.
 ## File layout
 
 A description file is UTF-8 text in the KDL subset of
-[Module descriptions](module_descriptions.md#kdl-subset). The first node
-names the format and its version, then one `family` node and its `chip`
-nodes follow.
+[Module description format](module_description_format.md#kdl-subset). The
+first node names the format and its version, then one `family` node and its
+`chip` nodes follow.
 
 ```kdl
 // Hardware description of the STM32F7 family, see docs/hardware_descriptions.md
@@ -536,7 +536,7 @@ changes. The link of lead-lib takes no other dependencies;
 build as `memory.ld`, so a clean build has `memory.ld` before the link. Every
 compile depends on `hwdesc/headers.stamp`, which is built after the two
 headers, as for the module descriptions
-([Module descriptions](module_descriptions.md#build)).
+([Module description format](module_description_format.md#build)).
 
 ### Registration
 

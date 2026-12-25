@@ -16,10 +16,10 @@
 
 """Parses the subset of KDL v2 that the description files of the build use.
 
-The subset is specified in docs/module_descriptions.md, section "KDL subset".
-Anything outside it is rejected with an error that names the construct. The
-languages of builddef/lib/ that read KDL files import this module; their
-rules list it as a dependency.
+The subset is specified in docs/module_description_format.md, section "KDL
+subset". Anything outside it is rejected with an error that names the
+construct. The languages of builddef/lib/ that read KDL files import this
+module; their rules list it as a dependency.
 """
 
 from __future__ import annotations

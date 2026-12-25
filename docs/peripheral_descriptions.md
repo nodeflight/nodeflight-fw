@@ -21,8 +21,8 @@ description of its family, see
 ## File layout
 
 A description file is UTF-8 text in the KDL subset of
-[Module descriptions](module_descriptions.md#kdl-subset). The first node
-names the format and its version. Each further node describes one
+[Module description format](module_description_format.md#kdl-subset). The
+first node names the format and its version. Each further node describes one
 peripheral type of the C file of the same name.
 
 ```kdl
@@ -75,7 +75,7 @@ beside it.
   the arguments of a peripheral type are unique within it. Any other
   property is an error.
 - Every `peripheral` and `arg` has exactly one `doc`, written as in
-  [Module descriptions](module_descriptions.md#documentation).
+  [Module description format](module_description_format.md#documentation).
 - `unit`, at most one, after `doc`: the instances are numbered hardware
   units (UART3, TIM4), and the driver keeps a table per unit. `storage` is the
   position, from 1, of the storage argument of an instance in the hardware
@@ -147,7 +147,7 @@ an init function whose signature differs from `pp_init_t` fails the compile
 of its C file; a missing storage type fails the compile of `<file>_md.c`.
 The generated files are written as those of the module descriptions: only
 on a change of their content, with `restat`, so a change of documentation
-recompiles nothing. See [Module descriptions](module_descriptions.md#build).
+recompiles nothing. See [Module description format](module_description_format.md#build).
 
 ### Registration
 

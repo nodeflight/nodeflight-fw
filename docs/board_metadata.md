@@ -8,7 +8,7 @@ it with `boot.nfll` and the target of the deployment, see
 [Checking](#checking).
 
 The file is KDL v2, in the subset that `builddef/lib/kdl.py` parses (see
-[KDL subset](module_descriptions.md#kdl-subset)). The first node names the
+[KDL subset](module_description_format.md#kdl-subset)). The first node names the
 format and its version.
 
 ```kdl

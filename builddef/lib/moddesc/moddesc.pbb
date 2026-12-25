@@ -1,9 +1,9 @@
 |{ cwd, pb, ... } { kdl, units }|
 # The language `moddesc`: the module and peripheral type descriptions of a
 # target, and the declarations of the firmware generated from them, see
-# docs/module_descriptions.md and docs/peripheral_descriptions.md. One KDL
-# file beside each module or peripheral driver C file, registered by the .pbb
-# of its code, so the gating of the code selects its description too.
+# docs/module_description_format.md and docs/peripheral_descriptions.md. One
+# KDL file beside each module or peripheral driver C file, registered by the
+# .pbb of its code, so the gating of the code selects its description too.
 #
 #   moddesc.src          The module descriptions, each { name, path }: pb has
 #                        no basename, and the copies are named by `name`.

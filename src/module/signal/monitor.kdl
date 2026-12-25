@@ -1,4 +1,4 @@
-// Module descriptions of monitor.c, see docs/module_descriptions.md
+// Module descriptions of monitor.c, see docs/module_description_format.md
 nodeflight-modules version=1
 
 module print_f {

@@ -1,4 +1,4 @@
-// Quantities of the module descriptions and their units, see docs/module_descriptions.md
+// Quantities of the module descriptions and their units, see docs/module_description_format.md
 nodeflight-units version=1
 
 unit time symbol="s" {

@@ -36,7 +36,7 @@ ninja stm32f722xe
 
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
-`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file, and `units.kdl`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module descriptions](module_descriptions.md).
+`out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.kdl` file per module C file, and `units.kdl`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module description format](module_description_format.md).
 
 ### Deployments
 
@@ -70,7 +70,7 @@ python3 builddef/lib/structpack/structpack_tests.py
 
 ### Module descriptions
 
-A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The build generates the declarations of its module types from it: `<file>_md.c` and `<file>_md.h` in the build directory of the target, beside the path of the C file, and per target the table `moddesc/module_index.c`. The format, the generated files and the registration are in [Module descriptions](module_descriptions.md). A peripheral driver C file has a description `<file>.kdl` beside it as well, registered in `peripherals` of `lib.lang.moddesc.mod`, from which the build generates its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). To run the tests of the parser (`builddef/lib/kdl.py`) and the generator:
+A module C file has a description `<file>.kdl` beside it, registered in the `.pbb` of the module with `lib.lang.moddesc.mod` (`builddef/lib/moddesc/`). The build generates the declarations of its module types from it: `<file>_md.c` and `<file>_md.h` in the build directory of the target, beside the path of the C file, and per target the table `moddesc/module_index.c`. The format, the generated files and the registration are in [Module description format](module_description_format.md). A peripheral driver C file has a description `<file>.kdl` beside it as well, registered in `peripherals` of `lib.lang.moddesc.mod`, from which the build generates its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). To run the tests of the parser (`builddef/lib/kdl.py`) and the generator:
 ```
 python3 builddef/lib/moddesc/moddesc_tests.py
 ```

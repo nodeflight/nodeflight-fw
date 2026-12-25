@@ -412,8 +412,10 @@ Outputs are listed by position. A link names an output
 The description also gives quantities, ranges, defaults and documentation,
 for host tooling; those are not compiled into the firmware. The module's
 `.pbb` registers it with `lib.lang.moddesc.mod`. See
-[module_descriptions.md](module_descriptions.md) for the format, the mapping
-to C and the steps to add a module.
+[Module description format](module_description_format.md) for the format,
+the mapping to C and the steps to add a module, and
+[NodeFlight modules](module_descriptions.md) for the module types and their
+arguments and outputs.
 
 ### Init function
 

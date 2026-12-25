@@ -1,4 +1,4 @@
-// Module descriptions of sch_decim.c, see docs/module_descriptions.md
+// Module descriptions of sch_decim.c, see docs/module_description_format.md
 nodeflight-modules version=1
 
 module sch_decim {

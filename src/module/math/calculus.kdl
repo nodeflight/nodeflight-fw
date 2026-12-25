@@ -1,4 +1,4 @@
-// Module descriptions of calculus.c, see docs/module_descriptions.md
+// Module descriptions of calculus.c, see docs/module_description_format.md
 nodeflight-modules version=1
 
 module int_f {

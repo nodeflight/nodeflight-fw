@@ -76,7 +76,7 @@ typedef int md_init_t(
 
 /**
  * Declaration of a module type, generated from its description `<file>.kdl` into `<file>_md.c`
- * (docs/module_descriptions.md)
+ * (docs/module_description_format.md)
  */
 struct md_decl_s {
     const char *name;
