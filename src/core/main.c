@@ -32,13 +32,9 @@
 #include "integration/heap.h"
 #include "integration/rtos.h"
 
-#include "ff.h"
-
 #include "core/task_trace.h"
 
 #include <string.h>
-
-FATFS fs_ext;
 
 static void print_boot_message(
     void)
