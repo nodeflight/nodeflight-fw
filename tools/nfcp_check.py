@@ -288,7 +288,8 @@ def expected_params(stream):
         elif typ == "int":
             lo, hi = struct.pack(">i", -2**31), struct.pack(">i", 2**31 - 1)
         else:
-            lo, hi = struct.pack(">f", -3.4028234663852886e38), struct.pack(">f", 3.4028234663852886e38)
+            # The firmware widens a float range without limits to the infinities (src/core/param.c)
+            lo, hi = struct.pack(">f", float("-inf")), struct.pack(">f", float("inf"))
         if len(words) >= 6:
             lo, hi = value_bytes(typ, words[4]), value_bytes(typ, words[5])
         params.append((name, VTYPE[typ], value_bytes(typ, val), lo, hi))
