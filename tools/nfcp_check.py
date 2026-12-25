@@ -45,6 +45,7 @@ only; the port is driven with termios, as pyserial is not required.
 """
 
 import argparse
+import fractions
 import hashlib
 import importlib.util
 import os
@@ -122,9 +123,35 @@ def crc32(data):
     return zlib.crc32(data) & 0xFFFFFFFF
 
 
+def float32_bits(text):
+    """Rounds a decimal word to the nearest binary32, ties to even, as strops_parse_float() does.
+
+    struct.pack(">f", float(text)) rounds twice, to binary64 and then to binary32, and differs by one unit for some
+    words close to a midpoint. Raises OverflowError for a word that rounds beyond FLT_MAX, which the firmware rejects.
+    """
+    x = fractions.Fraction(text)
+    sign = 0x80000000 if text.lstrip().startswith("-") else 0
+    x = abs(x)
+    if x == 0:
+        return sign
+    # 2^e <= x < 2^(e+1), not below the exponent of the subnormals
+    e = x.numerator.bit_length() - x.denominator.bit_length()
+    if fractions.Fraction(2) ** e > x:
+        e -= 1
+    e = max(e, -126)
+    mant = round(x / fractions.Fraction(2) ** (e - 23))
+    if mant == 1 << 24:
+        e, mant = e + 1, 1 << 23
+    if e > 127:
+        raise OverflowError(f"[value error]: Float out of range: {text}")
+    if mant < 1 << 23:
+        return sign | mant
+    return sign | ((e + 127) << 23) | (mant - (1 << 23))
+
+
 def value_bytes(typ, text):
     if typ == "float":
-        return struct.pack(">f", float(text))
+        return struct.pack(">I", float32_bits(text))
     if typ == "bool":
         return struct.pack(">I", {"true": 1, "false": 0}[text])
     return struct.pack(">i", int(text, 0))
@@ -634,6 +661,18 @@ def selftest():
     digest = load_digest_module()
     assert expected_state(digest.Complete(), digest) == LOAD_COMPLETE
     assert expected_state(digest.StoppedAt("/ext/nf/main.nfll"), digest) == LOAD_STOPPED_AT_LINE
+    assert float32_bits("6.2831855") == 0x40C90FDB
+    assert float32_bits("-0") == 0x80000000
+    assert float32_bits("1.0000000596046447753906250000000000000000000000000000001") == 0x3F800001
+    assert float32_bits("1.00000005960464477539062500") == 0x3F800000
+    assert float32_bits("0.0000000000000000000000000000000000000000000014012984643248170709237295832899161312802619418765157717570682838897910826858606014866381883621215820312500") == 1
+    assert float32_bits("340282346638528859811704183484516925440") == 0x7F7FFFFF
+    for word in ("340282356779733661637539395458142568448", "1" + "0" * 39):
+        try:
+            float32_bits(word)
+            assert False, word
+        except OverflowError:
+            pass
     print("selftest ok")
     return 0
 
