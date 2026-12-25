@@ -147,19 +147,6 @@ static void nfcp_cls_state_reset(
 }
 
 /**
- * Returns the length of a text, at most max
- */
-static uint16_t nfcp_cls_state_text_len(
-    const char *text,
-    uint16_t max)
-{
-    /* strlen() instead of a loop bounded by max, which the compiler unrolls */
-    size_t len = strlen(text);
-
-    return (len < max) ? (uint16_t) len : max;
-}
-
-/**
  * Writes a response of the status byte alone
  */
 static int nfcp_cls_state_status(
@@ -226,10 +213,10 @@ static int nfcp_cls_state_load(
 
     if (reason != NULL) {
         path = identity_get_load_path(&line);
-        reason_len = nfcp_cls_state_text_len(reason, IDENTITY_REASON_SIZE - 1);
+        reason_len = nfcp_text_len(reason, IDENTITY_REASON_SIZE - 1);
         if (path != NULL) {
             /* The path gives way to the reason: its end is cut */
-            path_len = nfcp_cls_state_text_len(path,
+            path_len = nfcp_text_len(path,
                 NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_LOAD_RESP_LEN - 1 - reason_len);
             memcpy(text, path, path_len);
         }
@@ -289,7 +276,7 @@ static int nfcp_cls_state_schedule(
         .exec_max_us = timing.exec_max_us,
         .name = name,
         /* A name longer than the packet is cut */
-        .name_len = nfcp_cls_state_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN)
+        .name_len = nfcp_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN)
     });
 }
 

@@ -297,33 +297,35 @@ void nfcp_cls_mgmt_log_handler(
 {
     nfcp_t *nfcp = storage;
     nfcp_cls_mgmt_t *mgmt = nfcp->class_storage[NFCP_CLS_MGMT];
-    const char *task_name;
+    uint8_t *text;
+    uint16_t text_max;
+    uint16_t task_len;
+    uint16_t msg_len;
 
     if (mgmt->session_id != NFCP_SESSION_ID_NONE) {
         if (0 == nfcp_tx_take(nfcp)) {
             int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_LOG_MESSAGE, false, false, 0);
-            len += nfcp_cls_mgmt_pkt_log_message_pack(&nfcp->tx_buffer[len],
-                NFCP_PACKET_BUFFER_SIZE - len,
-                &(const nfcp_cls_mgmt_pkt_log_message_t) {
-                .context = 0
-            });
+            /* The text is composed where the tail goes, as pack() allows; it ends at the maximum packet length */
+            text = &nfcp->tx_buffer[len + NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN];
+            text_max = NFCP_MAX_PACKET_LENGTH - len - NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN;
 
             /* TODO: Better packing */
             /* TODO: Include Tick */
 
-            /* message - task name */
-            task_name = rtos_task_name(task);
-            while (*task_name != '\0' && len < NFCP_MAX_PACKET_LENGTH - 1) {
-                nfcp->tx_buffer[len++] = *(task_name++);
-            }
+            /* message - task name, then the field delimiter and the message */
+            task_len = nfcp_text_len(rtos_task_name(task), text_max - 1);
+            memcpy(text, rtos_task_name(task), task_len);
+            text[task_len] = '\t';
+            msg_len = nfcp_text_len(message, text_max - task_len - 1);
+            memcpy(&text[task_len + 1], message, msg_len);
 
-            /* message - field delimiter */
-            nfcp->tx_buffer[len++] = '\t';
-
-            /* message - message */
-            while (*message != '\0' && len < NFCP_MAX_PACKET_LENGTH) {
-                nfcp->tx_buffer[len++] = *(message++);
-            }
+            len += nfcp_cls_mgmt_pkt_log_message_pack(&nfcp->tx_buffer[len],
+                NFCP_PACKET_BUFFER_SIZE - len,
+                &(const nfcp_cls_mgmt_pkt_log_message_t) {
+                .context = 0,
+                .text = (const char *) text,
+                .text_len = task_len + 1 + msg_len
+            });
 
             nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
             nfcp_tx_give(nfcp);

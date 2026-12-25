@@ -19,6 +19,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 #include "core/interface_types.h"
 
 #include "integration/rtos.h"
@@ -172,6 +173,19 @@ static inline bool nfcp_write_prohibited(
     const nfcp_t *nfcp)
 {
     return nfcp->prohibit_write == NULL || *nfcp->prohibit_write;
+}
+
+/**
+ * Returns the length of a text, at most max
+ */
+static inline uint16_t nfcp_text_len(
+    const char *text,
+    uint16_t max)
+{
+    /* strlen() instead of a loop bounded by max, which the compiler unrolls */
+    size_t len = strlen(text);
+
+    return (len < max) ? (uint16_t) len : max;
 }
 
 /**

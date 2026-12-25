@@ -149,6 +149,20 @@ static inline int cap_room(
     return NFCP_PACKET_BUFFER_SIZE - (int) (ptr - nfcp->tx_buffer);
 }
 
+/**
+ * Returns the length of a text that follows a fixed part of fixed_len bytes at ptr, cut at the maximum packet length
+ *
+ * The packing of the response then always fits the tx buffer.
+ */
+static inline uint16_t cap_text_len(
+    const nfcp_t *nfcp,
+    const uint8_t *ptr,
+    int fixed_len,
+    const char *text)
+{
+    return nfcp_text_len(text, (uint16_t) (NFCP_MAX_PACKET_LENGTH - (int) (ptr - nfcp->tx_buffer) - fixed_len));
+}
+
 static void send_response(
     nfcp_t *nfcp,
     uint8_t *end_ptr)
@@ -168,7 +182,6 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_info(
     int length)
 {
     int resp_len = 0;
-    int i;
     if (0 == nfcp_tx_take(nfcp)) {
         resp_len +=
             nfcp_set_header(&nfcp->tx_buffer[resp_len], NFCP_CLS_CAP, NFCP_CLS_CAP_GET_INFO, true, true, seq_nr);
@@ -179,12 +192,10 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_info(
             .rs_count = rs_get_count(),
             .pp_count = pp_get_count(),
             .md_count = md_get_decl_count(),
-            .cpu_mhz = rtos_cpu_clock_hz() / 1000000ul
+            .cpu_mhz = rtos_cpu_clock_hz() / 1000000ul,
+            .target = nf_target,
+            .target_len = cap_text_len(nfcp, &nfcp->tx_buffer[resp_len], NFCP_CLS_CAP_PKT_INFO_RESP_LEN, nf_target)
         });
-
-        for (i = 0; nf_target[i] != '\0'; i++) {
-            nfcp->tx_buffer[resp_len++] = nf_target[i];
-        }
 
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
         nfcp_tx_give(nfcp);
@@ -203,7 +214,6 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_resource(
     uint16_t obj_id;
     uint8_t field_type;
     uint16_t field_idx;
-    int i;
 
     uint8_t *ptr = prepare_response(
         nfcp,
@@ -219,15 +229,13 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_resource(
         /* TODO: Error handling */
     } else if (field_type == 0 && field_idx == 0) {
         /* Resource info */
+        rs_get_name(rs, name);
         ptr += nfcp_cls_cap_pkt_rs_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_rs_info_t) {
             .type = rs.kind,
-            .count_avail = rs_get_count_avail(rs)
+            .count_avail = rs_get_count_avail(rs),
+            .name = name,
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_RS_INFO_LEN, name)
         });
-
-        rs_get_name(rs, name);
-        for (i = 0; name[i] != '\0'; i++) {
-            *(ptr++) = name[i];
-        }
     }
     send_response(nfcp, ptr);
     return NFCP_OP_STATUS_SUCCESS;
@@ -245,7 +253,6 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
     uint8_t field_type;
     uint16_t field_idx;
     char name[RS_NAME_LEN];
-    int i;
 
     uint8_t *ptr = prepare_response(
         nfcp,
@@ -265,21 +272,17 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
         ptr += nfcp_cls_cap_pkt_pp_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_info_t) {
             .type = pp->decl->type,
             .num_rscs = pp->decl->num_rscs,
-            .num_arg_opts = pp->num_rscs_opts
+            .num_arg_opts = pp->num_rscs_opts,
+            .tag = pp->tag,
+            .tag_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_INFO_LEN, pp->tag)
         });
-
-        for (i = 0; pp->tag[i] != '\0'; i++) {
-            *(ptr++) = pp->tag[i];
-        }
     } else if (field_type == 1 && field_idx < pp->num_rscs_opts) {
-        ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_arg_t) {
-            .arg_nr = pp->rscs[field_idx].arg_nr
-        });
-
         rs_get_name(pp_get_rs_id(&pp->rscs[field_idx]), name);
-        for (i = 0; name[i] != '\0'; i++) {
-            *(ptr++) = name[i];
-        }
+        ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_arg_t) {
+            .arg_nr = pp->rscs[field_idx].arg_nr,
+            .name = name,
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_ARG_LEN, name)
+        });
     }
 
     send_response(nfcp, ptr);
@@ -297,7 +300,6 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
     uint16_t obj_id;
     uint8_t field_type;
     uint16_t field_idx;
-    int i;
 
     uint8_t *ptr = prepare_response(
         nfcp,
@@ -329,34 +331,28 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
         /* Module info */
         ptr += nfcp_cls_cap_pkt_md_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_md_info_t) {
             .num_args = num_args,
-            .num_outputs = num_outputs
+            .num_outputs = num_outputs,
+            .name = md->name,
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_INFO_LEN, md->name)
         });
-
-        for (i = 0; md->name[i] != '\0'; i++) {
-            *(ptr++) = md->name[i];
-        }
     } else if (field_type == 1 && field_idx < num_args) {
         const md_arg_decl_t *arg = &md->args[field_idx];
         ptr += nfcp_cls_cap_pkt_md_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_md_arg_t) {
             .mode = arg->mode,
             .type = arg->type,
-            .subtype = arg->subtype
+            .subtype = arg->subtype,
+            .name = arg->name,
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_ARG_LEN, arg->name)
         });
-
-        for (i = 0; arg->name[i] != '\0'; i++) {
-            *(ptr++) = arg->name[i];
-        }
     } else if (field_type == 2 && field_idx < num_outputs) {
         const lk_named_type_t *output = &md->outputs[field_idx];
         ptr += nfcp_cls_cap_pkt_md_output_pack(ptr,
             cap_room(nfcp, ptr),
             &(const nfcp_cls_cap_pkt_md_output_t) {
-            .type = output->type
+            .type = output->type,
+            .name = output->name,
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_OUTPUT_LEN, output->name)
         });
-
-        for (i = 0; output->name[i] != '\0'; i++) {
-            *(ptr++) = output->name[i];
-        }
     }
     send_response(nfcp, ptr);
     return NFCP_OP_STATUS_SUCCESS;

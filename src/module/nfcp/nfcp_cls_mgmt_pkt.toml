@@ -40,4 +40,5 @@ name = "nfcp_cls_mgmt_pkt_log_message"
 field = [
     # Always 0
     { name = "context", bytes = 1, type = "uint" },
+    { name = "text", type = "str" },
 ]

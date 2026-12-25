@@ -1,6 +1,5 @@
 # Payloads of the class CAP, see docs/nfcp-specification.md, section 7.2.
-# Strings at the end of a packet are written by hand after the packed part,
-# in nfcp_cls_cap.c.
+# Texts at the end of a packet are `str` tails of the structs.
 
 generate = ["struct", "pack", "unpack", "length"]
 
@@ -14,6 +13,7 @@ field = [
     { name = "md_count", bytes = 2, type = "uint" },
     # CPU clock in MHz
     { name = "cpu_mhz", bytes = 2, type = "uint" },
+    { name = "target", type = "str" },
 ]
 
 # The request of GET_RESOURCE, GET_PERIPHERAL and GET_MODULE, and the start
@@ -36,6 +36,7 @@ field = [
     # Platform dependent
     { name = "type", bytes = 2, type = "uint" },
     { name = "count_avail", bytes = 2, type = "uint" },
+    { name = "name", type = "str" },
 ]
 
 # The response of GET_PERIPHERAL, field 0, after obj_ref; the peripheral tag
@@ -47,6 +48,7 @@ field = [
     { name = "num_rscs", bytes = 2, type = "uint" },
     # Number of resource options, the indexes of field 1
     { name = "num_arg_opts", bytes = 2, type = "uint" },
+    { name = "tag", type = "str" },
 ]
 
 # The response of GET_PERIPHERAL, field 1, after obj_ref: one resource
@@ -55,6 +57,7 @@ field = [
 name = "nfcp_cls_cap_pkt_pp_arg"
 field = [
     { name = "arg_nr", bytes = 2, type = "uint" },
+    { name = "name", type = "str" },
 ]
 
 # The response of GET_MODULE, field 0, after obj_ref; the module name
@@ -66,6 +69,7 @@ field = [
     { name = "num_args", bytes = 2, type = "uint" },
     # Number of outputs, the indexes of field 2
     { name = "num_outputs", bytes = 2, type = "uint" },
+    { name = "name", type = "str" },
 ]
 
 # The response of GET_MODULE, field 1, after obj_ref: one argument; its name
@@ -76,6 +80,7 @@ field = [
     { name = "mode", bytes = 1, type = "uint" },
     { name = "type", bytes = 1, type = "uint" },
     { name = "subtype", bytes = 1, type = "uint" },
+    { name = "name", type = "str" },
 ]
 
 # The response of GET_MODULE, field 2, after obj_ref: one output; its name
@@ -84,4 +89,5 @@ field = [
 name = "nfcp_cls_cap_pkt_md_output"
 field = [
     { name = "type", bytes = 1, type = "uint" },
+    { name = "name", type = "str" },
 ]
