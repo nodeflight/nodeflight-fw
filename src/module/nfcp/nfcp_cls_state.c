@@ -166,7 +166,7 @@ static int nfcp_cls_state_status(
     uint8_t *dst,
     nfcp_status_t status)
 {
-    return nfcp_cls_state_pkt_status_pack(dst, NFCP_CLS_STATE_PKT_STATUS_LEN, &(const nfcp_cls_state_pkt_status_t) {
+    return nfcp_cls_state_pkt_status_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE, &(const nfcp_cls_state_pkt_status_t) {
         .status = status
     });
 }

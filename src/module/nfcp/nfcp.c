@@ -236,7 +236,7 @@ void nfcp_task(
                         false,
                         0);
                     resp_len += nfcp_pkt_hdr_call_pack(&nfcp->tx_buffer[resp_len],
-                        NFCP_PKT_HDR_CALL_LEN,
+                        NFCP_PACKET_BUFFER_SIZE - resp_len,
                         &(const nfcp_pkt_hdr_call_t) {
                         .cls = class,
                         .is_call = is_call,
@@ -262,7 +262,7 @@ void nfcp_task(
                         false,
                         0);
                     resp_len += nfcp_pkt_hdr_call_pack(&nfcp->tx_buffer[resp_len],
-                        NFCP_PKT_HDR_CALL_LEN,
+                        NFCP_PACKET_BUFFER_SIZE - resp_len,
                         &(const nfcp_pkt_hdr_call_t) {
                         .cls = class,
                         .is_call = is_call,

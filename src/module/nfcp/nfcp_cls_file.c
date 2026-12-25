@@ -159,7 +159,7 @@ static int nfcp_cls_file_status(
     uint8_t *dst,
     nfcp_status_t status)
 {
-    return nfcp_cls_file_pkt_status_pack(dst, NFCP_CLS_FILE_PKT_STATUS_LEN, &(const nfcp_cls_file_pkt_status_t) {
+    return nfcp_cls_file_pkt_status_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_status_t) {
         .status = status
     });
 }

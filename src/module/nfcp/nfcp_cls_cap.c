@@ -139,6 +139,16 @@ static uint8_t *prepare_response(
     }
 }
 
+/**
+ * Returns the room left in the tx buffer from ptr
+ */
+static inline int cap_room(
+    const nfcp_t *nfcp,
+    const uint8_t *ptr)
+{
+    return NFCP_PACKET_BUFFER_SIZE - (int) (ptr - nfcp->tx_buffer);
+}
+
 static void send_response(
     nfcp_t *nfcp,
     uint8_t *end_ptr)
@@ -209,7 +219,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_resource(
         /* TODO: Error handling */
     } else if (field_type == 0 && field_idx == 0) {
         /* Resource info */
-        ptr += nfcp_cls_cap_pkt_rs_info_pack(ptr, NFCP_CLS_CAP_PKT_RS_INFO_LEN, &(const nfcp_cls_cap_pkt_rs_info_t) {
+        ptr += nfcp_cls_cap_pkt_rs_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_rs_info_t) {
             .type = rs.kind,
             .count_avail = rs_get_count_avail(rs)
         });
@@ -252,7 +262,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
     }
 
     if (field_type == 0 && field_idx == 0) {
-        ptr += nfcp_cls_cap_pkt_pp_info_pack(ptr, NFCP_CLS_CAP_PKT_PP_INFO_LEN, &(const nfcp_cls_cap_pkt_pp_info_t) {
+        ptr += nfcp_cls_cap_pkt_pp_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_info_t) {
             .type = pp->decl->type,
             .num_rscs = pp->decl->num_rscs,
             .num_arg_opts = pp->num_rscs_opts
@@ -262,7 +272,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
             *(ptr++) = pp->tag[i];
         }
     } else if (field_type == 1 && field_idx < pp->num_rscs_opts) {
-        ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, NFCP_CLS_CAP_PKT_PP_ARG_LEN, &(const nfcp_cls_cap_pkt_pp_arg_t) {
+        ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_arg_t) {
             .arg_nr = pp->rscs[field_idx].arg_nr
         });
 
@@ -317,7 +327,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
 
     if (field_type == 0 && field_idx == 0) {
         /* Module info */
-        ptr += nfcp_cls_cap_pkt_md_info_pack(ptr, NFCP_CLS_CAP_PKT_MD_INFO_LEN, &(const nfcp_cls_cap_pkt_md_info_t) {
+        ptr += nfcp_cls_cap_pkt_md_info_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_md_info_t) {
             .num_args = num_args,
             .num_outputs = num_outputs
         });
@@ -327,7 +337,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
         }
     } else if (field_type == 1 && field_idx < num_args) {
         const md_arg_decl_t *arg = &md->args[field_idx];
-        ptr += nfcp_cls_cap_pkt_md_arg_pack(ptr, NFCP_CLS_CAP_PKT_MD_ARG_LEN, &(const nfcp_cls_cap_pkt_md_arg_t) {
+        ptr += nfcp_cls_cap_pkt_md_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_md_arg_t) {
             .mode = arg->mode,
             .type = arg->type,
             .subtype = arg->subtype
@@ -339,7 +349,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
     } else if (field_type == 2 && field_idx < num_outputs) {
         const lk_named_type_t *output = &md->outputs[field_idx];
         ptr += nfcp_cls_cap_pkt_md_output_pack(ptr,
-            NFCP_CLS_CAP_PKT_MD_OUTPUT_LEN,
+            cap_room(nfcp, ptr),
             &(const nfcp_cls_cap_pkt_md_output_t) {
             .type = output->type
         });

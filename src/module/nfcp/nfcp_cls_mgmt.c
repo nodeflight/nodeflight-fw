@@ -155,9 +155,10 @@ void nfcp_cls_mgmt_reset(
  * @return the length, NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN + NFCP_IDENTITY_LEN
  */
 static int nfcp_cls_mgmt_session_info(
-    uint8_t *dst)
+    uint8_t *dst,
+    int dstlen)
 {
-    int len = nfcp_cls_mgmt_pkt_session_info_pack(dst, NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN,
+    int len = nfcp_cls_mgmt_pkt_session_info_pack(dst, dstlen,
         &(const nfcp_cls_mgmt_pkt_session_info_t) {
         .version = NFCP_VERSION,
         .max_packet = NFCP_MAX_PACKET_LENGTH
@@ -196,7 +197,7 @@ nfcp_op_status_t nfcp_cls_op_session_id(
         int resp_len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_SESSION_ID, true, true, seq_nr);
         /* A refresh and an end get an empty reply */
         if (is_new && req.session_id != NFCP_SESSION_ID_NONE) {
-            resp_len += nfcp_cls_mgmt_session_info(&nfcp->tx_buffer[resp_len]);
+            resp_len += nfcp_cls_mgmt_session_info(&nfcp->tx_buffer[resp_len], NFCP_PACKET_BUFFER_SIZE - resp_len);
         }
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
         nfcp_tx_give(nfcp);
@@ -263,7 +264,7 @@ nfcp_op_status_t nfcp_cls_op_reset(
 
     if (0 == nfcp_tx_take(nfcp)) {
         int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);
-        len += nfcp_cls_mgmt_pkt_reset_resp_pack(&nfcp->tx_buffer[len], NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
+        len += nfcp_cls_mgmt_pkt_reset_resp_pack(&nfcp->tx_buffer[len], NFCP_PACKET_BUFFER_SIZE - len,
             &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
             .result = result
         });
@@ -302,7 +303,7 @@ void nfcp_cls_mgmt_log_handler(
         if (0 == nfcp_tx_take(nfcp)) {
             int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_LOG_MESSAGE, false, false, 0);
             len += nfcp_cls_mgmt_pkt_log_message_pack(&nfcp->tx_buffer[len],
-                NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN,
+                NFCP_PACKET_BUFFER_SIZE - len,
                 &(const nfcp_cls_mgmt_pkt_log_message_t) {
                 .context = 0
             });

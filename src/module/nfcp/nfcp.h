@@ -175,7 +175,7 @@ static inline bool nfcp_write_prohibited(
 }
 
 /**
- * Writes the packet header to tx_buf
+ * Writes the packet header to tx_buf, the start of a tx buffer of NFCP_PACKET_BUFFER_SIZE bytes
  *
  * A call header carries seq_nr; an information header has none.
  *
@@ -190,11 +190,11 @@ static inline int nfcp_set_header(
     uint8_t seq_nr)
 {
     if (is_call) {
-        return nfcp_pkt_hdr_call_pack(tx_buf, NFCP_PKT_HDR_CALL_LEN, &(const nfcp_pkt_hdr_call_t) {
+        return nfcp_pkt_hdr_call_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_call_t) {
             .cls = cls, .is_call = 1, .is_resp = is_resp, .op = op, .seq_nr = seq_nr
         });
     } else {
-        return nfcp_pkt_hdr_info_pack(tx_buf, NFCP_PKT_HDR_INFO_LEN, &(const nfcp_pkt_hdr_info_t) {
+        return nfcp_pkt_hdr_info_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_info_t) {
             .cls = cls, .is_call = 0, .is_resp = is_resp, .op = op
         });
     }
