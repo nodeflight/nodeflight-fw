@@ -302,6 +302,13 @@ void spi_transfer_dma(
         spi->current_task = rtos_task_current();
 
         /*
+         * The stores of the caller's tx buffer complete before the streams start: the Cortex-M7 may still hold them
+         * in its store buffer when the device writes below reach the DMA, which then reads the old bytes (PM0253 rev
+         * 6, 2.3.4, page 36: no order between normal and device accesses without a barrier)
+         */
+        __DSB();
+
+        /*
          * Start order of RM0431 rev 5, page 969, with SPE already set: RXDMAEN, the streams, TXDMAEN. The first TX
          * request follows TXDMAEN, as TXE is set
          */

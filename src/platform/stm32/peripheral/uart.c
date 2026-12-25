@@ -273,6 +273,8 @@ int uart_tx_write_dma(
          * RM0385 rev 9, page 1046). Cleared after, it can erase the TC of a short transfer
          */
         LL_USART_ClearFlag_TC(if_uart->def.reg);
+        /* The copy into tx_buf completes before the stream reads it, as in spi_transfer_dma() */
+        __DSB();
         LL_DMA_EnableStream(dma->reg, dma->stream);
     }
     if_uart->tx_task = NULL;
