@@ -92,6 +92,7 @@ static const usb_function_t usb_vcp_function = {
     .desc_size = TUD_CDC_DESC_LEN,
     .write_desc = usb_vcp_write_desc,
     .mounted = usb_vcp_mounted,
+    .stopped = NULL,
     .poll = usb_vcp_poll
 };
 

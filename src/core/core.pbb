@@ -5,8 +5,8 @@
 # build (identity_commit, generated). main() (main_entry.c) is left out of the
 # target `test`, whose tests each have a main() of their own; the load
 # sequence (main.c) stays in every build. The unit tests check the line reader and the
-# configuration blocks, the order of the table of module types and that a failed interface
-# gives back its resources.
+# configuration blocks, the handover of a disk between FatFs and the USB host, the order of
+# the table of module types and that a failed interface gives back its resources.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -26,7 +26,12 @@ lib.merge [
             "${cwd}/scheduler.c",
             "${cwd}/task_trace.c",
         ];
-        tests = ["${cwd}/test/config_test.c", "${cwd}/test/interface_test.c", "${cwd}/test/module_test.c",];
+        tests = [
+            "${cwd}/test/config_test.c",
+            "${cwd}/test/disk_access_test.c",
+            "${cwd}/test/interface_test.c",
+            "${cwd}/test/module_test.c",
+        ];
     }),
     (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
     (lib.lang.commit.mod { name = "identity_commit"; }),

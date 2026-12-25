@@ -33,7 +33,44 @@
 #define PRINTLN(...) do {} while(0)
 #endif
 
-static disk_access_t *disk_access[FF_VOLUMES];
+/*
+ * Handover of a disk between FatFs on the target and the USB host
+ *
+ * The owner of a volume changes in two places only:
+ * - target to host in disk_access_export(), in a task of the target, with the FatFs mutex of the volume taken and
+ *   the holds at 0 in the same critical section that stores HOST;
+ * - host to target in disk_access_reclaim(), in the USB task.
+ *
+ * Invariants:
+ * - No FatFs call on a volume runs while the host owns it, and none that started before the export is still running:
+ *   the export takes the FatFs mutex of the volume, which FatFs holds for each call, and the diskio functions below
+ *   refuse every access while the host owns the disk. A call that starts during the ownership of the host fails with
+ *   FR_NOT_READY, and leaves nothing mounted.
+ * - FatFs keeps nothing of a volume across a handover: the export unmounts it, which invalidates the FATFS window
+ *   and every FIL and DIR of the volume, and FatFs mounts it again at its next access after the reclaim. An export
+ *   needs holds at 0, so no open file is invalidated with data in its buffer. f_close(), f_sync() and the calls that
+ *   change a directory write the FATFS window back before they return, and the diskio writes complete before they
+ *   return, so the blocks of the disk are complete before the host can read them.
+ * - holds is 0 while the host owns the disk: a hold fails then, and the export needs holds at 0. holds and the
+ *   change to HOST are written in critical sections, so a hold and an export never both succeed.
+ * - The host accesses the disk only while it owns it, from the USB task, which also runs the reclaim: an access of
+ *   the host is never running at the reclaim, and none starts after it (usb_msc checks the owner per command).
+ */
+
+typedef struct disk_access_vol_s {
+    disk_access_t *dacc;
+    FATFS *fs;
+
+    /* disk_access_owner_t; read without a lock by the diskio functions and the USB task */
+    rtos_atomic_u32_t owner;
+
+    /* Holds of the target, from disk_access_hold(); written in a critical section */
+    uint16_t holds;
+
+    bool exportable;
+} disk_access_vol_t;
+
+static disk_access_vol_t disk_access_vols[FF_VOLUMES];
 static int disks_mounted = 0;
 
 /* Mount names */
@@ -46,29 +83,41 @@ void disk_access_init(
     int i;
     disks_mounted = 0;
     for (i = 0; i < FF_VOLUMES; i++) {
-        disk_access[i] = NULL;
+        disk_access_vols[i] = (disk_access_vol_t) {
+            .dacc = NULL
+        };
         VolumeStr[i] = volume_str_not_mounted;
     }
+}
+
+/**
+ * Writes the drive id of FatFs, "<vol>:", for the volume vol
+ */
+static void disk_access_drive_id(
+    char id[3],
+    int vol)
+{
+    id[0] = (char) ('0' + vol);
+    id[1] = ':';
+    id[2] = '\0';
 }
 
 int disk_access_register(
     disk_access_t *dacc)
 {
-    FATFS *ffs;
-    char id_string[3] = "0:";
+    char id[3];
     if (disks_mounted >= FF_VOLUMES) {
         return -1;
     }
     int disk_id = disks_mounted++;
-    disk_access[disk_id] = dacc;
+    disk_access_vols[disk_id].dacc = dacc;
     VolumeStr[disk_id] = dacc->name;
 
-    /* Allocate FATFS */
-    ffs = rtos_malloc(sizeof(FATFS));
+    disk_access_vols[disk_id].fs = rtos_malloc(sizeof(FATFS));
 
-    /* Mount via disk id */
-    id_string[0] = '0' + disk_id;
-    if (FR_OK != f_mount(ffs, id_string, 0)) {
+    /* Mounts at the first access */
+    disk_access_drive_id(id, disk_id);
+    if (FR_OK != f_mount(disk_access_vols[disk_id].fs, id, 0)) {
         return -1;
     }
     return 0;
@@ -79,8 +128,8 @@ disk_access_t *disk_access_get(
 {
     int i;
     for (i = 0; i < disks_mounted; i++) {
-        if (strops_cmp(name, disk_access[i]->name) == 0) {
-            return disk_access[i];
+        if (strops_cmp(name, disk_access_vols[i].dacc->name) == 0) {
+            return disk_access_vols[i].dacc;
         }
     }
     return NULL;
@@ -89,13 +138,122 @@ disk_access_t *disk_access_get(
 disk_access_t *disk_access_get_by_index(
     uint16_t index)
 {
-    return (index < disks_mounted) ? disk_access[index] : NULL;
+    return (index < disks_mounted) ? disk_access_vols[index].dacc : NULL;
 }
 
 bool disk_access_is_read_only(
     const disk_access_t *dacc)
 {
     return (dacc->status(dacc->storage) & STA_PROTECT) != 0;
+}
+
+/**
+ * Returns the volume number of a registered disk
+ *
+ * Not inlined: -O3 would unroll the search into each function of the owner.
+ */
+static __attribute__((noinline)) int disk_access_vol_num(
+    const disk_access_t *dacc)
+{
+    int i;
+    for (i = 0; i < disks_mounted && disk_access_vols[i].dacc != dacc; i++) {
+    }
+    RTOS_ASSERT(i < disks_mounted);
+    return i;
+}
+
+static bool disk_access_vol_is_host(
+    BYTE pdrv)
+{
+    return rtos_atomic_u32_load(&disk_access_vols[pdrv].owner) == DISK_ACCESS_OWNER_HOST;
+}
+
+void disk_access_allow_export(
+    const disk_access_t *dacc)
+{
+    disk_access_vols[disk_access_vol_num(dacc)].exportable = true;
+}
+
+disk_access_owner_t disk_access_get_owner(
+    const disk_access_t *dacc)
+{
+    return (disk_access_owner_t) rtos_atomic_u32_load(&disk_access_vols[disk_access_vol_num(dacc)].owner);
+}
+
+bool disk_access_hold(
+    const disk_access_t *dacc)
+{
+    disk_access_vol_t *v = &disk_access_vols[disk_access_vol_num(dacc)];
+    bool held;
+
+    rtos_critical_enter();
+    held = rtos_atomic_u32_load(&v->owner) != DISK_ACCESS_OWNER_HOST;
+    if (held) {
+        v->holds++;
+    }
+    rtos_critical_exit();
+    return held;
+}
+
+void disk_access_release(
+    const disk_access_t *dacc)
+{
+    disk_access_vol_t *v = &disk_access_vols[disk_access_vol_num(dacc)];
+
+    rtos_critical_enter();
+    RTOS_ASSERT(v->holds > 0);
+    v->holds--;
+    rtos_critical_exit();
+}
+
+disk_access_export_t disk_access_export(
+    const disk_access_t *dacc)
+{
+    int vol = disk_access_vol_num(dacc);
+    disk_access_vol_t *v = &disk_access_vols[vol];
+    disk_access_export_t res = DISK_ACCESS_EXPORT_OK;
+    bool handed = false;
+    char id[3];
+
+    if (!v->exportable) {
+        return DISK_ACCESS_EXPORT_NOT_EXPORTABLE;
+    }
+    if (!ff_mutex_take(vol)) {
+        return DISK_ACCESS_EXPORT_BUSY;
+    }
+
+    rtos_critical_enter();
+    if (rtos_atomic_u32_load(&v->owner) != DISK_ACCESS_OWNER_HOST) {
+        if (v->holds > 0) {
+            res = DISK_ACCESS_EXPORT_BUSY;
+        } else {
+            rtos_atomic_u32_store(&v->owner, DISK_ACCESS_OWNER_HOST);
+            handed = true;
+        }
+    }
+    rtos_critical_exit();
+
+    /*
+     * The host may read from here on. The flush and the unmount below touch no block of FatFs: the sync waits for a
+     * write that the disk still programs, and the unmount clears the FATFS of the target only
+     */
+    if (handed) {
+        dacc->ioctl(dacc->storage, CTRL_SYNC, NULL);
+        disk_access_drive_id(id, vol);
+        f_mount(v->fs, id, 0);
+        /* The disk of a card inserted after its last access, which FatFs has not initialized, is found for the host */
+        if (dacc->status(dacc->storage) & STA_NOINIT) {
+            dacc->initialize(dacc->storage);
+        }
+    }
+    ff_mutex_give(vol);
+    return res;
+}
+
+void disk_access_reclaim(
+    const disk_access_t *dacc)
+{
+    rtos_atomic_u32_store(&disk_access_vols[disk_access_vol_num(dacc)].owner, DISK_ACCESS_OWNER_TARGET);
 }
 
 /*
@@ -106,14 +264,21 @@ DSTATUS disk_initialize (
     BYTE pdrv)
 {
     PRINTLN("disk_initialize(%u)", pdrv);
-    return disk_access[pdrv]->initialize(disk_access[pdrv]->storage);
+    if (disk_access_vol_is_host(pdrv)) {
+        return STA_NOINIT;
+    }
+    return disk_access_vols[pdrv].dacc->initialize(disk_access_vols[pdrv].dacc->storage);
 }
 
 DSTATUS disk_status (
     BYTE pdrv)
 {
     PRINTLN("disk_status(%u)", pdrv);
-    return disk_access[pdrv]->status(disk_access[pdrv]->storage);
+    /* FatFs mounts again at its next call after STA_NOINIT, and rejects the FIL and DIR of the volume meanwhile */
+    if (disk_access_vol_is_host(pdrv)) {
+        return STA_NOINIT;
+    }
+    return disk_access_vols[pdrv].dacc->status(disk_access_vols[pdrv].dacc->storage);
 }
 
 DRESULT disk_read (
@@ -123,7 +288,10 @@ DRESULT disk_read (
     UINT count)
 {
     PRINTLN("disk_read(%u, %p, %lu, %u)", pdrv, buff, sector, count);
-    return disk_access[pdrv]->read(disk_access[pdrv]->storage, buff, sector, count);
+    if (disk_access_vol_is_host(pdrv)) {
+        return RES_NOTRDY;
+    }
+    return disk_access_vols[pdrv].dacc->read(disk_access_vols[pdrv].dacc->storage, buff, sector, count);
 }
 
 DRESULT disk_write (
@@ -133,7 +301,10 @@ DRESULT disk_write (
     UINT count)
 {
     PRINTLN("disk_write(%u, %p, %lu, %u)", pdrv, buff, sector, count);
-    return disk_access[pdrv]->write(disk_access[pdrv]->storage, buff, sector, count);
+    if (disk_access_vol_is_host(pdrv)) {
+        return RES_NOTRDY;
+    }
+    return disk_access_vols[pdrv].dacc->write(disk_access_vols[pdrv].dacc->storage, buff, sector, count);
 }
 
 DRESULT disk_ioctl (
@@ -142,5 +313,8 @@ DRESULT disk_ioctl (
     void *buff)
 {
     PRINTLN("disk_ioctl(%u, %u, %p)", pdrv, cmd, buff);
-    return disk_access[pdrv]->ioctl(disk_access[pdrv]->storage, cmd, buff);
+    if (disk_access_vol_is_host(pdrv)) {
+        return RES_NOTRDY;
+    }
+    return disk_access_vols[pdrv].dacc->ioctl(disk_access_vols[pdrv].dacc->storage, cmd, buff);
 }

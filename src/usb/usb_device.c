@@ -263,6 +263,31 @@ void tud_mount_cb(
     }
 }
 
+static void usb_device_stopped(
+    void)
+{
+    int i;
+    for (i = 0; i < usb_num_functions; i++) {
+        if (usb_functions[i]->stopped != NULL) {
+            usb_functions[i]->stopped();
+        }
+    }
+}
+
+/* Also called at an unplug */
+void tud_umount_cb(
+    void)
+{
+    usb_device_stopped();
+}
+
+/* A port without VBUS sensing sees an unplug as a suspend: the bus idles */
+void tud_suspend_cb(
+    bool remote_wakeup_en)
+{
+    usb_device_stopped();
+}
+
 const uint8_t *tud_descriptor_device_cb(
     void)
 {

@@ -23,7 +23,15 @@
  * USB_MSC_MAX_LUNS. The first line registers the function; each later line reconnects the device, since the host reads
  * the number of LUNs only at enumeration. A disk is writable over USB unless its status has STA_PROTECT.
  *
- * The host and FatFs on the target access the disk without a lock. For `int`, both only copy from flash.
+ * The host accesses a disk only while it owns it (core/disk_access.h): NFCP `FILE EXPORT` hands it over, and a
+ * START STOP UNIT with eject, the unconfiguration or suspension of the device, or a restart hands it back. While the
+ * target owns a disk, its LUN reports no medium, so the host shows the device and mounts nothing. The first TEST
+ * UNIT READY after the export reports a medium change, so the host drops what it cached of the disk.
+ *
+ * Sense data, as sense key, additional sense code and qualifier:
+ * - Target owns the disk, or the disk has no medium: NOT READY, MEDIUM NOT PRESENT (0x02, 0x3a, 0x00)
+ * - Host owns the disk, first TEST UNIT READY: UNIT ATTENTION, NOT READY TO READY CHANGE, MEDIUM MAY HAVE CHANGED
+ *   (0x06, 0x28, 0x00)
  */
 
 #include "usb/usb_device.h"
@@ -49,14 +57,25 @@
 
 typedef struct usb_msc_lun_s usb_msc_lun_t;
 
+/* What the host has been told of the medium of a LUN; written in the USB task only */
+typedef enum usb_msc_medium_s {
+    USB_MSC_MEDIUM_ABSENT = 0,
+    USB_MSC_MEDIUM_PRESENT
+} usb_msc_medium_t;
+
 struct usb_msc_lun_s {
     /* Publishes the LUN: stored last, after any other state of the entry */
     disk_access_t *volatile disk;
+
+    usb_msc_medium_t medium;
 };
 
 static void usb_msc_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first);
+
+static void usb_msc_stopped(
+    void);
 
 /*
  * The callbacks in the USB task read the table without a lock while the config task fills it. Entries fill in order
@@ -72,6 +91,7 @@ static const usb_function_t usb_msc_function = {
     .desc_size = TUD_MSC_DESC_LEN,
     .write_desc = usb_msc_write_desc,
     .mounted = NULL,
+    .stopped = usb_msc_stopped,
     .poll = NULL
 };
 
@@ -100,8 +120,7 @@ int usb_msc_init(
         return -1;
     }
 
-    /* FatFs initializes a disk only on its first access on the target, which may never come */
-    disk->initialize(disk->storage);
+    disk_access_allow_export(disk);
 
     /*
      * Published before the host can ask for it: LUN 0 before the MSC interface exists, a later LUN before the
@@ -132,6 +151,27 @@ static disk_access_t *usb_msc_get_disk(
     return (lun < USB_MSC_MAX_LUNS) ? usb_msc_luns[lun].disk : NULL;
 }
 
+/**
+ * Returns the disk of a LUN if the host owns it, else NULL
+ */
+static disk_access_t *usb_msc_get_host_disk(
+    uint8_t lun)
+{
+    disk_access_t *disk = usb_msc_get_disk(lun);
+    return (disk != NULL && disk_access_get_owner(disk) == DISK_ACCESS_OWNER_HOST) ? disk : NULL;
+}
+
+/* Every disk returns to the target; the host gets one again at its next export */
+void usb_msc_stopped(
+    void)
+{
+    uint8_t lun;
+    for (lun = 0; lun < USB_MSC_MAX_LUNS && usb_msc_luns[lun].disk != NULL; lun++) {
+        disk_access_reclaim(usb_msc_luns[lun].disk);
+        usb_msc_luns[lun].medium = USB_MSC_MEDIUM_ABSENT;
+    }
+}
+
 void usb_msc_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first)
@@ -157,8 +197,22 @@ uint8_t tud_msc_get_maxlun_cb(
 bool tud_msc_test_unit_ready_cb(
     uint8_t lun)
 {
-    disk_access_t *disk = usb_msc_get_disk(lun);
-    return disk != NULL && !(disk->status(disk->storage) & (STA_NOINIT | STA_NODISK));
+    disk_access_t *disk = usb_msc_get_host_disk(lun);
+
+    if (disk == NULL || (disk->status(disk->storage) & (STA_NOINIT | STA_NODISK)) != 0) {
+        if (lun < USB_MSC_MAX_LUNS) {
+            usb_msc_luns[lun].medium = USB_MSC_MEDIUM_ABSENT;
+        }
+        tud_msc_set_sense(lun, SCSI_SENSE_NOT_READY, 0x3a, 0x00);
+        return false;
+    }
+    if (usb_msc_luns[lun].medium == USB_MSC_MEDIUM_ABSENT) {
+        /* Once per change: Linux takes the attention as a media change, retries, and reads the disk again */
+        usb_msc_luns[lun].medium = USB_MSC_MEDIUM_PRESENT;
+        tud_msc_set_sense(lun, SCSI_SENSE_UNIT_ATTENTION, 0x28, 0x00);
+        return false;
+    }
+    return true;
 }
 
 void tud_msc_capacity_cb(
@@ -166,8 +220,8 @@ void tud_msc_capacity_cb(
     uint32_t *block_count,
     uint16_t *block_size)
 {
-    disk_access_t *disk = usb_msc_get_disk(lun);
-    /* Unchanged by a failed ioctl or a LUN that does not exist: an empty disk */
+    disk_access_t *disk = usb_msc_get_host_disk(lun);
+    /* Unchanged by a failed ioctl, a LUN that does not exist or a disk of the target: no medium */
     LBA_t count = 0;
 
     if (disk != NULL) {
@@ -177,6 +231,22 @@ void tud_msc_capacity_cb(
     *block_size = USB_MSC_BLOCK_SIZE;
 }
 
+bool tud_msc_start_stop_cb(
+    uint8_t lun,
+    uint8_t power_condition,
+    bool start,
+    bool load_eject)
+{
+    disk_access_t *disk = usb_msc_get_disk(lun);
+
+    /* Eject; a load of a medium changes nothing, the target exports the disk */
+    if (disk != NULL && load_eject && !start) {
+        disk_access_reclaim(disk);
+        usb_msc_luns[lun].medium = USB_MSC_MEDIUM_ABSENT;
+    }
+    return true;
+}
+
 bool tud_msc_is_writable_cb(
     uint8_t lun)
 {
@@ -184,7 +254,10 @@ bool tud_msc_is_writable_cb(
     return disk != NULL && !(disk->status(disk->storage) & STA_PROTECT);
 }
 
-/* With an endpoint buffer of one block, offset is 0 and bufsize one block. A failure sets the sense in TinyUSB */
+/*
+ * With an endpoint buffer of one block, offset is 0 and bufsize one block. A failure sets the sense in TinyUSB: NOT
+ * READY, MEDIUM NOT PRESENT. A disk that the target owns is never accessed
+ */
 
 int32_t tud_msc_read10_cb(
     uint8_t lun,
@@ -193,7 +266,7 @@ int32_t tud_msc_read10_cb(
     void *buffer,
     uint32_t bufsize)
 {
-    disk_access_t *disk = usb_msc_get_disk(lun);
+    disk_access_t *disk = usb_msc_get_host_disk(lun);
 
     if (disk == NULL || RES_OK != disk->read(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
         return -1;
@@ -208,7 +281,7 @@ int32_t tud_msc_write10_cb(
     uint8_t *buffer,
     uint32_t bufsize)
 {
-    disk_access_t *disk = usb_msc_get_disk(lun);
+    disk_access_t *disk = usb_msc_get_host_disk(lun);
 
     if (disk == NULL || RES_OK != disk->write(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
         return -1;

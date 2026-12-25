@@ -77,6 +77,13 @@ struct usb_function_s {
         void);
 
     /**
+     * The host has stopped using the device: it unconfigured or suspended the device, or the cable is unplugged.
+     * Optional
+     */
+    void (*stopped)(
+        void);
+
+    /**
      * Called after USB events, and after usb_device_wakeup(). Optional
      */
     void (*poll)(
