@@ -170,6 +170,13 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
 | `Dup disk <name>`        | `usb_msc`: disk `<name>` exported before                                       |
 | `LUNs >2`                | `usb_msc`: 2 disks exported before                                             |
+| `Dup usb_vcp`            | `per`: a `usb_vcp` peripheral created before                                    |
+| `USB funcs >4`           | `usb_vcp`, `usb_msc`: 4 USB functions registered before                        |
+| `USB itfs >n`            | `usb_vcp`, `usb_msc`: the functions need more than `n` USB interfaces          |
+| `USB IN eps >n`          | `usb_vcp`, `usb_msc`: the functions need more than `n` IN endpoints            |
+| `USB OUT eps >n`         | `usb_vcp`, `usb_msc`: the functions need more than `n` OUT endpoints           |
+| `USB desc >256`          | `usb_vcp`, `usb_msc`: the functions need more than 256 bytes of descriptors    |
+| `USB pins busy`          | `usb_vcp`, `usb_msc`: a USB pin is claimed by another resource                 |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |

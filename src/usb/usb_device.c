@@ -19,6 +19,7 @@
 #include "usb/usb_device.h"
 #include "usb/usb_port.h"
 
+#include "core/config.h"
 #include "core/log.h"
 
 #include "integration/rtos.h"
@@ -100,15 +101,29 @@ int usb_device_register(
         desc_size += usb_functions[i]->desc_size;
     }
 
-    if (usb_num_functions >= USB_MAX_FUNCTIONS
-        || num_itf > CFG_TUD_INTERFACE_MAX
-        || num_ep_in > usb_port.num_ep_in
-        || num_ep_out > usb_port.num_ep_out
-        || desc_size > USB_CONFIG_DESC_SIZE) {
+    if (usb_num_functions >= USB_MAX_FUNCTIONS) {
+        cf_error("USB funcs >%d", USB_MAX_FUNCTIONS);
+        return -1;
+    }
+    if (num_itf > CFG_TUD_INTERFACE_MAX) {
+        cf_error("USB itfs >%d", CFG_TUD_INTERFACE_MAX);
+        return -1;
+    }
+    if (num_ep_in > usb_port.num_ep_in) {
+        cf_error("USB IN eps >%d", (int) usb_port.num_ep_in);
+        return -1;
+    }
+    if (num_ep_out > usb_port.num_ep_out) {
+        cf_error("USB OUT eps >%d", (int) usb_port.num_ep_out);
+        return -1;
+    }
+    if (desc_size > USB_CONFIG_DESC_SIZE) {
+        cf_error("USB desc >%d", USB_CONFIG_DESC_SIZE);
         return -1;
     }
 
     if (usb_task == NULL && usb_port_init() < 0) {
+        cf_error("USB pins busy");
         return -1;
     }
 

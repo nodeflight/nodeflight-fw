@@ -32,6 +32,7 @@
 #include "usb/usb_vcp.h"
 #include "usb/usb_device.h"
 
+#include "core/config.h"
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
@@ -102,7 +103,7 @@ int usb_vcp_init(
     usb_vcp_if_t *vcp = (usb_vcp_if_t *) iface;
 
     if (usb_vcp_if != NULL) {
-        /* Already created - error */
+        cf_error("Dup usb_vcp");
         return -1;
     }
 
