@@ -90,8 +90,7 @@ int motion_mpu6500_init(
     }
 
     status = mpu->pin_cs->configure(mpu->pin_cs, &(const if_gpio_cf_t) {
-        .dir = GPIO_DIR_OUT,
-        .pull = GPIO_PULL_NONE
+        .mode = GPIO_MODE_OUT
     });
     if (status != 0) {
         return -1;
@@ -115,11 +114,13 @@ int motion_mpu6500_init(
 
     /* Configure interrupt pin after task is started, to reduce risk of early interrupt triggers */
     status = mpu->pin_int->configure(mpu->pin_int, &(const if_gpio_cf_t) {
-        .dir = GPIO_DIR_IN,
-        .pull = GPIO_PULL_NONE,
-        .edge = GPIO_EDGE_FALLING,
-        .edge_callback = mpu6500_wakeup,
-        .edge_storage = mpu
+        .mode = GPIO_MODE_IN_EDGE,
+        .u.in_edge = {
+            .pull = GPIO_PULL_NONE,
+            .edge = GPIO_EDGE_FALLING,
+            .callback = mpu6500_wakeup,
+            .storage = mpu
+        }
     });
     if (status != 0) {
         return -1;

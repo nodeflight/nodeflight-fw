@@ -309,8 +309,7 @@ int sdcard_init(
 
     sdc->if_cs = IF_GPIO(args[SDCARD_ARG_CS].iface);
     sdc->if_cs->configure(sdc->if_cs, &(if_gpio_cf_t) {
-        .dir = GPIO_DIR_OUT,
-        .pull = GPIO_PULL_NONE
+        .mode = GPIO_MODE_OUT
     });
     sdc->if_cs->set_value(sdc->if_cs, true);
 

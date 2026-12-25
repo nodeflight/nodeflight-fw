@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/config.h"
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
@@ -89,6 +90,28 @@ static const uint32_t exti_irqn[16] = {
     EXTI15_10_IRQn
 };
 
+static const uint32_t gpio_pull[] = {
+    [GPIO_PULL_NONE] = LL_GPIO_PULL_NO,
+    [GPIO_PULL_UP] = LL_GPIO_PULL_UP,
+    [GPIO_PULL_DOWN] = LL_GPIO_PULL_DOWN
+};
+
+static const uint8_t gpio_trigger[] = {
+    [GPIO_EDGE_RISING] = LL_EXTI_TRIGGER_RISING,
+    [GPIO_EDGE_FALLING] = LL_EXTI_TRIGGER_FALLING,
+    [GPIO_EDGE_BOTH] = LL_EXTI_TRIGGER_RISING_FALLING
+};
+
+/* Masks the line and stops its triggers and pending flag, so the interrupt does not read its state */
+static void gpio_exti_stop(
+    uint32_t mask)
+{
+    LL_EXTI_DisableIT_0_31(mask);
+    LL_EXTI_DisableRisingTrig_0_31(mask);
+    LL_EXTI_DisableFallingTrig_0_31(mask);
+    LL_EXTI_ClearFlag_0_31(mask);
+}
+
 int gpio_init(
     if_header_t *iface)
 {
@@ -110,63 +133,50 @@ int gpio_if_configure(
     const if_gpio_cf_t *config)
 {
     gpio_if_t *gpio = (gpio_if_t *) iface;
-    switch (config->dir) {
-    case GPIO_DIR_IN:
-        /* TODO: Set pullup/pulldown */
-        gpio_configure_in(gpio->port, gpio->mask);
-        break;
+    /* The EXTI line of a pin is its number in the port; SYSCFG selects the port of each line */
+    uint8_t line = __builtin_ctz(gpio->mask);
+    uint8_t port = gpio_port_index(gpio->port);
+    gpio_edge_state_t *st = &edge_state[line];
+    /* A claimed line belongs to the port SYSCFG selects for it, so the same pin may configure again */
+    bool owned = st->edge_callback != NULL && LL_SYSCFG_GetEXTISource(exti_line[line]) == port;
 
-    case GPIO_DIR_OUT:
-        gpio_configure_out(gpio->port, gpio->mask);
-        break;
+    if (config->mode == GPIO_MODE_IN_EDGE && st->edge_callback != NULL && !owned) {
+        cf_error("EXTI line %d busy", (int) line);
+        return -1;
     }
 
-    if (config->edge_callback != NULL) {
-        /* Requeset edge interrupt. The EXTI lines take the position of the port, LL_SYSCFG_EXTI_PORTA 0, and the
-         * pin of the port. */
-        uint8_t port;
-        uint16_t pin;
-        uint32_t trigger = 0;
-        if_rs_get_place(&gpio->header.header.rscs[GPIO_ARG_PIN], &port, &pin);
-        gpio_edge_state_t *st = &edge_state[pin];
+    if (owned) {
+        gpio_exti_stop(gpio->mask);
+        st->edge_callback = NULL;
+    }
 
-        if (st->edge_callback != NULL) {
-            /* Only one EXTI can be used per pin number */
-            return -1;
-        }
+    switch (config->mode) {
+    case GPIO_MODE_OUT:
+        gpio_configure_out(gpio->port, gpio->mask);
+        break;
 
-        st->edge_callback = config->edge_callback;
-        st->edge_storage = config->edge_storage;
+    case GPIO_MODE_IN:
+        gpio_configure_in(gpio->port, gpio->mask, gpio_pull[config->u.in.pull]);
+        break;
 
-        switch (config->edge) {
-        case GPIO_EDGE_NONE:
-            trigger = LL_EXTI_TRIGGER_NONE;
-            break;
+    case GPIO_MODE_IN_EDGE:
+        gpio_configure_in(gpio->port, gpio->mask, gpio_pull[config->u.in_edge.pull]);
 
-        case GPIO_EDGE_RISING:
-            trigger = LL_EXTI_TRIGGER_RISING;
-            break;
+        st->edge_callback = config->u.in_edge.callback;
+        st->edge_storage = config->u.in_edge.storage;
 
-        case GPIO_EDGE_FALLING:
-            trigger = LL_EXTI_TRIGGER_FALLING;
-            break;
-
-        case GPIO_EDGE_BOTH:
-            trigger = LL_EXTI_TRIGGER_RISING_FALLING;
-            break;
-        }
-
-        /* Enable the interrupt */
+        /* The port first: an enabled line of another port would interrupt for the wrong pin */
+        LL_SYSCFG_SetEXTISource(port, exti_line[line]);
         LL_EXTI_Init(&(LL_EXTI_InitTypeDef) {
-            .Line_0_31 = 1 << pin,
+            .Line_0_31 = gpio->mask,
             .LineCommand = ENABLE,
             .Mode = LL_EXTI_MODE_IT,
-            .Trigger = trigger
+            .Trigger = gpio_trigger[config->u.in_edge.edge]
         });
-        LL_SYSCFG_SetEXTISource(port, exti_line[pin]);
 
-        NVIC_SetPriority(exti_irqn[pin], EXTI_IRQ_PRIORITY);
-        NVIC_EnableIRQ(exti_irqn[pin]);
+        NVIC_SetPriority(exti_irqn[line], EXTI_IRQ_PRIORITY);
+        NVIC_EnableIRQ(exti_irqn[line]);
+        break;
     }
     return 0;
 }
@@ -186,26 +196,26 @@ bool gpio_if_get_value(
     return gpio_get_value(gpio->port, gpio->mask);
 }
 
-static void exti_irqhandler(
-    void)
+/* Serves the pending lines of the mask of one vector; the other lines belong to other vectors */
+static inline void gpio_exti_serve(
+    uint32_t lines)
 {
-    uint32_t triggered = LL_EXTI_ReadFlag_0_31(0x0000ffff);
-    LL_EXTI_ClearFlag_0_31(triggered);
+    uint32_t pending = LL_EXTI_ReadFlag_0_31(lines);
+    LL_EXTI_ClearFlag_0_31(pending);
 
-    int i;
-    for (i = 0; i < 16; i++) {
-        if (triggered & (1 << i)) {
-            edge_state[i].edge_callback(edge_state[i].edge_storage);
-        }
+    while (pending != 0) {
+        uint32_t line = __builtin_ctz(pending);
+        pending &= pending - 1;
+        edge_state[line].edge_callback(edge_state[line].edge_storage);
     }
 }
 
 /* *INDENT-OFF* */
-void EXTI0_IRQHandler(void)     { exti_irqhandler(); }
-void EXTI1_IRQHandler(void)     { exti_irqhandler(); }
-void EXTI2_IRQHandler(void)     { exti_irqhandler(); }
-void EXTI3_IRQHandler(void)     { exti_irqhandler(); }
-void EXTI4_IRQHandler(void)     { exti_irqhandler(); }
-void EXTI9_5_IRQHandler(void)   { exti_irqhandler(); }
-void EXTI15_10_IRQHandler(void) { exti_irqhandler(); }
+void EXTI0_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_0); }
+void EXTI1_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_1); }
+void EXTI2_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_2); }
+void EXTI3_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_3); }
+void EXTI4_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_4); }
+void EXTI9_5_IRQHandler(void)   { gpio_exti_serve(0x000003e0); }
+void EXTI15_10_IRQHandler(void) { gpio_exti_serve(0x0000fc00); }
 /* *INDENT-ON* */

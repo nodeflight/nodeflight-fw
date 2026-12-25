@@ -25,10 +25,11 @@
 typedef struct if_gpio_s if_gpio_t;
 typedef struct if_gpio_cf_s if_gpio_cf_t;
 
-typedef enum if_gpio_dir_s {
-    GPIO_DIR_IN = 0,
-    GPIO_DIR_OUT
-} if_gpio_dir_t;
+typedef enum if_gpio_mode_s {
+    GPIO_MODE_OUT = 0,
+    GPIO_MODE_IN,
+    GPIO_MODE_IN_EDGE
+} if_gpio_mode_t;
 
 typedef enum if_gpio_pull_s {
     GPIO_PULL_NONE = 0,
@@ -37,43 +38,38 @@ typedef enum if_gpio_pull_s {
 } if_gpio_pull_t;
 
 typedef enum if_gpio_edge_s {
-    GPIO_EDGE_NONE = 0,
-    GPIO_EDGE_RISING,
+    GPIO_EDGE_RISING = 0,
     GPIO_EDGE_FALLING,
     GPIO_EDGE_BOTH
 } if_gpio_edge_t;
 
+/* The mode of a pin; the member of u in use follows from mode, GPIO_MODE_OUT has none */
 struct if_gpio_cf_s {
-    /**
-     * GPIO pin direction
-     */
-    if_gpio_dir_t dir;
-
-    /**
-     * GPIO pin pull resistor
-     */
-    if_gpio_pull_t pull;
-
-    /**
-     * Pin change interrupt config
-     */
-    if_gpio_edge_t edge;
-
-    /**
-     * Pin change interrupt routine
-     */
-    void (*edge_callback)(
-        void *storage);
-
-    /**
-     * Pin change interrupt storage
-     */
-    void *edge_storage;
+    if_gpio_mode_t mode;
+    union {
+        /* GPIO_MODE_IN */
+        struct {
+            if_gpio_pull_t pull;
+        } in;
+        /* GPIO_MODE_IN_EDGE: an input that calls callback, not NULL, from its interrupt at each edge */
+        struct {
+            if_gpio_pull_t pull;
+            if_gpio_edge_t edge;
+            void (*callback)(
+                void *storage);
+            void *storage;
+        } in_edge;
+    } u;
 };
 
 struct if_gpio_s {
     if_header_t header;
 
+    /**
+     * Sets the mode of the pin; a later call replaces it
+     *
+     * @return 0, or -1 after reporting the reason with cf_error()
+     */
     int (*configure)(
         if_gpio_t *iface,
         const if_gpio_cf_t *config);

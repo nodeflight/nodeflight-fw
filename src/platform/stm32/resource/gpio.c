@@ -75,6 +75,16 @@ bool gpio_get_pin(
     return true;
 }
 
+uint8_t gpio_port_index(
+    const GPIO_TypeDef *port)
+{
+    uint8_t i;
+    /* The port comes from gpio_get_pin(), so it is in the table */
+    for (i = 0; gpio_ports[i] != port; i++) {
+    }
+    return i;
+}
+
 void gpio_configure_alternative(
     const if_rs_t *rs,
     uint32_t pull)
@@ -110,14 +120,15 @@ void gpio_configure_out(
 
 void gpio_configure_in(
     GPIO_TypeDef *port,
-    uint16_t mask)
+    uint16_t mask,
+    uint32_t pull)
 {
     LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
         .Pin = mask,
         .Mode = LL_GPIO_MODE_INPUT,
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
-        .Pull = LL_GPIO_PULL_NO,
+        .Pull = pull,
         .Alternate = 0
     });
 }

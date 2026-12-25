@@ -167,6 +167,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
+| `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Bad var name`           | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)                |
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
