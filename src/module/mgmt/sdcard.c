@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 /*
  * At most 400 kHz until the card is initialized (SanDisk SD Card Product Manual v2.2, 3.4.6 Table 3-7: fOD). The SPIs
  * on APB2 of the STM32F7 (108 MHz) reach 422 kHz at most with their largest divider, which cards tolerate in practice
@@ -44,6 +45,14 @@
  * The initialization tries again until its budget ends, for a card that starts slowly at power-up.
  */
 #define SDCARD_INIT_BUDGET_MS           1000
+
+/*
+ * A failed initialization takes its whole budget, and FatFs initializes the disk again at each access while it reports
+ * STA_NOINIT: without a card, every access would wait SDCARD_INIT_BUDGET_MS. Within this time after a failure, an
+ * initialization fails at once, so at most a fifth of the time goes to initializations without a card, and an
+ * inserted card is found at the first access after it
+ */
+#define SDCARD_INIT_RETRY_MS            4000
 #define SDCARD_READ_TIMEOUT_MS          100
 #define SDCARD_WRITE_TIMEOUT_MS         500
 
@@ -144,7 +153,10 @@ typedef enum sdcard_job_id_s {
  * standard capacity card, blocks on SDHC and SDXC (SD Physical Layer Specification 3.00, 4.3)
  */
 typedef enum sdcard_type_s {
-    SDCARD_TYPE_NONE,
+    /* No card known, at start and after a card stopped answering: the next initialization runs at once */
+    SDCARD_TYPE_NONE = 0,
+    /* The last initialization failed: the next one runs SDCARD_INIT_RETRY_MS after it */
+    SDCARD_TYPE_FAILED,
     SDCARD_TYPE_BYTE_ADDRESS,
     SDCARD_TYPE_BLOCK_ADDRESS
 } sdcard_type_t;
@@ -156,9 +168,14 @@ struct sdcard_s {
     rtos_task_t *task;
     rtos_queue_t *jobs;
 
+    /* Written by the task of the card only */
     sdcard_type_t type;
-    /* CSD of the card; read only while type is not SDCARD_TYPE_NONE */
-    uint8_t reg_csd[16];
+    union {
+        /* SDCARD_TYPE_FAILED: tick of the end of the failed initialization */
+        rtos_tick_t failed;
+        /* SDCARD_TYPE_BYTE_ADDRESS, SDCARD_TYPE_BLOCK_ADDRESS: CSD of the card */
+        uint8_t csd[16];
+    } u;
 };
 
 struct sdcard_job_s {
@@ -260,7 +277,15 @@ static DRESULT sdcard_ioctl(
 
 static int sdcard_init_card(
     sdcard_t *sdc,
-    rtos_tick_t deadline);
+    rtos_tick_t deadline,
+    sdcard_type_t *type,
+    uint8_t *csd);
+
+static uint8_t sdcard_initialize(
+    sdcard_t *sdc);
+
+static void sdcard_check_card(
+    sdcard_t *sdc);
 
 static void sdcard_task(
     void *storage);
@@ -545,6 +570,15 @@ int sdcard_write_data(
     return sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
 }
 
+/**
+ * Returns true for a card of a successful initialization
+ */
+static bool sdcard_is_ready(
+    const sdcard_t *sdc)
+{
+    return sdc->type == SDCARD_TYPE_BYTE_ADDRESS || sdc->type == SDCARD_TYPE_BLOCK_ADDRESS;
+}
+
 uint32_t sdcard_address(
     const sdcard_t *sdc,
     LBA_t sector)
@@ -625,10 +659,10 @@ DRESULT sdcard_ioctl(
     BYTE cmd,
     void *buff)
 {
-    const uint8_t *csd = sdc->reg_csd;
+    const uint8_t *csd = sdc->u.csd;
     int res;
 
-    if (sdc->type == SDCARD_TYPE_NONE) {
+    if (!sdcard_is_ready(sdc)) {
         return RES_NOTRDY;
     }
 
@@ -667,18 +701,23 @@ DRESULT sdcard_ioctl(
     }
 }
 
+/**
+ * Initializes the card; the caller stores the result in sdc
+ *
+ * @param type  the type of the card on success
+ * @param csd   16 bytes: the CSD of the card on success
+ */
 int sdcard_init_card(
     sdcard_t *sdc,
-    rtos_tick_t deadline)
+    rtos_tick_t deadline,
+    sdcard_type_t *type,
+    uint8_t *csd)
 {
     uint8_t r1;
     uint8_t reg_cid[16];
     uint32_t hcs;
-    sdcard_type_t type;
     rtos_tick_t ready;
     int tries = SDCARD_GO_IDLE_TRIES;
-
-    sdc->type = SDCARD_TYPE_NONE;
 
     /* Startup with >=74 clock pulses deselected */
     sdc->if_cs->set_value(sdc->if_cs, true);
@@ -733,10 +772,10 @@ int sdcard_init_card(
         goto error;
     }
     if ((sdcard_read_u32(sdc) & SDCARD_OCR_CCS) != 0) {
-        type = SDCARD_TYPE_BLOCK_ADDRESS;
+        *type = SDCARD_TYPE_BLOCK_ADDRESS;
     } else {
         /* A 2 GB card has a block length of 1024 bytes; writes need 512 (SanDisk v2.2, 4.4.1 and 4.4.4) */
-        type = SDCARD_TYPE_BYTE_ADDRESS;
+        *type = SDCARD_TYPE_BYTE_ADDRESS;
         if (sdcard_command(sdc, SDCARD_CMD_SET_BLOCKLEN, SDCARD_BLOCK_SIZE, deadline) != 0x00) {
             goto error;
         }
@@ -744,15 +783,15 @@ int sdcard_init_card(
 
     sdc->if_cs->set_value(sdc->if_cs, true);
 
-    if (sdcard_read_block(sdc, SDCARD_CMD_SEND_CSD, 0, sdc->reg_csd, 16, deadline) != 0) {
+    if (sdcard_read_block(sdc, SDCARD_CMD_SEND_CSD, 0, csd, 16, deadline) != 0) {
         D_ERROR_PRINTLN("sdcard:! can't read CSD");
         goto error;
     }
 
     /* CSD versions 1.0 and 2.0, with block lengths of at least 512 bytes for the shifts of sdcard_ioctl() */
-    if (sdcard_csd_bits(sdc->reg_csd, 127, 2) > 1
-        || sdcard_csd_bits(sdc->reg_csd, 83, 4) < 9
-        || sdcard_csd_bits(sdc->reg_csd, 25, 4) < 9) {
+    if (sdcard_csd_bits(csd, 127, 2) > 1
+        || sdcard_csd_bits(csd, 83, 4) < 9
+        || sdcard_csd_bits(csd, 25, 4) < 9) {
         D_ERROR_PRINTLN("sdcard:! invalid CSD");
         goto error;
     }
@@ -767,12 +806,70 @@ int sdcard_init_card(
         goto error;
     }
 
-    sdc->type = type;
     return 0;
 
 error:
     sdc->if_cs->set_value(sdc->if_cs, true);
     return -1;
+}
+
+uint8_t sdcard_initialize(
+    sdcard_t *sdc)
+{
+    rtos_tick_t deadline;
+    sdcard_type_t type;
+    uint8_t csd[16];
+    int res;
+
+    /* The unsigned difference wraps: a failure a whole tick range ago holds the next try back once more */
+    if (sdc->type == SDCARD_TYPE_FAILED
+        && (rtos_tick_t) (rtos_tick_count() - sdc->u.failed) < rtos_ms_to_ticks(SDCARD_INIT_RETRY_MS)) {
+        return 1;
+    }
+
+    deadline = sdcard_deadline(SDCARD_INIT_BUDGET_MS);
+    sdcard_spi_configure_statup(sdc);
+    do {
+        res = sdcard_init_card(sdc, deadline, &type, csd);
+    } while(res != 0 && !sdcard_expired(deadline));
+    sdcard_spi_configure_running(sdc);
+
+    if (res != 0) {
+        sdc->type = SDCARD_TYPE_FAILED;
+        sdc->u.failed = rtos_tick_count();
+        return 1;
+    }
+    sdc->type = type;
+    memcpy(sdc->u.csd, csd, sizeof(sdc->u.csd));
+    return 0;
+}
+
+/**
+ * Forgets a card that does not answer SEND_STATUS after a failed read or write: removed, or replaced by a card in SD
+ * bus mode. The disk then reports STA_NOINIT | STA_NODISK, and the next access of FatFs initializes it again.
+ *
+ * A card that answers stays: the failure was the card's own, such as a CRC error or a rejected block, which a new
+ * initialization does not fix.
+ */
+void sdcard_check_card(
+    sdcard_t *sdc)
+{
+    uint8_t r1;
+    uint8_t r2;
+
+    sdc->if_cs->set_value(sdc->if_cs, false);
+    /* 0xff also for a card still busy at the deadline */
+    r1 = sdcard_command(sdc, SDCARD_CMD_SEND_STATUS, 0, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+    if ((r1 & 0x80) == 0) {
+        /* The second byte of R2 */
+        sdc->if_spi->transfer(sdc->if_spi, NULL, &r2, 1);
+    }
+    sdc->if_cs->set_value(sdc->if_cs, true);
+
+    if ((r1 & 0x80) != 0) {
+        D_ERROR_PRINTLN("sdcard:! no card");
+        sdc->type = SDCARD_TYPE_NONE;
+    }
 }
 
 void sdcard_task(
@@ -788,26 +885,21 @@ void sdcard_task(
             switch (job.job_id) {
             case SDCARD_JOB_ID_INITIALIZE:
             {
-                rtos_tick_t deadline = sdcard_deadline(SDCARD_INIT_BUDGET_MS);
-                sdcard_spi_configure_statup(sdc);
-                do {
-                    result = sdcard_init_card(sdc, deadline) == 0 ? 0 : 1;
-                } while(result != 0 && !sdcard_expired(deadline));
-                sdcard_spi_configure_running(sdc);
+                result = sdcard_initialize(sdc);
             }
             break;
 
             case SDCARD_JOB_ID_STATUS:
             {
                 /* FatFs initializes the disk again only on STA_NOINIT */
-                result = sdc->type != SDCARD_TYPE_NONE ? 0 : STA_NOINIT | STA_NODISK;
+                result = sdcard_is_ready(sdc) ? 0 : STA_NOINIT | STA_NODISK;
             }
             break;
 
             case SDCARD_JOB_ID_READ:
             {
                 UINT i;
-                if (sdc->type == SDCARD_TYPE_NONE) {
+                if (!sdcard_is_ready(sdc)) {
                     result = RES_NOTRDY;
                 } else {
                     result = RES_OK;
@@ -823,16 +915,22 @@ void sdcard_task(
                             result = RES_ERROR;
                         }
                     }
+                    if (result != RES_OK) {
+                        sdcard_check_card(sdc);
+                    }
                 }
             }
             break;
 
             case SDCARD_JOB_ID_WRITE:
             {
-                if (sdc->type == SDCARD_TYPE_NONE) {
+                if (!sdcard_is_ready(sdc)) {
                     result = RES_NOTRDY;
                 } else {
                     result = sdcard_write_blocks(sdc, job.arg.write.buff, job.arg.write.sector, job.arg.write.count);
+                    if (result != RES_OK) {
+                        sdcard_check_card(sdc);
+                    }
                 }
             }
             break;
