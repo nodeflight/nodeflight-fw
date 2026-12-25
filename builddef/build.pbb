@@ -30,6 +30,8 @@
 
         deployments = include "${repo}/deployments/deployments.pbb";
 
+        py_tests = include "${cwd}/tests.pbb" { repo; lib; };
+
         # The modules of the firmware of a target
         firmware_mods = |target| [
             lib.lang.c.app_build "nodeflight",
@@ -87,8 +89,9 @@
         # The unit tests: each file of a `tests` list in src/ is a program of
         # its own, linked with every object of the target test, which is the
         # native build without main() (out/test/testcases/). The report is
-        # written to the root, where build.sh reads it, also when a test fails.
-        test = lib.test_report (repo / "test_report.log") [targets.test, vendor, src,];
+        # written to the root, where build.sh reads it, also when a test fails. The
+        # tests in Python of tests.pbb are programs of the report as well.
+        test = lib.test_report (repo / "test_report.log") ([targets.test, vendor, src,] ++ py_tests);
 
         outputs = {
             test = test;

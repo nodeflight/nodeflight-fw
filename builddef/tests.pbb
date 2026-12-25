@@ -1,0 +1,51 @@
+|{ ... } { repo, lib }|
+# The tests in Python of the generators in builddef/lib/ and of the tools in
+# tools/, as modules of the test report. Each test file is a program that
+# passes if it exits with 0, see lib/pytest/pytest.pbb. `pythonpath` is the
+# directory of the module that a test imports, which imports the others
+# itself, and `deps` the files that rerun the test when they change.
+#
+#   repo  The repository
+#   lib   lead-lib, see lib/lib.pbb
+#
+# Returns the list of modules.
+let
+    pytest = lib.pytest;
+    bl = "${repo}/builddef/lib";
+in
+[
+    pytest {
+        tests = ["${bl}/structpack/structpack_tests.py"];
+        pythonpath = "${bl}/structpack";
+        deps = ["${bl}/structpack/structpack.py"];
+    },
+    pytest {
+        tests = ["${bl}/moddesc/moddesc_tests.py"];
+        pythonpath = "${bl}/moddesc";
+        deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];
+    },
+    pytest {
+        tests = ["${bl}/hwdesc/hwdesc_tests.py"];
+        pythonpath = "${bl}/hwdesc";
+        deps = [
+            "${bl}/hwdesc/hwdesc.py",
+            "${bl}/moddesc/moddesc.py",
+            "${bl}/kdl.py",
+        ];
+    },
+    pytest {
+        tests = ["${repo}/tools/config_digest_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/config_digest.py"];
+    },
+    pytest {
+        tests = ["${repo}/tools/hwdesc_check_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/hwdesc_check.py",
+            "${bl}/hwdesc/hwdesc.py",
+            "${bl}/moddesc/moddesc.py",
+            "${bl}/kdl.py",
+        ];
+    },
+]

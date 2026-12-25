@@ -1,0 +1,36 @@
+|{ cwd, pb, ... }|
+let
+    # Each "NAME=VALUE" as two arguments of pytest.sh
+    lib_env = |env| (|acc e| acc ++ ["-e", e] for [] : env);
+
+    # Each path as two arguments of pytest.sh
+    lib_paths = |paths| (|acc p| acc ++ ["-p", p] for [] : paths);
+
+    rule_pytest = pb.rule (|{ input, output, pythonpath, env, ... }| {
+        command = ["${cwd}/pytest.sh", "-o", output, pythonpath, env, input];
+        description = "PYTEST ${input}";
+    });
+in
+# A module with tests in Python, for the test report. Each test is a file that
+# is run by itself, and passes if it exits with 0. pythonpath is where the
+# tests import from, and pythonpaths more such directories after it, and deps
+# what they import or run, so that they are run again when it changes. env is
+# a list of "NAME=VALUE" to set in their environment.
+|{ tests, pythonpath, pythonpaths ? [], deps ? [], env ? [], ... } _| {
+    tests = {
+        tests = [
+            |test_file test_self| rule_pytest {
+                input = test_file;
+                output = pb.translate {
+                    input = test_file - ".py";
+                    from = test_self.config.srcdirs;
+                    to = test_self.config.outdir / "testcases";
+                };
+                pythonpath = lib_paths ([pythonpath] ++ pythonpaths);
+                env = lib_env env;
+                deps = ["${cwd}/pytest.sh"] ++ deps;
+            }
+            for tests
+        ];
+    };
+}
