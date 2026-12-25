@@ -7,4 +7,5 @@ lib.merge [
     (include "${cwd}/rc_io/rc_io.pbb" { lib; }),
     (include "${cwd}/scheduler/scheduler.pbb" { lib; }),
     (include "${cwd}/sensor/sensor.pbb" { lib; }),
+    (include "${cwd}/signal/signal.pbb" { lib; }),
 ]
