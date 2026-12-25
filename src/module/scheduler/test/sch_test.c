@@ -59,7 +59,7 @@ TEST sch_test_decim_refuses(
 
     ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
     ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
-    ASSERT_STR_EQ("Schedule has source", identity_get_load_reason());
+    ASSERT_STR_EQ("Sch tgt has source", identity_get_load_reason());
     PASS();
 }
 

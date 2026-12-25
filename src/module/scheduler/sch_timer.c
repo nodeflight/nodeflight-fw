@@ -17,7 +17,6 @@
  */
 
 #include "core/scheduler.h"
-#include "core/config.h"
 #include "core/module.h"
 #include "core/interface_types.h"
 #include "core/link.h"
@@ -52,7 +51,6 @@ int sch_timer_init(
     schtm->scheduler = args[SCH_TIMER_ARG_SCHEDULE].sched;
 
     if (sc_configure_source(schtm->scheduler, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int) < 0) {
-        cf_error("Schedule has source");
         return -1;
     }
 

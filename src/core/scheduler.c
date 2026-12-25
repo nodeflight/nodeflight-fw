@@ -17,6 +17,7 @@
  */
 
 #include "core/scheduler.h"
+#include "core/config.h"
 #include "core/identity.h"
 #include "lib/strops.h"
 #include <stdatomic.h>
@@ -268,6 +269,7 @@ int sc_configure_source(
     float period_sec)
 {
     if (sched->period_sec >= 0.0f) {
+        cf_error("Sch %s has source", sched->name);
         return -1;
     }
     sched->period_sec = period_sec;

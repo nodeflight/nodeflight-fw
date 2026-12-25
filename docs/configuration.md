@@ -166,6 +166,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown type <type>`    | `mod`: no module type `<type>`; `var`: no parameter type `<type>`              |
 | `Unknown per <tag>`      | `mod`: no `per` line with tag `<tag>`                                          |
 | `Unknown sch <name>`     | `mod`: no `sch` line with name `<name>`                                        |
+| `Sch <name> has source`  | `mod`: schedule `<name>` has a period source from a module before              |
 | `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
 | `Dup disk <name>`        | `usb_msc`: disk `<name>` exported before                                       |
 | `LUNs >2`                | `usb_msc`: 2 disks exported before                                             |
