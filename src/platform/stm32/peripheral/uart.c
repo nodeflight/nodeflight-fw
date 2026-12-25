@@ -71,7 +71,15 @@ static int uart_tx_write_irq(
     const void *buf,
     int bytes);
 
-static void uart_tx_wait_done(
+static void uart_tx_wait_done_null(
+    if_serial_t *iface,
+    rtos_tick_t timeout);
+
+static void uart_tx_wait_done_dma(
+    if_serial_t *iface,
+    rtos_tick_t timeout);
+
+static void uart_tx_wait_done_irq(
     if_serial_t *iface,
     rtos_tick_t timeout);
 
@@ -81,7 +89,7 @@ static int uart_rx_read(
     int dst_size,
     rtos_tick_t timeout);
 
-static void uart_tx_tc_irq(
+static void uart_tx_dma_end_irq(
     const dma_stream_def_t *def,
     void *storage);
 
@@ -99,7 +107,7 @@ int uart_init(
 
     if_uart->header.configure = uart_configure;
     if_uart->header.tx_write = uart_tx_write_null;
-    if_uart->header.tx_wait_done = uart_tx_wait_done;
+    if_uart->header.tx_wait_done = uart_tx_wait_done_null;
     if_uart->header.rx_read = uart_rx_read;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
@@ -148,11 +156,9 @@ int uart_configure(
 
     /* TX */
     if (tx_en) {
-        if_uart->tx_dma = dma_get(&rscs[UART_ARG_DMA_TX]);
+        const dma_stream_def_t *tx_dma = dma_get(&rscs[UART_ARG_DMA_TX]);
         if_uart->tx_buf = rtos_malloc(config->tx_buf_size);
         if_uart->tx_buf_size = config->tx_buf_size;
-        if_uart->tx_buf_head = 0;
-        if_uart->tx_buf_tail = 0;
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_TX], LL_GPIO_PULL_NO);
 
@@ -163,13 +169,14 @@ int uart_configure(
             : LL_USART_TXPIN_LEVEL_STANDARD
         );
 #endif
-        if (if_uart->tx_dma != NULL) {
+        if (tx_dma != NULL) {
             /* DMA based transmission */
-            LL_DMA_Init(if_uart->tx_dma->reg, if_uart->tx_dma->stream, &(LL_DMA_InitTypeDef) {
+            if_uart->tx.dma = tx_dma;
+            LL_DMA_Init(tx_dma->reg, tx_dma->stream, &(LL_DMA_InitTypeDef) {
                 .PeriphOrM2MSrcAddress = UART_TX_DATA_ADDR(if_uart->def.reg),
                 .MemoryOrM2MDstAddress = (uint32_t) if_uart->tx_buf,
                 .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
-                .Mode = LL_DMA_MODE_NORMAL, // LL_DMA_MODE_CIRCULAR,
+                .Mode = LL_DMA_MODE_NORMAL,
                 .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
                 .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
                 .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
@@ -183,17 +190,20 @@ int uart_configure(
                 .PeriphBurst = LL_DMA_PBURST_SINGLE
             });
 
-            dma_enable_irq(if_uart->tx_dma, UART_TX_DMA_IRQ_PRIORITY, if_uart);
-            dma_set_transfer_complete_cb(if_uart->tx_dma, uart_tx_tc_irq);
+            dma_enable_irq(tx_dma, UART_TX_DMA_IRQ_PRIORITY, if_uart);
+            dma_set_transfer_complete_cb(tx_dma, uart_tx_dma_end_irq);
+            dma_set_transfer_error_cb(tx_dma, uart_tx_dma_end_irq);
             LL_USART_EnableDMAReq_TX(if_uart->def.reg);
 
             if_uart->header.tx_write = uart_tx_write_dma;
+            if_uart->header.tx_wait_done = uart_tx_wait_done_dma;
         } else {
             /* Interrupt based transmission */
-            if_uart->tx_buf_head = 0;
-            if_uart->tx_buf_tail = 0;
+            if_uart->tx.ring.head = 0;
+            if_uart->tx.ring.tail = 0;
 
             if_uart->header.tx_write = uart_tx_write_irq;
+            if_uart->header.tx_wait_done = uart_tx_wait_done_irq;
         }
     }
 
@@ -204,6 +214,7 @@ int uart_configure(
         if_uart->rx_buf_size = config->rx_buf_size;
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
+        if_uart->rx_dropped = 0;
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_RX], LL_GPIO_PULL_NO);
 
@@ -218,8 +229,8 @@ int uart_configure(
     }
 
     NVIC_ClearPendingIRQ(if_uart->def.IRQn);
-    NVIC_EnableIRQ(if_uart->def.IRQn);
     NVIC_SetPriority(if_uart->def.IRQn, UART_RX_CHAR_IRQ_PRIORITY);
+    NVIC_EnableIRQ(if_uart->def.IRQn);
 
     LL_USART_Enable(if_uart->def.reg);
 
@@ -242,25 +253,32 @@ int uart_tx_write_dma(
 {
     int i;
     uart_if_t *if_uart = (uart_if_t *) iface;
+    const dma_stream_def_t *dma = if_uart->tx.dma;
 
+    /*
+     * Set before the first check of the stream, so the end of a transfer between a check and the wait notifies. A
+     * wake-up by another driver of the task finds the stream still enabled and waits again
+     */
+    if_uart->tx_task = rtos_task_current();
     for (i = 0; i < bytes; i += if_uart->tx_buf_size) {
         int cur_bytes = bytes - i;
         if (cur_bytes > if_uart->tx_buf_size) {
             cur_bytes = if_uart->tx_buf_size;
         }
-        /* Block if already transmitting */
-        while (LL_DMA_IsEnabledStream(if_uart->tx_dma->reg, if_uart->tx_dma->stream)) {
-            /* TODO: yield */
+        /* The buffer is in use until the previous transfer ends */
+        while (LL_DMA_IsEnabledStream(dma->reg, dma->stream)) {
+            rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, RTOS_WAIT_FOREVER);
         }
         memcpy(if_uart->tx_buf, ((const uint8_t *) buf) + i, cur_bytes);
-        LL_DMA_SetDataLength(if_uart->tx_dma->reg, if_uart->tx_dma->stream, cur_bytes);
+        LL_DMA_SetDataLength(dma->reg, dma->stream, cur_bytes);
         /*
          * Clear TC before the stream starts: TC then stays clear until the last byte is out (RM0090 rev 23, page 996;
          * RM0385 rev 9, page 1046). Cleared after, it can erase the TC of a short transfer
          */
         LL_USART_ClearFlag_TC(if_uart->def.reg);
-        LL_DMA_EnableStream(if_uart->tx_dma->reg, if_uart->tx_dma->stream);
+        LL_DMA_EnableStream(dma->reg, dma->stream);
     }
+    if_uart->tx_task = NULL;
 
     return bytes;
 }
@@ -273,51 +291,79 @@ int uart_tx_write_irq(
     uart_if_t *if_uart = (uart_if_t *) iface;
     const uint8_t *ptr = buf;
     int left = bytes;
-    bool enable_tx = false;
     while (left > 0) {
         /* Buffer tail to have control to volatile memory access */
-        uint16_t tail = if_uart->tx_buf_tail;
-        if_uart->tx_buf[tail] = *ptr;
-        tail = (tail + 1) % if_uart->tx_buf_size;
-        if_uart->tx_buf_tail = tail;
-        enable_tx = true;
-        while (tail == if_uart->tx_buf_head) {
+        uint16_t tail = if_uart->tx.ring.tail;
+        uint16_t next = (tail + 1) % if_uart->tx_buf_size;
+        /* One slot stays free, so head == tail means empty only */
+        if (next == if_uart->tx.ring.head) {
+            /* Full. Set before the check in the loop, so space freed after the check notifies */
+            if_uart->tx_task = rtos_task_current();
             LL_USART_EnableIT_TXE(if_uart->def.reg);
-            enable_tx = false;
-            /* TODO: buffer full, yield */
+            while (next == if_uart->tx.ring.head) {
+                rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, RTOS_WAIT_FOREVER);
+            }
+            if_uart->tx_task = NULL;
         }
+        if_uart->tx_buf[tail] = *ptr;
+        if_uart->tx.ring.tail = next;
 
         ptr++;
         left--;
     }
-    if (enable_tx) {
+    if (bytes > 0) {
         LL_USART_EnableIT_TXE(if_uart->def.reg);
     }
     return bytes;
 }
 
-void uart_tx_wait_done(
+/* TX disabled: nothing to drain */
+void uart_tx_wait_done_null(
     if_serial_t *iface,
     rtos_tick_t timeout)
 {
-    uart_if_t *if_uart = (uart_if_t *) iface;
+}
+
+/**
+ * Waits for TC, and in IRQ mode (ring true) for an empty ring too, at most timeout
+ */
+static inline void uart_tx_wait_tc(
+    uart_if_t *if_uart,
+    bool ring,
+    rtos_tick_t timeout)
+{
     USART_TypeDef *reg = if_uart->def.reg;
     rtos_tick_t left = timeout;
     TimeOut_t start;
     if_uart->tx_task = rtos_task_current();
 
     /*
-     * TC of the previous transmission stays set until the interrupt handler writes the next byte, so the IRQ mode
-     * buffer must be empty too; in DMA mode it always is. TCIE is enabled after tx_task is set and after the check:
-     * a TC set in between raises the interrupt at once. Only the handler disables TCIE, at TC, also after a timeout
+     * TC of the previous transmission stays set until the interrupt handler writes the next byte, so in IRQ mode the
+     * ring must be empty too; in DMA mode the writer clears TC before it starts the stream. TCIE is enabled after
+     * tx_task is set and after the check: a TC set in between raises the interrupt at once. Only the handler disables
+     * TCIE, at TC, also after a timeout
      */
     vTaskSetTimeOutState(&start);
-    while (!(if_uart->tx_buf_head == if_uart->tx_buf_tail && LL_USART_IsActiveFlag_TC(reg))
+    while (!((!ring || if_uart->tx.ring.head == if_uart->tx.ring.tail) && LL_USART_IsActiveFlag_TC(reg))
         && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
         LL_USART_EnableIT_TC(reg);
         rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, left);
     }
     if_uart->tx_task = NULL;
+}
+
+void uart_tx_wait_done_dma(
+    if_serial_t *iface,
+    rtos_tick_t timeout)
+{
+    uart_tx_wait_tc((uart_if_t *) iface, false, timeout);
+}
+
+void uart_tx_wait_done_irq(
+    if_serial_t *iface,
+    rtos_tick_t timeout)
+{
+    uart_tx_wait_tc((uart_if_t *) iface, true, timeout);
 }
 
 int uart_rx_read(
@@ -330,6 +376,7 @@ int uart_rx_read(
     rtos_tick_t left = timeout;
     TimeOut_t start;
     int out_size;
+    uint16_t tail;
     if_uart->rx_task = rtos_task_current();
 
     /*
@@ -341,10 +388,13 @@ int uart_rx_read(
         rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, left);
     }
     out_size = 0;
-    while (if_uart->rx_buf_tail != if_uart->rx_buf_head && out_size < dst_size) {
-        uint8_t c = if_uart->rx_buf[if_uart->rx_buf_tail];
+    tail = if_uart->rx_buf_tail;
+    while (tail != if_uart->rx_buf_head && out_size < dst_size) {
+        uint8_t c = if_uart->rx_buf[tail];
         dst[out_size++] = c;
-        if_uart->rx_buf_tail = (if_uart->rx_buf_tail + 1) % if_uart->rx_buf_size;
+        tail = (tail + 1) % if_uart->rx_buf_size;
+        /* Store each byte, so the interrupt handler sees the space at once */
+        if_uart->rx_buf_tail = tail;
         if ((if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER) && c == if_uart->config.frame_delimiter) {
             break;
         }
@@ -352,11 +402,20 @@ int uart_rx_read(
     return out_size;
 }
 
-void uart_tx_tc_irq(
+/*
+ * Called at TCIF and TEIF. The hardware has cleared EN at both (RM0090 rev 23, page 333; RM0385 rev 9, page 253): a
+ * disable here would stop a transfer that the writer started after it saw EN cleared
+ */
+void uart_tx_dma_end_irq(
     const dma_stream_def_t *def,
     void *storage)
 {
-    LL_DMA_DisableStream(def->reg, def->stream);
+    uart_if_t *if_uart = storage;
+    rtos_task_t *task = if_uart->tx_task;
+
+    if (task != NULL) {
+        rtos_task_notify_from_isr(task, RTOS_NOTIFY_DRIVER, 0);
+    }
 }
 
 void uart_irqhandler(
@@ -364,7 +423,7 @@ void uart_irqhandler(
 {
 #if defined(USART_ICR_ORECF)
     uint32_t isr = if_uart->def.reg->ISR;
-    /* TC stays set for uart_tx_wait_done(); writing TDR clears it (RM0385 rev 9, page 1069) */
+    /* TC stays set for uart_tx_wait_tc(); writing TDR clears it (RM0385 rev 9, page 1069) */
     if_uart->def.reg->ICR = isr & ~USART_ICR_TCCF;
 #else
     /* Reading DR after SR clears RXNE and the error flags; writing DR clears TXE */
@@ -374,10 +433,16 @@ void uart_irqhandler(
         bool should_wakeup;
         /* Read byte */
         uint8_t rx_byte = LL_USART_ReceiveData8(if_uart->def.reg);
+        uint16_t head = if_uart->rx_buf_head;
+        uint16_t next = (head + 1) % if_uart->rx_buf_size;
 
-        /* Enqueue byte */
-        if_uart->rx_buf[if_uart->rx_buf_head] = rx_byte;
-        if_uart->rx_buf_head = (if_uart->rx_buf_head + 1) % if_uart->rx_buf_size;
+        /* Enqueue byte; on a full ring keep the older bytes, which the reader has not consumed yet */
+        if (next != if_uart->rx_buf_tail) {
+            if_uart->rx_buf[head] = rx_byte;
+            if_uart->rx_buf_head = next;
+        } else {
+            if_uart->rx_dropped++;
+        }
 
         /* Wakeup process if necessary */
         should_wakeup = !(if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER);
@@ -394,19 +459,34 @@ void uart_irqhandler(
         }
     }
     if (isr & UART_FLAG_TXE && LL_USART_IsEnabledIT_TXE(if_uart->def.reg)) {
-        /* Should not be possible to get here if no data is available */
-        uint16_t head = if_uart->tx_buf_head;
+        uint16_t head = if_uart->tx.ring.head;
+        uint16_t tail = if_uart->tx.ring.tail;
+        /* The writer enables TXEIE after its last byte, which this handler may have sent already */
+        if (head != tail) {
+            /*
+             * The F4 documents the TC clear by a DR write only after an SR read (RM0090 rev 23, page 1003), and the
+             * RX branch reads DR in between. A stale TC would end uart_tx_wait_tc() before this byte is out
+             */
+            LL_USART_ClearFlag_TC(if_uart->def.reg);
+            LL_USART_TransmitData8(if_uart->def.reg, if_uart->tx_buf[head]);
+            head = (head + 1) % if_uart->tx_buf_size;
+            if_uart->tx.ring.head = head;
+        }
+        if (head == tail) {
+            /* Buffer empty. Plain read-modify-write, as for TCIE below: the task side retries its LDREX/STREX */
+            CLEAR_BIT(if_uart->def.reg->CR1, USART_CR1_TXEIE);
+        }
         /*
-         * The F4 documents the TC clear by a DR write only after an SR read (RM0090 rev 23, page 1003), and the RX
-         * branch reads DR in between. A stale TC would end uart_tx_wait_done() before this byte is out
+         * A writer waits on a full ring, and the fill drops by one per byte sent: notifying once at half the capacity
+         * wakes it once per refill and leaves half a ring to send meanwhile. A waiting uart_tx_wait_tc() wakes once
+         * more, and waits again
          */
-        LL_USART_ClearFlag_TC(if_uart->def.reg);
-        LL_USART_TransmitData8(if_uart->def.reg, if_uart->tx_buf[head]);
-        head = (head + 1) % if_uart->tx_buf_size;
-        if_uart->tx_buf_head = head;
-        if (head == if_uart->tx_buf_tail) {
-            /* Buffer empty */
-            LL_USART_DisableIT_TXE(if_uart->def.reg);
+        rtos_task_t *task = if_uart->tx_task;
+        if (task != NULL) {
+            uint16_t used = (tail >= head) ? tail - head : tail + if_uart->tx_buf_size - head;
+            if (used == (if_uart->tx_buf_size - 1) / 2) {
+                rtos_task_notify_from_isr(task, RTOS_NOTIFY_DRIVER, 0);
+            }
         }
     }
     /* Read TC again: the TXE branch above clears it */

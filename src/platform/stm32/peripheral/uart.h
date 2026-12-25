@@ -42,23 +42,33 @@ struct uart_def_s {
         .IRQn = _UART ## _IRQn \
     }
 
-/* Defined here, not in uart.c: the generated uart_md.c takes its size */
+/*
+ * Defined here, not in uart.c: the generated uart_md.c takes its size
+ *
+ * One task at a time writes and waits for the end of transmission (tx_write, tx_wait_done), and one task at a time
+ * reads; the callers serialize, as the NFCP TX mutex does. tx_task is the writer while it may wait for the interrupt
+ * handler, NULL otherwise
+ */
 struct uart_if_s {
     if_serial_t header;
     uart_def_t def; /* Keep a copy for quick access. Just a few bytes */
     if_serial_cf_t config;
 
-    /* TX common */
-    rtos_task_t *tx_task;
+    /* TX common; volatile: the writer sets tx_task before it checks the state that the interrupt handler changes */
+    rtos_task_t *volatile tx_task;
     uint8_t *tx_buf;
     uint16_t tx_buf_size;
 
-    /* TX DMA mode (tx_dma == NULL means irq mode) */
-    const dma_stream_def_t *tx_dma;
-
-    /* TX IRQ mode */
-    volatile uint16_t tx_buf_head;
-    volatile uint16_t tx_buf_tail;
+    /* TX mode, selected with header.tx_write and header.tx_wait_done; TXEIE is on in IRQ mode only */
+    union {
+        /* DMA mode: tx_buf holds one transfer */
+        const dma_stream_def_t *dma;
+        /* IRQ mode: tx_buf is a ring; one slot stays free, so head == tail means empty only */
+        struct {
+            volatile uint16_t head;
+            volatile uint16_t tail;
+        } ring;
+    } tx;
 
     /* RX common */
     rtos_task_t *rx_task;
@@ -68,7 +78,9 @@ struct uart_if_s {
     /* RX DMA mode (not implemented) */
     const dma_stream_def_t *rx_dma;
 
-    /* RX IRQ mode */
+    /* RX IRQ mode; one slot stays free, so head == tail means empty only */
     volatile uint16_t rx_buf_head;
-    uint16_t rx_buf_tail;
+    volatile uint16_t rx_buf_tail; /* Volatile: the interrupt handler reads it for the free space */
+    /* Bytes dropped on a full ring, for the debugger; wraps */
+    uint32_t rx_dropped;
 };
