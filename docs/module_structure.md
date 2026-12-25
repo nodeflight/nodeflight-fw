@@ -65,21 +65,21 @@ chip from the hardware description of its family, see
 [Hardware descriptions](hardware_descriptions.md). For each target it writes
 `peripheral_index.c/.h` and `resource_index.c/.h` in
 `build/<target>/.../hwdesc/`: the arrays `peripheral_index` of
-`pp_inst_decl_t` and `resource_index` of `rs_decl_t`, with their lengths
-`peripheral_index_count` and `resource_index_count`.
+`pp_inst_decl_t` and `resource_index_kinds` of `rs_kind_decl_t`, with their
+lengths `peripheral_index_count` and `resource_index_kind_count`.
 
 ```mermaid
 flowchart LR
-  F["stm32f7xx.kdl<br>family: pin, dma, instances<br>chip stm32f722xe: with ..."] --> RI["resource_index.c, sorted by name<br>[ dma_1_0 | ... | dma_none | pin_a00 | ... | pin_none ]"]
+  F["stm32f7xx.kdl<br>family: pin, dma, instances<br>chip stm32f722xe: with ..."] --> RI["resource_index.c, kinds by prefix<br>[ dma: units 1, 2 of 8 | pin: units a-i of 16 ]"]
   F --> PI["peripheral_index.c, by type name<br>[ gpio_a00 | ... | spi1 | ... | tim1_ch1 | ... | uart1 | ... | usb_vcp ]"]
   T["uart.kdl, timer.kdl, ...<br>peripheral types"] --> PI
   RI --> RD["src/core/resource.c"]
   PI --> PD["src/core/peripheral.c"]
 ```
 
-The resources are sorted by name, the instances by the name of their type
-and then in the order of the description. `rs_get_state()` indexes a state
-array by position in `resource_index`.
+The kinds are sorted by prefix, the instances by the name of their type
+and then in the order of the description. `rs_get_by_index()` numbers the
+resources kind by kind, in the order of their names.
 
 From the same description the build writes `memory.ld` for an STM32 target:
 the `MEMORY` block of the chip, from the `flash` and `ram` nodes of its chip
@@ -114,25 +114,26 @@ The NFCP capability class numbers the module types by their position in
 | --------------- | --------------- | ----------------------------------------- |
 | `module_index`  | `md_decl_t *`   | `md_init`, `md_get_decl_by_id/_count`     |
 | `peripheral_index` | `pp_inst_decl_t` | `pp_get_by_tag`, `pp_get_by_index/_count` |
-| `resource_index` | `rs_decl_t`    | `rs_get_by_tag`, `rs_get_by_id/_count`    |
+| `resource_index_kinds` | `rs_kind_decl_t` | `rs_get_by_index/_count`, `rs_get_name`, `rs_get_place` |
 
-All lookups are linear scans that compare names with `strops_cmp`.
+All lookups are linear scans that compare names with `strops_cmp`; a
+resource name is formatted from its kind and number (`rs_get_name()`).
 
 ## 3. Resources and peripherals
 
 ### Resource
 
 A resource is a hardware item that interfaces claim: a pin or a DMA stream.
-`count_avail` is the number of claims allowed, `RS_COUNT_INF` for no limit
-(`pin_none`, `dma_none`). `num` is the number of the resource in its
-kind, a `uint16_t`, `RS_NUM_NONE` for `pin_none` and `dma_none`. `unit` and
-`member` are its place: the position of its unit (port, DMA controller) in
-the family and its position in the unit. A driver takes them from
-`rs_get_place()`, through `if_rs_get_place()` of a slot, and does not
-decode `num`. `type` is the kind, `RS_TYPE_PIN` or `RS_TYPE_DMA`, which the CAP class
-reports; the core does not read it otherwise. The hardware description
-declares the resources of a family by kind, unit by unit, and a chip
-selects its units:
+It is an `rs_id_t`, passed by value: `kind`, `RS_TYPE_PIN` or
+`RS_TYPE_DMA`, which the CAP class reports as the type, and `num`, the
+number of the resource in its kind, a `uint16_t`, `RS_NUM_NONE` for
+`pin_none` and `dma_none`. Its place is the position of its unit (port, DMA
+controller) in the family and its member in the unit; a driver takes them
+from `rs_get_place()`, through `if_rs_get_place()` of a slot, and does not
+decode `num`. Each resource is claimed once; `pin_none` and `dma_none` any
+number of times (`rs_get_count_avail()` `RS_COUNT_INF`). The hardware
+description declares the resources of a family by kind, unit by unit, and
+a chip selects its units:
 
 ```kdl
 // src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
@@ -154,15 +155,24 @@ chip stm32f722xe family=stm32f7xx {
 
 ```c
 /* resource_index.c, generated, trimmed */
-const rs_decl_t resource_index[] = {
-    { .name = "dma_1_4", .type = RS_TYPE_DMA, .count_avail = 1, .num = 4, .unit = 0, .member = 4 },
-    { .name = "pin_a00", .type = RS_TYPE_PIN, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },
-    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .num = RS_NUM_NONE },
+static const rs_unit_decl_t resource_index_pin_units[] = {
+    { .num_base = 0, .members = 16, .index = 0, .name = 'a' },
+    ...
+};
+
+const rs_kind_decl_t resource_index_kinds[] = {
+    /* dma_1_0 .. dma_2_7, dma_none: 17 resources */
+    { .prefix = "dma", .kind = RS_TYPE_DMA, .member_sep = '_', .member_digits = 1, .unit_count = 2, .units = resource_index_dma_units, .bit_base = 0 },
+    /* pin_a00 .. pin_i15, pin_none: 145 resources */
+    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, .unit_count = 9, .units = resource_index_pin_units, .bit_base = 16 },
 };
 ```
 
-`rs_allocate()` increments `count_allocated` in the state array and fails
-when `count_avail` is reached. Nothing releases a claim.
+A kind describes the names of its resources and its units on the chip;
+`rs_get_name()` makes `pin_a07` of `{ 7, RS_TYPE_PIN }`
+([Hardware descriptions](hardware_descriptions.md#resource-table)).
+`rs_allocate()` sets the bit of the resource in a static bitmap and fails
+when it is set; `rs_release()` clears it.
 
 ### Peripheral type: `<file>.kdl`
 
@@ -214,8 +224,8 @@ peripheral type, and each chip lists the instances it has. An instance has
 a `tag`, the hardware name that `per` lines use, and a pointer `storage` to
 platform data, built by the driver macro `<TYPE>_DEF` from the arguments
 after the tag (`UART_DEF(UART4, 3)`); the type's init reads it through
-`peripheral->storage`. Each child is an option, a `pp_inst_rs_t` (`tag`,
-`arg_nr`, `attr`): a resource that the slot of its name accepts, with an
+`peripheral->storage`. Each child is an option, a `pp_inst_rs_t` (`attr`,
+`num`, `kind`, `arg_nr`): a resource that the slot of its name accepts, with an
 attribute. The STM32 code uses the attribute of a pin as the alternate
 function number (`rs->opt->attr & 0x0f` in
 `src/platform/stm32/resource/gpio.c`), and of a DMA stream as the channel.
@@ -235,8 +245,8 @@ uart uart4 UART4 3 {
 ```c
 /* peripheral_index.c, generated, trimmed */
 static const pp_inst_rs_t peripheral_index_uart4_rscs[] = {
-    { .tag = "pin_none", .arg_nr = UART_ARG_PIN_TX, .attr = 0 },
-    { .tag = "pin_a00", .arg_nr = UART_ARG_PIN_TX, .attr = 8 },
+    { .attr = 0, .num = RS_NUM_NONE, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_none */
+    { .attr = 8, .num = 0, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_a00 */
     ...
 };
 
@@ -290,9 +300,10 @@ flowchart LR
 Claiming: a `per` line gives one resource per slot, in slot order.
 `cf_process_per()` rejects an unknown peripheral, a word count other than
 the slot count, and a resource that is no option of its slot
-(`pp_get_rs_by_tag(peripheral, slot, tag)`). `if_rs_allocate()` repeats the
-lookup when the interface is created, also checks for a resource of the
-name, and calls `rs_allocate()` for each resource. The same pin in two `per` lines is legal until both interfaces are
+(`pp_get_rs_by_tag(peripheral, slot, tag)`, which compares the name of
+each option of the slot with the tag). `if_rs_allocate()` repeats the
+lookup when the interface is created, keeps the option of each slot in
+`if_rs_t`, and calls `rs_allocate()` for each resource. The same pin in two `per` lines is legal until both interfaces are
 created.
 
 ## 4. Interfaces

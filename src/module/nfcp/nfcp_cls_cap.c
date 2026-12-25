@@ -203,18 +203,20 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_resource(
         return NFCP_OP_STATUS_SUCCESS;
     }
 
-    const rs_decl_t *rs = rs_get_by_id(obj_id);
-    if (rs == NULL) {
+    rs_id_t rs;
+    char name[RS_NAME_LEN];
+    if (!rs_get_by_index(obj_id, &rs)) {
         /* TODO: Error handling */
     } else if (field_type == 0 && field_idx == 0) {
         /* Resource info */
         ptr += nfcp_cls_cap_pkt_rs_info_pack(ptr, NFCP_CLS_CAP_PKT_RS_INFO_LEN, &(const nfcp_cls_cap_pkt_rs_info_t) {
-            .type = rs->type,
-            .count_avail = rs->count_avail
+            .type = rs.kind,
+            .count_avail = rs_get_count_avail(rs)
         });
 
-        for (i = 0; rs->name[i] != '\0'; i++) {
-            *(ptr++) = rs->name[i];
+        rs_get_name(rs, name);
+        for (i = 0; name[i] != '\0'; i++) {
+            *(ptr++) = name[i];
         }
     }
     send_response(nfcp, ptr);
@@ -232,6 +234,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
     uint16_t obj_id;
     uint8_t field_type;
     uint16_t field_idx;
+    char name[RS_NAME_LEN];
     int i;
 
     uint8_t *ptr = prepare_response(
@@ -263,8 +266,9 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
             .arg_nr = pp->rscs[field_idx].arg_nr
         });
 
-        for (i = 0; pp->rscs[field_idx].tag[i] != '\0'; i++) {
-            *(ptr++) = pp->rscs[field_idx].tag[i];
+        rs_get_name(pp_get_rs_id(&pp->rscs[field_idx]), name);
+        for (i = 0; name[i] != '\0'; i++) {
+            *(ptr++) = name[i];
         }
     }
 

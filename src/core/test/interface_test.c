@@ -19,7 +19,7 @@
 /*
  * Checks if_create() of core/interface.c: an interface that fails after it claimed resources gives them back. The
  * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails. The pins
- * pin_a00 .. pin_a15 of the native chip are members 0 to 15 of unit 0, port a.
+ * pin_a00 .. pin_a15 of the native chip are members 0 to 15 of unit 0, port a, with the numbers 0 to 15.
  */
 
 #include "core/interface.h"
@@ -30,10 +30,16 @@
 
 #include "greatest.h"
 
+/* Returns 1 if pin num is claimed, by a claim of its own that it gives back */
 static int interface_test_claimed(
-    const char *tag)
+    uint16_t num)
 {
-    return rs_get_state(rs_get_by_tag(tag))->count_allocated;
+    const rs_id_t pin = { .kind = RS_TYPE_PIN, .num = num };
+    if (!rs_allocate(pin)) {
+        return 1;
+    }
+    rs_release(pin);
+    return 0;
 }
 
 TEST interface_test_release_on_busy(
@@ -45,17 +51,19 @@ TEST interface_test_release_on_busy(
     if_header_t *iface;
     uint8_t unit;
     uint16_t member;
+    char name[RS_NAME_LEN];
 
-    ASSERT(rs_get_by_tag("pin_a00") != NULL);
+    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 0 }, name);
+    ASSERT_STR_EQ("pin_a00", name);
     ASSERT_EQ(NULL, if_create(3, busy, PP_NONE));
     /* The pin of the first slot is free again, and the failed attempt left nothing on the second */
-    ASSERT_EQ(0, interface_test_claimed("pin_a00"));
-    ASSERT_EQ(0, interface_test_claimed("pin_a01"));
+    ASSERT_EQ(0, interface_test_claimed(0));
+    ASSERT_EQ(0, interface_test_claimed(1));
 
     iface = if_create(3, ok, PP_NONE);
     ASSERT(iface != NULL);
-    ASSERT_EQ(1, interface_test_claimed("pin_a00"));
-    ASSERT_EQ(1, interface_test_claimed("pin_a01"));
+    ASSERT_EQ(1, interface_test_claimed(0));
+    ASSERT_EQ(1, interface_test_claimed(1));
     ASSERT_FALSE(if_rs_is_none(&iface->rscs[1]));
     ASSERT(if_rs_get_place(&iface->rscs[1], &unit, &member));
     ASSERT_EQ(0, unit);
@@ -63,7 +71,39 @@ TEST interface_test_release_on_busy(
 
     /* A claimed pin stays busy, and the refusal leaves the claims of the first interface alone */
     ASSERT_EQ(NULL, if_create(3, again, PP_NONE));
-    ASSERT_EQ(1, interface_test_claimed("pin_a01"));
+    ASSERT_EQ(1, interface_test_claimed(1));
+    PASS();
+}
+
+TEST interface_test_bad_resource(
+    void)
+{
+    /* pin_a02 is a pin of the chip but no option of host_pins; pin_a0 and pin_b00 are no pins of the chip */
+    char *other[] = {"host_pins", "pin_a02", "pin_none"};
+    char *short_name[] = {"host_pins", "pin_none", "pin_a0"};
+    char *no_port[] = {"host_pins", "pin_b00", "pin_none"};
+
+    ASSERT_EQ(NULL, if_create(3, other, PP_NONE));
+    ASSERT_EQ(NULL, if_create(3, short_name, PP_NONE));
+    ASSERT_EQ(NULL, if_create(3, no_port, PP_NONE));
+    ASSERT_EQ(0, interface_test_claimed(2));
+    PASS();
+}
+
+TEST interface_test_names(
+    void)
+{
+    char name[RS_NAME_LEN];
+
+    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 15 }, name);
+    ASSERT_STR_EQ("pin_a15", name);
+    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = RS_NUM_NONE }, name);
+    ASSERT_STR_EQ("pin_none", name);
+    /* A number beyond the units of the chip and a kind not on the chip have no name */
+    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 16 }, name);
+    ASSERT_STR_EQ("", name);
+    rs_get_name((rs_id_t) { .kind = RS_TYPE_DMA, .num = 0 }, name);
+    ASSERT_STR_EQ("", name);
     PASS();
 }
 
@@ -87,6 +127,8 @@ TEST interface_test_pin_none(
 SUITE(interface_suite)
 {
     RUN_TEST(interface_test_release_on_busy);
+    RUN_TEST(interface_test_bad_resource);
+    RUN_TEST(interface_test_names);
     RUN_TEST(interface_test_pin_none);
 }
 

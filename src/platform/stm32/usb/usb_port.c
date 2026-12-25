@@ -55,9 +55,10 @@ const usb_port_t usb_port = {
     .num_ep_out = USB_PORT_NUM_EP_OUT
 };
 
+/* pin_a11 and pin_a12: members 11 and 12 of port a, the first unit of 16 pins of the STM32 families */
 static const pp_inst_rs_t usb_port_pins[] = {
-    { .tag = "pin_a11", .arg_nr = 0, .attr = USB_PIN_ALTERNATE }, /* DM */
-    { .tag = "pin_a12", .arg_nr = 1, .attr = USB_PIN_ALTERNATE }  /* DP */
+    { .attr = USB_PIN_ALTERNATE, .num = 11, .kind = RS_TYPE_PIN, .arg_nr = 0 }, /* DM */
+    { .attr = USB_PIN_ALTERNATE, .num = 12, .kind = RS_TYPE_PIN, .arg_nr = 1 }  /* DP */
 };
 
 #define USB_PORT_NUM_PINS (sizeof(usb_port_pins) / sizeof(usb_port_pins[0]))
@@ -69,10 +70,9 @@ int usb_port_init(
 
     for (i = 0; i < USB_PORT_NUM_PINS; i++) {
         const if_rs_t pin = {
-            .decl = rs_get_by_tag(usb_port_pins[i].tag),
             .opt = &usb_port_pins[i]
         };
-        if (pin.decl == NULL || !rs_allocate(pin.decl)) {
+        if (!rs_allocate(pp_get_rs_id(pin.opt))) {
             return -1;
         }
         gpio_configure_alternative(&pin, LL_GPIO_PULL_NO);

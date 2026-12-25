@@ -21,51 +21,82 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* count_avail of a resource that any number of slots take: pin_none, dma_none */
+/* rs_get_count_avail() of a resource that any number of slots take: pin_none, dma_none */
 #define RS_COUNT_INF 0xffff
 
-/* rs_decl_t.num of pin_none and dma_none */
+/* rs_id_t.num of pin_none and dma_none */
 #define RS_NUM_NONE  0xffff
 
-/* The kinds of resources, rs_decl_t.type, as the CAP class reports them: the kinds pin and dma of the hardware
+/* Bytes of the name of a resource, with its terminating zero */
+#define RS_NAME_LEN  16
+
+/* The kinds of resources, rs_id_t.kind, as the CAP class reports them: the kinds pin and dma of the hardware
  * descriptions (docs/hardware_descriptions.md) */
 #define RS_TYPE_PIN  1
 #define RS_TYPE_DMA  2
 
-typedef struct rs_decl_s rs_decl_t;
-typedef struct rs_state_s rs_state_t;
+typedef struct rs_id_s rs_id_t;
+typedef struct rs_unit_decl_s rs_unit_decl_t;
+typedef struct rs_kind_decl_s rs_kind_decl_t;
 
 /**
- * Resource of the chip, generated from the hardware description of its family into resource_index.c. num identifies
- * the resource in its kind: the members of the units before its unit in the family, plus its member. unit is the
- * position of its unit in the family (port a 0, DMA controller 1 0), member its position in the unit. pin_none and
- * dma_none have num RS_NUM_NONE and no unit or member.
+ * Resource of the chip, passed by value. num identifies the resource in its kind: the num_base of its unit plus its
+ * member; RS_NUM_NONE for pin_none and dma_none. A driver takes the unit and member from rs_get_place() and does not
+ * decode num.
  */
-struct rs_decl_s {
-    char name[16];
-    uint16_t type;
-    uint16_t count_avail;
+struct rs_id_s {
     uint16_t num;
-    uint16_t member;
-    uint8_t unit;
+    uint8_t kind;
 };
 
-/* Running state of the rs */
-struct rs_state_s {
-    uint8_t count_allocated;
+/**
+ * Unit of a kind on the chip, a port of pins or a DMA controller, generated from the hardware description of its
+ * family into resource_index.c. Its members have the numbers num_base to num_base + members - 1. index is the position
+ * of the unit in the family, the port or controller of the driver (port a 0, DMA controller 1 0); name its character
+ * in the names of the resources, 0 for the single unit of a kind whose names have none.
+ */
+struct rs_unit_decl_s {
+    uint16_t num_base;
+    uint16_t members;
+    uint8_t index;
+    char name;
 };
 
-rs_state_t *rs_get_state(
-    const rs_decl_t *rsc);
+/**
+ * Kind of resource on the chip, generated from the hardware description of its family into resource_index.c
+ *
+ * The name of a resource is the prefix, '_', the name of its unit unless 0, member_sep unless 0, and the member in
+ * decimal, in at least member_digits digits: pin_a07, dma_2_4, pin_29. The name of RS_NUM_NONE is the prefix and
+ * "_none". units lists the units of the kind on the chip, in the order of the family.
+ */
+struct rs_kind_decl_s {
+    char prefix[4];
+    uint8_t kind;
+    uint8_t member_sep;
+    uint8_t member_digits;
+    uint8_t unit_count;
+    const rs_unit_decl_t *units;
+    /* The bit of num 0 in the claims of rs_allocate(); each kind has a bit for every number of the units of the
+     * family */
+    uint16_t bit_base;
+};
 
-const rs_decl_t *rs_get_by_id(
-    int index);
-
+/**
+ * Returns the number of resources of the chip
+ */
 int rs_get_count(
     void);
 
-const rs_decl_t *rs_get_by_tag(
-    const char *tag);
+/**
+ * Finds the resource at a position in the numbering of the CAP class: the kinds in the order of their prefixes, and
+ * within a kind the members of its units on the chip in the order of the family, then RS_NUM_NONE. The order is that
+ * of the names, which hwdesc.py checks for every chip.
+ *
+ * @return false for a position beyond the last resource
+ */
+bool rs_get_by_index(
+    int index,
+    rs_id_t *id);
 
 /**
  * Gets the unit of a resource, its position in the family, and its member in the unit: port and pin of a pin,
@@ -74,15 +105,33 @@ const rs_decl_t *rs_get_by_tag(
  * @return false for pin_none and dma_none, which have neither
  */
 bool rs_get_place(
-    const rs_decl_t *rsc,
+    rs_id_t id,
     uint8_t *unit,
     uint16_t *member);
 
+/**
+ * Writes the name of a resource, terminated: pin_a07, dma_2_4, pin_none
+ */
+void rs_get_name(
+    rs_id_t id,
+    char name[RS_NAME_LEN]);
+
+/**
+ * Returns the number of slots that can hold a resource at once: 1, or RS_COUNT_INF for RS_NUM_NONE
+ */
+uint16_t rs_get_count_avail(
+    rs_id_t id);
+
+/**
+ * Claims a resource; RS_NUM_NONE takes any number of claims
+ *
+ * @return false if the resource is claimed already
+ */
 bool rs_allocate(
-    const rs_decl_t *rsc);
+    rs_id_t id);
 
 /**
  * Gives back a resource claimed by rs_allocate(), so another interface can claim it
  */
 void rs_release(
-    const rs_decl_t *rsc);
+    rs_id_t id);

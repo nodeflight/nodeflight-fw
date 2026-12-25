@@ -161,14 +161,36 @@ class Valid(unittest.TestCase):
         self.assertEqual(names[-1], "pin_none")
         self.assertEqual(len(names), 4 + 1 + 32 + 1)
         none = next(r for r in hw.resources if r.name == "pin_none")
-        self.assertEqual((none.c_type, none.c_count, none.c_place), ("RS_TYPE_PIN", "RS_COUNT_INF", ".num = RS_NUM_NONE"))
+        self.assertEqual(none.c_id, ".num = RS_NUM_NONE, .kind = RS_TYPE_PIN")
         a07 = next(r for r in hw.resources if r.name == "pin_a07")
-        self.assertEqual((a07.c_count, a07.c_place), ("1", ".num = 7, .unit = 0, .member = 7"))
+        self.assertEqual(a07.c_id, ".num = 7, .kind = RS_TYPE_PIN")
         b15 = next(r for r in hw.resources if r.name == "pin_b15")
-        self.assertEqual((b15.num, b15.place), (16 + 15, (1, 15)))
+        self.assertEqual(b15.num, 16 + 15)
         d13 = next(r for r in hw.resources if r.name == "dma_1_3")
-        self.assertEqual((d13.c_count, d13.num, d13.place), ("1", 3, (0, 3)))
-        self.assertEqual(next(r for r in hw.resources if r.name == "dma_none").c_place, ".num = RS_NUM_NONE")
+        self.assertEqual((d13.kind, d13.num), ("dma", 3))
+        self.assertEqual(next(r for r in hw.resources if r.name == "dma_none").num, hwdesc.NUM_NONE)
+
+    def test_kinds(self):
+        hw = hardware(FAMILY + CHIPS.replace("with pin a b c", "with pin c a").replace("with gpio a b", "with gpio a"),
+                      "big")
+        dma, pin = hw.kinds
+        self.assertEqual((dma.prefix, dma.kind.sep, dma.kind.digits, [(u.name, u.index, u.num_base, u.members)
+                                                                        for u in dma.units]),
+                         ("dma", "_", 1, [("1", 0, 0, 4), ("2", 1, 4, 4)]))
+        # The units of the chip, in the order of the family, whatever the order of with pin
+        self.assertEqual((pin.prefix, pin.kind.sep, pin.kind.digits, [(u.name, u.index, u.num_base, u.members)
+                                                                        for u in pin.units]),
+                         ("pin", "", 2, [("a", 0, 0, 16), ("c", 2, 32, 16)]))
+        # Every unit of the family has its bits, port b too
+        self.assertEqual((hw.bit_bases, hw.bits), ([0, 8], 8 + 48))
+        self.assertEqual([pin.name(n) for n in (0, 15, 32, 47, hwdesc.NUM_NONE)],
+                         ["pin_a00", "pin_a15", "pin_c00", "pin_c15", "pin_none"])
+        self.assertEqual([dma.name(n) for n in (0, 7, hwdesc.NUM_NONE)], ["dma_1_0", "dma_2_3", "dma_none"])
+        # The order of the CAP class: by kind, the units on the chip, none last; that of the names
+        names = [r.name for r in hw.resources]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(names[7:10], ["dma_2_3", "dma_none", "pin_a00"])
+        self.assertEqual(names[-2:], ["pin_c15", "pin_none"])
 
     def test_numbers(self):
         # A port or controller that the chip leaves out keeps its numbers: the position in the family counts
@@ -200,17 +222,24 @@ class Valid(unittest.TestCase):
             }
         """
         hw = hardware(text, "qfn73")
-        places = {r.name: (r.num, r.place) for r in hw.resources}
-        self.assertEqual(places["pin_0_00"], (0, (0, 0)))
-        self.assertEqual(places["pin_0_31"], (31, (0, 31)))
-        self.assertEqual(places["pin_1_00"], (32, (1, 0)))
-        self.assertEqual(places["pin_1_15"], (47, (1, 15)))
+        nums = {r.name: r.num for r in hw.resources}
+        self.assertEqual((nums["pin_0_00"], nums["pin_0_31"], nums["pin_1_00"], nums["pin_1_15"]), (0, 31, 32, 47))
         self.assertEqual(len(hw.resources), 32 + 16 + 1)
+        source, header = hwdesc.generate_resource_index("t.kdl", hw)
+        self.assertIn("static const rs_unit_decl_t resource_index_pin_units[] = {\n"
+                      "    { .num_base = 0, .members = 32, .index = 0, .name = '0' },\n"
+                      "    { .num_base = 32, .members = 16, .index = 1, .name = '1' },\n};\n", source)
+        self.assertIn("    /* pin_0_00 .. pin_1_15, pin_none: 49 resources */\n"
+                      '    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = \'_\', .member_digits = 2, '
+                      ".unit_count = 2, .units = resource_index_pin_units, .bit_base = 0 },\n", source)
+        self.assertIn("\n#define RESOURCE_INDEX_BITS 48\n", header)
         self.assertEqual((tags(hw)[0], tags(hw)[31], tags(hw)[-1]), ("gpio_0_00", "gpio_0_31", "gpio_1_15"))
         # The numbers of a unit are those of the family on every chip
         hw = hardware(text, "qfn48")
         self.assertEqual([(r.name, r.num) for r in hw.resources][::16], [("pin_1_00", 32), ("pin_none", hwdesc.NUM_NONE)])
         self.assertEqual(len(tags(hw)), 16)
+        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        self.assertIn("    { .num_base = 32, .members = 16, .index = 1, .name = '1' },\n};\n", source)
 
     def test_single_unit(self):
         # RP2040-like: GPIO0 to GPIO29, one bank without a unit name
@@ -228,10 +257,14 @@ class Valid(unittest.TestCase):
             }
         """
         hw = hardware(text, "rp2040")
-        places = {r.name: (r.num, r.place) for r in hw.resources}
-        self.assertEqual((places["pin_00"], places["pin_29"]), ((0, (0, 0)), (29, (0, 29))))
-        self.assertEqual(sorted(places)[-1], "pin_none")
-        self.assertEqual(len(places), 31)
+        nums = {r.name: r.num for r in hw.resources}
+        self.assertEqual((nums["pin_00"], nums["pin_29"]), (0, 29))
+        self.assertEqual([r.name for r in hw.resources][-1], "pin_none")
+        self.assertEqual(len(nums), 31)
+        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        self.assertIn("    { .num_base = 0, .members = 30, .index = 0, .name = 0 },\n};\n", source)
+        self.assertIn('    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, '
+                      ".unit_count = 1, .units = resource_index_pin_units, .bit_base = 0 },\n", source)
         self.assertEqual((tags(hw)[0], tags(hw)[-1]), ("gpio_00", "gpio_29"))
 
     def test_instances(self):
@@ -262,7 +295,7 @@ class Valid(unittest.TestCase):
             }
         """
         hw = hardware(text, "host")
-        self.assertEqual((hw.resources, tags(hw)), ([], ["usb_vcp"]))
+        self.assertEqual((hw.kinds, hw.resources, hw.bits, tags(hw)), ([], [], 0, ["usb_vcp"]))
 
     def test_repeated_option(self):
         # An exact repeat is kept: the CAP class lists it
@@ -404,6 +437,34 @@ class Rejected(unittest.TestCase):
             (doc.replace("with usb_vcp usb_vcp", "with spi spi1"), "Unknown peripheral type spi"),
         ])
 
+    def test_resource_order(self):
+        # The numbering of the CAP class differs from the order of the names: a member without leading zeros past 9,
+        # units out of the order of their names
+        self.check([
+            (FAMILY.replace('units "1" "2" members=4', 'units "1" "2" members=12') + CHIPS,
+             "t.kdl:26: Invalid resource order of chip small: dma_1_2 (2) at 2, expected dma_1_10 (10)"),
+            (FAMILY.replace('units "a" "b" "c" members=16', 'units "a" "c" "b" members=16') + CHIPS,
+             "t.kdl:32: Invalid resource order of chip big: pin_c00 (16) at 25, expected pin_b00 (32)"),
+        ])
+
+    def test_claim_bits(self):
+        text = """
+            nodeflight-hardware version=1
+            family fam memory=host {
+                pin name="pin_{unit}{member:05}" {
+                    units "a" "b" members=32767
+                }
+                dma name="dma_{unit}_{member}" {
+                    units "1" members=8
+                }
+            }
+            chip big family=fam {
+                with pin a b
+                with dma 1
+            }
+        """
+        self.check([(text, "Invalid resources of chip big: 65542 claim bits, expected at most 65536")])
+
     def test_missing_chip(self):
         with self.assertRaises(hwdesc.HwdescError) as ctx:
             hardware(FAMILY + CHIPS, "other")
@@ -467,9 +528,12 @@ class Generate(unittest.TestCase):
         source, header = hwdesc.generate_peripheral_index("t.kdl, chip big", hardware(FAMILY + CHIPS, "big"), types())
         self.assertIn('#include "drv/gpio.h"\n#include "drv/uart.h"\n#include "drv/usb_vcp.h"\n', source)
         self.assertIn("static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {\n"
-                      '    { .tag = "pin_a09", .arg_nr = UART_ARG_PIN_TX, .attr = 7 },\n'
-                      '    { .tag = "pin_c01", .arg_nr = UART_ARG_PIN_TX, .attr = 264 },\n'
-                      '    { .tag = "dma_2_0", .arg_nr = UART_ARG_DMA_TX, .attr = 4 },\n};', source)
+                      "    { .attr = 7, .num = 9, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_a09 */\n"
+                      "    { .attr = 264, .num = 33, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_c01 */\n"
+                      "    { .attr = 4, .num = 4, .kind = RS_TYPE_DMA, .arg_nr = UART_ARG_DMA_TX }, /* dma_2_0 */\n};",
+                      source)
+        self.assertIn("    { .attr = 0, .num = RS_NUM_NONE, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, "
+                      "/* pin_none */\n", source)
         self.assertIn('    { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, '
                       ".storage = UART_DEF(USART1, 0), .num_rscs_opts = 3 },", source)
         # A type without arguments has no option list
@@ -482,15 +546,33 @@ class Generate(unittest.TestCase):
 
     def test_resource_index(self):
         source, header = hwdesc.generate_resource_index("t.kdl, chip small", hardware(FAMILY + CHIPS, "small"))
-        self.assertIn('#include "resource_index.h"\n\nconst rs_decl_t resource_index[] = {\n', source)
-        self.assertIn('    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },\n',
-                      source)
-        self.assertIn('    { .name = "pin_b15", .type = RS_TYPE_PIN, .count_avail = 1, .num = 31, .unit = 1, .member = 15 },\n',
-                      source)
-        self.assertIn('    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, '
-                      ".num = RS_NUM_NONE },\n};", source)
-        self.assertIn("const int resource_index_count = 38;", source)
-        self.assertIn("extern const rs_decl_t resource_index[];", header)
+        self.assertIn('#include "resource_index.h"\n\n#include <stddef.h>\n\n'
+                      "static const rs_unit_decl_t resource_index_dma_units[] = {\n"
+                      "    { .num_base = 0, .members = 4, .index = 0, .name = '1' },\n};\n\n"
+                      "static const rs_unit_decl_t resource_index_pin_units[] = {\n"
+                      "    { .num_base = 0, .members = 16, .index = 0, .name = 'a' },\n"
+                      "    { .num_base = 16, .members = 16, .index = 1, .name = 'b' },\n};\n\n"
+                      "const rs_kind_decl_t resource_index_kinds[] = {\n"
+                      "    /* dma_1_0 .. dma_1_3, dma_none: 5 resources */\n"
+                      '    { .prefix = "dma", .kind = RS_TYPE_DMA, .member_sep = \'_\', .member_digits = 1, '
+                      ".unit_count = 1, .units = resource_index_dma_units, .bit_base = 0 },\n"
+                      "    /* pin_a00 .. pin_b15, pin_none: 33 resources */\n"
+                      '    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, '
+                      ".unit_count = 2, .units = resource_index_pin_units, .bit_base = 8 },\n};\n", source)
+        self.assertIn("const int resource_index_kind_count = 2;", source)
+        self.assertIn("extern const rs_kind_decl_t resource_index_kinds[];", header)
+        # Every unit of the family: DMA2 and port c too
+        self.assertIn("\n#define RESOURCE_INDEX_BITS 56\n", header)
+
+    def test_kind_without_units(self):
+        # with pin and no units: pin_none alone
+        hw = hardware(FAMILY + CHIPS.replace("with pin a b\n", "with pin\n").replace("    with gpio a\n", "")
+                      .replace("    with uart uart2\n", ""), "small")
+        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        self.assertIn('    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, '
+                      ".unit_count = 0, .units = NULL, .bit_base = 8 },\n", source)
+        self.assertNotIn("resource_index_pin_units", source)
+        self.assertEqual([r.name for r in hw.resources][-2:], ["dma_none", "pin_none"])
 
     def test_empty(self):
         text = """
@@ -502,9 +584,10 @@ class Generate(unittest.TestCase):
         """
         hw = hardware(text, "host")
         pp, _ = hwdesc.generate_peripheral_index("t.kdl", hw, types())
-        rs, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        rs, rs_h = hwdesc.generate_resource_index("t.kdl", hw)
         self.assertIn("    { .decl = NULL }\n};\n\nconst int peripheral_index_count = 0;", pp)
-        self.assertIn("    { .type = 0 }\n};\n\nconst int resource_index_count = 0;", rs)
+        self.assertIn("    { .kind = 0 }\n};\n\nconst int resource_index_kind_count = 0;", rs)
+        self.assertIn("\n#define RESOURCE_INDEX_BITS 0\n", rs_h)
 
 
 FLASH_FAMILY = """

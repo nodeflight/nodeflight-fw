@@ -56,10 +56,16 @@ const pp_inst_rs_t *pp_get_rs_by_tag(
     int arg_nr,
     const char *tag)
 {
+    char name[RS_NAME_LEN];
     int i;
     for (i = 0; i < peripheral->num_rscs_opts; i++) {
         const pp_inst_rs_t *rsc = &peripheral->rscs[i];
-        if (rsc->arg_nr == arg_nr && 0 == strops_cmp(rsc->tag, tag)) {
+        if (rsc->arg_nr != arg_nr) {
+            continue;
+        }
+        /* Every option is a resource of the chip, so its name is the only check of the tag */
+        rs_get_name(pp_get_rs_id(rsc), name);
+        if (0 == strops_cmp(name, tag)) {
             return rsc;
         }
     }

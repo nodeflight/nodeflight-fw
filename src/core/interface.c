@@ -28,7 +28,7 @@ static void if_rs_release(
 {
     int i;
     for (i = 0; i < count; i++) {
-        rs_release(rscs[i].decl);
+        rs_release(pp_get_rs_id(rscs[i].opt));
     }
 }
 
@@ -50,9 +50,8 @@ static if_rs_t *if_rs_allocate(
     /* Fetch resources */
     for (i = 0; i < rsc_count; i++) {
         if_rs_t *rsc = &rscs[i];
-        rsc->decl = rs_get_by_tag(argv[i]);
         rsc->opt = pp_get_rs_by_tag(peripheral, i, argv[i]);
-        if (rsc->decl == NULL || rsc->opt == NULL) {
+        if (rsc->opt == NULL) {
             cf_error("Bad resource %s", argv[i]);
             return NULL;
         }
@@ -61,7 +60,7 @@ static if_rs_t *if_rs_allocate(
     /* Allocate resources */
     for (i = 0; i < rsc_count; i++) {
         if_rs_t *rsc = &rscs[i];
-        if (!rs_allocate(rsc->decl)) {
+        if (!rs_allocate(pp_get_rs_id(rsc->opt))) {
             if_rs_release(rscs, i);
             cf_error("Resource busy %s", argv[i]);
             return NULL;
@@ -74,7 +73,7 @@ static if_rs_t *if_rs_allocate(
 bool if_rs_is_none(
     const if_rs_t *rs)
 {
-    return rs->decl->num == RS_NUM_NONE;
+    return rs->opt->num == RS_NUM_NONE;
 }
 
 bool if_rs_get_place(
@@ -82,7 +81,7 @@ bool if_rs_get_place(
     uint8_t *unit,
     uint16_t *member)
 {
-    return rs_get_place(rs->decl, unit, member);
+    return rs_get_place(pp_get_rs_id(rs->opt), unit, member);
 }
 
 if_header_t *if_create(

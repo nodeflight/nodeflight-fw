@@ -20,6 +20,8 @@
 
 #include <stdint.h>
 
+#include "core/resource.h"
+
 /**********************
  * Common
  **********************/
@@ -86,14 +88,25 @@ struct pp_inst_decl_s {
 };
 
 /**
- * Resource that an argument of an instance accepts, by its name, with the attribute that the driver reads: the
- * alternate function of a pin, the channel of a DMA stream
+ * Resource that an argument of an instance accepts, with the attribute that the driver reads: the alternate function
+ * of a pin, 0x0100 for the complementary output of a timer channel, the channel of a DMA stream. num and kind are the
+ * rs_id_t of the resource, held apart so the option takes 6 B, not 8; pp_get_rs_id() joins them.
  */
 struct pp_inst_rs_s {
-    const char *tag;
-    uint16_t arg_nr;
     uint16_t attr;
+    uint16_t num;
+    uint8_t kind;
+    uint8_t arg_nr;
 };
+
+/**
+ * Returns the resource of an option, for the rs_* calls
+ */
+static inline rs_id_t pp_get_rs_id(
+    const pp_inst_rs_t *rsc)
+{
+    return (rs_id_t) { .num = rsc->num, .kind = rsc->kind };
+}
 
 const pp_inst_decl_t *pp_get_by_index(
     int index);
@@ -104,6 +117,11 @@ const int pp_get_count(
 const pp_inst_decl_t *pp_get_by_tag(
     const char *tag);
 
+/**
+ * Finds the option of an argument of an instance by the name of its resource
+ *
+ * @return the option, or NULL if the argument accepts no resource of the name
+ */
 const pp_inst_rs_t *pp_get_rs_by_tag(
     const pp_inst_decl_t *peripheral,
     int arg_nr,

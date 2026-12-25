@@ -170,7 +170,7 @@ Children of `chip`:
   `pin_{unit}{member:02}` gives `pin_a00` .. `pin_a15`,
   `dma_{unit}_{member}` gives `dma_1_0` .. `dma_1_7`. Each kind also has
   `<kind>_none`.
-- The generator numbers the resources of a kind, `rs_decl_t.num`: a unit's
+- The generator numbers the resources of a kind, `rs_id_t.num`: a unit's
   first number is the sum of the members of the units before it in the
   kind, the number of a resource that plus its member. A pin of the STM32
   is `port * 16 + pin` (`pin_a00` 0, `pin_b03` 19), a DMA stream
@@ -181,8 +181,8 @@ Children of `chip`:
   below it, so the members of a kind add up to at most 65534.
 - The drivers do not decode the number. `rs_get_place()` gives a driver the
   unit, its position in the kind (port `a` 0, DMA controller `1` 0), and
-  the member in the unit, from `rs_decl_t.unit` and `.member`; the driver
-  maps them to its hardware.
+  the member in the unit, from the unit table of the kind (see
+  [Resource table](#resource-table)); the driver maps them to its hardware.
 - `pin_none` and `dma_none` mean "no resource" to the drivers. Any number of
   slots take them (`RS_COUNT_INF`); every other resource is taken once.
 - `pin` and `dma` are each at most once, before the instances. A family
@@ -327,8 +327,10 @@ target's family and the peripheral type descriptions of the target, and
 writes four files to `build/<target>/.../hwdesc/`, and a fifth for a target
 that links with a memory map:
 
-- `resource_index.c`: `const rs_decl_t resource_index[]`, the resources of
-  the chip sorted by name, and `resource_index_count`.
+- `resource_index.c`: `const rs_kind_decl_t resource_index_kinds[]`, the
+  kinds of resources of the chip sorted by prefix, each with the table of
+  its units on the chip, and `resource_index_kind_count`; see
+  [Resource table](#resource-table).
 - `peripheral_index.c`: `const pp_inst_decl_t peripheral_index[]` with the
   option lists `peripheral_index_<tag>_rscs` and their lengths
   `num_rscs_opts`, and `peripheral_index_count`. An instance of a type
@@ -337,17 +339,20 @@ that links with a memory map:
   the description; a pin group at its position, unit by unit. It includes
   the driver header `<file>.h` of each peripheral type that has instances.
 - `resource_index.h`, `peripheral_index.h`: the declarations of the arrays
-  and counts. They do not depend on the chip. `peripheral_index.h` also
-  defines the unit slots of each numbered peripheral type, see
-  [Unit slots](#unit-slots).
+  and counts. `resource_index.h` also defines `RESOURCE_INDEX_BITS`, the
+  bits of the claims, and `peripheral_index.h` the unit slots of each
+  numbered peripheral type, see [Unit slots](#unit-slots). The rest does
+  not depend on the chip.
 - `memory.ld`: the `MEMORY` block of the chip, see [Memory](#memory).
 
 ```c
 /* peripheral_index.c, generated, trimmed */
 static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {
-    { .tag = "pin_none", .arg_nr = UART_ARG_PIN_TX, .attr = 0 },
+    { .attr = 0, .num = RS_NUM_NONE, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_none */
     ...
-    { .tag = "pin_a09", .arg_nr = UART_ARG_PIN_TX, .attr = 7 },
+    { .attr = 7, .num = 9, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_a09 */
+    ...
+    { .attr = 4, .num = 15, .kind = RS_TYPE_DMA, .arg_nr = UART_ARG_DMA_TX }, /* dma_2_7 */
     ...
 };
 
@@ -362,18 +367,77 @@ const pp_inst_decl_t peripheral_index[] = {
 const int peripheral_index_count = 191;
 ```
 
+An option, `pp_inst_rs_t` of 6 B, holds the `num` and `kind` of the
+`rs_id_t` of its resource side by side, which `pp_get_rs_id()` joins; the
+comment gives the name.
+
+### Resource table
+
+`resource_index_kinds[]` has one `rs_kind_decl_t` (`src/core/resource.h`)
+per kind of the chip, with the descriptor of the names of its resources and
+its units on the chip, `rs_unit_decl_t`, in the order of the family:
+
+| Field           | `pin` of the STM32 | `dma` of the STM32    |
+| --------------- | ------------------ | --------------------- |
+| `prefix`        | `"pin"`            | `"dma"`               |
+| `kind`          | `RS_TYPE_PIN`      | `RS_TYPE_DMA`         |
+| `member_sep`    | 0, none            | `'_'`                 |
+| `member_digits` | 2, of `{member:02}` | 1, of `{member}`     |
+| `unit_count`, `units` | the ports of `with pin` | the controllers of `with dma` |
+| `bit_base`      | after the kinds before it | after the kinds before it |
+
+| Field of a unit | Value                                                   |
+| --------------- | ------------------------------------------------------- |
+| `num_base`      | the number of member 0: the members of the units before it in the family |
+| `members`       | its resources: `members` of its `units` node            |
+| `index`         | its position in the family: port `a` 0, controller `1` 0 |
+| `name`          | its character, 0 for the unit `""`                      |
+
+Resource `num` of a kind is member `num - num_base` of the unit that holds
+it, as `rs_get_place()` gives it. `rs_get_name()` writes the prefix, `_`,
+the name of the unit unless 0, `member_sep` unless 0, and the member in
+decimal, in at least `member_digits` digits: 19 of `pin` is `pin_b03`, 12
+of `dma` is `dma_2_4`; `RS_NUM_NONE` is `<prefix>_none`.
+
 ```c
-/* resource_index.c, generated, trimmed */
-const rs_decl_t resource_index[] = {
-    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },
-    ...
-    { .name = "pin_b03", .type = RS_TYPE_PIN, .count_avail = 1, .num = 19, .unit = 1, .member = 3 },
-    ...
-    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .num = RS_NUM_NONE },
+/* resource_index.c of stm32f722xe, generated, trimmed */
+static const rs_unit_decl_t resource_index_dma_units[] = {
+    { .num_base = 0, .members = 8, .index = 0, .name = '1' },
+    { .num_base = 8, .members = 8, .index = 1, .name = '2' },
 };
 
-const int resource_index_count = 162;
+static const rs_unit_decl_t resource_index_pin_units[] = {
+    { .num_base = 0, .members = 16, .index = 0, .name = 'a' },
+    ...
+    { .num_base = 128, .members = 16, .index = 8, .name = 'i' },
+};
+
+const rs_kind_decl_t resource_index_kinds[] = {
+    /* dma_1_0 .. dma_2_7, dma_none: 17 resources */
+    { .prefix = "dma", .kind = RS_TYPE_DMA, .member_sep = '_', .member_digits = 1, .unit_count = 2, .units = resource_index_dma_units, .bit_base = 0 },
+    /* pin_a00 .. pin_i15, pin_none: 145 resources */
+    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, .unit_count = 9, .units = resource_index_pin_units, .bit_base = 16 },
+};
+
+const int resource_index_kind_count = 2;
+
+/* resource_index.h of stm32f722xe, generated, trimmed */
+#define RESOURCE_INDEX_BITS 192
 ```
+
+The NFCP capability class numbers the resources kind by kind in the order
+of the table (`rs_get_by_index()`); within a kind the members of the units
+of the chip, in the order of the family, then `<prefix>_none`. The order is
+that of the names on the STM32, as `none` sorts after every port letter
+`a` to `k` and every controller digit; the generator checks it for every
+chip, and rejects a description whose names sort otherwise (units listed
+out of the order of their names, a `{member}` without leading zeros past
+9).
+
+`rs_allocate()` keeps one bit per resource, at `bit_base + num`, in a
+static bitmap of `RESOURCE_INDEX_BITS` bits: the members of all units of
+the family of each kind, 24 bytes on the STM32F7. `pin_none` and
+`dma_none` have no bit.
 
 ### Unit slots
 
@@ -408,10 +472,9 @@ integer or below `first` fails:
 ```
 
 `src/core/peripheral.c` and `src/core/resource.c` read the tables. The NFCP
-capability class numbers resources and instances by their position, and
-`rs_get_state()` indexes the claim counts by the position of the resource.
-The order of the instances is that of the linker sections that held them
-before the tables were generated.
+capability class numbers the instances by their position, and the resources
+as in [Resource table](#resource-table). The order of the instances is that
+of the linker sections that held them before the tables were generated.
 
 ```
 /* memory.ld of stm32f722xe, generated, without its comments */
@@ -448,7 +511,9 @@ argument; resources that exist in the family and on the chip; at least one
 option per argument, at most 255 per instance (`num_rscs_opts`); tags unique across types, pin groups included;
 duplicate variants, chips, `with` entries and units; variants picked where
 needed and only there; `with` entries that exist in the family; resource
-names of at most 15 characters (`rs_decl_t.name`); `memory` of the family;
+names of at most 15 characters (`RS_NAME_LEN`); the order of the
+resources of the kind table equal to that of their names, and at most 65536
+bits of claims; `memory` of the family;
 memory nodes in the chips of a `memory=flash` family only, there one `flash`
 and a `ram ram`; sizes and sector lists that parse, sectors that add up to
 the size of the flash and number at least two; the `name` template of each

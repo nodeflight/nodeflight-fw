@@ -27,9 +27,8 @@ typedef struct if_header_s if_header_t;
 #include "core/peripheral.h"
 #include "core/resource.h"
 
-/* A resource that an interface claimed: the resource and the option of its slot that the `per` line chose */
+/* A resource that an interface claimed: the option of its slot that the `per` line chose */
 struct if_rs_s {
-    const rs_decl_t *decl;
     const pp_inst_rs_t *opt;
 };
 
