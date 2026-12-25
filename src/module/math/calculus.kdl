@@ -13,3 +13,22 @@ module int_f {
         doc "Sum of in * period over all runs, starting at 0. Never reset."
     }
 }
+
+module int_wrap_f {
+    doc "Integrates a float link over time like int_f, and wraps the sum into the interval [min, max). Generates the phase of a wave: the sum stays below max, where a sum from int_f grows without bound and loses resolution in single precision."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to integrate. A step in * period that makes the sum a NaN, an infinity or an overflow is skipped: the sum holds."
+    }
+    arg min kind=const type=float quantity="x*time" {
+        doc "Lower bound of the interval, inclusive. Finite and below max, and max - min finite, or the load stops."
+    }
+    arg max kind=const type=float quantity="x*time" {
+        doc "Upper bound of the interval, exclusive."
+    }
+    output out type=float quantity="x*time" {
+        doc "Sum of in * period over all runs, modulo max - min, in [min, max), from the last run. A step larger than the interval wraps more than once. The start value is 0 if min <= 0 < max, otherwise min."
+    }
+}

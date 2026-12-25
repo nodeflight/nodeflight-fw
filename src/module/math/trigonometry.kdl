@@ -1,0 +1,15 @@
+// Module descriptions of trigonometry.c, see docs/module_descriptions.md
+nodeflight-modules version=1
+
+module sin_f {
+    doc "Takes the sine of a float link on each run of a schedule. Fed by int_wrap_f, it generates a sine wave."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the sine."
+    }
+    arg in kind=link type=float quantity="angle" {
+        doc "Angle. A NaN or an infinity gives a NaN."
+    }
+    output out type=float quantity="1" min=-1 max=1 {
+        doc "sin(in), from the last run; 0 before the first."
+    }
+}

@@ -19,16 +19,29 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
+#include "core/config.h"
 #include "module/math/calculus_md.h"
 
 #include "integration/rtos.h"
 
+#include <float.h>
+#include <math.h>
+
 typedef struct integrate_s integrate_t;
+typedef struct integrate_wrap_s integrate_wrap_t;
 
 struct integrate_s {
     float *in;
     float out;
     float period_sec;
+};
+
+struct integrate_wrap_s {
+    float *in;
+    float out;
+    float period_sec;
+    float min;
+    float max;
 };
 
 /* Common for all binary operations */
@@ -61,5 +74,70 @@ int calculus_int_f_init(
     }
 
     sc_register_client(args[CALCULUS_INT_F_ARG_SCHEDULE].sched, integrate_sch_init, integrate_sch_run, integrate);
+    return 0;
+}
+
+/* The sum stays in [min, max), so its rounding step is bounded by half an ulp of max: a phase from int_f grows without
+ * bound on a single-precision FPU, and each addition rounds by up to half an ulp of the sum, about 0.001 rad per step of
+ * 0.063 rad near 22600 rad. A step that makes the sum NaN, infinite or overflow holds the sum. */
+static void integrate_wrap_sch_init(
+    float period_sec,
+    void *storage)
+{
+    integrate_wrap_t *w = storage;
+    w->period_sec = period_sec;
+}
+static void integrate_wrap_sch_run(
+    void *storage)
+{
+    integrate_wrap_t *w = storage;
+    float y = w->out + w->period_sec * *w->in;
+
+    if (!(fabsf(y) <= FLT_MAX)) {
+        return;
+    }
+    if (y >= w->max || y < w->min) {
+        float range = w->max - w->min;
+
+        /* fmodf is exact and keeps the sign of its first argument; the sum of min and a small negative remainder, or of
+         * the remainder and range, can round up to max */
+        y = w->min + fmodf(y - w->min, range);
+        if (y < w->min) {
+            y += range;
+        }
+        if (!(y < w->max)) {
+            y = w->min;
+        }
+    }
+    w->out = y;
+}
+int calculus_int_wrap_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    integrate_wrap_t *w;
+    float min = args[CALCULUS_INT_WRAP_F_ARG_MIN].const_float;
+    float max = args[CALCULUS_INT_WRAP_F_ARG_MAX].const_float;
+
+    /* The negated compares reject a NaN; a range that overflows would give an infinite remainder */
+    if (!(max > min) || !(fabsf(min) <= FLT_MAX) || !(fabsf(max) <= FLT_MAX) || !(max - min <= FLT_MAX)) {
+        cf_error("Bad wrap range");
+        return -1;
+    }
+
+    w = rtos_malloc(sizeof(integrate_wrap_t));
+    w->min = min;
+    w->max = max;
+    w->out = (min <= 0.0f && 0.0f < max) ? 0.0f : min;
+
+    if (lk_register(md, name, &w->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[CALCULUS_INT_WRAP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &w->in) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
     return 0;
 }

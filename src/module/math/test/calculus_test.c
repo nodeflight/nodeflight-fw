@@ -1,0 +1,261 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Checks int_wrap_f through a configuration: the input is a parameter written between the runs of a schedule, the
+ * output is read from the link. The schedule has a nominal period of 1 ms, so an input of 1000 is a step of 1. The tests
+ * run in a task of the RTOS, as the schedule runs in tasks.
+ */
+
+#include "core/scheduler.h"
+#include "core/module.h"
+#include "core/identity.h"
+#include "core/link.h"
+#include "core/param.h"
+#include "core/test/test_disk.h"
+
+#include "integration/rtos.h"
+
+#include "greatest.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CALCULUS_TEST_WAIT_TICKS 20
+#define CALCULUS_TEST_TOL        1e-4f
+
+static const float *calculus_test_out;
+static sc_t *calculus_test_sched;
+static uint32_t calculus_test_runs;
+
+/**
+ * Loads a block with the schedule `<block>_s`, the parameter `v` as input and the line
+ * `mod w int_wrap_f <block>_s @v <args>`; returns the result of the load
+ *
+ * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
+ */
+static int calculus_test_load(
+    const char *block,
+    const char *args)
+{
+    char cfg[256];
+    char name[32];
+    float *out = NULL;
+    char reason[IDENTITY_REASON_SIZE];
+
+    snprintf(cfg, sizeof(cfg),
+        "begin %s 0.1\n"
+        "sch %s_s 0\n"
+        "mod - sch_decim %s_s %s_s 2000000000 1000\n"
+        "var v float 0\n"
+        "mod w int_wrap_f %s_s @v %s\n"
+        "end %s\n",
+        block, block, block, block, block, args, block);
+    if (test_disk_load(cfg, strlen(cfg)) < 0) {
+        return -1;
+    }
+    if (lk_request("w.out", LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
+        return -1;
+    }
+    snprintf(name, sizeof(name), "%s_s", block);
+    calculus_test_sched = sc_get(name);
+    calculus_test_out = out;
+    calculus_test_runs = 0;
+    return calculus_test_sched != NULL ? 0 : -1;
+}
+
+/**
+ * Sets the input, through the pointer so that a NaN and an infinity pass, runs the schedule once and waits for the
+ * run; returns the output, or a NaN if the run did not happen
+ */
+static float calculus_test_run(
+    float in)
+{
+    sc_timing_t timing;
+
+    *(float *) param_get_value_ptr(param_get("v")) = in;
+    sc_trigger(calculus_test_sched);
+    rtos_delay(CALCULUS_TEST_WAIT_TICKS);
+    sc_get_timing(calculus_test_sched, &timing);
+    calculus_test_runs++;
+    if (timing.runs != calculus_test_runs) {
+        return NAN;
+    }
+    return *calculus_test_out;
+}
+
+/* The sum of in * period, from 0 */
+TEST calculus_test_sum(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("cs", "-10 10"));
+    ASSERT_EQ(0.0f, *calculus_test_out);
+    ASSERT_IN_RANGE(1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(1.5f, calculus_test_run(-500.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* 0 when the interval holds it, min otherwise; max is exclusive */
+TEST calculus_test_start(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("c1", "2 5"));
+    ASSERT_EQ(2.0f, *calculus_test_out);
+    ASSERT_EQ(0, calculus_test_load("c2", "-5 -2"));
+    ASSERT_EQ(-5.0f, *calculus_test_out);
+    ASSERT_EQ(0, calculus_test_load("c3", "-1 0"));
+    ASSERT_EQ(-1.0f, *calculus_test_out);
+    ASSERT_EQ(0, calculus_test_load("c4", "0 1"));
+    ASSERT_EQ(0.0f, *calculus_test_out);
+    PASS();
+}
+
+TEST calculus_test_wrap_up(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("cu", "0 4"));
+    ASSERT_IN_RANGE(1.5f, calculus_test_run(1500.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(3.0f, calculus_test_run(1500.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(0.5f, calculus_test_run(1500.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(1500.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* The lower bound is inclusive, the upper bound is not: a sum on max restarts at min */
+TEST calculus_test_bounds(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("cb", "-2 2"));
+    ASSERT_IN_RANGE(1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(-2.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_EQ(-2.0f, calculus_test_run(0.0f));
+    ASSERT_IN_RANGE(-1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(-2.0f, calculus_test_run(-1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(-1.0f, calculus_test_run(-3000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+TEST calculus_test_wrap_down(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("cd", "-2 2"));
+    ASSERT_IN_RANGE(-1.0f, calculus_test_run(-1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(-2.0f, calculus_test_run(-1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(1.0f, calculus_test_run(-1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(0.0f, calculus_test_run(-1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* A step of more than one interval wraps more than once, in both directions */
+TEST calculus_test_big_step(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("cg", "0 4"));
+    ASSERT_IN_RANGE(2.5f, calculus_test_run(10500.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(1.5f, calculus_test_run(-9000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(3.5f, calculus_test_run(-34000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* The sum holds on a NaN or an infinity, and continues from the held value */
+TEST calculus_test_hold(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load("ch", "-4 4"));
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(2000.0f), CALCULUS_TEST_TOL);
+    ASSERT_EQ(*calculus_test_out, calculus_test_run(NAN));
+    ASSERT_IN_RANGE(2.0f, *calculus_test_out, CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(INFINITY), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(-INFINITY), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(3.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* Steps of 100 over an interval of 2 pi keep the sum in [min, max) */
+TEST calculus_test_many_steps(
+    void)
+{
+    int i;
+    float y = 0.0f;
+
+    ASSERT_EQ(0, calculus_test_load("cm", "-3.1415927 3.1415927"));
+    for (i = 0; i < 100; i++) {
+        y = calculus_test_run(100000.0f);
+        ASSERT(y >= -3.1415927f && y < 3.1415927f);
+    }
+    PASS();
+}
+
+TEST calculus_test_bad_range(
+    void)
+{
+    ASSERT_EQ(-1, calculus_test_load("e1", "3 3"));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Bad wrap range", identity_get_load_reason());
+    ASSERT_EQ(-1, calculus_test_load("e2", "5 2"));
+    ASSERT_STR_EQ("Bad wrap range", identity_get_load_reason());
+    /* The interval of 6e38 overflows the single precision, though both bounds are finite */
+    ASSERT_EQ(-1, calculus_test_load("e3",
+        "-300000000000000000000000000000000000000 300000000000000000000000000000000000000"));
+    ASSERT_STR_EQ("Bad wrap range", identity_get_load_reason());
+    PASS();
+}
+
+SUITE(calculus_wrap)
+{
+    RUN_TEST(calculus_test_sum);
+    RUN_TEST(calculus_test_start);
+    RUN_TEST(calculus_test_wrap_up);
+    RUN_TEST(calculus_test_bounds);
+    RUN_TEST(calculus_test_wrap_down);
+    RUN_TEST(calculus_test_big_step);
+    RUN_TEST(calculus_test_hold);
+    RUN_TEST(calculus_test_many_steps);
+    RUN_TEST(calculus_test_bad_range);
+}
+
+GREATEST_MAIN_DEFS();
+
+static void calculus_test_task(
+    void *storage)
+{
+    if (!test_disk_start()) {
+        fprintf(stderr, "[test error]: Cannot set up\n");
+        exit(EXIT_FAILURE);
+    }
+    RUN_SUITE(calculus_wrap);
+    GREATEST_PRINT_REPORT();
+    exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+
+    rtos_init();
+    sc_init();
+    RTOS_TASK_SYSTEM(MAIN, NULL, calculus_test_task, NULL);
+    rtos_start();
+    fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
+    return EXIT_FAILURE;
+}
