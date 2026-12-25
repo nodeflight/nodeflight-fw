@@ -64,19 +64,40 @@ void log_register(
     rtos_critical_exit();
 }
 
+static bool log_vsend(
+    rtos_tick_t timeout,
+    const char *fmt,
+    va_list ap)
+{
+    log_line_t log_line;
+
+    log_begin_line(&log_line);
+    tfp_vsnprintf(log_line.buffer, LOG_MAX_LEN, fmt, ap);
+    return rtos_queue_send(log_queue, &log_line, timeout);
+}
+
 void log_println(
     const char *fmt,
     ...)
 {
-    log_line_t log_line;
     va_list ap;
-    log_begin_line(&log_line);
 
     va_start(ap, fmt);
-    tfp_vsnprintf(log_line.buffer, LOG_MAX_LEN, fmt, ap);
+    log_vsend(RTOS_WAIT_FOREVER, fmt, ap);
     va_end(ap);
+}
 
-    rtos_queue_send(log_queue, &log_line, RTOS_WAIT_FOREVER);
+bool log_try_println(
+    const char *fmt,
+    ...)
+{
+    va_list ap;
+    bool queued;
+
+    va_start(ap, fmt);
+    queued = log_vsend(0, fmt, ap);
+    va_end(ap);
+    return queued;
 }
 
 void log_begin_line(

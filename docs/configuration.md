@@ -182,6 +182,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
+| `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Bad var name`           | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)                |
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |

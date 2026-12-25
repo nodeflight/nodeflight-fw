@@ -1,8 +1,11 @@
 |{ cwd, include, ... } { lib, ... }|
-# Signal sources and sinks: the measured period of a schedule.
+# Signal sources and sinks: the measured period of a schedule, a value in the log.
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/timebase.c",];
-        tests = ["${cwd}/test/timebase_test.c",];
+    lib.lang.c.mod { src = ["${cwd}/monitor.c", "${cwd}/timebase.c",];
+        tests = [
+            "${cwd}/test/monitor_test.c",
+            "${cwd}/test/timebase_test.c",
+        ];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["timebase.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["monitor.kdl", "timebase.kdl",]; },
 ]

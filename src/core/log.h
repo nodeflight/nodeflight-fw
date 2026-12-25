@@ -20,6 +20,8 @@
 
 #include "integration/rtos.h"
 
+#include <stdbool.h>
+
 #define LOG_MAX_LEN           80
 
 typedef struct log_line_s log_line_t;
@@ -45,6 +47,18 @@ void log_register(
     void *storage);
 
 void log_println(
+    const char *fmt,
+    ...);
+
+/**
+ * Queues one line as log_println() does, without waiting for room in the queue
+ *
+ * For callers that must not block, such as the clients of a schedule: log_println() waits until the log task takes a
+ * line, which a slow output, such as a USB port that the host does not read, delays.
+ *
+ * @return true if queued, false if the queue was full and the line is dropped
+ */
+bool log_try_println(
     const char *fmt,
     ...);
 
