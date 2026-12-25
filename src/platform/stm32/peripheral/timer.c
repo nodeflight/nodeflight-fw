@@ -76,7 +76,6 @@ static void timer_configure_main_block(
     timer->clock_hz = config->clock_hz;
     timer->period_ticks = config->period_ticks;
 
-    /* TODO: Keep state for when reusing timers for other channels */
     LL_TIM_Init(timer->reg, &(LL_TIM_InitTypeDef) {
         .Prescaler = (stm32_timer_clock_hz(timer->reg) / timer->clock_hz) - 1, /* Prescale down to 1us */
         .CounterMode = LL_TIM_COUNTERMODE_UP,
@@ -95,6 +94,8 @@ int timer_configure(
     timer_if_t *if_pwm = (timer_if_t *) iface;
     if_rs_t *rscs = if_pwm->header.header.rscs;
 
+    /* The channels of a timer share its counter: the first configure sets it up, a later channel needs the same clock
+     * and period */
     if (if_pwm->timer->reg == NULL) {
         if_pwm->timer->reg = if_pwm->def.reg;
         timer_configure_main_block(if_pwm->timer, config);
