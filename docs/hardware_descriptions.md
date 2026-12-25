@@ -288,7 +288,9 @@ that links with a memory map:
   the chip sorted by name, and `resource_index_count`. It includes the
   headers of `include`.
 - `peripheral_index.c`: `const pp_inst_decl_t peripheral_index[]` with the
-  option lists `peripheral_index_<tag>_rscs`, and `peripheral_index_count`.
+  option lists `peripheral_index_<tag>_rscs` and their lengths
+  `num_rscs_opts`, and `peripheral_index_count`. An instance of a type
+  without arguments has no list, `rscs` is `NULL`.
   The instances are sorted by the name of their type, then in the order of
   the description; a pin group at its position, port by port. It includes
   the driver header `<file>.h` of each peripheral type that has instances.
@@ -304,14 +306,15 @@ static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {
     { .tag = "pin_none", .arg_nr = UART_ARG_PIN_TX, .attr = 0 },
     ...
     { .tag = "pin_a09", .arg_nr = UART_ARG_PIN_TX, .attr = 7 },
-    { .tag = NULL, .arg_nr = 0, .attr = 0 }
+    ...
 };
 
 const pp_inst_decl_t peripheral_index[] = {
-    { .decl = &gpio_md_gpio, .tag = "gpio_a00", .rscs = peripheral_index_gpio_a00_rscs, .storage = NULL },
+    { .decl = &gpio_md_gpio, .tag = "gpio_a00", .rscs = peripheral_index_gpio_a00_rscs, .storage = NULL, .num_rscs_opts = 1 },
     ...
-    { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, .storage = UART_DEF(USART1, 0) },
+    { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, .storage = UART_DEF(USART1, 0), .num_rscs_opts = 11 },
     ...
+    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = NULL, .storage = NULL, .num_rscs_opts = 0 },
 };
 
 const int peripheral_index_count = 191;
@@ -398,7 +401,7 @@ Checked: the format and version; each kind once, before the instances;
 peripheral types and argument names against the peripheral type
 descriptions; the kind of each option's resource against the kind of its
 argument; resources that exist in the family and on the chip; at least one
-option per argument; tags unique across types, pin groups included;
+option per argument, at most 255 per instance (`num_rscs_opts`); tags unique across types, pin groups included;
 duplicate variants, chips, `with` entries and ports; variants picked where
 needed and only there; `with` entries that exist in the family; resource
 names of at most 15 characters (`rs_decl_t.name`); `memory` of the family;

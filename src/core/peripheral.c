@@ -56,8 +56,9 @@ const pp_inst_rs_t *pp_get_rs_by_tag(
     int arg_nr,
     const char *tag)
 {
-    const pp_inst_rs_t *rsc;
-    for (rsc = peripheral->rscs; rsc->tag != NULL; rsc++) {
+    int i;
+    for (i = 0; i < peripheral->num_rscs_opts; i++) {
+        const pp_inst_rs_t *rsc = &peripheral->rscs[i];
         if (rsc->arg_nr == arg_nr && 0 == strops_cmp(rsc->tag, tag)) {
             return rsc;
         }

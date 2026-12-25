@@ -258,6 +258,8 @@ class Rejected(unittest.TestCase):
             (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 af=7\n        pin_tx pin_a02 af=8"),
              "Conflicting option pin_a02 of pin_tx"),
             (doc.replace("        dma_tx dma_2_0 channel=4\n", ""), "Missing option of arg dma_tx in uart1"),
+            (doc.replace("        dma_tx dma_2_0 channel=4\n", "        dma_tx dma_2_0 channel=4\n" * 254),
+             "Invalid instance uart1, 256 options, expected at most 255"),
             (doc.replace("uart uart1 USART1", "uart uart2 USART1"), "Duplicate instance uart2"),
             (doc.replace("usb_vcp usb_vcp\n}", "usb_vcp uart1\n}"), "Duplicate instance uart1, also line"),
             (doc.replace("usb_vcp usb_vcp\n}", "usb_vcp gpio_a01\n}"), "Duplicate tag gpio_a01"),
@@ -361,12 +363,13 @@ class Generate(unittest.TestCase):
         self.assertIn("static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {\n"
                       '    { .tag = "pin_a09", .arg_nr = UART_ARG_PIN_TX, .attr = 7 },\n'
                       '    { .tag = "pin_c01", .arg_nr = UART_ARG_PIN_TX, .attr = 264 },\n'
-                      '    { .tag = "dma_2_0", .arg_nr = UART_ARG_DMA_TX, .attr = 4 },\n'
-                      "    { .tag = NULL, .arg_nr = 0, .attr = 0 }\n};", source)
+                      '    { .tag = "dma_2_0", .arg_nr = UART_ARG_DMA_TX, .attr = 4 },\n};', source)
         self.assertIn('    { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, '
-                      ".storage = UART_DEF(USART1, 0) },", source)
-        self.assertIn('    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = peripheral_index_usb_vcp_rscs, '
-                      ".storage = NULL },", source)
+                      ".storage = UART_DEF(USART1, 0), .num_rscs_opts = 3 },", source)
+        # A type without arguments has no option list
+        self.assertNotIn("peripheral_index_usb_vcp_rscs", source)
+        self.assertIn('    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = NULL, '
+                      ".storage = NULL, .num_rscs_opts = 0 },", source)
         self.assertIn("const int peripheral_index_count = 35;", source)
         self.assertIn("extern const pp_inst_decl_t peripheral_index[];", header)
         self.assertNotIn("big", header)

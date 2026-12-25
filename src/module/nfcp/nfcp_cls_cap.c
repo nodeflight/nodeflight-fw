@@ -248,23 +248,17 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
         return NFCP_OP_STATUS_SUCCESS;
     }
 
-    /* Count arg opts */
-    uint16_t num_arg_opts = 0;
-    while (pp->rscs[num_arg_opts].tag != NULL) {
-        num_arg_opts++;
-    }
-
     if (field_type == 0 && field_idx == 0) {
         ptr += nfcp_cls_cap_pkt_pp_info_pack(ptr, NFCP_CLS_CAP_PKT_PP_INFO_LEN, &(const nfcp_cls_cap_pkt_pp_info_t) {
             .type = pp->decl->type,
             .num_rscs = pp->decl->num_rscs,
-            .num_arg_opts = num_arg_opts
+            .num_arg_opts = pp->num_rscs_opts
         });
 
         for (i = 0; pp->tag[i] != '\0'; i++) {
             *(ptr++) = pp->tag[i];
         }
-    } else if (field_type == 1 && field_idx < num_arg_opts) {
+    } else if (field_type == 1 && field_idx < pp->num_rscs_opts) {
         ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, NFCP_CLS_CAP_PKT_PP_ARG_LEN, &(const nfcp_cls_cap_pkt_pp_arg_t) {
             .arg_nr = pp->rscs[field_idx].arg_nr
         });

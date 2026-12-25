@@ -78,10 +78,11 @@ struct pp_decl_s {
 struct pp_inst_decl_s {
     const pp_decl_t *decl;
     const char *tag;
-    /* The resources each argument accepts, terminated by an entry with tag NULL */
+    /* The resources each argument accepts, num_rscs_opts entries; NULL for a type without arguments */
     const pp_inst_rs_t *rscs;
     /* The constant definition of the instance for its driver (`<TYPE>_DEF`), or NULL */
     void *storage;
+    uint8_t num_rscs_opts;
 };
 
 /**

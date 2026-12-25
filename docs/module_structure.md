@@ -230,12 +230,11 @@ static const pp_inst_rs_t peripheral_index_uart4_rscs[] = {
     { .tag = "pin_none", .arg_nr = UART_ARG_PIN_TX, .attr = 0 },
     { .tag = "pin_a00", .arg_nr = UART_ARG_PIN_TX, .attr = 8 },
     ...
-    { .tag = NULL, .arg_nr = 0, .attr = 0 }
 };
 
 const pp_inst_decl_t peripheral_index[] = {
     ...
-    { .decl = &uart_md_uart, .tag = "uart4", .rscs = peripheral_index_uart4_rscs, .storage = UART_DEF(UART4, 3) },
+    { .decl = &uart_md_uart, .tag = "uart4", .rscs = peripheral_index_uart4_rscs, .storage = UART_DEF(UART4, 3), .num_rscs_opts = 13 },
     ...
 };
 ```

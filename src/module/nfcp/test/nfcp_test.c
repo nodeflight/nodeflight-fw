@@ -21,8 +21,9 @@
  * the packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
  * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
- * keeps what it is given. The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable, as
- * the SD card of the examples, and `int`, write-protected once it holds the boot.nfll of E21, as the internal disk.
+ * keeps what it is given. The handlers of CAP for resources and peripherals run on the tables of the native chip.
+ * The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable, as the SD card of the
+ * examples, and `int`, write-protected once it holds the boot.nfll of E21, as the internal disk.
  *
  * The tests run in a task of the RTOS, as the handlers do on a device: the mutexes of the scheduler and of the
  * transmission need a running scheduler. The schedules are never triggered, so their timing stays 0. The build ID
@@ -816,6 +817,8 @@ static const nfcp_cls_t *nfcp_test_class(
     switch (cls) {
     case NFCP_CLS_MGMT:
         return &nfcp_cls_mgmt;
+    case NFCP_CLS_CAP:
+        return &nfcp_cls_cap;
     case NFCP_CLS_FILE:
         return &nfcp_cls_file;
     case NFCP_CLS_STATE:
@@ -1264,6 +1267,51 @@ TEST nfcp_test_chip_id_stm32(
     });
 
     CHECK_CALL(nfcp_test_compare("00 2e 00 39 00 0b 51 37 31 34 34 30 36", buf, len));
+    PASS();
+}
+
+/*
+ * GET_RESOURCE and GET_PERIPHERAL on the tables of the native chip: the resources pin_a00 .. pin_a15 and pin_none,
+ * numbered by name, and the peripherals host_pins and host_stdio
+ */
+TEST nfcp_test_get_resource(
+    void)
+{
+    /* pin_a00, pin_a15: type 1 (pin), taken once */
+    CHECK_CALL(nfcp_test_handle_hex("06 01 31 00 00 00 00 00",
+        "07 01 31 00 00 00 00 00 00 01 00 01 70 69 6e 5f 61 30 30"));
+    CHECK_CALL(nfcp_test_handle_hex("06 01 32 00 0f 00 00 00",
+        "07 01 32 00 0f 00 00 00 00 01 00 01 70 69 6e 5f 61 31 35"));
+    /* pin_none, last: any number of slots */
+    CHECK_CALL(nfcp_test_handle_hex("06 01 33 00 10 00 00 00",
+        "07 01 33 00 10 00 00 00 00 01 ff ff 70 69 6e 5f 6e 6f 6e 65"));
+    /* Beyond the last resource, and an unknown field: the object reference only */
+    CHECK_CALL(nfcp_test_handle_hex("06 01 34 00 11 00 00 00", "07 01 34 00 11 00 00 00"));
+    CHECK_CALL(nfcp_test_handle_hex("06 01 35 00 00 01 00 00", "07 01 35 00 00 01 00 00"));
+    PASS();
+}
+
+TEST nfcp_test_get_peripheral(
+    void)
+{
+    /* host_pins: type gpio, 2 slots, 6 options */
+    CHECK_CALL(nfcp_test_handle_hex("06 02 41 00 00 00 00 00",
+        "07 02 41 00 00 00 00 00 01 00 02 00 06 68 6f 73 74 5f 70 69 6e 73"));
+    /* Options 0 and 3: pin_none of slots 0 and 1; option 5: pin_a01 of slot 1 */
+    CHECK_CALL(nfcp_test_handle_hex("06 02 42 00 00 01 00 00",
+        "07 02 42 00 00 01 00 00 00 00 70 69 6e 5f 6e 6f 6e 65"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 43 00 00 01 00 03",
+        "07 02 43 00 00 01 00 03 00 01 70 69 6e 5f 6e 6f 6e 65"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 44 00 00 01 00 05",
+        "07 02 44 00 00 01 00 05 00 01 70 69 6e 5f 61 30 31"));
+    /* Beyond the last option */
+    CHECK_CALL(nfcp_test_handle_hex("06 02 45 00 00 01 00 06", "07 02 45 00 00 01 00 06"));
+    /* host_stdio: type serial, no slots and no options */
+    CHECK_CALL(nfcp_test_handle_hex("06 02 46 00 01 00 00 00",
+        "07 02 46 00 01 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 01 01 00 00", "07 02 47 00 01 01 00 00"));
+    /* Beyond the last peripheral */
+    CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 02 00 00 00", "07 02 48 00 02 00 00 00"));
     PASS();
 }
 
@@ -2611,6 +2659,12 @@ SUITE(nfcp_file)
     RUN_TEST(nfcp_test_file_session);
 }
 
+SUITE(nfcp_cap)
+{
+    RUN_TEST(nfcp_test_get_resource);
+    RUN_TEST(nfcp_test_get_peripheral);
+}
+
 SUITE(nfcp_crc)
 {
     RUN_TEST(nfcp_test_crc_check_value);
@@ -2706,6 +2760,7 @@ static void nfcp_test_task(
     RUN_SUITE(nfcp_drop);
     RUN_SUITE(nfcp_identity);
     RUN_SUITE(nfcp_state);
+    RUN_SUITE(nfcp_cap);
     RUN_SUITE(nfcp_file);
     RUN_SUITE(nfcp_param);
     RUN_SUITE(nfcp_mgmt_reset);
