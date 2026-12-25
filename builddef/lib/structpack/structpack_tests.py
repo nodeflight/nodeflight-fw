@@ -300,6 +300,46 @@ class TestCommandLine(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertFalse(os.path.exists(out))
 
+    def generate(self, d, toml, out):
+        src = os.path.join(d, "in.toml")
+        with open(src, "w") as f:
+            f.write(toml)
+        res = subprocess.run([sys.executable, SCRIPT, "-i", src, "-o", out], capture_output=True)
+        self.assertEqual(res.returncode, 0)
+
+    def test_unchanged_output_is_not_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out.h")
+            self.generate(d, self.GOOD, out)
+            os.utime(out, (1, 1))
+            # A comment changes the TOML file, not the header
+            self.generate(d, "# comment\n" + self.GOOD, out)
+            self.assertEqual(os.stat(out).st_mtime, 1)
+
+    def test_changed_output_is_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out.h")
+            self.generate(d, self.GOOD, out)
+            os.utime(out, (1, 1))
+            self.generate(d, self.GOOD.replace('name = "a"', 'name = "b"'), out)
+            self.assertNotEqual(os.stat(out).st_mtime, 1)
+
+    def test_stamp_is_created_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            stamp = os.path.join(d, "sub", "headers.stamp")
+            for _ in range(2):
+                res = subprocess.run([sys.executable, SCRIPT, "--stamp", stamp], capture_output=True)
+                self.assertEqual(res.returncode, 0)
+                if _ == 0:
+                    os.utime(stamp, (1, 1))
+            self.assertEqual(os.stat(stamp).st_mtime, 1)
+            self.assertEqual(os.stat(stamp).st_size, 0)
+
+    def test_input_is_required_without_stamp(self):
+        res = subprocess.run([sys.executable, SCRIPT], capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("--input", res.stderr)
+
 
 def find_cc():
     for cc in (os.environ.get("CC"), "clang", "cc"):

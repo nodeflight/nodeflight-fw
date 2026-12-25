@@ -1,4 +1,15 @@
 |{ cwd, pb, dbg, ... }|
+# The language `sp`: the C headers of the packets, generated from the TOML
+# files beside the sources.
+#
+# structpack.py writes a header only when its content changes, and the rules
+# have `restat`: a changed TOML file rebuilds only the objects that include
+# the header that it gives, by their depfiles. A compile must still wait for
+# the headers on a clean build, and pb has no order-only dependencies: an
+# implicit dependency of every compile on every header would rebuild all
+# objects when one header changes. Every compile depends on a stamp instead,
+# built after all headers, which structpack.py creates once and never touches
+# again, as moddesc does (see moddesc.pbb).
 let
     structpack_cmd = |input output| ["python3", "${cwd}/structpack.py", "-i", input, "-o", output];
 
@@ -8,11 +19,18 @@ let
         to = self.config.objdir;
     };
 
+    rule_stamp = pb.rule (|{ input, output, ... }| {
+        command = ["python3", "${cwd}/structpack.py", "--stamp", output,];
+        description = "SP ${output}";
+        restat = "1";
+    });
+
     tmpl_structpack = |self|
     let
         rule_sp = pb.rule (|{ input, output, ... }| {
             command = structpack_cmd input output;
             description = "SP structpack ${input}";
+            restat = "1";
         });
     in
     |file| rule_sp {
@@ -32,7 +50,13 @@ in
 
     base = |self| {
         c = {
-            extra_deps = self.sp.out_hdr;
+            extra_deps = [
+                rule_stamp {
+                    input = self.sp.out_hdr;
+                    output = self.config.objdir / "structpack" / "headers.stamp";
+                    deps = ["${cwd}/structpack.py",];
+                },
+            ];
             inc = [ |src_file| (toml_to_hdr self src_file) for (self.sp.inc) ];
         };
 

@@ -58,6 +58,10 @@ dstlen. unpack() points f into the source buffer, at the bytes after the
 fixed part, and returns srclen. A tail has no set and get. Without a tail,
 pack() and unpack() return <NAME>_LEN.
 
+The generator writes the header only when its content changes, so that a
+build rebuilds only the C files that include a header that changed.
+`--stamp FILE` creates FILE, empty, if it is missing.
+
 Byte arrays are copied with memcpy(). The log leaves out float and data
 fields: the printf of the firmware has no %f.
 """
@@ -877,6 +881,29 @@ def gen_cheader(stfile: StructFileDef) -> Iterable[str]:
             yield from write_log(st, stfile.logfunc)
 
 
+def write_if_changed(path: str, content: str) -> None:
+    """Writes content to path, unless the file holds it already.
+
+    A header that is written again with the same content would rebuild every
+    C file that includes it.
+    """
+    try:
+        with open(path, encoding="utf-8") as fp:
+            if fp.read() == content:
+                return
+    except OSError:
+        pass
+    with open(path, "w", encoding="utf-8") as fp:
+        fp.write(content)
+
+
+def stamp(path: str) -> None:
+    """Creates path, empty, if it is missing; never touches it otherwise."""
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        open(path, "wb").close()
+
+
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="Struct packer",
@@ -886,7 +913,6 @@ def arguments() -> argparse.ArgumentParser:
     parser.add_argument(
         "-i",
         "--input",
-        required=True,
         metavar="INPUT",
         type=argparse.FileType("rb"),
         help="Input file describing the struct an how it's packed. As toml",
@@ -895,7 +921,13 @@ def arguments() -> argparse.ArgumentParser:
         "-o",
         "--output",
         metavar="OUTPUT",
-        help="Output C header file for packing and unpacking. Default: stdout",
+        help="Output C header file for packing and unpacking, written only"
+        " when its content changes. Default: stdout",
+    )
+    parser.add_argument(
+        "--stamp",
+        metavar="FILE",
+        help="Create the empty file FILE if it is missing, and exit",
     )
 
     return parser
@@ -908,7 +940,14 @@ if __name__ == "__main__":
         print("Self-test failed, exiting", file=sys.stderr)
         sys.exit(1)
 
-    args = arguments().parse_args()
+    parser = arguments()
+    args = parser.parse_args()
+
+    if args.stamp is not None:
+        stamp(args.stamp)
+        sys.exit(0)
+    if args.input is None:
+        parser.error("the following arguments are required: -i/--input")
 
     try:
         stfile = StructFileDef(args.input)
@@ -923,5 +962,4 @@ if __name__ == "__main__":
     if args.output is None:
         sys.stdout.write(header)
     else:
-        with open(args.output, "w") as fp:
-            fp.write(header)
+        write_if_changed(args.output, header)

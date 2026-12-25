@@ -61,7 +61,7 @@ lib.merge [
 ]
 ```
 
-`inc` lists the directories of the generated headers, `src` the TOML files. The header is written to the build directory of the target (`build/<target>/nodeflight/<path of the TOML file, .toml replaced by .h>`) and is included as `#include "foo.h"` from the C files of the module. Touching the TOML file or `structpack.py` regenerates the header and recompiles the C files that include it.
+`inc` lists the directories of the generated headers, `src` the TOML files. The header is written to the build directory of the target (`build/<target>/nodeflight/<path of the TOML file, .toml replaced by .h>`) and is included as `#include "foo.h"` from the C files of the module. Touching the TOML file or `structpack.py` regenerates the header. The generator writes a header only when its content changes, so only the C files that include a changed header recompile; every compile waits for the stamp `headers.stamp` that is built after all headers.
 
 To run the tests of the generator:
 ```
