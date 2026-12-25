@@ -1,4 +1,5 @@
 # Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB, SD card.
+# int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 
 begin boot 0.1
 
@@ -15,10 +16,6 @@ var nfcp_lock bool false
 var test_kp float 0.5 0 2
 mod - nfcp ser_usb @nfcp_lock
 
-# Internal disk over USB, read-only
-
-mod - usb_msc int
-
 # SD card, mounted as /ext. SPI1 on the Arduino header, AF5. This board has
 # the Ethernet modification: SB121 open, SB122 closed (0 ohm), so D11 is PB5.
 
@@ -32,6 +29,12 @@ per sdcard_cs gpio_d14 pin_d14
 per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_none dma_none
 
 mod ext sdcard sdcard_spi sdcard_cs
+
+# Disks over USB, LUN 0 int (read-only) and LUN 1 ext. Both stay with the
+# target until NFCP FILE EXPORT
+
+mod - usb_msc int
+mod - usb_msc ext
 
 end boot
 

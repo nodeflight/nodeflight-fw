@@ -1,4 +1,5 @@
 # Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB, SD card.
+# int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 # No sensors in this file: /ext/nf/main.nfll on the test card loads
 # /int/sensors.nfll.
 
@@ -28,6 +29,12 @@ per sdcard_cs gpio_d02 pin_d02
 per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 
 mod ext sdcard sdcard_spi sdcard_cs
+
+# Disks over USB, LUN 0 int and LUN 1 ext. Both stay with the target until
+# NFCP FILE EXPORT
+
+mod - usb_msc int
+mod - usb_msc ext
 
 end boot
 
