@@ -15,9 +15,9 @@ peripheral spi type=spi {
         doc "Data pin to the master."
     }
     arg dma_tx kind=dma {
-        doc "DMA stream of transmission. Transfers use the interrupt whichever stream is given; give `dma_none`."
+        doc "DMA stream of transmission. Give both streams to transfer over DMA, or `dma_none` for both to transfer by interrupt."
     }
     arg dma_rx kind=dma {
-        doc "DMA stream of reception. Transfers use the interrupt whichever stream is given; give `dma_none`."
+        doc "DMA stream of reception. Give both streams to transfer over DMA, or `dma_none` for both to transfer by interrupt."
     }
 }

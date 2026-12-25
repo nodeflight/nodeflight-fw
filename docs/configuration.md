@@ -99,6 +99,8 @@ The resources each slot accepts are listed per peripheral in the hardware descri
 
 The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line.
 
+An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interrupt with `dma_none` in both. One stream alone is rejected: `Need both dma or none`. On the STM32F4 the DMA reaches SRAM only, so a module that sends from a constant in flash needs the interrupt.
+
 ### Errors
 
 Loading stops at the first rejected line. The block of the line does not start; the blocks started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):

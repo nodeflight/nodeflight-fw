@@ -45,6 +45,20 @@ struct dma_stream_def_s {
 const dma_stream_def_t *dma_get(
     const if_rs_t *rs);
 
+/**
+ * Clears the event flags of a stream
+ *
+ * The flags of a stream must be clear before its EN bit is set (DMA_SxCR, RM0090 rev 23 page 333; RM0431 rev 5
+ * page 251). The interrupt handler clears only the flags of a stream that raised an interrupt.
+ */
+static inline void dma_clear_flags(
+    const dma_stream_def_t *def)
+{
+    /* flags points to LISR or HISR; LIFCR and HIFCR follow two words later */
+    def->flags[2] = (DMA_LIFCR_CFEIF0 | DMA_LIFCR_CDMEIF0 | DMA_LIFCR_CTEIF0 | DMA_LIFCR_CHTIF0 | DMA_LIFCR_CTCIF0)
+        << def->flag_bit;
+}
+
 void dma_enable_irq(
     const dma_stream_def_t *def,
     uint32_t irq_priority,

@@ -23,6 +23,7 @@
 
 #include "core/interface_types.h"
 #include "platform/stm32/peripheral/spi_md.h"
+#include "platform/stm32/resource/dma.h"
 
 #include "integration/rtos.h"
 
@@ -47,12 +48,26 @@ struct spi_if_s {
     if_spi_t header;
     spi_def_t def;
 
-    const uint8_t *tx_ptr;
-    int tx_left;
-
-    uint8_t *rx_ptr;
-    int rx_left;
-
-    /* The task in spi_transfer(); NULL once the transfer has ended */
+    /* The task in a transfer; NULL once the transfer has ended */
     rtos_task_t *volatile current_task;
+
+    /* Transfer mode, selected with header.transfer; the SPI interrupt is enabled in IRQ mode only */
+    union {
+        /* DMA mode: the RX stream ends the transfer, it takes the last byte */
+        struct {
+            const dma_stream_def_t *rx;
+            const dma_stream_def_t *tx;
+            /* Source of a transfer with no tx buffer, 0xff; and sink of one with no rx buffer */
+            uint8_t tx_dummy;
+            uint8_t rx_dummy;
+        } dma;
+        /* IRQ mode: the interrupt handler moves each byte */
+        struct {
+            const uint8_t *tx_ptr;
+            int tx_left;
+
+            uint8_t *rx_ptr;
+            int rx_left;
+        } irq;
+    } mode;
 };
