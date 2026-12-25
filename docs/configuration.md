@@ -167,6 +167,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown per <tag>`      | `mod`: no `per` line with tag `<tag>`                                          |
 | `Unknown sch <name>`     | `mod`: no `sch` line with name `<name>`                                        |
 | `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
+| `Dup disk <name>`        | `usb_msc`: disk `<name>` exported before                                       |
+| `LUNs >2`                | `usb_msc`: 2 disks exported before                                             |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |
@@ -266,13 +268,18 @@ The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://p
 
 ## Disk over USB
 
-`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4 and STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following line exports the internal disk:
+`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4 and STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
 
 ```
 mod - usb_msc int
+mod - usb_msc ext
 ```
 
-The disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. Only one instance can be created. With `usb_vcp` as well, the USB device has both the serial port and the disk.
+Each line adds the disk as the next logical unit (LUN) of one USB mass storage interface, from LUN 0 in the order of the lines, up to 2 disks. A disk is exported once. The host reads the number of LUNs when it enumerates the device, so each line after the first disconnects the device; it connects again 200 ms after the last `usb_msc` or `usb_vcp` line.
+
+A disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. With `usb_vcp` as well, the USB device has both the serial port and the disks.
+
+A line with an unknown disk, a disk exported before, or a third disk stops the load with `Unknown disk <name>`, `Dup disk <name>` or `LUNs >2`, followed by `Cannot init usb_msc` ([Errors](#errors)).
 
 ## Boot sequence
 

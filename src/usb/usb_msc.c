@@ -19,8 +19,9 @@
 /**
  * Disk over USB (mass storage, SCSI over bulk-only transport), a function of the USB device
  *
- * `mod - usb_msc <disk>` exports the registered disk `<disk>` as the only LUN. The disk is writable over USB unless its
- * status has STA_PROTECT. One instance.
+ * Each `mod - usb_msc <disk>` line exports the registered disk `<disk>` as the next LUN of the one MSC interface, up to
+ * USB_MSC_MAX_LUNS. The first line registers the function; each later line reconnects the device, since the host reads
+ * the number of LUNs only at enumeration. A disk is writable over USB unless its status has STA_PROTECT.
  *
  * The host and FatFs on the target access the disk without a lock. For `int`, both only copy from flash.
  */
@@ -43,12 +44,25 @@
 #define USB_MSC_BLOCK_SIZE 512
 #define USB_MSC_EP_SIZE    64
 
+/* One per volume of today's targets: `int` and `ext` */
+#define USB_MSC_MAX_LUNS   2
+
+typedef struct usb_msc_lun_s usb_msc_lun_t;
+
+struct usb_msc_lun_s {
+    /* Publishes the LUN: stored last, after any other state of the entry */
+    disk_access_t *volatile disk;
+};
+
 static void usb_msc_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first);
 
-/* The single instance, for the callbacks of TinyUSB */
-static disk_access_t *usb_msc_disk = NULL;
+/*
+ * The callbacks in the USB task read the table without a lock while the config task fills it. Entries fill in order
+ * and never empty, so the LUNs are the entries before the first one without a disk.
+ */
+static usb_msc_lun_t usb_msc_luns[USB_MSC_MAX_LUNS];
 
 static const usb_function_t usb_msc_function = {
     .name = "NodeFlight disk",
@@ -67,10 +81,7 @@ int usb_msc_init(
     md_arg_t *args)
 {
     disk_access_t *disk;
-
-    if (usb_msc_disk != NULL) {
-        return -1;
-    }
+    uint8_t lun;
 
     disk = disk_access_get(args[USB_MSC_ARG_DISK].name);
     if (disk == NULL) {
@@ -78,16 +89,48 @@ int usb_msc_init(
         return -1;
     }
 
+    for (lun = 0; lun < USB_MSC_MAX_LUNS && usb_msc_luns[lun].disk != NULL; lun++) {
+        if (usb_msc_luns[lun].disk == disk) {
+            cf_error("Dup disk %s", disk->name);
+            return -1;
+        }
+    }
+    if (lun >= USB_MSC_MAX_LUNS) {
+        cf_error("LUNs >%d", USB_MSC_MAX_LUNS);
+        return -1;
+    }
+
     /* FatFs initializes a disk only on its first access on the target, which may never come */
     disk->initialize(disk->storage);
 
-    usb_msc_disk = disk;
-    return usb_device_register(&usb_msc_function);
+    /*
+     * Published before the host can ask for it: LUN 0 before the MSC interface exists, a later LUN before the
+     * reconnect. A failed registration takes LUN 0 back before any callback can see it.
+     */
+    usb_msc_luns[lun].disk = disk;
+    if (lun == 0) {
+        if (usb_device_register(&usb_msc_function) < 0) {
+            usb_msc_luns[lun].disk = NULL;
+            return -1;
+        }
+    } else {
+        usb_device_reconnect();
+    }
+    return 0;
 }
 
 /*
  * Functions below run in the USB task
  */
+
+/**
+ * Returns the disk of a LUN, or NULL for a LUN that does not exist, since TinyUSB passes the LUN of the host unchecked
+ */
+static disk_access_t *usb_msc_get_disk(
+    uint8_t lun)
+{
+    return (lun < USB_MSC_MAX_LUNS) ? usb_msc_luns[lun].disk : NULL;
+}
 
 void usb_msc_write_desc(
     uint8_t *desc,
@@ -99,11 +142,23 @@ void usb_msc_write_desc(
     memcpy(desc, msc_desc, sizeof(msc_desc));
 }
 
+uint8_t tud_msc_get_maxlun_cb(
+    void)
+{
+    uint8_t num_luns = 0;
+
+    /* Never 0: the function exists only with LUN 0 */
+    while (num_luns < USB_MSC_MAX_LUNS && usb_msc_luns[num_luns].disk != NULL) {
+        num_luns++;
+    }
+    return num_luns;
+}
+
 bool tud_msc_test_unit_ready_cb(
     uint8_t lun)
 {
-    DSTATUS status = usb_msc_disk->status(usb_msc_disk->storage);
-    return !(status & (STA_NOINIT | STA_NODISK));
+    disk_access_t *disk = usb_msc_get_disk(lun);
+    return disk != NULL && !(disk->status(disk->storage) & (STA_NOINIT | STA_NODISK));
 }
 
 void tud_msc_capacity_cb(
@@ -111,10 +166,13 @@ void tud_msc_capacity_cb(
     uint32_t *block_count,
     uint16_t *block_size)
 {
-    /* Unchanged by a failed ioctl: an empty disk */
+    disk_access_t *disk = usb_msc_get_disk(lun);
+    /* Unchanged by a failed ioctl or a LUN that does not exist: an empty disk */
     LBA_t count = 0;
 
-    usb_msc_disk->ioctl(usb_msc_disk->storage, GET_SECTOR_COUNT, &count);
+    if (disk != NULL) {
+        disk->ioctl(disk->storage, GET_SECTOR_COUNT, &count);
+    }
     *block_count = count;
     *block_size = USB_MSC_BLOCK_SIZE;
 }
@@ -122,7 +180,8 @@ void tud_msc_capacity_cb(
 bool tud_msc_is_writable_cb(
     uint8_t lun)
 {
-    return !(usb_msc_disk->status(usb_msc_disk->storage) & STA_PROTECT);
+    disk_access_t *disk = usb_msc_get_disk(lun);
+    return disk != NULL && !(disk->status(disk->storage) & STA_PROTECT);
 }
 
 /* With an endpoint buffer of one block, offset is 0 and bufsize one block. A failure sets the sense in TinyUSB */
@@ -134,7 +193,9 @@ int32_t tud_msc_read10_cb(
     void *buffer,
     uint32_t bufsize)
 {
-    if (RES_OK != usb_msc_disk->read(usb_msc_disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
+    disk_access_t *disk = usb_msc_get_disk(lun);
+
+    if (disk == NULL || RES_OK != disk->read(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
         return -1;
     }
     return (int32_t) bufsize;
@@ -147,7 +208,9 @@ int32_t tud_msc_write10_cb(
     uint8_t *buffer,
     uint32_t bufsize)
 {
-    if (RES_OK != usb_msc_disk->write(usb_msc_disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
+    disk_access_t *disk = usb_msc_get_disk(lun);
+
+    if (disk == NULL || RES_OK != disk->write(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
         return -1;
     }
     return (int32_t) bufsize;

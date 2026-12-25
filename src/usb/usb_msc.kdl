@@ -2,7 +2,7 @@
 nodeflight-modules version=1
 
 module usb_msc {
-    doc "Exports a disk over USB mass storage as the only LUN, writable unless the disk is write protected. One instance."
+    doc "Exports a disk over USB mass storage as the next LUN, writable unless the disk is write protected. Up to 2 lines, one per disk."
     arg disk kind=string {
         doc "Name of a registered disk, such as int or ext."
     }
