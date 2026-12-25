@@ -8,6 +8,6 @@
 # The files are listed, not read from the directory, so that ninja knows the
 # inputs of the image and <name>.pbb itself stays off the disk.
 let
-    names = ["native", "nucleo-f722ze", "nucleo-z746zg-tft-lcd",];
+    names = ["native", "nucleo-f722ze", "nucleo-f746zg",];
 in
 { |name| (name, include (cwd / name / "${name}.pbb")) for names }
