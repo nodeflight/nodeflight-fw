@@ -1,7 +1,7 @@
 # NodeFlight module descriptions
 
 Each module C file has a description file beside it: `arithmetic.kdl`
-describes the module types `add_f`, `sub_f`, `mul_f`, `div_f` and `neg_f` of
+describes the module types `add_f`, `sub_f`, `mul_f`, `div_f`, `neg_f` and `map_f` of
 `arithmetic.c`. A description gives the module, its arguments and its
 outputs: names, kinds, structural types, quantities, ranges, defaults and
 documentation. Host tooling reads them: a catalog of modules, a compiler of

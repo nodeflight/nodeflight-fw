@@ -19,14 +19,26 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
+#include "core/config.h"
 #include "module/math/arithmetic_md.h"
 
 #include "integration/rtos.h"
 
 typedef struct arith_s arith_t;
+typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
     float *in[2];
+    float out;
+};
+
+struct arith_map_s {
+    float *in;
+    float scale;
+    float offset;
+    /* The output interval, ordered: out_min > out_max is allowed */
+    float lo;
+    float hi;
     float out;
 };
 
@@ -150,4 +162,53 @@ int arithmetic_neg_f_init(
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_neg, 1);
+}
+
+/* Op: range map. The scale and the offset come from the arguments at init, so a run is one multiply-add and two
+ * compares. The first compare is negated: a NaN fails it and gives lo, where a plain `y < lo` would pass the NaN on to
+ * the output. */
+static void arith_sch_run_map(
+    void *storage)
+{
+    arith_map_t *m = storage;
+    float y = *m->in * m->scale + m->offset;
+
+    if (!(y >= m->lo)) {
+        y = m->lo;
+    } else if (y > m->hi) {
+        y = m->hi;
+    }
+    m->out = y;
+}
+int arithmetic_map_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    arith_map_t *m;
+    float in_min = args[ARITHMETIC_MAP_F_ARG_IN_MIN].const_float;
+    float in_max = args[ARITHMETIC_MAP_F_ARG_IN_MAX].const_float;
+    float out_min = args[ARITHMETIC_MAP_F_ARG_OUT_MIN].const_float;
+    float out_max = args[ARITHMETIC_MAP_F_ARG_OUT_MAX].const_float;
+
+    if (in_min == in_max) {
+        cf_error("Empty input range");
+        return -1;
+    }
+
+    m = rtos_malloc(sizeof(arith_map_t));
+    m->scale = (out_max - out_min) / (in_max - in_min);
+    m->offset = out_min - in_min * m->scale;
+    m->lo = out_min < out_max ? out_min : out_max;
+    m->hi = out_min < out_max ? out_max : out_min;
+
+    if (lk_register(md, name, &m->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[ARITHMETIC_MAP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &m->in) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[ARITHMETIC_MAP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_map, m);
+    return 0;
 }

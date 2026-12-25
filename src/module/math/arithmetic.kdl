@@ -77,3 +77,28 @@ module neg_f {
         doc "-in_1, from the last run; 0 before the first."
     }
 }
+
+module map_f {
+    doc "Maps a float link linearly from an input interval to an output interval and clips it to the output interval, on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the mapping."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to map. A NaN gives the lower bound of the output interval."
+    }
+    arg in_min kind=const type=float quantity="x" {
+        doc "Input value that maps to out_min. Differs from in_max, or the load stops. in_min greater than in_max is allowed."
+    }
+    arg in_max kind=const type=float quantity="x" {
+        doc "Input value that maps to out_max."
+    }
+    arg out_min kind=const type=float quantity="y" {
+        doc "Output value at in_min. out_min greater than out_max inverts the mapping."
+    }
+    arg out_max kind=const type=float quantity="y" {
+        doc "Output value at in_max."
+    }
+    output out type=float quantity="y" {
+        doc "out_min + (in - in_min) * (out_max - out_min) / (in_max - in_min), clipped to the interval between out_min and out_max, from the last run; 0 before the first."
+    }
+}
