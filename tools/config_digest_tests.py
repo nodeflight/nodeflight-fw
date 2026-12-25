@@ -68,5 +68,49 @@ class ReadLinesTest(unittest.TestCase):
         self.assertEqual(stream(b"mod a\0 b\n"), stream(b"mod a b\n"))
 
 
+class ExtTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dep = os.path.join(self.tmp.name, "dep")
+        self.ext = os.path.join(self.tmp.name, "ext")
+        os.makedirs(os.path.join(self.dep))
+        os.makedirs(os.path.join(self.ext, "nf"))
+
+    def write(self, path, text):
+        with open(path, "w") as file:
+            file.write(text)
+
+    def test_ext_file_resolves(self):
+        self.write(os.path.join(self.dep, "boot.nfll"), "a\ninc /ext/nf/main.nfll\n")
+        self.write(os.path.join(self.ext, "nf", "main.nfll"), "# c\nb\n")
+        result = cd.load(self.dep, self.ext)
+        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfll\nb\n")
+        self.assertEqual(result.outcome, cd.Complete())
+
+    def test_ext_file_missing_in_directory(self):
+        self.write(os.path.join(self.dep, "boot.nfll"), "a\ninc /ext/nf/main.nfll\nb\n")
+        result = cd.load(self.dep, self.ext)
+        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfll\nb\n")
+        self.assertEqual(result.outcome, cd.StoppedAt("/ext/nf/main.nfll"))
+
+    def test_ext_without_directory_stops_load_and_later_files(self):
+        self.write(os.path.join(self.dep, "boot.nfll"), "inc /ext/x.nfll\ninc /int/y.nfll\n")
+        self.write(os.path.join(self.dep, "y.nfll"), "y\n")
+        result = cd.load(self.dep)
+        self.assertEqual(result.stream, b"inc /ext/x.nfll\ninc /int/y.nfll\n")
+        self.assertEqual(result.outcome, cd.StoppedAt("/ext/x.nfll"))
+        self.assertEqual(cd.describe(result.outcome), "load: stopped outside a block at /ext/x.nfll, line 0")
+
+    def test_int_file_missing_is_error(self):
+        self.write(os.path.join(self.dep, "boot.nfll"), "inc /int/none.nfll\n")
+        with self.assertRaises(cd.DigestError):
+            cd.load(self.dep, self.ext)
+
+    def test_cli_prints_digest_and_outcome(self):
+        self.write(os.path.join(self.dep, "boot.nfll"), "inc /ext/x.nfll\n")
+        self.assertEqual(cd.main(["cd", "--outcome", self.dep]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

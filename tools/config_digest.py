@@ -17,7 +17,7 @@
 
 """Computes the config digest of a deployment, as the firmware does at load.
 
-    config_digest.py [--stream] <deployment directory>
+    config_digest.py [--stream] [--outcome] [--ext <directory>] <deployment directory>
 
 The digest is SHA-256 over the canonical stream of the executed lines, see
 docs/identity.md: the words of each line joined by one space and followed by
@@ -25,15 +25,22 @@ a newline, in execution order. Loading starts at /int/boot.nfll; an `inc` line
 queues a file, which loads after the files queued before it (FIFO), once the
 current file ends. Comments and blank lines are left out.
 
-`/int/<path>` is read from `<deployment directory>/<path>`; any other path,
-such as one on `/ext`, cannot be resolved and is an error. The words are split
-as `strops_split_argv()` in src/lib/strops.c does. Only `inc` lines are
-checked: the digest equals that of the device when the device loads the same
-files completely (`load: complete`).
+`/int/<path>` is read from `<deployment directory>/<path>`, and with `--ext`
+`/ext/<path>` from `<directory>/<path>`. A file below `/int` that is missing is
+an error. A file that does not resolve on `/ext`, because `--ext` is absent or
+the file is missing, ends the load as on the device: the `inc` line that
+queued it is in the stream, the file is not, and no later file loads (the
+state is "stopped at a line", line 0, at the path). The words are split as
+`strops_split_argv()` in src/lib/strops.c does. Only `inc` lines are checked:
+the digest equals that of the device when the device loads the same files.
 
-Prints the digest in hex, or with `--stream` the canonical stream itself.
-Exits with 1 and an error on stderr when a file cannot be read or loaded.
+Prints the digest in hex, with `--stream` the canonical stream itself, with
+`--outcome` the expected load outcome after the digest: `load: complete` or
+`load: stopped outside a block at <path>, line 0`. Exits with 1 and an error
+on stderr when a file cannot be read or loaded.
 """
+
+from dataclasses import dataclass
 
 import hashlib
 import os
@@ -41,6 +48,7 @@ import sys
 
 ROOT = "/int/boot.nfll"
 INT_PREFIX = "/int/"
+EXT_PREFIX = "/ext/"
 
 # Limits of src/core/config.c: bytes of a line without its newline, words of a
 # line, and files queued at a time (a ring of 16 slots, one kept free)
@@ -51,6 +59,24 @@ QUEUE_MAX = 15
 
 class DigestError(Exception):
     """A configuration the firmware would not load as this script reads it."""
+
+
+@dataclass(frozen=True)
+class Complete:
+    """Every queued file loaded."""
+
+
+@dataclass(frozen=True)
+class StoppedAt:
+    """The file at `path` could not be opened: the load stops outside a block, at line 0."""
+    path: str
+
+
+@dataclass(frozen=True)
+class Load:
+    """The stream of the executed lines and how the load ends."""
+    stream: bytes
+    outcome: Complete | StoppedAt
 
 
 def split_argv(line):
@@ -115,20 +141,29 @@ def read_lines(path):
         start = end
 
 
-def resolve(deployment, path):
-    """Maps a path of the device to a file of the deployment."""
-    if not path.startswith(INT_PREFIX):
-        raise DigestError(f"Cannot resolve {path}")
-    return os.path.join(deployment, path[len(INT_PREFIX):])
+def resolve(deployment, ext, path):
+    """Maps a path of the device to a local file; None for an `/ext` path without a mapping."""
+    if path.startswith(INT_PREFIX):
+        return os.path.join(deployment, path[len(INT_PREFIX):])
+    if path.startswith(EXT_PREFIX):
+        return None if ext is None else os.path.join(ext, path[len(EXT_PREFIX):])
+    raise DigestError(f"Cannot resolve {path}")
 
 
-def canonical_stream(deployment):
-    """Returns the canonical stream of a deployment, as bytes."""
+def load(deployment, ext=None):
+    """Loads a deployment as the device does and returns a Load.
+
+    A missing `/ext` file ends the load, like a failed f_open() in cf_load_file():
+    the `inc` line is already in the stream (identity_config_line() follows
+    cf_exec_line()), and cf_init() loads no further file.
+    """
     stream = []
     queue = [ROOT]
     while queue:
         path = queue.pop(0)
-        local = resolve(deployment, path)
+        local = resolve(deployment, ext, path)
+        if local is None or (path.startswith(EXT_PREFIX) and not os.path.isfile(local)):
+            return Load("".join(stream).encode("ascii"), StoppedAt(path))
         try:
             lines = list(read_lines(local))
         except OSError as err:
@@ -147,27 +182,51 @@ def canonical_stream(deployment):
             except DigestError as err:
                 raise DigestError(f"{path}:{number}: {err}") from err
             stream.append(" ".join(words) + "\n")
-    return "".join(stream).encode("ascii")
+    return Load("".join(stream).encode("ascii"), Complete())
+
+
+def canonical_stream(deployment, ext=None):
+    """Returns the canonical stream of a deployment, as bytes."""
+    return load(deployment, ext).stream
+
+
+def describe(outcome):
+    """Returns the text of an expected load outcome."""
+    if isinstance(outcome, StoppedAt):
+        return f"load: stopped outside a block at {outcome.path}, line 0"
+    return "load: complete"
 
 
 def main(argv):
     args = argv[1:]
     show_stream = False
-    if args and args[0] == "--stream":
-        show_stream = True
+    show_outcome = False
+    ext = None
+    while args and args[0] in ("--stream", "--outcome", "--ext"):
+        if args[0] == "--ext":
+            if len(args) < 2:
+                break
+            ext = args[1]
+            args = args[2:]
+            continue
+        show_stream = show_stream or args[0] == "--stream"
+        show_outcome = show_outcome or args[0] == "--outcome"
         args = args[1:]
     if len(args) != 1:
-        print(f"[usage error]: Expected {argv[0]} [--stream] <deployment directory>", file=sys.stderr)
+        print(f"[usage error]: Expected {argv[0]} [--stream] [--outcome] [--ext <directory>] <deployment directory>",
+              file=sys.stderr)
         return 1
     try:
-        stream = canonical_stream(args[0])
+        result = load(args[0], ext)
     except DigestError as err:
         print(f"[digest error]: {err}", file=sys.stderr)
         return 1
     if show_stream:
-        sys.stdout.write(stream.decode("ascii"))
+        sys.stdout.write(result.stream.decode("ascii"))
     else:
-        print(hashlib.sha256(stream).hexdigest())
+        print(hashlib.sha256(result.stream).hexdigest())
+    if show_outcome:
+        print(describe(result.outcome))
     return 0
 
 
