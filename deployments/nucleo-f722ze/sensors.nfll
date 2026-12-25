@@ -1,5 +1,6 @@
 # Reference of the external sensors: MPU6500 on SPI4, servos on TIM2/TIM3.
-# Not loaded by boot.nfll; `inc /int/sensors.nfll` loads it.
+# boot.nfll does not load it; /ext/nf/main.nfll on the test card does, with
+# `inc /int/sensors.nfll`.
 # Test setup: the sensor outputs drive the servos only to exercise both.
 
 begin sensors 0.1

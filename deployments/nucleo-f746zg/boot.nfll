@@ -1,4 +1,4 @@
-# Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB
+# Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB, SD card.
 
 begin boot 0.1
 
@@ -19,22 +19,21 @@ mod - nfcp ser_usb @nfcp_lock
 
 mod - usb_msc int
 
-# Setup SD card
+# SD card, mounted as /ext. SPI1 on the Arduino header, AF5. This board has
+# the Ethernet modification: SB121 open, SB122 closed (0 ohm), so D11 is PB5.
 
-#        nucleo   stm32f756zg
+#        nucleo   stm32f746zg
 # cs   = d10      pd14
 # sck  = d13      pa5
-# mosi = d11      pa7 (b05 if SB121 SB122 is swapped)
+# mosi = d11      pb5 (pa7 with SB121 closed, SB122 open: the default)
 # miso = d12      pa6
 
-#per sdcard_cs gpio_d14 pin_d14
-#per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_none dma_none
+per sdcard_cs gpio_d14 pin_d14
+per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_none dma_none
 
-#mod ext sdcard sdcard_spi sdcard_cs
+mod ext sdcard sdcard_spi sdcard_cs
 
 end boot
 
-# The boot block runs also when the configuration of the SD card fails
-
-#inc /ext/nf/main.nfll
-
+# Load external configuration
+inc /ext/nf/main.nfll

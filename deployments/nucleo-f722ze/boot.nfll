@@ -1,5 +1,6 @@
 # Test bed for host tools: log on the ST-LINK VCOM, NFCP on USB, SD card.
-# No sensors; sensors.nfll holds the external sensor setup for reference.
+# No sensors in this file: /ext/nf/main.nfll on the test card loads
+# /int/sensors.nfll.
 
 begin boot 0.1
 
@@ -29,3 +30,6 @@ per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 mod ext sdcard sdcard_spi sdcard_cs
 
 end boot
+
+# Load external configuration
+inc /ext/nf/main.nfll
