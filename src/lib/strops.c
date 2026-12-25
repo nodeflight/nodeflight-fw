@@ -19,6 +19,7 @@
 #include "lib/strops.h"
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 #include "integration/rtos.h"
 
 /* TODO: unit test */
@@ -128,41 +129,219 @@ int strops_parse_int(
     return 0;
 }
 
+/* Every binary32 value and every midpoint between two neighbours has at most 113 significant digits, the most for
+ * an odd multiple of 2^-150 near 2^-125. A word of more digits keeps 113: no rounding boundary lies strictly between
+ * the kept digits and the kept digits plus one unit in their last place, so the dropped digits only break ties. */
+#define STROPS_FLOAT_DIGITS 113
+
+/* The divisor of strops_parse_float() reaches 399 bits, 5^158 * 2^32 for 113 digits just above 2^-150, and the
+ * dividend stays below twice the divisor */
+#define STROPS_BIG_WORDS    13
+
+/* The integer helpers below are neither inlined nor unrolled: -O3 would take 4.4 KB for the parse instead of 0.9 KB on
+ * the Cortex-M7, a speed a parse at configuration load does not need */
+
+/**
+ * Multiplies an unsigned integer of STROPS_BIG_WORDS words, least significant first, by mul and adds add
+ */
+static __attribute__((noinline)) void strops_big_mul_add(
+    uint32_t *big,
+    uint32_t mul,
+    uint32_t add)
+{
+    uint64_t carry = add;
+    int32_t i;
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (i = 0; i < STROPS_BIG_WORDS; i++) {
+        carry += (uint64_t) big[i] * mul;
+        big[i] = (uint32_t) carry;
+        carry >>= 32;
+    }
+}
+
+static __attribute__((noinline)) void strops_big_shl(
+    uint32_t *big,
+    int32_t bits)
+{
+    int32_t words = bits / 32;
+    int32_t rest = bits % 32;
+    int32_t i;
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (i = STROPS_BIG_WORDS - 1; i >= 0; i--) {
+        uint32_t high = (i >= words) ? big[i - words] : 0;
+        uint32_t low = (i > words) ? big[i - words - 1] : 0;
+        big[i] = (rest == 0) ? high : ((high << rest) | (low >> (32 - rest)));
+    }
+}
+
+static __attribute__((noinline)) int32_t strops_big_bitlen(
+    const uint32_t *big)
+{
+    int32_t i;
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (i = STROPS_BIG_WORDS - 1; i >= 0; i--) {
+        if (big[i] != 0) {
+            return (i * 32) + 32 - __builtin_clz(big[i]);
+        }
+    }
+    return 0;
+}
+
+static __attribute__((noinline)) int strops_big_cmp(
+    const uint32_t *a,
+    const uint32_t *b)
+{
+    int32_t i;
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (i = STROPS_BIG_WORDS - 1; i >= 0; i--) {
+        if (a[i] != b[i]) {
+            return (a[i] < b[i]) ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Subtracts sub from big, which is not less than sub
+ */
+static __attribute__((noinline)) void strops_big_sub(
+    uint32_t *big,
+    const uint32_t *sub)
+{
+    uint64_t borrow = 0;
+    int32_t i;
+
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (i = 0; i < STROPS_BIG_WORDS; i++) {
+        uint64_t diff = (uint64_t) big[i] - sub[i] - borrow;
+        big[i] = (uint32_t) diff;
+        borrow = diff >> 63;
+    }
+}
+
 int strops_parse_float(
     const char *word,
     float *value)
 {
-    bool neg = false;
+    /* The word is num * 10^exp10 plus the dropped digits, then num / den * 2^exp2 */
+    uint32_t num[STROPS_BIG_WORDS] = {0};
+    uint32_t den[STROPS_BIG_WORDS] = {1};
+    uint32_t bits = 0;
     bool has_digits = false;
-    float res = 0.0f;
+    bool in_fraction = false;
+    bool dropped = false;
+    int32_t kept = 0;
+    int32_t exp10 = 0;
+    int32_t exp2 = 0;
+    int32_t shift;
+    int32_t i;
 
     if (*word == '-') {
         word++;
-        neg = true;
+        bits = 0x80000000u;
     }
 
-    while (*word >= '0' && *word <= '9') {
-        res = (res * 10.0f) + (*word - '0');
-        word++;
+    /* The length of a word is bounded by the line buffer, so the counters cannot overflow */
+    for (; *word != '\0'; word++) {
+        if (*word == '.' && !in_fraction) {
+            in_fraction = true;
+            continue;
+        }
+        if (*word < '0' || *word > '9') {
+            return -1;
+        }
+        uint32_t digit = (uint32_t) (*word - '0');
         has_digits = true;
-    }
-
-    if (*word == '.') {
-        word++;
-        float fact = 0.1f;
-        while (*word >= '0' && *word <= '9') {
-            res += fact * (*word - '0');
-            word++;
-            fact *= 0.1f;
-            has_digits = true;
+        if (kept == STROPS_FLOAT_DIGITS) {
+            dropped |= digit != 0;
+            if (!in_fraction) {
+                exp10++;
+            }
+            continue;
+        }
+        /* A leading zero only moves the point */
+        if (digit != 0 || kept > 0) {
+            strops_big_mul_add(num, 10, digit);
+            kept++;
+        }
+        if (in_fraction) {
+            exp10--;
         }
     }
-
-    if (!has_digits || *word != '\0') {
+    if (!has_digits) {
         return -1;
     }
 
-    *value = neg ? -res : res;
+    /* The leading digit is at 10^(exp10 + kept - 1): below 10^-46 the word rounds to zero, being below 2^-150, half
+     * the smallest subnormal; from 10^39 it exceeds 2^128 and overflows */
+    if (kept > 0 && exp10 + kept > -46) {
+        if (exp10 + kept > 39) {
+            return -1;
+        }
+        for (; exp10 > 0; exp10--) {
+            strops_big_mul_add(num, 10, 0);
+        }
+        for (; exp10 < 0; exp10++) {
+            strops_big_mul_add(den, 5, 0);
+            exp2--;
+        }
+
+        /* Scales num / den into [2^24, 2^25), the 24 bits of a significand and a rounding bit. The scale stops at
+         * 2^-150, where the rounding bit is that of the subnormals. den gets the 24 shifts of the division below. */
+        shift = 24 - (strops_big_bitlen(num) - strops_big_bitlen(den));
+        if (shift > exp2 + 150) {
+            shift = exp2 + 150;
+        }
+        if (shift >= 0) {
+            strops_big_shl(num, shift);
+            strops_big_shl(den, 24);
+        } else {
+            strops_big_shl(den, 24 - shift);
+        }
+        /* The bit lengths leave the quotient below 2^25, and above 2^23 before the clamp */
+        if (shift < exp2 + 150 && strops_big_cmp(num, den) < 0) {
+            strops_big_shl(num, 1);
+            shift++;
+        }
+
+        uint32_t quot = 0;
+        for (i = 0; i < 25; i++) {
+            quot <<= 1;
+            if (strops_big_cmp(num, den) >= 0) {
+                strops_big_sub(num, den);
+                quot |= 1;
+            }
+            strops_big_shl(num, 1);
+        }
+
+        /* Round half to even; a remainder or a dropped nonzero digit puts the word above the half */
+        uint32_t mant = quot >> 1;
+        if ((quot & 1) != 0 && (dropped || strops_big_bitlen(num) > 0 || (mant & 1) != 0)) {
+            mant++;
+        }
+        /* A carry of mant into bit 24 or from subnormal into bit 23 steps the exponent field */
+        mant += (uint32_t) (exp2 - shift + 150) << 23;
+        if (mant >= 0x7f800000u) {
+            return -1;
+        }
+        bits |= mant;
+    }
+
+    memcpy(value, &bits, sizeof(bits));
     return 0;
 }
 

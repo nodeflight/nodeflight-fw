@@ -42,9 +42,11 @@ int strops_parse_int(
     int32_t *value);
 
 /**
- * Parses a decimal number with an optional fraction, such as -1.25
+ * Parses a decimal number with an optional fraction, such as -1.25, .5 or 3., to the nearest float, ties to even
  *
- * @return 0, or -1 for a word that is not a number
+ * Digits only, no exponent and no '+'. "-0" gives -0.0f. value is written only on success.
+ *
+ * @return 0, or -1 for a word that is not a number or that rounds beyond FLT_MAX
  */
 int strops_parse_float(
     const char *word,

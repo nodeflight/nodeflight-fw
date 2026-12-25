@@ -158,7 +158,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Unknown peripheral <p>` | `per`: no peripheral `<p>` on this chip                                        |
 | `Bad resource <r>`       | `per`: resource `<r>` cannot fill its slot of the peripheral                   |
 | `Bad int <word>`         | Not a decimal integer in the range of `int32_t`                                |
-| `Bad float <word>`       | Not a decimal number                                                           |
+| `Bad float <word>`       | Not a decimal number, or beyond the range of `float`                           |
 | `Bad bool <word>`        | Neither `true` nor `false`                                                     |
 | `Prio <n>, 0<=x<8`       | `sch`: priority out of range                                                   |
 | `Dup sch <name>`         | `sch`: schedule `<name>` defined before                                        |
@@ -223,6 +223,8 @@ A `var` line defines a parameter: a named value that modules read like a link, a
 | `bool`  | `true` or `false`           | None                                     |
 
 `<name>` is 1 to 64 bytes of printable ASCII (0x21 to 0x7e): no space, also not in quotes. `<value>` is the initial value. Without `<min> <max>` the range is the limits of the type.
+
+A decimal number is an optional `-`, digits and an optional `.` followed by digits, at least one digit in all: `-1.25`, `.5` and `3.` are numbers, `1e3` and `+1` are not. A `float` word, here and in a `mod` line, takes the nearest `float` (IEEE 754 binary32) value, ties to even, from any number of digits; `-0` gives -0.0. A number that rounds beyond the largest `float`, about 3.4e38, is rejected.
 
 A module argument of type link takes `@<name>` in place of a link name. The module receives a pointer to the value at initialization and reads every later write through it. The parameter type equals the argument type.
 
