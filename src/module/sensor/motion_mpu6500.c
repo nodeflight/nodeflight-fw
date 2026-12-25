@@ -41,6 +41,14 @@
 /* mpu6500 configuration */
 #define MPU6500_SAMPLE_RATE          8000
 
+/*
+ * Output scales of the configured ranges, by full scale over the 16-bit range. The datasheet gives the accelerometer
+ * sensitivity in LSB/g (4096 LSB/g at ±8 g, PS-MPU-6500A-01 rev 1.1, p. 10) without a value of g: standard gravity.
+ */
+#define MPU6500_STANDARD_GRAVITY     9.80665f
+#define MPU6500_ACCEL_SCALE          (8.0f * MPU6500_STANDARD_GRAVITY / 32768.0f)
+#define MPU6500_GYRO_SCALE           (2000.0f * (float) M_PI / (32768.0f * 180.0f))
+
 #define MPU6500_NOTIFY_INT           0x00000001
 #define MPU6500_NOTIFY_TIMEOUT       pdMS_TO_TICKS(2)
 
@@ -110,9 +118,7 @@ int motion_mpu6500_init(
         return -1;
     }
 
-    RTOS_TASK_MODULE(MPU6500, name, &mpu->task, mpu6500_task, mpu);
-
-    /* Configure interrupt pin after task is started, to reduce risk of early interrupt triggers */
+    /* Before the task, so a busy interrupt line fails the init without a task left behind */
     status = mpu->pin_int->configure(mpu->pin_int, &(const if_gpio_cf_t) {
         .mode = GPIO_MODE_IN_EDGE,
         .u.in_edge = {
@@ -125,6 +131,8 @@ int motion_mpu6500_init(
     if (status != 0) {
         return -1;
     }
+
+    RTOS_TASK_MODULE(MPU6500, name, &mpu->task, mpu6500_task, mpu);
     return 0;
 }
 
@@ -132,7 +140,10 @@ static void mpu6500_wakeup(
     void *storage)
 {
     mpu6500_t *mpu = storage;
-    rtos_task_notify_from_isr(mpu->task, RTOS_NOTIFY_EVENT, MPU6500_NOTIFY_INT);
+    /* An edge before the task exists carries no data to read: the startup of the task resets the device */
+    if (mpu->task != NULL) {
+        rtos_task_notify_from_isr(mpu->task, RTOS_NOTIFY_EVENT, MPU6500_NOTIFY_INT);
+    }
 }
 
 static void mpu6500_write_reg(
@@ -261,17 +272,17 @@ void mpu6500_task(
 
         /* Accel X */
         tmp_i16 = ((int16_t) rx_buf[1]) << 8 | rx_buf[2];
-        tmp_f = tmp_i16 * (float) (8.0f / 32768.0f);
+        tmp_f = tmp_i16 * MPU6500_ACCEL_SCALE;
         mpu->out_acc[0] = tmp_f;
 
         /* Accel Y */
         tmp_i16 = ((int16_t) rx_buf[3]) << 8 | rx_buf[4];
-        tmp_f = tmp_i16 * (float) (8.0f / 32768.0f);
+        tmp_f = tmp_i16 * MPU6500_ACCEL_SCALE;
         mpu->out_acc[1] = tmp_f;
 
         /* Accel Z */
         tmp_i16 = ((int16_t) rx_buf[5]) << 8 | rx_buf[6];
-        tmp_f = tmp_i16 * (float) (8.0f / 32768.0f);
+        tmp_f = tmp_i16 * MPU6500_ACCEL_SCALE;
         mpu->out_acc[2] = tmp_f;
 
         /* Temperature */
@@ -282,17 +293,17 @@ void mpu6500_task(
 
         /* Gyro X */
         tmp_i16 = ((int16_t) rx_buf[9]) << 8 | rx_buf[10];
-        tmp_f = tmp_i16 * (float) (2000.0f * (float) M_PI / (32768.0f * 180.0f));
+        tmp_f = tmp_i16 * MPU6500_GYRO_SCALE;
         mpu->out_gyro[0] = tmp_f;
 
         /* Gyro Y */
         tmp_i16 = ((int16_t) rx_buf[11]) << 8 | rx_buf[12];
-        tmp_f = tmp_i16 * (float) (2000.0f * (float) M_PI / (32768.0f * 180.0f));
+        tmp_f = tmp_i16 * MPU6500_GYRO_SCALE;
         mpu->out_gyro[1] = tmp_f;
 
         /* Gyro Z */
         tmp_i16 = ((int16_t) rx_buf[13]) << 8 | rx_buf[14];
-        tmp_f = tmp_i16 * (float) (2000.0f * (float) M_PI / (32768.0f * 180.0f));
+        tmp_f = tmp_i16 * MPU6500_GYRO_SCALE;
         mpu->out_gyro[2] = tmp_f;
 
         sc_trigger(mpu->sched);

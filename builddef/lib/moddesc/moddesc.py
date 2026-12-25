@@ -64,7 +64,7 @@ QUANTITIES = {
     "time": "s",
     "temperature": "°C",
     "angle": "rad",
-    "acceleration": "g",
+    "acceleration": "m/s²",
 }
 
 PERIPHERAL_TYPES = ("any", "gpio", "serial", "pwm", "spi")

@@ -2,7 +2,7 @@
 nodeflight-modules version=1
 
 module motion_mpu6500 {
-    doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g."
+    doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g, g standard gravity: ±78.45 m/s²."
     arg spi kind=peripheral type=spi {
         doc "SPI bus of the sensor: 1 MHz while it starts, then up to 20 MHz."
     }
@@ -25,13 +25,13 @@ module motion_mpu6500 {
         doc "Angular rate about the z axis of the sensor."
     }
     output accel_x type=float quantity="acceleration" {
-        doc "Acceleration along the x axis of the sensor, gravity included."
+        doc "Acceleration along the x axis of the sensor in m/s², gravity included."
     }
     output accel_y type=float quantity="acceleration" {
-        doc "Acceleration along the y axis of the sensor, gravity included."
+        doc "Acceleration along the y axis of the sensor in m/s², gravity included."
     }
     output accel_z type=float quantity="acceleration" {
-        doc "Acceleration along the z axis of the sensor, gravity included."
+        doc "Acceleration along the z axis of the sensor in m/s², gravity included."
     }
     output temperature type=float quantity="temperature" min=-40.0 max=85.0 {
         doc "Die temperature in °C, a few degrees above the ambient temperature. Operating range -40 °C to 85 °C."

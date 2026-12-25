@@ -127,7 +127,7 @@ the unit of the value in the firmware.
 | `time`         | s                                  | `int_f`, frequencies     |
 | `temperature`  | °C                                 | `motion_mpu6500`         |
 | `angle`        | rad                                | `motion_mpu6500`         |
-| `acceleration` | g, standard gravity, 9.80665 m/s²  | `motion_mpu6500`         |
+| `acceleration` | m/s²                               | `motion_mpu6500`         |
 
 Entries are added when the first module needs them. The quantities are
 independent names: `acceleration` is not derived from `time`.
