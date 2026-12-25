@@ -127,8 +127,8 @@ int uart_configure(
     }
 #endif
 
-    bool tx_en = rscs[UART_ARG_PIN_TX].decl->ref != GPIO_ID_NONE;
-    bool rx_en = rscs[UART_ARG_PIN_RX].decl->ref != GPIO_ID_NONE;
+    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
+    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]);
 
     LL_USART_Init(if_uart->def.reg, &(LL_USART_InitTypeDef) {
         .BaudRate = config->baudrate,
@@ -148,7 +148,7 @@ int uart_configure(
 
     /* TX */
     if (tx_en) {
-        if_uart->tx_dma = dma_get(rscs[UART_ARG_DMA_TX].decl->ref);
+        if_uart->tx_dma = dma_get(&rscs[UART_ARG_DMA_TX]);
         if_uart->tx_buf = rtos_malloc(config->tx_buf_size);
         if_uart->tx_buf_size = config->tx_buf_size;
         if_uart->tx_buf_head = 0;
@@ -175,7 +175,7 @@ int uart_configure(
                 .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
                 .MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_BYTE,
                 .NbData = 0,
-                .Channel = rscs[UART_ARG_DMA_TX].inst->attr << DMA_SxCR_CHSEL_Pos,
+                .Channel = rscs[UART_ARG_DMA_TX].opt->attr << DMA_SxCR_CHSEL_Pos,
                 .Priority = LL_DMA_PRIORITY_MEDIUM,
                 .FIFOMode = LL_DMA_FIFOMODE_ENABLE,
                 .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
@@ -199,7 +199,7 @@ int uart_configure(
 
     /* RX */
     if (rx_en) {
-        if_uart->rx_dma = dma_get(rscs[UART_ARG_DMA_RX].decl->ref);
+        if_uart->rx_dma = dma_get(&rscs[UART_ARG_DMA_RX]);
         if_uart->rx_buf = rtos_malloc(config->rx_buf_size);
         if_uart->rx_buf_size = config->rx_buf_size;
         if_uart->rx_buf_head = 0;

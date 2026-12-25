@@ -69,9 +69,13 @@ FAMILY = """
 nodeflight-hardware version=1
 
 family fam memory=host {
-    pin ports="abc" ref=GPIO_ID include="res/gpio.h"
-    dma controllers=2 streams=4 ref=DMA_ID include="res/dma.h"
-    gpio ports="ab"
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" "c" members=16
+    }
+    dma name="dma_{unit}_{member}" {
+        units "1" "2" members=4
+    }
+    gpio
     uart uart2 USART2 1 {
         pin_tx pin_none
         dma_tx dma_none
@@ -107,8 +111,12 @@ VARIANTS = """
 nodeflight-hardware version=1
 
 family fam memory=host {
-    pin ports="ab" ref=GPIO_ID include="res/gpio.h"
-    dma controllers=1 streams=8 ref=DMA_ID include="res/dma.h"
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" members=16
+    }
+    dma name="dma_{unit}_{member}" {
+        units "1" members=8
+    }
     uart uart4 UART4 3 variant=x {
         pin_tx pin_a00 af=8
         dma_tx dma_1_4 channel=4
@@ -153,12 +161,78 @@ class Valid(unittest.TestCase):
         self.assertEqual(names[-1], "pin_none")
         self.assertEqual(len(names), 4 + 1 + 32 + 1)
         none = next(r for r in hw.resources if r.name == "pin_none")
-        self.assertEqual((none.c_type, none.c_count, none.ref), ("RS_TYPE_PIN", "RS_COUNT_INF", "GPIO_ID_NONE"))
+        self.assertEqual((none.c_type, none.c_count, none.c_place), ("RS_TYPE_PIN", "RS_COUNT_INF", ".num = RS_NUM_NONE"))
         a07 = next(r for r in hw.resources if r.name == "pin_a07")
-        self.assertEqual((a07.c_count, a07.ref), ("1", "GPIO_ID(a07)"))
+        self.assertEqual((a07.c_count, a07.c_place), ("1", ".num = 7, .unit = 0, .member = 7"))
+        b15 = next(r for r in hw.resources if r.name == "pin_b15")
+        self.assertEqual((b15.num, b15.place), (16 + 15, (1, 15)))
         d13 = next(r for r in hw.resources if r.name == "dma_1_3")
-        self.assertEqual(d13.ref, "DMA_ID(1, 3)")
-        self.assertEqual(hw.includes, ["res/dma.h", "res/gpio.h"])
+        self.assertEqual((d13.c_count, d13.num, d13.place), ("1", 3, (0, 3)))
+        self.assertEqual(next(r for r in hw.resources if r.name == "dma_none").c_place, ".num = RS_NUM_NONE")
+
+    def test_numbers(self):
+        # A port or controller that the chip leaves out keeps its numbers: the position in the family counts
+        hw = hardware(FAMILY + CHIPS.replace("with pin a b c", "with pin c a").replace("with gpio a b", "with gpio a"),
+                      "big")
+        nums = {r.name: r.num for r in hw.resources}
+        self.assertEqual((nums["pin_a00"], nums["pin_c00"], nums["pin_c15"]), (0, 32, 47))
+        self.assertNotIn("pin_b00", nums)
+        self.assertEqual((nums["dma_1_0"], nums["dma_2_0"], nums["dma_2_3"]), (0, 4, 7))
+
+    def test_units_of_other_sizes(self):
+        # nRF52840-like: P0.00 to P0.31 and P1.00 to P1.15, units of 32 and 16 pins
+        text = """
+            nodeflight-hardware version=1
+            family nrf memory=host {
+                pin name="pin_{unit}_{member:02}" {
+                    units "0" members=32
+                    units "1" members=16
+                }
+                gpio
+            }
+            chip qfn73 family=nrf {
+                with pin 0 1
+                with gpio 0 1
+            }
+            chip qfn48 family=nrf {
+                with pin "1"
+                with gpio "1"
+            }
+        """
+        hw = hardware(text, "qfn73")
+        places = {r.name: (r.num, r.place) for r in hw.resources}
+        self.assertEqual(places["pin_0_00"], (0, (0, 0)))
+        self.assertEqual(places["pin_0_31"], (31, (0, 31)))
+        self.assertEqual(places["pin_1_00"], (32, (1, 0)))
+        self.assertEqual(places["pin_1_15"], (47, (1, 15)))
+        self.assertEqual(len(hw.resources), 32 + 16 + 1)
+        self.assertEqual((tags(hw)[0], tags(hw)[31], tags(hw)[-1]), ("gpio_0_00", "gpio_0_31", "gpio_1_15"))
+        # The numbers of a unit are those of the family on every chip
+        hw = hardware(text, "qfn48")
+        self.assertEqual([(r.name, r.num) for r in hw.resources][::16], [("pin_1_00", 32), ("pin_none", hwdesc.NUM_NONE)])
+        self.assertEqual(len(tags(hw)), 16)
+
+    def test_single_unit(self):
+        # RP2040-like: GPIO0 to GPIO29, one bank without a unit name
+        text = """
+            nodeflight-hardware version=1
+            family rp memory=host {
+                pin name="pin_{member:02}" {
+                    units "" members=30
+                }
+                gpio
+            }
+            chip rp2040 family=rp {
+                with pin ""
+                with gpio ""
+            }
+        """
+        hw = hardware(text, "rp2040")
+        places = {r.name: (r.num, r.place) for r in hw.resources}
+        self.assertEqual((places["pin_00"], places["pin_29"]), ((0, (0, 0)), (29, (0, 29))))
+        self.assertEqual(sorted(places)[-1], "pin_none")
+        self.assertEqual(len(places), 31)
+        self.assertEqual((tags(hw)[0], tags(hw)[-1]), ("gpio_00", "gpio_29"))
 
     def test_instances(self):
         hw = hardware(FAMILY + CHIPS, "big")
@@ -188,7 +262,7 @@ class Valid(unittest.TestCase):
             }
         """
         hw = hardware(text, "host")
-        self.assertEqual((hw.resources, tags(hw), hw.includes), ([], ["usb_vcp"], []))
+        self.assertEqual((hw.resources, tags(hw)), ([], ["usb_vcp"]))
 
     def test_repeated_option(self):
         # An exact repeat is kept: the CAP class lists it
@@ -265,14 +339,44 @@ class Rejected(unittest.TestCase):
             (doc.replace("usb_vcp usb_vcp\n}", "usb_vcp gpio_a01\n}"), "Duplicate tag gpio_a01"),
             (doc.replace("uart uart1 USART1 0", "uart uart1 USART1 0.5"), "Invalid storage argument 0.5"),
             (doc.replace("usb_vcp usb_vcp\n}", "spi spi1\n}"), "Unknown peripheral type spi"),
-            (doc.replace('gpio ports="ab"', 'gpio ports="ad"'), "Unknown port d in pin group"),
-            (doc.replace('gpio ports="ab"', 'uart ports="ab"'), "Invalid pin group of uart"),
-            (doc.replace('    gpio ports="ab"\n',
-                         '    gpio ports="ab"\n    gpio gpio_x {\n        pin pin_a00\n    }\n'),
+            (doc.replace('    gpio\n', '    gpio ports="ab"\n'), "Unknown property ports of gpio"),
+            (doc.replace('    gpio\n', '    uart\n'), "Invalid pin group of uart"),
+            (doc.replace('    gpio\n', '    gpio\n    gpio gpio_x {\n        pin pin_a00\n    }\n'),
              "Invalid instance of gpio, type has a pin group"),
-            (doc.replace('    dma controllers=2',
-                         '    dma controllers=2 streams=4 ref=DMA_ID include="x"\n    dma controllers=2'),
+            (doc.replace('    dma name=', '    dma name="dma_{unit}_{member}" {\n        units "1" members=4\n    }\n'
+                                         '    dma name='),
              "Duplicate dma node"),
+            (doc.replace('pin name="pin_{unit}{member:02}"', 'pin name="pin_{unit}{member:02}" ref=GPIO_ID'),
+             "Unknown property ref of pin"),
+            (doc.replace('pin name="pin_{unit}{member:02}" {', 'pin ports="abc" {'), "Unknown property ports of pin"),
+            (doc.replace('pin name="pin_{unit}{member:02}"', 'pin'), "Missing property name of pin"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "c" members=21845'),
+             "Invalid units of pin, 65535 members, expected fewer than 65535"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "c" members=65535'),
+             "Invalid members 65535, expected 1 to 65534"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "c" members=0'),
+             "Invalid members 0, expected 1 to 65534"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "c"'), "Missing property members of units"),
+            (doc.replace('units "a" "b" "c" members=16', 'units members=16'), "Missing unit names after units"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "a" members=16'), "Duplicate unit a of pin"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" members=16\n        units "b" members=8'),
+             "Duplicate unit b of pin"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "b" "cd" members=16'), "Invalid unit 'cd' of pin"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "B" "c" members=16'), "Invalid unit 'B' of pin"),
+            (doc.replace('units "a" "b" "c" members=16', 'units "a" "" "c" members=16'),
+             'Invalid unit "" of pin, expected a letter or a digit: name has {unit}'),
+            (doc.replace('units "a" "b" "c" members=16', 'port "a" members=16'),
+             "Unknown node port in pin, expected units"),
+            (doc.replace('        units "a" "b" "c" members=16\n', ''), "Missing units of pin"),
+            (doc.replace('"pin_{unit}{member:02}"', '"pin_{member:02}"'),
+             'Invalid units of pin, expected one unit "": name has no {unit}'),
+            (doc.replace('"dma_{unit}_{member}"', '"pin_{unit}_{member}"'), "Invalid name 'pin_{unit}_{member}' of dma"),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{unit}1{member}"'), "Invalid name 'dma_{unit}1{member}' of dma"),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{unit}__{member}"'), "Invalid name 'dma_{unit}__{member}'"),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{member}_{unit}"'), "Invalid name 'dma_{member}_{unit}'"),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{unit}_{member:2}"'), "Invalid name 'dma_{unit}_{member:2}'"),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{unit}\'{member}"'), "Invalid name \"dma_{unit}'{member}\""),
+            (doc.replace('"dma_{unit}_{member}"', '"dma_{unit} {member}"'), "Invalid name 'dma_{unit} {member}'"),
             (doc.replace("family fam memory=host {", "family fam memory=host {\n    usb_vcp usb_vcp2\n"),
              "Invalid order of pin, expected pin and dma before the instances"),
             (doc.replace("chip small family=fam", "chip small family=other"), "Unknown family other"),
@@ -289,11 +393,13 @@ class Rejected(unittest.TestCase):
             (doc.replace("with uart uart1 uart2", "with uart uart1 uart2 uart1"), "Duplicate instance uart1 in chip"),
             (doc.replace("with pin a b c", "with pin a b"), "Unknown resource pin_c01 of uart1 on chip big"),
             (doc.replace("with dma 1 2", "with dma 1"), "Unknown resource dma_2_0 of uart1 on chip big"),
-            (doc.replace("with dma 1 2", "with dma 1 3"), "Unknown DMA controller 3"),
-            (doc.replace("with pin a b c", "with pin a b d"), "Unknown port d"),
-            (doc.replace("with pin a b c", "with pin a b b"), "Duplicate b in with pin"),
-            (doc.replace("with gpio a b", "with gpio a c"), "Unknown port c of pin group gpio"),
-            (doc.replace("with pin a b c", "with pin a c"), "Unknown port b of pin group gpio on chip"),
+            (doc.replace("with dma 1 2", "with dma 1 3"), "Unknown unit 3 of dma, expected one of 1, 2"),
+            (doc.replace("with pin a b c", "with pin a b d"), "Unknown unit 'd' of pin, expected one of a, b, c"),
+            (doc.replace("with pin a b c", "with pin a b b"), "Duplicate unit b in with pin"),
+            (doc.replace("with pin a b c", "with pin a b\n    with pin b"), "Duplicate unit b in with pin"),
+            (doc.replace("with gpio a b", "with gpio a d"), "Unknown unit 'd' of pin group gpio"),
+            (doc.replace("with gpio a b", "with gpio a b a"), "Duplicate unit a in with gpio"),
+            (doc.replace("with pin a b c", "with pin a c"), "Unknown unit b of pin group gpio on chip"),
             (doc.replace("with gpio a b", "with gpio a b\n    sram x"), "Unknown node sram in chip"),
             (doc.replace("with usb_vcp usb_vcp", "with spi spi1"), "Unknown peripheral type spi"),
         ])
@@ -345,9 +451,9 @@ class Units(unittest.TestCase):
     def test_invalid_unit(self):
         cases = [
             (VARIANTS.replace("uart uart1 USART1 0 {", "uart uart1 USART1 {"),
-             "t.kdl:16: Missing unit of uart1, expected integer >= 0 as storage argument 2"),
+             "t.kdl:20: Missing unit of uart1, expected integer >= 0 as storage argument 2"),
             (VARIANTS.replace("uart uart4 UART4 3 variant=y {", "uart uart4 UART4 UNIT variant=y {"),
-             "t.kdl:11: Invalid unit 'UNIT' of uart4, expected integer >= 0 as storage argument 2"),
+             "t.kdl:15: Invalid unit 'UNIT' of uart4, expected integer >= 0 as storage argument 2"),
         ]
         for text, message in cases:
             with self.subTest(message=message):
@@ -376,11 +482,13 @@ class Generate(unittest.TestCase):
 
     def test_resource_index(self):
         source, header = hwdesc.generate_resource_index("t.kdl, chip small", hardware(FAMILY + CHIPS, "small"))
-        self.assertIn('#include "res/dma.h"\n#include "res/gpio.h"\n', source)
-        self.assertIn('    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, '
-                      '.ref = DMA_ID(1, 0) },\n', source)
+        self.assertIn('#include "resource_index.h"\n\nconst rs_decl_t resource_index[] = {\n', source)
+        self.assertIn('    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },\n',
+                      source)
+        self.assertIn('    { .name = "pin_b15", .type = RS_TYPE_PIN, .count_avail = 1, .num = 31, .unit = 1, .member = 15 },\n',
+                      source)
         self.assertIn('    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, '
-                      ".ref = GPIO_ID_NONE },\n};", source)
+                      ".num = RS_NUM_NONE },\n};", source)
         self.assertIn("const int resource_index_count = 38;", source)
         self.assertIn("extern const rs_decl_t resource_index[];", header)
 
@@ -489,7 +597,7 @@ class Memory(unittest.TestCase):
         text = FAMILY + CHIPS
         with self.assertRaises(hwdesc.HwdescError) as ctx:
             hwdesc.generate("t.kdl", "big", types(), textwrap.dedent(text), True)
-        self.assertEqual(str(ctx.exception), "[hwdesc error]: t.kdl:28: Missing memory map of chip big: "
+        self.assertEqual(str(ctx.exception), "[hwdesc error]: t.kdl:32: Missing memory map of chip big: "
                                              "family has memory=host, the target links it to flash")
 
     def test_rejected(self):

@@ -70,7 +70,7 @@ int usb_port_init(
     for (i = 0; i < USB_PORT_NUM_PINS; i++) {
         const if_rs_t pin = {
             .decl = rs_get_by_tag(usb_port_pins[i].tag),
-            .inst = &usb_port_pins[i]
+            .opt = &usb_port_pins[i]
         };
         if (pin.decl == NULL || !rs_allocate(pin.decl)) {
             return -1;

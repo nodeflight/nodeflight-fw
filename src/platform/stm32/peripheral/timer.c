@@ -115,15 +115,15 @@ int timer_configure(
 
     if_pwm->update_values_cb = config->update_values_cb;
     if_pwm->storage = config->storage;
-    if_pwm->dma = dma_get(rscs[TIMER_ARG_DMA].decl->ref);
+    if_pwm->dma = dma_get(&rscs[TIMER_ARG_DMA]);
 
     /* No DMA is only allowed for software controlled pulse width */
     if (config->pulses_count != 1 && if_pwm->dma == NULL) {
         return -1;
     }
 
-    if (rscs[TIMER_ARG_PIN].decl->ref != GPIO_ID_NONE) {
-        bool chxn = (rscs[TIMER_ARG_PIN].inst->attr & 0x0100) != 0;
+    if (!if_rs_is_none(&rscs[TIMER_ARG_PIN])) {
+        bool chxn = (rscs[TIMER_ARG_PIN].opt->attr & 0x0100) != 0;
 
         uint32_t channel = chxn ? if_pwm->def.channel_n : if_pwm->def.channel;
 
@@ -141,7 +141,7 @@ int timer_configure(
         gpio_configure_alternative(&rscs[TIMER_ARG_PIN], LL_GPIO_PULL_NO);
     }
 
-    if (if_pwm->dma != NULL && rscs[TIMER_ARG_PIN].decl->ref != GPIO_ID_NONE) {
+    if (if_pwm->dma != NULL && !if_rs_is_none(&rscs[TIMER_ARG_PIN])) {
         /* DMA is used */
 
         LL_DMA_Init(if_pwm->dma->reg, if_pwm->dma->stream, &(LL_DMA_InitTypeDef) {
@@ -154,7 +154,7 @@ int timer_configure(
             .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_WORD,
             .MemoryOrM2MDstDataSize = LL_DMA_PDATAALIGN_WORD,
             .NbData = if_pwm->pulses_count,
-            .Channel = rscs[TIMER_ARG_DMA].inst->attr << DMA_SxCR_CHSEL_Pos,
+            .Channel = rscs[TIMER_ARG_DMA].opt->attr << DMA_SxCR_CHSEL_Pos,
             .Priority = LL_DMA_PRIORITY_HIGH,
             .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
             .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,

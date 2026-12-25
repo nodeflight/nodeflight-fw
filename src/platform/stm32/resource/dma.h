@@ -19,11 +19,9 @@
 #pragma once
 
 #include "platform/stm32/resource/dma.h"
+#include "core/interface.h"
 
 #include "stm32.h"
-
-#define DMA_ID(_DMA, _STREAM) (((_DMA) -1) << 3 | (_STREAM))
-#define DMA_ID_NONE 0xffffffff
 
 typedef struct dma_stream_def_s dma_stream_def_t;
 
@@ -41,8 +39,11 @@ struct dma_stream_def_s {
     uint8_t flag_bit;
 };
 
+/**
+ * Returns the stream of the DMA resource of a slot; NULL for dma_none
+ */
 const dma_stream_def_t *dma_get(
-    uint32_t id);
+    const if_rs_t *rs);
 
 void dma_enable_irq(
     const dma_stream_def_t *def,

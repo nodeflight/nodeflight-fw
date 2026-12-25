@@ -6,7 +6,9 @@ nodeflight-hardware version=1
 // memory=host: the program is a process, placed by the linker of the host.
 family native memory=host {
     // Resources pin_a00 .. pin_a15, and pin_none
-    pin ports="a" ref=HOST_PIN_ID include="platform/native/host_pin.h"
+    pin name="pin_{unit}{member:02}" {
+        units "a" members=16
+    }
 
     host_stdio host_stdio
     host_pins host_pins {

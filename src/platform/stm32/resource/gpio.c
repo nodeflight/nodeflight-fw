@@ -59,25 +59,47 @@ static GPIO_TypeDef *const gpio_ports[] = {
 #endif
 };
 
+bool gpio_get_pin(
+    const if_rs_t *rs,
+    GPIO_TypeDef **port,
+    uint16_t *mask)
+{
+    uint8_t unit;
+    uint16_t member;
+    if (!if_rs_get_place(rs, &unit, &member)) {
+        return false;
+    }
+    /* The unit of a pin is the position of its port in the family, port a 0 */
+    *port = gpio_ports[unit];
+    *mask = 1 << member;
+    return true;
+}
+
 void gpio_configure_alternative(
     const if_rs_t *rs,
     uint32_t pull)
 {
-    LL_GPIO_Init(gpio_ports[(rs->decl->ref & 0x0000ff00) >> 8], &(LL_GPIO_InitTypeDef) {
-        .Pin = 1 << (rs->decl->ref & 0x000000ff),
+    GPIO_TypeDef *port;
+    uint16_t mask;
+    if (!gpio_get_pin(rs, &port, &mask)) {
+        return;
+    }
+    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
+        .Pin = mask,
         .Mode = LL_GPIO_MODE_ALTERNATE,
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
         .Pull = pull,
-        .Alternate = rs->inst->attr & 0x0f
+        .Alternate = rs->opt->attr & 0x0f
     });
 }
 
 void gpio_configure_out(
-    uint32_t id)
+    GPIO_TypeDef *port,
+    uint16_t mask)
 {
-    LL_GPIO_Init(gpio_ports[(id & 0x0000ff00) >> 8], &(LL_GPIO_InitTypeDef) {
-        .Pin = 1 << (id & 0x000000ff),
+    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
+        .Pin = mask,
         .Mode = LL_GPIO_MODE_OUTPUT,
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
@@ -87,10 +109,11 @@ void gpio_configure_out(
 }
 
 void gpio_configure_in(
-    uint32_t id)
+    GPIO_TypeDef *port,
+    uint16_t mask)
 {
-    LL_GPIO_Init(gpio_ports[(id & 0x0000ff00) >> 8], &(LL_GPIO_InitTypeDef) {
-        .Pin = 1 << (id & 0x000000ff),
+    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
+        .Pin = mask,
         .Mode = LL_GPIO_MODE_INPUT,
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
@@ -100,20 +123,20 @@ void gpio_configure_in(
 }
 
 void gpio_set_value(
-    uint32_t id,
+    GPIO_TypeDef *port,
+    uint16_t mask,
     bool value)
 {
-    uint32_t pin_mask = 1 << (id & 0x000000ff);
-    GPIO_TypeDef *reg = gpio_ports[(id & 0x0000ff00) >> 8];
     if (value) {
-        LL_GPIO_SetOutputPin(reg, pin_mask);
+        LL_GPIO_SetOutputPin(port, mask);
     } else {
-        LL_GPIO_ResetOutputPin(reg, pin_mask);
+        LL_GPIO_ResetOutputPin(port, mask);
     }
 }
 
 bool gpio_get_value(
-    uint32_t id)
+    GPIO_TypeDef *port,
+    uint16_t mask)
 {
-    return 0 != (LL_GPIO_ReadInputPort(gpio_ports[(id & 0x0000ff00) >> 8]) & (1 << (id & 0x000000ff)));
+    return 0 != (LL_GPIO_ReadInputPort(port) & mask);
 }

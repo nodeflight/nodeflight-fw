@@ -124,17 +124,25 @@ All lookups are linear scans that compare names with `strops_cmp`.
 
 A resource is a hardware item that interfaces claim: a pin or a DMA stream.
 `count_avail` is the number of claims allowed, `RS_COUNT_INF` for no limit
-(`pin_none`, `dma_none`). `ref` is a platform-specific value, such as a pin
-id. `type` is the kind, `RS_TYPE_PIN` or `RS_TYPE_DMA`, which the CAP class
+(`pin_none`, `dma_none`). `num` is the number of the resource in its
+kind, a `uint16_t`, `RS_NUM_NONE` for `pin_none` and `dma_none`. `unit` and
+`member` are its place: the position of its unit (port, DMA controller) in
+the family and its position in the unit. A driver takes them from
+`rs_get_place()`, through `if_rs_get_place()` of a slot, and does not
+decode `num`. `type` is the kind, `RS_TYPE_PIN` or `RS_TYPE_DMA`, which the CAP class
 reports; the core does not read it otherwise. The hardware description
-declares the resources of a family by kind, and a chip selects its ports
-and controllers:
+declares the resources of a family by kind, unit by unit, and a chip
+selects its units:
 
 ```kdl
 // src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
 family stm32f7xx {
-    pin ports="abcdefghijk" ref=GPIO_ID include="platform/stm32/resource/gpio.h"
-    dma controllers=2 streams=8 ref=DMA_ID include="platform/stm32/resource/dma.h"
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" members=16
+    }
+    dma name="dma_{unit}_{member}" {
+        units "1" "2" members=8
+    }
     ...
 }
 chip stm32f722xe family=stm32f7xx {
@@ -147,9 +155,9 @@ chip stm32f722xe family=stm32f7xx {
 ```c
 /* resource_index.c, generated, trimmed */
 const rs_decl_t resource_index[] = {
-    { .name = "dma_1_4", .type = RS_TYPE_DMA, .count_avail = 1, .ref = DMA_ID(1, 4) },
-    { .name = "pin_a00", .type = RS_TYPE_PIN, .count_avail = 1, .ref = GPIO_ID(a00) },
-    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .ref = GPIO_ID_NONE },
+    { .name = "dma_1_4", .type = RS_TYPE_DMA, .count_avail = 1, .num = 4, .unit = 0, .member = 4 },
+    { .name = "pin_a00", .type = RS_TYPE_PIN, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },
+    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .num = RS_NUM_NONE },
 };
 ```
 
@@ -209,7 +217,7 @@ after the tag (`UART_DEF(UART4, 3)`); the type's init reads it through
 `peripheral->storage`. Each child is an option, a `pp_inst_rs_t` (`tag`,
 `arg_nr`, `attr`): a resource that the slot of its name accepts, with an
 attribute. The STM32 code uses the attribute of a pin as the alternate
-function number (`rs->inst->attr & 0x0f` in
+function number (`rs->opt->attr & 0x0f` in
 `src/platform/stm32/resource/gpio.c`), and of a DMA stream as the channel.
 
 ```kdl
@@ -751,7 +759,6 @@ frequency from the source.
 | Macro                    | File                      | Purpose                                   | Arguments                                   |
 | ------------------------ | ------------------------- | ----------------------------------------- | ------------------------------------------- |
 | `UART_DEF` etc.          | `src/platform/stm32/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
-| `GPIO_ID`, `DMA_ID`      | `src/platform/stm32/resource/*.h`   | `ref` of a pin or DMA stream              | pin; controller, stream     |
 | `IF_GPIO` etc.           | `src/core/interface_types.h` | Cast an interface to its type          | interface pointer                           |
 | `RTOS_TASK_SYSTEM`       | `src/integration/rtos.h`  | Create a system task                      | id, handle, function, storage               |
 | `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, function, storage     |

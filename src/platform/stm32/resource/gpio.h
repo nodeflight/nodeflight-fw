@@ -25,23 +25,41 @@
 
 #include "stm32.h"
 
-#define GPIO_ID(_REF) ((#_REF)[0] - 'a') << 8 | (((#_REF)[1] - '0') * 10 + ((#_REF)[2] - '0'))
-#define GPIO_ID_NONE 0xffffffff
+/*
+ * A pin is the register block of its port and the mask of the pin in it: 16 pins per port, the width of the port
+ * registers. pull: LL_GPIO_PULL_NO, LL_GPIO_PULL_UP or LL_GPIO_PULL_DOWN
+ */
 
-/* pull: LL_GPIO_PULL_NO, LL_GPIO_PULL_UP or LL_GPIO_PULL_DOWN */
+/**
+ * Gets the port and the pin mask of the pin of a slot
+ *
+ * @return false for pin_none
+ */
+bool gpio_get_pin(
+    const if_rs_t *rs,
+    GPIO_TypeDef **port,
+    uint16_t *mask);
+
+/**
+ * Configures the pin of a slot for the alternate function of its option; does nothing for pin_none
+ */
 void gpio_configure_alternative(
     const if_rs_t *rs,
     uint32_t pull);
 
 void gpio_configure_out(
-    uint32_t id);
+    GPIO_TypeDef *port,
+    uint16_t mask);
 
 void gpio_configure_in(
-    uint32_t id);
+    GPIO_TypeDef *port,
+    uint16_t mask);
 
 void gpio_set_value(
-    uint32_t id,
+    GPIO_TypeDef *port,
+    uint16_t mask,
     bool value);
 
 bool gpio_get_value(
-    uint32_t id);
+    GPIO_TypeDef *port,
+    uint16_t mask);

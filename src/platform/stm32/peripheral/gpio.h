@@ -31,5 +31,7 @@ typedef struct gpio_if_s gpio_if_t;
 /* Defined here, not in gpio.c: the generated gpio_md.c takes its size */
 struct gpio_if_s {
     if_gpio_t header;
-    uint32_t pin_id;
+    /* The pin, resolved by gpio_init() from its resource, as gpio_configure_out() of resource/gpio.h takes it */
+    GPIO_TypeDef *port;
+    uint16_t mask;
 };

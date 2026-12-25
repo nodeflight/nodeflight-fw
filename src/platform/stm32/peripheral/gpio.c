@@ -99,7 +99,9 @@ int gpio_init(
     gpio->header.set_value = gpio_if_set_value;
     gpio->header.get_value = gpio_if_get_value;
 
-    gpio->pin_id = rs->decl->ref;
+    if (!gpio_get_pin(rs, &gpio->port, &gpio->mask)) {
+        return -1;
+    }
     return 0;
 }
 
@@ -111,19 +113,21 @@ int gpio_if_configure(
     switch (config->dir) {
     case GPIO_DIR_IN:
         /* TODO: Set pullup/pulldown */
-        gpio_configure_in(gpio->pin_id);
+        gpio_configure_in(gpio->port, gpio->mask);
         break;
 
     case GPIO_DIR_OUT:
-        gpio_configure_out(gpio->pin_id);
+        gpio_configure_out(gpio->port, gpio->mask);
         break;
     }
 
     if (config->edge_callback != NULL) {
-        /* Requeset edge interrupt. */
-        uint32_t port = (gpio->pin_id >> 8) & 0x0f;
-        uint32_t pin = gpio->pin_id & 0x0f;
+        /* Requeset edge interrupt. The EXTI lines take the position of the port, LL_SYSCFG_EXTI_PORTA 0, and the
+         * pin of the port. */
+        uint8_t port;
+        uint16_t pin;
         uint32_t trigger = 0;
+        if_rs_get_place(&gpio->header.header.rscs[GPIO_ARG_PIN], &port, &pin);
         gpio_edge_state_t *st = &edge_state[pin];
 
         if (st->edge_callback != NULL) {
@@ -172,14 +176,14 @@ void gpio_if_set_value(
     bool value)
 {
     gpio_if_t *gpio = (gpio_if_t *) iface;
-    gpio_set_value(gpio->pin_id, value);
+    gpio_set_value(gpio->port, gpio->mask, value);
 }
 
 bool gpio_if_get_value(
     if_gpio_t *iface)
 {
     gpio_if_t *gpio = (gpio_if_t *) iface;
-    return gpio_get_value(gpio->pin_id);
+    return gpio_get_value(gpio->port, gpio->mask);
 }
 
 static void exti_irqhandler(

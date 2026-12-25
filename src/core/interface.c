@@ -51,8 +51,8 @@ static if_rs_t *if_rs_allocate(
     for (i = 0; i < rsc_count; i++) {
         if_rs_t *rsc = &rscs[i];
         rsc->decl = rs_get_by_tag(argv[i]);
-        rsc->inst = pp_get_rs_by_tag(peripheral, i, argv[i]);
-        if (rsc->decl == NULL || rsc->inst == NULL) {
+        rsc->opt = pp_get_rs_by_tag(peripheral, i, argv[i]);
+        if (rsc->decl == NULL || rsc->opt == NULL) {
             cf_error("Bad resource %s", argv[i]);
             return NULL;
         }
@@ -69,6 +69,20 @@ static if_rs_t *if_rs_allocate(
     }
 
     return rscs;
+}
+
+bool if_rs_is_none(
+    const if_rs_t *rs)
+{
+    return rs->decl->num == RS_NUM_NONE;
+}
+
+bool if_rs_get_place(
+    const if_rs_t *rs,
+    uint8_t *unit,
+    uint16_t *member)
+{
+    return rs_get_place(rs->decl, unit, member);
 }
 
 if_header_t *if_create(

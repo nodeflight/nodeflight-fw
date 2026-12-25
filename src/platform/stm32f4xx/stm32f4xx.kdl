@@ -16,13 +16,17 @@ nodeflight-hardware version=1
 // memory=flash: each chip has a flash node and ram nodes, from which the build
 // generates memory.ld, the MEMORY block of the link
 family stm32f4xx memory=flash {
-    // Resources pin_a00 .. pin_i15, and pin_none
-    pin ports="abcdefghi" ref=GPIO_ID include="platform/stm32/resource/gpio.h"
+    // Resources pin_a00 .. pin_i15 (ports A to I, pins 0 to 15), and pin_none
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" "c" "d" "e" "f" "g" "h" "i" members=16
+    }
     // Resources dma_1_0 .. dma_2_7 (DMA1 and DMA2, streams 0 to 7), and dma_none
-    dma controllers=2 streams=8 ref=DMA_ID include="platform/stm32/resource/dma.h"
+    dma name="dma_{unit}_{member}" {
+        units "1" "2" members=8
+    }
 
-    // One gpio instance per pin of the ports: gpio_a00 on pin_a00, ...
-    gpio ports="abcdefghi"
+    // One gpio instance per pin of the ports that a chip selects with `with gpio`: gpio_a00 on pin_a00, ...
+    gpio
 
     // uart <tag> <reg> <id>: UART_DEF(reg, id) of uart.h, the register block and the index of the U(S)ART.
     // The F411 has USART1, USART2 and USART6 only.

@@ -18,8 +18,12 @@
 
 #include "stm32.h"
 #include "platform/stm32/resource/dma.h"
+#include "core/interface.h"
 
 #include <stddef.h>
+
+/* The position of a stream in the tables of this file: 8 streams per controller, controllers from 1 */
+#define DMA_ID(_DMA, _STREAM) (((_DMA) -1) << 3 | (_STREAM))
 
 typedef struct dma_stream_state_s dma_stream_state_t;
 
@@ -58,13 +62,15 @@ static dma_stream_state_t dma_stream_state_def[16] = {
 };
 
 const dma_stream_def_t *dma_get(
-    uint32_t id)
+    const if_rs_t *rs)
 {
-    if (id == DMA_ID_NONE) {
+    uint8_t unit;
+    uint16_t member;
+    if (!if_rs_get_place(rs, &unit, &member)) {
         return NULL;
-    } else {
-        return &dma_stream_def[id];
     }
+    /* The unit of a stream is the position of its controller in the family, DMA1 0 */
+    return &dma_stream_def[DMA_ID(unit + 1, member)];
 }
 
 void dma_enable_irq(

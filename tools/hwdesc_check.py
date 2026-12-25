@@ -62,7 +62,8 @@ EXIT_CLEAN = 0
 EXIT_DIFFERENT = 1
 EXIT_ERROR = 2
 
-PORT_PINS = hwdesc.PORT_PINS
+# Pins per port of the STM32: pin_a00 .. pin_a15
+PORT_PINS = 16
 
 
 class CheckError(Exception):

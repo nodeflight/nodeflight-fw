@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import enum
+import functools
 import os
 import re
 import sys
@@ -64,8 +65,16 @@ C_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RS_NAME_MAX = 15
 # Options of an instance: pp_inst_decl_t.num_rscs_opts is a uint8_t
 OPTIONS_MAX = 255
-# Pins per port, pin_a00 .. pin_a15
-PORT_PINS = 16
+# The number of the none resource of a kind, RS_NUM_NONE of core/resource.h;
+# the numbers of the others are below it, as rs_decl_t.num is a uint16_t
+NUM_NONE = 0xffff
+# The name template of a resource kind: <prefix>_{unit}<sep>{member[:0N]} or
+# <prefix>_{member[:0N]}. A separator of ASCII punctuation keeps the names
+# apart from the unit and member characters; braces, quotes and the
+# backslash are left out, as the template and the C tables quote it.
+NAME_TEMPLATE_RE = re.compile(r"([a-z]+)_(?:(\{unit\})([!#$%&()*+,\-./:;<=>?@\[\]^_`|~])?)?\{member(?::0([1-9]))?\}")
+# A unit name: one character, or "" for the single unit of a kind without {unit}
+UNIT_NAME_RE = re.compile(r"[a-z0-9]?")
 # The 4-bit fields of the attribute: the alternate function of a pin
 # (gpio.c), the channel of a DMA stream (DMA_SxCR_CHSEL)
 ATTR_FIELD_MAX = 15
@@ -97,12 +106,14 @@ class HwdescError(Exception):
 
 @dataclass(frozen=True)
 class Resource:
-    """A resource of the chip: an entry of the rs_decl_t table."""
+    """A resource of the chip: an entry of the rs_decl_t table. num identifies it in its kind: the num_base of its
+    unit plus the member; NUM_NONE for the none resource. place is the position of the unit in the family and the
+    member, None for the none resource."""
 
     name: str
     kind: str
-    shared: bool
-    ref: str
+    num: int
+    place: Union[Tuple[int, int], None]
 
     @property
     def c_type(self) -> str:
@@ -111,76 +122,88 @@ class Resource:
     @property
     def c_count(self) -> str:
         # The none resource of a kind is taken by any number of slots
-        return "RS_COUNT_INF" if self.shared else "1"
+        return "RS_COUNT_INF" if self.place is None else "1"
+
+    @property
+    def c_place(self) -> str:
+        if self.place is None:
+            return ".num = RS_NUM_NONE"
+        return f".num = {self.num}, .unit = {self.place[0]}, .member = {self.place[1]}"
 
 
 @dataclass(frozen=True)
-class PinKind:
-    """The pins: pin_<port><nn> for every port, 16 pins each, and pin_none."""
+class Unit:
+    """A unit of a resource kind: a port of pins, a DMA controller. index is its position in the family; its
+    members have the numbers num_base to num_base + members - 1."""
 
-    ports: str
-    ref: str
-    include: str
-    line: int
+    name: str
+    index: int
+    num_base: int
+    members: int
 
-    name = "pin"
 
-    def selection(self, values: Sequence[Value]) -> Tuple[str, ...]:
-        """Returns the ports of a `with pin` node, or raises ValueError naming the invalid one."""
-        for value in values:
-            if not isinstance(value, str) or len(value) != 1 or value not in self.ports:
-                raise ValueError(f"Unknown port {value}, expected one of {', '.join(self.ports)}")
-        return tuple(str(v) for v in values)
+def _unit_value(value: Value) -> Union[str, None]:
+    """Returns the unit name of a KDL value: a string of one letter or digit, "", or a digit 0 to 9 written as a
+    number (with dma 1 2); None for anything else."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and 0 <= value <= 9:
+        return str(value)
+    if isinstance(value, str) and UNIT_NAME_RE.fullmatch(value):
+        return value
+    return None
 
-    def resources(self, selected: Sequence[str]) -> List[Resource]:
-        out = [Resource("pin_none", self.name, True, f"{self.ref}_NONE")]
-        for port in selected:
-            out += [Resource(f"pin_{port}{n:02d}", self.name, False, f"{self.ref}({port}{n:02d})")
-                    for n in range(PORT_PINS)]
-        return out
 
-    def unit(self, resource: str) -> Union[str, None]:
-        """Returns the port of a pin resource of the family, or None if the name is no such pin."""
-        m = re.fullmatch(r"pin_([a-z])([0-9]{2})", resource)
-        if m is None or m.group(1) not in self.ports or int(m.group(2)) >= PORT_PINS:
-            return None
-        return m.group(1)
+def _unit_label(name: str) -> str:
+    return name or '""'
+
+
+def _unit_list(units: Sequence[Unit]) -> str:
+    return ", ".join(_unit_label(u.name) for u in units)
 
 
 @dataclass(frozen=True)
-class DmaKind:
-    """The DMA streams: dma_<controller>_<stream>, controllers from 1, streams from 0, and dma_none."""
+class ResourceKind:
+    """A kind of resources of the family, a pin or dma node: its units in the order of the description, and the
+    template of the names, <prefix>_<unit><sep><member> with the member in at least `digits` decimal digits, and
+    <prefix>_none. A kind with a single unit "" names its resources <prefix>_<member>. A unit's first number is the
+    sum of the members of the units before it, so a resource has the same number on every chip of the family."""
 
-    controllers: int
-    streams: int
-    ref: str
-    include: str
+    prefix: str
+    sep: str
+    digits: int
+    units: Tuple[Unit, ...]
     line: int
 
-    name = "dma"
+    @property
+    def none(self) -> str:
+        return f"{self.prefix}_none"
 
-    def selection(self, values: Sequence[Value]) -> Tuple[int, ...]:
+    def name(self, unit: Unit, member: int) -> str:
+        return f"{self.prefix}_{unit.name}{self.sep}{member:0{self.digits}d}"
+
+    @functools.cached_property
+    def places(self) -> Dict[str, Tuple[Unit, int]]:
+        """Returns the unit and member of each resource name of the family, the none resource excluded."""
+        return {self.name(u, m): (u, m) for u in self.units for m in range(u.members)}
+
+    def selection(self, values: Sequence[Value]) -> Tuple[Unit, ...]:
+        """Returns the units of a `with` node, or raises ValueError naming the invalid one."""
+        out: List[Unit] = []
         for value in values:
-            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= self.controllers:
-                raise ValueError(f"Unknown DMA controller {value}, expected 1 to {self.controllers}")
-        return tuple(int(v) for v in values)
+            name = _unit_value(value)
+            unit = next((u for u in self.units if u.name == name), None)
+            if unit is None:
+                raise ValueError(f"Unknown unit {value!r} of {self.prefix}, expected one of {_unit_list(self.units)}")
+            out.append(unit)
+        return tuple(out)
 
-    def resources(self, selected: Sequence[int]) -> List[Resource]:
-        out = [Resource("dma_none", self.name, True, f"{self.ref}_NONE")]
-        for controller in selected:
-            out += [Resource(f"dma_{controller}_{s}", self.name, False, f"{self.ref}({controller}, {s})")
-                    for s in range(self.streams)]
+    def resources(self, selected: Sequence[Unit]) -> List[Resource]:
+        out = [Resource(self.none, self.prefix, NUM_NONE, None)]
+        for unit in selected:
+            out += [Resource(self.name(unit, m), self.prefix, unit.num_base + m, (unit.index, m))
+                    for m in range(unit.members)]
         return out
-
-    def unit(self, resource: str) -> Union[int, None]:
-        """Returns the controller of a DMA stream of the family, or None if the name is no such stream."""
-        m = re.fullmatch(r"dma_([0-9]+)_([0-9]+)", resource)
-        if m is None or not 1 <= int(m.group(1)) <= self.controllers or int(m.group(2)) >= self.streams:
-            return None
-        return int(m.group(1))
-
-
-Kind = Union[PinKind, DmaKind]
 
 
 # ---------------------------------------------------------------------------
@@ -246,15 +269,17 @@ class Variants:
 
 @dataclass(frozen=True)
 class PinGroup:
-    """One instance `<type>_<port><nn>` per pin of the ports, on that pin, attribute 0."""
+    """One instance per pin of the units of the pin kind that a chip selects with `with <type>`, on that pin,
+    attribute 0. The tag is the name of the pin with the type for its prefix: gpio_a07 on pin_a07."""
 
     ptype: str
-    ports: str
     line: int
 
-    def instance(self, port: str, n: int, arg: str) -> Instance:
-        pin = f"{port}{n:02d}"
-        return Instance(self.ptype, f"{self.ptype}_{pin}", (), (Option(arg, f"pin_{pin}", 0, self.line),), self.line)
+    def tag(self, pin: str) -> str:
+        return self.ptype + pin[pin.index("_"):]
+
+    def instance(self, pin: str, arg: str) -> Instance:
+        return Instance(self.ptype, self.tag(pin), (), (Option(arg, pin, 0, self.line),), self.line)
 
 
 Entry = Union[Plain, Variants, PinGroup]
@@ -265,20 +290,18 @@ class Family:
     name: str
     line: int
     placement: Placement
-    kinds: Dict[str, Kind]
+    kinds: Dict[str, ResourceKind]
     # In the order of the description; the generated table keeps it within each type
     entries: List[Entry]
 
 
 @dataclass(frozen=True)
 class Hardware:
-    """The tables of a chip: its resources, sorted by name, its instances in the order of the CAP class, the
-    headers of the ref macros of its resource kinds, and the unit slots of each numbered peripheral type by type
-    name, counted over the whole family."""
+    """The tables of a chip: its resources, sorted by name, its instances in the order of the CAP class, and the
+    unit slots of each numbered peripheral type by type name, counted over the whole family."""
 
     resources: List[Resource]
     instances: List[Instance]
-    includes: List[str]
     units: Dict[str, int]
 
 
@@ -467,26 +490,44 @@ class _Validator:
         if version != FORMAT_VERSION or isinstance(version, bool):
             self.error(header, f"Unsupported version {version}, expected {FORMAT_VERSION}")
 
-    def ports(self, node: Node) -> str:
-        ports = self.string(node, "ports")
-        if not re.fullmatch(r"[a-z]+", ports) or len(set(ports)) != len(ports):
-            self.error(node, f"Invalid ports {ports!r}, expected distinct letters a to z")
-        return ports
-
     # -- family --------------------------------------------------------------
 
-    def kind(self, node: Node) -> Kind:
+    def kind(self, node: Node) -> ResourceKind:
         if node.args:
             self.error(node, f"Unexpected argument of {node.name}")
-        self.no_children(node)
-        if node.name == "pin":
-            self.props(node, ("ports", "ref", "include"), ("ports", "ref", "include"))
-            return PinKind(self.ports(node), self.ident(node, node.props["ref"], "ref"),
-                           self.string(node, "include"), node.line)
-        self.props(node, ("controllers", "streams", "ref", "include"), ("controllers", "streams", "ref", "include"))
-        # One digit each keeps the names dma_<c>_<s> unambiguous
-        return DmaKind(self.count(node, "controllers", 9), self.count(node, "streams", 10),
-                       self.ident(node, node.props["ref"], "ref"), self.string(node, "include"), node.line)
+        self.props(node, ("name",), ("name",))
+        template = self.string(node, "name")
+        m = NAME_TEMPLATE_RE.fullmatch(template)
+        if m is None or m.group(1) != node.name:
+            self.error(node, f"Invalid name {template!r} of {node.name}, expected {node.name}_{{unit}}<sep>"
+                             f"{{member[:0N]}} or {node.name}_{{member[:0N]}}")
+        if not node.children:
+            self.error(node, f"Missing units of {node.name}")
+        units: List[Unit] = []
+        num_base = 0
+        for child in node.children:
+            if child.name != "units":
+                self.error(child, f"Unknown node {child.name} in {node.name}, expected units")
+            self.no_children(child)
+            self.props(child, ("members",), ("members",))
+            members = self.count(child, "members", NUM_NONE - 1)
+            if not child.args:
+                self.error(child, "Missing unit names after units")
+            for value in child.args:
+                name = _unit_value(value)
+                if name is None:
+                    self.error(child, f"Invalid unit {value!r} of {node.name}, expected a letter, a digit or \"\"")
+                if any(u.name == name for u in units):
+                    self.error(child, f"Duplicate unit {_unit_label(name)} of {node.name}")
+                units.append(Unit(name, len(units), num_base, members))
+                num_base += members
+        if m.group(2) is None and (len(units) != 1 or units[0].name):
+            self.error(node, f"Invalid units of {node.name}, expected one unit \"\": name has no {{unit}}")
+        if m.group(2) is not None and any(not u.name for u in units):
+            self.error(node, f"Invalid unit \"\" of {node.name}, expected a letter or a digit: name has {{unit}}")
+        if num_base >= NUM_NONE:
+            self.error(node, f"Invalid units of {node.name}, {num_base} members, expected fewer than {NUM_NONE}")
+        return ResourceKind(node.name, m.group(3) or "", int(m.group(4) or 1), tuple(units), node.line)
 
     def ptype(self, node: Node) -> PpType:
         ptype = self.types.get(node.name)
@@ -495,7 +536,7 @@ class _Validator:
             self.error(node, f"Unknown peripheral type {node.name}, expected pin, dma or one of {known}")
         return ptype
 
-    def option(self, node: Node, ptype: PpType, kinds: Dict[str, Kind]) -> Option:
+    def option(self, node: Node, ptype: PpType, kinds: Dict[str, ResourceKind]) -> Option:
         arg_kind = ptype.arg_kind(node.name)
         if arg_kind is None:
             args = ", ".join(a.sig[0] for a in ptype.decl.args) or "none"
@@ -512,9 +553,9 @@ class _Validator:
         if resource == f"{arg_kind}_none":
             self.props(node, (), ())
             return Option(node.name, resource, 0, node.line)
-        if kind.unit(resource) is None:
+        if resource not in kind.places:
             self.error(node, f"Unknown resource {resource} in family")
-        if isinstance(kind, PinKind):
+        if kind.prefix == "pin":
             self.props(node, ("af", "complementary"), ())
             attr = self.field(node, "af") if "af" in node.props else 0
             if "complementary" in node.props:
@@ -528,7 +569,7 @@ class _Validator:
         self.props(node, ("channel",), ("channel",))
         return Option(node.name, resource, self.field(node, "channel"), node.line)
 
-    def instance(self, node: Node, ptype: PpType, kinds: Dict[str, Kind]) -> Tuple[Instance, Union[str, None]]:
+    def instance(self, node: Node, ptype: PpType, kinds: Dict[str, ResourceKind]) -> Tuple[Instance, Union[str, None]]:
         """Returns an instance and its variant, or None when declared without."""
         tag = self.ident(node, node.args[0], "tag")
         storage = []
@@ -558,20 +599,15 @@ class _Validator:
                 self.error(node, f"Missing option of arg {item.sig[0]} in {tag}")
         return Instance(ptype.decl.name, tag, tuple(storage), options, node.line), variant
 
-    def group(self, node: Node, ptype: PpType, kinds: Dict[str, Kind]) -> PinGroup:
-        self.props(node, ("ports",), ("ports",))
+    def group(self, node: Node, ptype: PpType, kinds: Dict[str, ResourceKind]) -> PinGroup:
+        self.props(node, (), ())
         self.no_children(node)
         args = ptype.decl.args
         if len(args) != 1 or args[0].sig[1] != "pin":
             self.error(node, f"Invalid pin group of {ptype.decl.name}, expected a type with one pin arg")
-        ports = self.ports(node)
-        pin = kinds.get("pin")
-        if not isinstance(pin, PinKind):
+        if "pin" not in kinds:
             self.error(node, "Missing pin node before the pin group")
-        for port in ports:
-            if port not in pin.ports:
-                self.error(node, f"Unknown port {port} in pin group, not in ports of pin")
-        return PinGroup(ptype.decl.name, ports, node.line)
+        return PinGroup(ptype.decl.name, node.line)
 
     def family(self, node: Node) -> Family:
         if len(node.args) != 1:
@@ -628,7 +664,7 @@ class _Validator:
         # pp_get_by_tag finds an instance by its tag alone
         all_tags: Dict[str, int] = {}
         for entry in family.entries:
-            names = ([f"{entry.ptype}_{p}{n:02d}" for p in entry.ports for n in range(PORT_PINS)]
+            names = ([entry.tag(pin) for pin in family.kinds["pin"].places]
                      if isinstance(entry, PinGroup) else [_entry_tag(entry)])
             line = entry.line if not isinstance(entry, Plain) else entry.instance.line
             for tag in names:
@@ -724,8 +760,8 @@ class _Validator:
         return memory
 
     def chip(self, node: Node, family: Family, slots: Dict[str, int]) -> Chip:
-        selected_kinds: Dict[str, Tuple] = {}
-        group_ports: Dict[str, List[str]] = {}
+        selected_kinds: Dict[str, Tuple[Unit, ...]] = {}
+        group_units: Dict[str, List[Unit]] = {}
         chosen: Dict[str, Union[str, None]] = {}
         groups = {e.ptype: e for e in family.entries if isinstance(e, PinGroup)}
         decls = {_entry_tag(e): e for e in family.entries if not isinstance(e, PinGroup)}
@@ -754,7 +790,7 @@ class _Validator:
                 prev = selected_kinds.get(str(what), ())
                 for unit in units:
                     if unit in prev or units.count(unit) > 1:
-                        self.error(child, f"Duplicate {unit} in with {what}")
+                        self.error(child, f"Duplicate unit {_unit_label(unit.name)} in with {what}")
                 selected_kinds[str(what)] = prev + units
                 continue
             if not isinstance(what, str) or what not in self.types:
@@ -763,13 +799,16 @@ class _Validator:
             if what in groups:
                 if child.props:
                     self.error(child, f"Unknown property {next(iter(child.props))} of with {what}")
-                ports = group_ports.setdefault(what, [])
+                selected = group_units.setdefault(what, [])
+                pin = family.kinds["pin"]
                 for value in values:
-                    if not isinstance(value, str) or value not in groups[what].ports or len(value) != 1:
-                        self.error(child, f"Unknown port {value} of pin group {what}")
-                    if value in ports:
-                        self.error(child, f"Duplicate port {value} in with {what}")
-                    ports.append(value)
+                    unit = next((u for u in pin.units if u.name == _unit_value(value)), None)
+                    if unit is None:
+                        self.error(child, f"Unknown unit {value!r} of pin group {what}, expected one of "
+                                          f"{_unit_list(pin.units)}")
+                    if unit in selected:
+                        self.error(child, f"Duplicate unit {_unit_label(unit.name)} in with {what}")
+                    selected.append(unit)
                 continue
             entries: List[Tuple[Value, Union[str, None]]] = [(v, None) for v in values]
             entries += [(k, v) for k, v in child.props.items()]
@@ -793,23 +832,23 @@ class _Validator:
                 chosen[tag] = variant if isinstance(decl, Variants) else None
 
         resources: List[Resource] = []
-        includes: List[str] = []
         for name, kind in family.kinds.items():
             if name in selected_kinds:
                 resources += kind.resources(selected_kinds[name])
-                includes.append(kind.include)
         on_chip = {r.name for r in resources}
 
         instances: List[Instance] = []
         for entry in family.entries:
             if isinstance(entry, PinGroup):
                 arg = self.types[entry.ptype].decl.args[0].sig[0]
-                for port in entry.ports:
-                    if port not in group_ports.get(entry.ptype, []):
+                pin = family.kinds["pin"]
+                for unit in pin.units:
+                    if unit not in group_units.get(entry.ptype, []):
                         continue
-                    if f"pin_{port}00" not in on_chip:
-                        self.error(node, f"Unknown port {port} of pin group {entry.ptype} on chip, not in with pin")
-                    instances += [entry.instance(port, n, arg) for n in range(PORT_PINS)]
+                    if unit not in selected_kinds.get("pin", ()):
+                        self.error(node, f"Unknown unit {_unit_label(unit.name)} of pin group {entry.ptype} on "
+                                         f"chip, not in with pin")
+                    instances += [entry.instance(pin.name(unit, m), arg) for m in range(unit.members)]
                 continue
             tag = _entry_tag(entry)
             if tag not in chosen:
@@ -827,8 +866,7 @@ class _Validator:
             if len(resource.name) > RS_NAME_MAX:
                 self.error(node, f"Invalid resource name {resource.name}, longer than {RS_NAME_MAX}")
         memory = self.memory(node, family, memory_nodes)
-        return Chip(str(node.args[0]), node.line, Hardware(resources, instances, sorted(set(includes)), slots),
-                    memory)
+        return Chip(str(node.args[0]), node.line, Hardware(resources, instances, slots), memory)
 
     def document(self, nodes: List[Node], chip_name: str) -> Chip:
         self.header(nodes)
@@ -967,10 +1005,9 @@ def generate_peripheral_index(source: str, hw: Hardware, types: Dict[str, PpType
 def generate_resource_index(source: str, hw: Hardware) -> Tuple[str, str]:
     """Returns resource_index.c and resource_index.h."""
     out = [f"/* {GENERATED} Source: {source} */", "", '#include "resource_index.h"', ""]
-    out += [f'#include "{h}"' for h in hw.includes]
-    out += ["", "const rs_decl_t resource_index[] = {"]
+    out += ["const rs_decl_t resource_index[] = {"]
     for r in hw.resources:
-        out.append(f'    {{ .name = "{r.name}", .type = {r.c_type}, .count_avail = {r.c_count}, .ref = {r.ref} }},')
+        out.append(f'    {{ .name = "{r.name}", .type = {r.c_type}, .count_avail = {r.c_count}, {r.c_place} }},')
     if not hw.resources:
         # ISO C has no empty arrays: one zero entry, outside the count
         out.append("    { .type = 0 }")

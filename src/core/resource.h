@@ -24,6 +24,9 @@
 /* count_avail of a resource that any number of slots take: pin_none, dma_none */
 #define RS_COUNT_INF 0xffff
 
+/* rs_decl_t.num of pin_none and dma_none */
+#define RS_NUM_NONE  0xffff
+
 /* The kinds of resources, rs_decl_t.type, as the CAP class reports them: the kinds pin and dma of the hardware
  * descriptions (docs/hardware_descriptions.md) */
 #define RS_TYPE_PIN  1
@@ -33,14 +36,18 @@ typedef struct rs_decl_s rs_decl_t;
 typedef struct rs_state_s rs_state_t;
 
 /**
- * Resource of the chip, generated from the hardware description of its family into resource_index.c. ref
- * identifies the resource for its driver: GPIO_ID or DMA_ID of src/platform/stm32/resource/
+ * Resource of the chip, generated from the hardware description of its family into resource_index.c. num identifies
+ * the resource in its kind: the members of the units before its unit in the family, plus its member. unit is the
+ * position of its unit in the family (port a 0, DMA controller 1 0), member its position in the unit. pin_none and
+ * dma_none have num RS_NUM_NONE and no unit or member.
  */
 struct rs_decl_s {
     char name[16];
     uint16_t type;
     uint16_t count_avail;
-    uint32_t ref;
+    uint16_t num;
+    uint16_t member;
+    uint8_t unit;
 };
 
 /* Running state of the rs */
@@ -59,6 +66,17 @@ int rs_get_count(
 
 const rs_decl_t *rs_get_by_tag(
     const char *tag);
+
+/**
+ * Gets the unit of a resource, its position in the family, and its member in the unit: port and pin of a pin,
+ * controller and stream of a DMA stream
+ *
+ * @return false for pin_none and dma_none, which have neither
+ */
+bool rs_get_place(
+    const rs_decl_t *rsc,
+    uint8_t *unit,
+    uint16_t *member);
 
 bool rs_allocate(
     const rs_decl_t *rsc);

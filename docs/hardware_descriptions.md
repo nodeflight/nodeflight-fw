@@ -53,13 +53,17 @@ nodes follow.
 nodeflight-hardware version=1
 
 family stm32f7xx memory=flash {
-    // Resources pin_a00 .. pin_k15, and pin_none
-    pin ports="abcdefghijk" ref=GPIO_ID include="platform/stm32/resource/gpio.h"
+    // Resources pin_a00 .. pin_k15 (ports A to K, pins 0 to 15), and pin_none
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" members=16
+    }
     // Resources dma_1_0 .. dma_2_7 (DMA1 and DMA2, streams 0 to 7), and dma_none
-    dma controllers=2 streams=8 ref=DMA_ID include="platform/stm32/resource/dma.h"
+    dma name="dma_{unit}_{member}" {
+        units "1" "2" members=8
+    }
 
-    // One gpio instance per pin of the ports: gpio_a00 on pin_a00, ...
-    gpio ports="abcdefghi"
+    // One gpio instance per pin of the ports that a chip selects with `with gpio`: gpio_a00 on pin_a00, ...
+    gpio
 
     uart uart1 USART1 0 {
         pin_tx pin_none
@@ -95,8 +99,8 @@ chip stm32f722xe family=stm32f7xx {
 ```
 
 The family node holds every instance of every chip of the family. A chip
-lists what it has with `with` nodes; a port, DMA controller or instance that
-the chip does not list is not in its tables. The `flash` and `ram` nodes give
+lists what it has with `with` nodes; a unit (port, DMA controller) or
+instance that the chip does not list is not in its tables. The `flash` and `ram` nodes give
 the memory of the chip.
 
 ## Nodes
@@ -111,10 +115,16 @@ Children of `family`, the resource kinds first:
 
 | Node                    | Arguments                    | Properties                          | Children        |
 | ----------------------- | ---------------------------- | ----------------------------------- | --------------- |
-| `pin`                   | none                         | `ports`, `ref`, `include`           | none            |
-| `dma`                   | none                         | `controllers`, `streams`, `ref`, `include` | none     |
-| `<type>` (pin group)    | none                         | `ports`                             | none            |
+| `pin`                   | none                         | `name`                              | `units`s        |
+| `dma`                   | none                         | `name`                              | `units`s        |
+| `<type>` (pin group)    | none                         | none                                | none            |
 | `<type>` (instance)     | tag, then storage arguments  | `variant`                           | options         |
+
+Children of `pin` and `dma`:
+
+| Node                    | Arguments                    | Properties                          | Children        |
+| ----------------------- | ---------------------------- | ----------------------------------- | --------------- |
+| `units`                 | unit names                   | `members`                           | none            |
 
 An option is a node named by an argument of the peripheral type:
 
@@ -127,22 +137,52 @@ Children of `chip`:
 
 | Node                    | Arguments                    | Properties                  |
 | ----------------------- | ---------------------------- | --------------------------- |
-| `with pin`              | ports                        | none                        |
-| `with dma`              | controllers                  | none                        |
-| `with <type>`, pin group | ports                       | none                        |
+| `with pin`              | units                        | none                        |
+| `with dma`              | units                        | none                        |
+| `with <type>`, pin group | units of `pin`              | none                        |
 | `with <type>`           | tags                         | `<tag>=<variant>`           |
 | `flash`                 | none                         | `origin`, `size`, `sectors` |
 | `ram`                   | name                         | `origin`, `size`            |
 
 ### Resources
 
-- `pin` declares the pins: `pin_<port><nn>` for each letter of `ports` and
-  `nn` from `00` to `15`, and `pin_none`. `ref` is the C macro of the
-  driver that gives `rs_decl_t.ref`: `GPIO_ID(a00)`, and `GPIO_ID_NONE` for
-  `pin_none`. `include` is the header that defines it, relative to `src/`.
-- `dma` declares the DMA streams: `dma_<controller>_<stream>` for
-  controllers 1 to `controllers` and streams 0 to `streams - 1`, and
-  `dma_none`. `ref` gives `DMA_ID(1, 4)` and `DMA_ID_NONE`.
+- A resource kind, `pin` or `dma`, lists its units, the ports of the pins
+  or the DMA controllers, in `units` nodes: the names of the units, and
+  `members`, the resources of each unit of the node (16 pins of a port, 8
+  streams of a controller). A kind has several `units` nodes where its
+  units differ in size:
+  ```kdl
+  pin name="pin_{unit}_{member:02}" {     // nRF52840: pin_0_00 .. pin_0_31, pin_1_00 .. pin_1_15
+      units "0" members=32
+      units "1" members=16
+  }
+  pin name="pin_{member:02}" {            // RP2040: pin_00 .. pin_29, one unit
+      units "" members=30
+  }
+  ```
+  A unit name is one letter `a`-`z` or digit, unique in the kind; a digit
+  can be written as a number (`units 1 2`, `with dma 1 2`). `""` names the
+  single unit of a kind whose names have no unit.
+- `name` is the template of the resource names: `<kind>_{unit}<sep>{member}`
+  or `<kind>_{member}`. `<sep>` is one ASCII punctuation character other
+  than a brace, a quote or a backslash, or none. `{member}` writes the member in decimal,
+  `{member:0N}` in at least N digits with leading zeros (N 1 to 9).
+  `pin_{unit}{member:02}` gives `pin_a00` .. `pin_a15`,
+  `dma_{unit}_{member}` gives `dma_1_0` .. `dma_1_7`. Each kind also has
+  `<kind>_none`.
+- The generator numbers the resources of a kind, `rs_decl_t.num`: a unit's
+  first number is the sum of the members of the units before it in the
+  kind, the number of a resource that plus its member. A pin of the STM32
+  is `port * 16 + pin` (`pin_a00` 0, `pin_b03` 19), a DMA stream
+  `(controller - 1) * 8 + stream` (`dma_2_4` 12); `pin_1_00` of the
+  nRF52840 above is 32. The number of a resource stays the same on every
+  chip of the family, whatever units the chip leaves out. `pin_none` and
+  `dma_none` are `RS_NUM_NONE`, 0xffff; the numbers of the others are
+  below it, so the members of a kind add up to at most 65534.
+- The drivers do not decode the number. `rs_get_place()` gives a driver the
+  unit, its position in the kind (port `a` 0, DMA controller `1` 0), and
+  the member in the unit, from `rs_decl_t.unit` and `.member`; the driver
+  maps them to its hardware.
 - `pin_none` and `dma_none` mean "no resource" to the drivers. Any number of
   slots take them (`RS_COUNT_INF`); every other resource is taken once.
 - `pin` and `dma` are each at most once, before the instances. A family
@@ -171,8 +211,10 @@ Children of `chip`:
   - `pin_none`, `dma_none`: 0, no properties.
 - An option repeated with another attribute is an error, as the firmware
   takes the first. A repeat with the same attribute is accepted and kept.
-- A pin group, `<type> ports="..."` without a tag, declares one instance per
-  pin of the ports: `gpio_a00` on `pin_a00`, attribute 0, no storage. The
+- A pin group, `<type>` without a tag or properties, declares one instance
+  per pin of the units of `pin` that a chip selects with `with <type>`:
+  `gpio_a00` on `pin_a00`, attribute 0, no storage. The tag is the name of
+  the pin with the type for its prefix (`gpio_0_31` on `pin_0_31`). The
   type has exactly one argument, of kind `pin`. A type has either one pin
   group or tagged instances.
 
@@ -213,16 +255,17 @@ chip stm32f722xe family=stm32f7xx {
 - `chip` takes the name of the chip, the `variant` of its targets
   (`builddef/targets.pbb`), and `family`, the name of the family node of
   the file. Chip names are unique in the file.
-- `with pin` lists the ports of the chip; `with dma` its DMA controllers.
-  `pin_none` and `dma_none` come with the kind.
+- `with pin` lists the ports of the chip, `with dma` its DMA controllers,
+  by the unit names of the kind. `pin_none` and `dma_none` come with the
+  kind.
 - `with <type>` lists the instances of the chip by tag, and picks the
   variant of an instance with variants as a property. For a type with a pin
-  group, it lists the ports whose pins get an instance; each is a port of
-  the group and of the chip.
+  group, it lists the units of `pin` whose pins get an instance; each is a
+  unit of the chip.
 - A type can have several `with` nodes, to keep lines short. An entry
   given twice is an error.
 - Every option of every instance of the chip names a resource of the chip:
-  an instance with an option on a port or controller that the chip lacks is
+  an instance with an option on a unit that the chip lacks is
   an error. Select another variant, or declare one.
 - `flash` and `ram` give the memory of the chip, see [Memory](#memory).
 
@@ -285,14 +328,13 @@ writes four files to `build/<target>/.../hwdesc/`, and a fifth for a target
 that links with a memory map:
 
 - `resource_index.c`: `const rs_decl_t resource_index[]`, the resources of
-  the chip sorted by name, and `resource_index_count`. It includes the
-  headers of `include`.
+  the chip sorted by name, and `resource_index_count`.
 - `peripheral_index.c`: `const pp_inst_decl_t peripheral_index[]` with the
   option lists `peripheral_index_<tag>_rscs` and their lengths
   `num_rscs_opts`, and `peripheral_index_count`. An instance of a type
   without arguments has no list, `rscs` is `NULL`.
   The instances are sorted by the name of their type, then in the order of
-  the description; a pin group at its position, port by port. It includes
+  the description; a pin group at its position, unit by unit. It includes
   the driver header `<file>.h` of each peripheral type that has instances.
 - `resource_index.h`, `peripheral_index.h`: the declarations of the arrays
   and counts. They do not depend on the chip. `peripheral_index.h` also
@@ -323,9 +365,11 @@ const int peripheral_index_count = 191;
 ```c
 /* resource_index.c, generated, trimmed */
 const rs_decl_t resource_index[] = {
-    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, .ref = DMA_ID(1, 0) },
+    { .name = "dma_1_0", .type = RS_TYPE_DMA, .count_avail = 1, .num = 0, .unit = 0, .member = 0 },
     ...
-    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .ref = GPIO_ID_NONE },
+    { .name = "pin_b03", .type = RS_TYPE_PIN, .count_avail = 1, .num = 19, .unit = 1, .member = 3 },
+    ...
+    { .name = "pin_none", .type = RS_TYPE_PIN, .count_avail = RS_COUNT_INF, .num = RS_NUM_NONE },
 };
 
 const int resource_index_count = 162;
@@ -402,19 +446,19 @@ peripheral types and argument names against the peripheral type
 descriptions; the kind of each option's resource against the kind of its
 argument; resources that exist in the family and on the chip; at least one
 option per argument, at most 255 per instance (`num_rscs_opts`); tags unique across types, pin groups included;
-duplicate variants, chips, `with` entries and ports; variants picked where
+duplicate variants, chips, `with` entries and units; variants picked where
 needed and only there; `with` entries that exist in the family; resource
 names of at most 15 characters (`rs_decl_t.name`); `memory` of the family;
 memory nodes in the chips of a `memory=flash` family only, there one `flash`
 and a `ram ram`; sizes and sector lists that parse, sectors that add up to
-the size of the flash and number at least two; region names unique; regions
+the size of the flash and number at least two; the `name` template of each
+kind and its unit names, fewer than 65535 members per kind; region names unique; regions
 within the 32-bit address space and without overlaps, flash and RAM
 together; a target that links with `memory.ld` on a family with
 `memory=host`; the unit of every declaration of a numbered peripheral type.
 
 A storage argument that the driver macro does not take, or a register name
-the chip lacks, fails the compile of `peripheral_index.c`; an unknown
-`ref` macro fails the compile of `resource_index.c`.
+the chip lacks, fails the compile of `peripheral_index.c`.
 
 The generated files are written only when their content changes, and the
 rule has `restat`: a comment in the description recompiles and relinks

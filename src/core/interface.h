@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct if_rs_s if_rs_t;
@@ -26,9 +27,10 @@ typedef struct if_header_s if_header_t;
 #include "core/peripheral.h"
 #include "core/resource.h"
 
+/* A resource that an interface claimed: the resource and the option of its slot that the `per` line chose */
 struct if_rs_s {
     const rs_decl_t *decl;
-    const pp_inst_rs_t *inst;
+    const pp_inst_rs_t *opt;
 };
 
 /**
@@ -54,3 +56,19 @@ if_header_t *if_create(
     int argc,
     char *const *argv,
     pp_type_t type);
+
+/**
+ * Returns true for pin_none and dma_none: the slot uses no resource
+ */
+bool if_rs_is_none(
+    const if_rs_t *rs);
+
+/**
+ * Gets the unit and member of the resource of a slot, as rs_get_place()
+ *
+ * @return false for pin_none and dma_none
+ */
+bool if_rs_get_place(
+    const if_rs_t *rs,
+    uint8_t *unit,
+    uint16_t *member);

@@ -93,9 +93,13 @@ FAMILY = """
 nodeflight-hardware version=1
 
 family fam memory=flash {
-    pin ports="abc" ref=GPIO_ID include="res/gpio.h"
-    dma controllers=2 streams=8 ref=DMA_ID include="res/dma.h"
-    gpio ports="abc"
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" "c" members=16
+    }
+    dma name="dma_{unit}_{member}" {
+        units "1" "2" members=8
+    }
+    gpio
     uart uart1 USART1 0 {
         pin_tx pin_none
         dma_tx dma_none

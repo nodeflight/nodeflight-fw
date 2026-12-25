@@ -71,6 +71,19 @@ const rs_decl_t *rs_get_by_tag(
     return NULL;
 }
 
+bool rs_get_place(
+    const rs_decl_t *rsc,
+    uint8_t *unit,
+    uint16_t *member)
+{
+    if (rsc->num == RS_NUM_NONE) {
+        return false;
+    }
+    *unit = rsc->unit;
+    *member = rsc->member;
+    return true;
+}
+
 bool rs_allocate(
     const rs_decl_t *rsc)
 {

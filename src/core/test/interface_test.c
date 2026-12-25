@@ -18,7 +18,8 @@
 
 /*
  * Checks if_create() of core/interface.c: an interface that fails after it claimed resources gives them back. The
- * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails.
+ * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails. The pins
+ * pin_a00 .. pin_a15 of the native chip are members 0 to 15 of unit 0, port a.
  */
 
 #include "core/interface.h"
@@ -41,6 +42,9 @@ TEST interface_test_release_on_busy(
     char *busy[] = {"host_pins", "pin_a00", "pin_a00"};
     char *ok[] = {"host_pins", "pin_a00", "pin_a01"};
     char *again[] = {"host_pins", "pin_a01", "pin_none"};
+    if_header_t *iface;
+    uint8_t unit;
+    uint16_t member;
 
     ASSERT(rs_get_by_tag("pin_a00") != NULL);
     ASSERT_EQ(NULL, if_create(3, busy, PP_NONE));
@@ -48,9 +52,14 @@ TEST interface_test_release_on_busy(
     ASSERT_EQ(0, interface_test_claimed("pin_a00"));
     ASSERT_EQ(0, interface_test_claimed("pin_a01"));
 
-    ASSERT(if_create(3, ok, PP_NONE) != NULL);
+    iface = if_create(3, ok, PP_NONE);
+    ASSERT(iface != NULL);
     ASSERT_EQ(1, interface_test_claimed("pin_a00"));
     ASSERT_EQ(1, interface_test_claimed("pin_a01"));
+    ASSERT_FALSE(if_rs_is_none(&iface->rscs[1]));
+    ASSERT(if_rs_get_place(&iface->rscs[1], &unit, &member));
+    ASSERT_EQ(0, unit);
+    ASSERT_EQ(1, member);
 
     /* A claimed pin stays busy, and the refusal leaves the claims of the first interface alone */
     ASSERT_EQ(NULL, if_create(3, again, PP_NONE));
@@ -62,10 +71,16 @@ TEST interface_test_pin_none(
     void)
 {
     char *none[] = {"host_pins", "pin_none", "pin_none"};
+    if_header_t *iface;
+    uint8_t unit;
+    uint16_t member;
 
-    /* pin_none takes any number of slots */
+    /* pin_none takes any number of slots, and has no place */
     ASSERT(if_create(3, none, PP_NONE) != NULL);
-    ASSERT(if_create(3, none, PP_NONE) != NULL);
+    iface = if_create(3, none, PP_NONE);
+    ASSERT(iface != NULL);
+    ASSERT(if_rs_is_none(&iface->rscs[0]));
+    ASSERT_FALSE(if_rs_get_place(&iface->rscs[0], &unit, &member));
     PASS();
 }
 
