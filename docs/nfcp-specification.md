@@ -304,7 +304,7 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | 3    | `EXISTS`     | The target exists                                                                             |
 | 4    | `READ_ONLY`  | The volume or file cannot be written: `/int`, a read-only file                                |
 | 5    | `DENIED`     | Not allowed for this object: a directory where a file is needed, a non-empty directory, two volumes |
-| 6    | `BUSY`       | In use: a file is open, the configuration is loading                                          |
+| 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume             |
 | 7    | `NOT_OPEN`   | No file is open                                                                               |
 | 8    | `RANGE`      | Offset or value outside its range                                                             |
 | 9    | `TYPE`       | Value type differs from the parameter's                                                       |
@@ -521,6 +521,7 @@ Examples: E12, E13.
 | 7  | `REMOVE`   | –       | Remove a file or an empty directory            |
 | 8  | `MKDIR`    | –       | Create a directory                             |
 | 9  | `CHECKSUM` | –       | CRC-32 of a range of a file                    |
+| 10 | `EXPORT`   | needed  | Hand a volume to the USB host                  |
 
 #### Paths
 
@@ -563,7 +564,8 @@ It covers the data bytes only. The CRC-32 of 0 bytes is 0.
 #### Rules for all operations
 
 - `OPEN` for writing, `RENAME`, `REMOVE` and `MKDIR` on `/int`, or on another read-only volume, get `READ_ONLY`. A file of such a volume opens in mode 0 only, so a `WRITE` to it gets `DENIED`.
-- While the device loads its configuration (load state 0, section 8.4), `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE` and `MKDIR` get `BUSY`: the loader may have the files open.
+- While the device loads its configuration (load state 0, section 8.4), `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE`, `MKDIR` and `EXPORT` get `BUSY`: the loader may have the files open.
+- While the USB host has a volume (`EXPORT`), every operation on a path of the volume gets `BUSY`. `LIST` of `/` still gives the volume.
 - A storage error gets `IO`.
 
 #### STAT
@@ -731,6 +733,32 @@ An offset at or after the end of the file gives covered 0 and crc32 0. A host ch
 Errors: `NOT_FOUND`, `DENIED` (a directory), `INVALID`, `IO`.
 
 Examples: E34, E35.
+
+#### EXPORT
+
+Request:
+
+| Offset | Size | Type  | Field  | Meaning                                 |
+| ------ | ---- | ----- | ------ | --------------------------------------- |
+| 0      | tail | `str` | volume | Volume name without `/`, such as `ext`  |
+
+Response: status.
+
+Hands the volume to the USB host of the device, as a USB mass storage disk, for troubleshooting with the tools of the host. Only a volume that the device exports as a USB disk can be handed over. Until then, the disk reports no medium, so the host shows the USB device and mounts nothing. The device flushes the volume and drops what it cached of it, then the disk reports a medium change (SCSI UNIT ATTENTION), and the host reads the volume fresh. From then on, the host alone reads and writes the volume; `FILE` operations on it get `BUSY`.
+
+The volume returns to the device, and the disk reports no medium again, when:
+
+- the host ejects the disk (SCSI START STOP UNIT with eject);
+- the host unconfigures or suspends the USB device, or the cable is unplugged;
+- the device restarts.
+
+The device then reads the volume as the host left it. After an eject, the host has written all its data; after an unplug or a suspend, the volume holds what the host had written by then.
+
+`EXPORT` of a volume that the host already has gives `OK` and changes nothing, so a repeated request is safe (section 5.7). The device refuses it while any session has a file of the volume open, so no open file loses its data.
+
+Errors: `NOT_FOUND` (no such volume, or no USB disk of it), `BUSY` (a file of the volume is open, the configuration is loading), `NO_SESSION`, `INVALID` (a name empty, longer than 59 bytes, or with `/` or 0x00).
+
+Examples: E36, E37.
 
 #### Deployment
 
@@ -1475,6 +1503,26 @@ Frame:
 0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e
 ```
 
+#### E36. FILE EXPORT request, seq 18, volume ext
+
+```
+Packet:
+0a 0a 12 65 78 74
+CRC: f9 1b
+Frame:
+0a 0a 12 65 78 74 f9 1b 7e
+```
+
+#### E37. FILE EXPORT response
+
+```
+Packet:
+0b 0a 12 00
+CRC: bc cf
+Frame:
+0b 0a 12 00 bc cf 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
@@ -1489,13 +1537,13 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `MGMT`                       | All ops                                                                |
 | `CAP`                        | All ops                                                                |
 | `STATE`                      | All ops                                                                |
-| `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`)                 |
+| `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`); `EXPORT` on the disks of `usb_msc` lines |
 | `PARAM`                      | All ops                                                                |
 | `MONITOR`, `SIM`             | Not implemented (later)                                                |
 | `BLOCKED`                    | Implemented: `PARAM SET` and `MGMT RESET` (prohibit-write input)       |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E35 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E37 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

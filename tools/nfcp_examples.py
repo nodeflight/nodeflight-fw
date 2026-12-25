@@ -165,6 +165,10 @@ EXAMPLES = [
      hdr(FILE, 9, 17) + u32(0) + u32(65536) + b"/int/boot.nfll"),
     ("file_checksum_resp", "FILE CHECKSUM response: 75 bytes covered, the whole file",
      hdr(FILE, 9, 17, True) + u8(0) + u32(len(boot_chunk)) + u32(zlib.crc32(boot_chunk))),
+    ("file_export_req", "FILE EXPORT request, seq 18, volume ext",
+     hdr(FILE, 10, 18) + b"ext"),
+    ("file_export_resp", "FILE EXPORT response",
+     hdr(FILE, 10, 18, True) + u8(0)),
 ]
 
 

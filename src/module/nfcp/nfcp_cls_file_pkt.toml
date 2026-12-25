@@ -5,7 +5,7 @@
 generate = ["struct", "pack", "unpack", "length"]
 
 # A response of the status byte alone: an error, or the reply of WRITE,
-# CLOSE, RENAME, REMOVE and MKDIR
+# CLOSE, RENAME, REMOVE, MKDIR and EXPORT
 [struct.status]
 name = "nfcp_cls_file_pkt_status"
 field = [
@@ -130,4 +130,12 @@ field = [
     # Bytes from offset that crc32 covers
     { name = "covered", bytes = 4, type = "uint" },
     { name = "crc32", bytes = 4, type = "uint" },
+]
+
+# The request of EXPORT
+[struct.export_req]
+name = "nfcp_cls_file_pkt_export_req"
+field = [
+    # The volume, without a slash, such as ext
+    { name = "name", type = "str" },
 ]

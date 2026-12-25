@@ -22,8 +22,10 @@
  * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
  * keeps what it is given. The handlers of CAP for resources and peripherals run on the tables of the native chip.
- * The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable, as the SD card of the
- * examples, and `int`, write-protected once it holds the boot.nfll of E21, as the internal disk.
+ * The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable and exportable to the USB
+ * host, as the SD card of the examples, and `int`, write-protected once it holds the boot.nfll of E21, as the
+ * internal disk. EXPORT hands `ext` over; the test stands in for the host, and gives it back with
+ * disk_access_reclaim().
  *
  * The tests run in a task of the RTOS, as the handlers do on a device: the mutexes of the scheduler and of the
  * transmission need a running scheduler. The schedules are never triggered, so their timing stays 0. The build ID
@@ -474,6 +476,23 @@ static int nfcp_test_e35(
     });
 }
 
+static int nfcp_test_e36(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_EXPORT, true, false, 18);
+    return len + nfcp_cls_file_pkt_export_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
+        &(const nfcp_cls_file_pkt_export_req_t) {
+        .name = "ext",
+        .name_len = 3
+    });
+}
+
+static int nfcp_test_e37(
+    uint8_t *buf)
+{
+    return nfcp_test_file_status(buf, NFCP_CLS_FILE_OP_EXPORT, 18, NFCP_STATUS_OK);
+}
+
 static int nfcp_test_set_req(
     uint8_t *buf,
     uint8_t seq_nr,
@@ -649,6 +668,8 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "62 6f 6f 74 2e 6e 66 6c 6c a3 d7 7e",
      nfcp_test_e34},
     {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e", nfcp_test_e35},
+    {"E36", "0a 0a 12 65 78 74", "0a 0a 12 65 78 74 f9 1b 7e", nfcp_test_e36},
+    {"E37", "0b 0a 12 00", "0b 0a 12 00 bc cf 7e", nfcp_test_e37},
 };
 
 /**
@@ -1719,6 +1740,8 @@ TEST nfcp_test_file_format(
     disk_access_init();
     ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_ext));
     ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_int));
+    /* `ext` has a USB disk, `int` none */
+    disk_access_allow_export(&nfcp_test_dacc_ext);
     ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
     ASSERT_EQ(FR_OK, f_mkfs("/int", &parm, work, sizeof(work)));
     ASSERT_EQ(FR_OK, f_open(&fil, "/int/boot.nfll", FA_WRITE | FA_CREATE_NEW));
@@ -2071,6 +2094,78 @@ TEST nfcp_test_file_session(
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/s.bin", NFCP_STATUS_NO_SESSION));
     CHECK_CALL(nfcp_test_file_stat("/ext/s.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 5));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/s.bin", NFCP_STATUS_OK));
+    PASS();
+}
+
+/**
+ * EXPORT of the volume name
+ */
+static enum greatest_test_res nfcp_test_file_export_name(
+    const char *name,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_EXPORT, "", 0, name, (int) strlen(name), status));
+    PASS();
+}
+
+TEST nfcp_test_file_export(
+    void)
+{
+    /* The disk as the host leaves it */
+    static uint8_t image[sizeof(nfcp_test_disk_ext.data)];
+
+    CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_NO_SESSION));
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_export_name("", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_export_name("/ext", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_EXPORT, "", 0, "ext\0", 4, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_export_name("sd", NFCP_STATUS_NOT_FOUND));
+    /* No USB disk */
+    CHECK_CALL(nfcp_test_file_export_name("int", NFCP_STATUS_NOT_FOUND));
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_BUSY));
+    identity_load_complete();
+
+    memcpy(image, nfcp_test_disk_ext.data, sizeof(image));
+    CHECK_CALL(nfcp_test_file_put("/ext/e.bin", (const uint8_t *) "abc", 3));
+    /* An open file of the volume blocks it, in any mode */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/e.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_close());
+    ASSERT_EQ(DISK_ACCESS_OWNER_TARGET, disk_access_get_owner(&nfcp_test_dacc_ext));
+
+    /* The DIR of LIST stays open across the handover */
+    CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E36")->packet, nfcp_test_example("E37")->packet));
+    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(&nfcp_test_dacc_ext));
+    /* Again: no change */
+    CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_OK));
+    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(&nfcp_test_dacc_ext));
+
+    /* The volume is the host's; the root and the other volumes stay */
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/e.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/e.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/f.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/d", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/e.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/e.bin", "/ext/g.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\1", 2, "/ext", 4, NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, "\0\0\0\0\0\0\0\x0a", 8, "/ext/e.bin", 10,
+        NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_list("/", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "ext"));
+    CHECK_CALL(nfcp_test_file_stat("/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
+        sizeof(nfcp_test_boot_cfg) - 1));
+
+    /* The host removes e.bin, and ejects the disk */
+    memcpy(nfcp_test_disk_ext.data, image, sizeof(image));
+    disk_access_reclaim(&nfcp_test_dacc_ext);
+
+    /* The volume as the host left it; LIST continues after the export */
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/e.bin", NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
+    CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
+    CHECK_CALL(nfcp_test_session(0));
     PASS();
 }
 
@@ -2657,6 +2752,7 @@ SUITE(nfcp_file)
     RUN_TEST(nfcp_test_file_read_only);
     RUN_TEST(nfcp_test_file_busy);
     RUN_TEST(nfcp_test_file_session);
+    RUN_TEST(nfcp_test_file_export);
 }
 
 SUITE(nfcp_cap)

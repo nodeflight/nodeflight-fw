@@ -33,7 +33,8 @@ extern const nfcp_cls_t nfcp_cls_file;
 #define NFCP_CLS_FILE_OP_REMOVE             7
 #define NFCP_CLS_FILE_OP_MKDIR              8
 #define NFCP_CLS_FILE_OP_CHECKSUM           9
-#define NFCP_CLS_FILE_NUM_OPS               10
+#define NFCP_CLS_FILE_OP_EXPORT             10
+#define NFCP_CLS_FILE_NUM_OPS               11
 
 /* Entry type */
 #define NFCP_CLS_FILE_TYPE_NONE             0

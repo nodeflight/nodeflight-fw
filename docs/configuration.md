@@ -279,6 +279,8 @@ Each line adds the disk as the next logical unit (LUN) of one USB mass storage i
 
 A disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. With `usb_vcp` as well, the USB device has both the serial port and the disks.
 
+The host and the firmware never use a disk at the same time. The firmware has every disk at boot, and the host sees the USB disk without a medium, so it mounts nothing. NFCP `FILE EXPORT` hands a disk to the host ([NFCP specification](nfcp-specification.md), section 7.3); the host then sees a medium and may mount it, and NFCP `FILE` operations on the volume get `BUSY`. The disk returns to the firmware when the host ejects it, when the host unconfigures or suspends the USB device, at an unplug, and at a restart. Use the export for troubleshooting; configure the device through NFCP `FILE`.
+
 A line with an unknown disk, a disk exported before, or a third disk stops the load with `Unknown disk <name>`, `Dup disk <name>` or `LUNs >2`, followed by `Cannot init usb_msc` ([Errors](#errors)).
 
 ## Boot sequence
