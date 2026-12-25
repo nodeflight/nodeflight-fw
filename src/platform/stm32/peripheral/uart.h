@@ -39,7 +39,7 @@ struct uart_def_s {
     (void *) &(const uart_def_t) { \
         .reg = _UART, \
         .id = _ID, \
-        .IRQn = _UART ## _IRQn \
+        .IRQn = _UART ## _IRQn, \
     }
 
 /*

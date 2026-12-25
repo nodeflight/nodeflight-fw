@@ -70,7 +70,7 @@ int stdout_init(
         .baudrate = 1000000,
         .tx_buf_size = STDOUT_LINE_LENGTH,
         .rx_buf_size = 0,
-        .flags = 0
+        .flags = 0,
     });
 
     log_register(stdout_log_handler, out_if);

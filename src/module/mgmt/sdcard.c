@@ -334,7 +334,7 @@ int sdcard_init(
 
     sdc->if_cs = IF_GPIO(args[SDCARD_ARG_CS].iface);
     sdc->if_cs->configure(sdc->if_cs, &(if_gpio_cf_t) {
-        .mode = GPIO_MODE_OUT
+        .mode = GPIO_MODE_OUT,
     });
     sdc->if_cs->set_value(sdc->if_cs, true);
 
@@ -362,7 +362,7 @@ void sdcard_spi_configure_statup(
 {
     sdc->if_spi->configure(sdc->if_spi, &(if_spi_cf_t) {
         .max_baud_rate = SDCARD_SPI_STARTUP_BAUD_RATE,
-        .mode = SPI_MODE_LEADING_LOW
+        .mode = SPI_MODE_LEADING_LOW,
     });
 }
 
@@ -371,7 +371,7 @@ void sdcard_spi_configure_running(
 {
     sdc->if_spi->configure(sdc->if_spi, &(if_spi_cf_t) {
         .max_baud_rate = SDCARD_SPI_RUNNING_BAUD_RATE,
-        .mode = SPI_MODE_LEADING_LOW
+        .mode = SPI_MODE_LEADING_LOW,
     });
 }
 
@@ -974,7 +974,7 @@ DSTATUS sdcard_dacc_initialize(
 {
     D_CALL_PRINTLN("sdcard_dacc_initialize()");
     uint8_t result = sdcard_dacc_exec_job((sdcard_t *) storage, &(sdcard_job_t) {
-        .job_id = SDCARD_JOB_ID_INITIALIZE
+        .job_id = SDCARD_JOB_ID_INITIALIZE,
     });
     if (result == 0) {
         return 0;
@@ -988,7 +988,7 @@ DSTATUS sdcard_dacc_status(
 {
     D_CALL_PRINTLN("sdcard_dacc_status()");
     uint8_t result = sdcard_dacc_exec_job((sdcard_t *) storage, &(sdcard_job_t) {
-        .job_id = SDCARD_JOB_ID_STATUS
+        .job_id = SDCARD_JOB_ID_STATUS,
     });
     if (result != 0xff) {
         return result;
@@ -1009,8 +1009,8 @@ DRESULT sdcard_dacc_read(
         .arg.read = {
             .buff = buff,
             .sector = sector,
-            .count = count
-        }
+            .count = count,
+        },
     });
     if (result == 0xff) {
         return RES_ERROR;
@@ -1031,8 +1031,8 @@ DRESULT sdcard_dacc_write (
         .arg.write = {
             .buff = buff,
             .sector = sector,
-            .count = count
-        }
+            .count = count,
+        },
     });
     if (result == 0xff) {
         return RES_ERROR;
@@ -1051,8 +1051,8 @@ DRESULT sdcard_dacc_ioctl (
         .job_id = SDCARD_JOB_ID_IOCTL,
         .arg.ioctl = {
             .cmd = cmd,
-            .buff = buff
-        }
+            .buff = buff,
+        },
     });
     if (result == 0xff) {
         return RES_ERROR;

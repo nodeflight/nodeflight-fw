@@ -91,14 +91,14 @@ int motion_mpu6500_init(
 
     status = mpu->spi->configure(mpu->spi, &(const if_spi_cf_t) {
         .max_baud_rate = MPU6500_SPI_FREQ_STARTUP_HZ,
-        .mode = MPU6500_SPI_MODE
+        .mode = MPU6500_SPI_MODE,
     });
     if (status != 0) {
         return -1;
     }
 
     status = mpu->pin_cs->configure(mpu->pin_cs, &(const if_gpio_cf_t) {
-        .mode = GPIO_MODE_OUT
+        .mode = GPIO_MODE_OUT,
     });
     if (status != 0) {
         return -1;
@@ -125,8 +125,8 @@ int motion_mpu6500_init(
             .pull = GPIO_PULL_NONE,
             .edge = GPIO_EDGE_FALLING,
             .callback = mpu6500_wakeup,
-            .storage = mpu
-        }
+            .storage = mpu,
+        },
     });
     if (status != 0) {
         return -1;
@@ -236,7 +236,7 @@ void mpu6500_task(
      */
     mpu->spi->configure(mpu->spi, &(const if_spi_cf_t) {
         .max_baud_rate = MPU6500_SPI_FREQ_RUNNING_HZ,
-        .mode = MPU6500_SPI_MODE
+        .mode = MPU6500_SPI_MODE,
     });
 
     for (;;) {

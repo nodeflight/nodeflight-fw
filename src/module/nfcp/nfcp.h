@@ -205,11 +205,11 @@ static inline int nfcp_set_header(
 {
     if (is_call) {
         return nfcp_pkt_hdr_call_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_call_t) {
-            .cls = cls, .is_call = 1, .is_resp = is_resp, .op = op, .seq_nr = seq_nr
+            .cls = cls, .is_call = 1, .is_resp = is_resp, .op = op, .seq_nr = seq_nr,
         });
     } else {
         return nfcp_pkt_hdr_info_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_info_t) {
-            .cls = cls, .is_call = 0, .is_resp = is_resp, .op = op
+            .cls = cls, .is_call = 0, .is_resp = is_resp, .op = op,
         });
     }
 }

@@ -103,24 +103,24 @@ static void nfcp_cls_mgmt_log_handler(
 const static nfcp_operation_t nfcp_cls_mgmt_ops[NFCP_CLS_MGMT_NUM_OPS] = {
     [NFCP_CLS_MGMT_OP_SESSION_ID] = {
         .handler = nfcp_cls_op_session_id,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_MGMT_OP_LOG_MESSAGE] = {
         .handler = nfcp_cls_op_log_message,
-        .handle_info = true
+        .handle_info = true,
     },
     [NFCP_CLS_MGMT_OP_INVALID_CLASS] = {
         .handler = nfcp_cls_op_invalid_class,
-        .handle_info = true
+        .handle_info = true,
     },
     [NFCP_CLS_MGMT_OP_INVALID_OPERATION] = {
         .handler = nfcp_cls_op_invalid_operation,
-        .handle_info = true
+        .handle_info = true,
     },
     [NFCP_CLS_MGMT_OP_RESET] = {
         .handler = nfcp_cls_op_reset,
-        .handle_call = true
-    }
+        .handle_call = true,
+    },
 };
 
 const nfcp_cls_t nfcp_cls_mgmt = {
@@ -128,7 +128,7 @@ const nfcp_cls_t nfcp_cls_mgmt = {
     .init = nfcp_cls_mgmt_init,
     .reset = nfcp_cls_mgmt_reset,
     .num_ops = NFCP_CLS_MGMT_NUM_OPS,
-    .ops = nfcp_cls_mgmt_ops
+    .ops = nfcp_cls_mgmt_ops,
 };
 
 void *nfcp_cls_mgmt_init(
@@ -161,7 +161,7 @@ static int nfcp_cls_mgmt_session_info(
     int len = nfcp_cls_mgmt_pkt_session_info_pack(dst, dstlen,
         &(const nfcp_cls_mgmt_pkt_session_info_t) {
         .version = NFCP_VERSION,
-        .max_packet = NFCP_MAX_PACKET_LENGTH
+        .max_packet = NFCP_MAX_PACKET_LENGTH,
     });
     return len + nfcp_identity_pack(&dst[len]);
 }
@@ -266,7 +266,7 @@ nfcp_op_status_t nfcp_cls_op_reset(
         int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);
         len += nfcp_cls_mgmt_pkt_reset_resp_pack(&nfcp->tx_buffer[len], NFCP_PACKET_BUFFER_SIZE - len,
             &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
-            .result = result
+            .result = result,
         });
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
         nfcp_tx_give(nfcp);
@@ -324,7 +324,7 @@ void nfcp_cls_mgmt_log_handler(
                 &(const nfcp_cls_mgmt_pkt_log_message_t) {
                 .context = 0,
                 .text = (const char *) text,
-                .text_len = task_len + 1 + msg_len
+                .text_len = task_len + 1 + msg_len,
             });
 
             nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);

@@ -52,7 +52,7 @@
 const usb_port_t usb_port = {
     .rhport = 0,
     .num_ep_in = USB_PORT_NUM_EP_IN,
-    .num_ep_out = USB_PORT_NUM_EP_OUT
+    .num_ep_out = USB_PORT_NUM_EP_OUT,
 };
 
 /* pin_a11 and pin_a12: members 11 and 12 of port a, the first unit of 16 pins of the STM32 families */
@@ -70,7 +70,7 @@ int usb_port_init(
 
     for (i = 0; i < USB_PORT_NUM_PINS; i++) {
         const if_rs_t pin = {
-            .opt = &usb_port_pins[i]
+            .opt = &usb_port_pins[i],
         };
         if (!rs_allocate(pp_get_rs_id(pin.opt))) {
             return -1;

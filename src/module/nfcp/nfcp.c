@@ -75,7 +75,7 @@ static const nfcp_cls_t *const nfcp_class[NFCP_MAX_CLASSES] = {
     [NFCP_CLS_CAP] = &nfcp_cls_cap,
     [NFCP_CLS_FILE] = &nfcp_cls_file,
     [NFCP_CLS_STATE] = &nfcp_cls_state,
-    [NFCP_CLS_PARAM] = &nfcp_cls_param
+    [NFCP_CLS_PARAM] = &nfcp_cls_param,
 };
 
 static const uint8_t nfcp_abort_sequence[2] = {
@@ -104,7 +104,7 @@ int nfcp_init(
         .tx_buf_size = NFCP_IF_BUFFER_SIZE,
         .rx_buf_size = NFCP_IF_BUFFER_SIZE,
         .flags = IF_SERIAL_HAS_FRAME_DELIMITER,
-        .frame_delimiter = HDLC_FRAME_BOUNDARY
+        .frame_delimiter = HDLC_FRAME_BOUNDARY,
     });
 
     nfcp->tx_mutex = rtos_recursive_mutex_create();
@@ -242,7 +242,7 @@ void nfcp_task(
                         .is_call = is_call,
                         .is_resp = is_resp,
                         .op = operation,
-                        .seq_nr = seq_nr
+                        .seq_nr = seq_nr,
                     });
                     nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
                     nfcp_tx_give(nfcp);
@@ -268,7 +268,7 @@ void nfcp_task(
                         .is_call = is_call,
                         .is_resp = is_resp,
                         .op = operation,
-                        .seq_nr = seq_nr
+                        .seq_nr = seq_nr,
                     });
                     nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
                     nfcp_tx_give(nfcp);

@@ -44,7 +44,7 @@ struct param_num_s {
 static const char *const param_type_names[] = {
     [LK_TYPE_FLOAT] = "float",
     [LK_TYPE_BOOL] = "bool",
-    [LK_TYPE_INT] = "int"
+    [LK_TYPE_INT] = "int",
 };
 
 /* A parameter of the definition-order index, with the name the map holds */

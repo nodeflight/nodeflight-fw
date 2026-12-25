@@ -120,7 +120,7 @@ int fport_init(
             | IF_SERIAL_HAS_FRAME_DELIMITER
             ),
         .frame_delimiter = HDLC_FRAME_BOUNDARY,
-        .storage = fport_if
+        .storage = fport_if,
     });
 
     status = lk_register(md, name,

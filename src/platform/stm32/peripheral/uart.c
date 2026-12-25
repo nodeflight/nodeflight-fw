@@ -150,7 +150,7 @@ int uart_configure(
             : LL_USART_DIRECTION_NONE
             ),
         .HardwareFlowControl = LL_USART_HWCONTROL_NONE,
-        .OverSampling = LL_USART_OVERSAMPLING_16
+        .OverSampling = LL_USART_OVERSAMPLING_16,
     });
     LL_USART_ConfigAsyncMode(if_uart->def.reg);
 
@@ -187,7 +187,7 @@ int uart_configure(
                 .FIFOMode = LL_DMA_FIFOMODE_ENABLE,
                 .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
                 .MemBurst = LL_DMA_MBURST_SINGLE,
-                .PeriphBurst = LL_DMA_PBURST_SINGLE
+                .PeriphBurst = LL_DMA_PBURST_SINGLE,
             });
 
             dma_enable_irq(tx_dma, UART_TX_DMA_IRQ_PRIORITY, if_uart);

@@ -81,7 +81,7 @@ int nfcp_identity_pack(
     nfcp_pkt_identity_pack(dst, NFCP_PKT_IDENTITY_LEN, &(const nfcp_pkt_identity_t) {
         .load_state = (uint8_t) load_state,
         .flags = flags,
-        .build_id_len = build_id_len
+        .build_id_len = build_id_len,
     });
     return NFCP_IDENTITY_LEN;
 }

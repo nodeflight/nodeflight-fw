@@ -1,0 +1,51 @@
+---
+Language: Cpp
+BasedOnStyle: LLVM
+ColumnLimit: 120
+IndentWidth: 4
+UseTab: Never
+TabWidth: 4
+ContinuationIndentWidth: 4
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterCaseLabel: true
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeElse: false
+  BeforeWhile: false
+PointerAlignment: Right
+SpaceAfterCStyleCast: true
+SpaceBeforeParens: ControlStatements
+IndentCaseLabels: false
+AlignAfterOpenBracket: AlwaysBreak
+BinPackParameters: AlwaysOnePerLine
+BinPackArguments: false
+BreakFunctionDefinitionParameters: true
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+BreakBeforeBinaryOperators: None
+BreakBeforeTernaryOperators: true
+AlignOperands: Align
+AlignTrailingComments: true
+AlignConsecutiveMacros: Consecutive
+SortIncludes: Never
+ReflowComments: false
+MaxEmptyLinesToKeep: 2
+KeepEmptyLines:
+  AtStartOfBlock: false
+  AtEndOfFile: false
+InsertNewlineAtEOF: true
+IndentPPDirectives: None
+AllowShortEnumsOnASingleLine: false
+PenaltyBreakAssignment: 200
+AlignEscapedNewlines: Left
+Macros:
+  - SUITE(x)=void x(void)
+  - NFCP_CLS_FILE_HANDLER(a,b)=void a(void){}
+  - NFCP_CLS_PARAM_HANDLER(a,b)=void a(void){}

@@ -74,7 +74,7 @@ static int nfcp_cls_param_status(
     nfcp_status_t status)
 {
     return nfcp_cls_param_pkt_status_pack(dst, NFCP_CLS_PARAM_PAYLOAD_SIZE, &(const nfcp_cls_param_pkt_status_t) {
-        .status = status
+        .status = status,
     });
 }
 
@@ -113,7 +113,7 @@ static int nfcp_cls_param_value(
         &(const nfcp_cls_param_pkt_value_resp_t) {
         .status = NFCP_STATUS_OK,
         .type = (uint8_t) type,
-        .value = param_value_to_word(type, param_get_value(param))
+        .value = param_value_to_word(type, param_get_value(param)),
     });
 }
 
@@ -126,7 +126,7 @@ static int nfcp_cls_param_get_digest_build(
     nfcp_cls_param_pkt_digest_resp_t resp = {
         .status = NFCP_STATUS_OK,
         .count = param_get_count(),
-        .changes = param_get_change_count()
+        .changes = param_get_change_count(),
     };
 
     if (req_len != 0) {
@@ -169,7 +169,7 @@ static int nfcp_cls_param_list_build(
         .min = param_value_to_word(type, min),
         .max = param_value_to_word(type, max),
         .name = name,
-        .name_len = (uint16_t) strlen(name)
+        .name_len = (uint16_t) strlen(name),
     });
 }
 
@@ -284,7 +284,7 @@ const static nfcp_operation_t nfcp_cls_param_ops[NFCP_CLS_PARAM_NUM_OPS] = {
     [NFCP_CLS_PARAM_OP_GET_DIGEST] = { .handler = nfcp_cls_param_op_get_digest, .handle_call = true },
     [NFCP_CLS_PARAM_OP_LIST] = { .handler = nfcp_cls_param_op_list, .handle_call = true },
     [NFCP_CLS_PARAM_OP_GET] = { .handler = nfcp_cls_param_op_get, .handle_call = true },
-    [NFCP_CLS_PARAM_OP_SET] = { .handler = nfcp_cls_param_op_set, .handle_call = true }
+    [NFCP_CLS_PARAM_OP_SET] = { .handler = nfcp_cls_param_op_set, .handle_call = true },
 };
 
 const nfcp_cls_t nfcp_cls_param = {
@@ -292,5 +292,5 @@ const nfcp_cls_t nfcp_cls_param = {
     .init = nfcp_cls_param_init,
     .reset = nfcp_cls_param_reset,
     .num_ops = NFCP_CLS_PARAM_NUM_OPS,
-    .ops = nfcp_cls_param_ops
+    .ops = nfcp_cls_param_ops,
 };

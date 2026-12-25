@@ -87,7 +87,7 @@ static void spi_dma_init(
         .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
         .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_4,
         .MemBurst = LL_DMA_MBURST_SINGLE,
-        .PeriphBurst = LL_DMA_PBURST_SINGLE
+        .PeriphBurst = LL_DMA_PBURST_SINGLE,
     });
 
     dma_enable_irq(dma, SPI_IRQ_PRIORITY, spi);
@@ -175,7 +175,7 @@ int spi_configure(
         .NSS = LL_SPI_NSS_SOFT,
         .BitOrder = LL_SPI_MSB_FIRST,
         .CRCCalculation = LL_SPI_CRCCALCULATION_DISABLE,
-        .CRCPoly = 0x0000
+        .CRCPoly = 0x0000,
     };
 
     spi_conf.BaudRate = spi_calc_baud_rate(spi->def.reg, config->max_baud_rate);

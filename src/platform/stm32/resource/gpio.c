@@ -100,7 +100,7 @@ void gpio_configure_alternative(
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
         .Pull = pull,
-        .Alternate = rs->opt->attr & 0x0f
+        .Alternate = rs->opt->attr & 0x0f,
     });
 }
 
@@ -114,7 +114,7 @@ void gpio_configure_out(
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
         .Pull = LL_GPIO_PULL_NO,
-        .Alternate = 0
+        .Alternate = 0,
     });
 }
 
@@ -129,7 +129,7 @@ void gpio_configure_in(
         .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
         .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
         .Pull = pull,
-        .Alternate = 0
+        .Alternate = 0,
     });
 }
 

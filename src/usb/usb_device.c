@@ -82,7 +82,7 @@ static const tusb_desc_device_t usb_device_desc = {
     .iManufacturer = USB_STR_MANUFACTURER,
     .iProduct = USB_STR_PRODUCT,
     .iSerialNumber = USB_STR_SERIAL,
-    .bNumConfigurations = 1
+    .bNumConfigurations = 1,
 };
 
 int usb_device_register(
@@ -161,7 +161,7 @@ static void usb_device_build_config(
         .itf = 0,
         .ep_in = TUSB_DIR_IN_MASK | 1,
         .ep_out = 1,
-        .str = USB_STR_FUNCTIONS
+        .str = USB_STR_FUNCTIONS,
     };
     int i;
 
@@ -186,7 +186,7 @@ static void usb_device_connect(
 {
     const tusb_rhport_init_t init = {
         .role = TUSB_ROLE_DEVICE,
-        .speed = TUSB_SPEED_FULL
+        .speed = TUSB_SPEED_FULL,
     };
 
     usb_device_build_config();

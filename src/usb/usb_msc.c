@@ -93,7 +93,7 @@ static const usb_function_t usb_msc_function = {
     .write_desc = usb_msc_write_desc,
     .mounted = NULL,
     .stopped = usb_msc_stopped,
-    .poll = NULL
+    .poll = NULL,
 };
 
 int usb_msc_init(

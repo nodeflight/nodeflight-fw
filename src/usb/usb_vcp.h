@@ -42,7 +42,7 @@ struct usb_vcp_def_s {
 
 #define USB_VCP_DEF(_ID) \
     (void *) &(const usb_vcp_def_t) { \
-        .id = _ID \
+        .id = _ID, \
     }
 
 /* Defined here, not in usb_vcp.c: the generated usb_vcp_md.c takes its size */

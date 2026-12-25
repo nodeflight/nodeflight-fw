@@ -35,7 +35,7 @@ static const char *task_state_name[] = {
     [eBlocked] = "blocked",
     [eSuspended] = "suspended",
     [eDeleted] = "deleted",
-    [eInvalid] = "invalid"
+    [eInvalid] = "invalid",
 };
 typedef struct {
     configRUN_TIME_COUNTER_TYPE runtime_total_last;

@@ -81,7 +81,7 @@ static void timer_configure_main_block(
         .CounterMode = LL_TIM_COUNTERMODE_UP,
         .Autoreload = timer->period_ticks - 1,
         .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
-        .RepetitionCounter = 0
+        .RepetitionCounter = 0,
     });
     LL_TIM_EnableCounter(timer->reg);
     LL_TIM_EnableARRPreload(timer->reg);
@@ -136,7 +136,7 @@ int timer_configure(
             .OCIdleState = LL_TIM_OCIDLESTATE_LOW,
             .OCNState = chxn ? LL_TIM_OCSTATE_ENABLE : LL_TIM_OCSTATE_DISABLE,
             .OCNPolarity = LL_TIM_OCPOLARITY_HIGH,
-            .OCNIdleState = LL_TIM_OCIDLESTATE_LOW
+            .OCNIdleState = LL_TIM_OCIDLESTATE_LOW,
         });
 
         gpio_configure_alternative(&rscs[TIMER_ARG_PIN], LL_GPIO_PULL_NO);
@@ -160,7 +160,7 @@ int timer_configure(
             .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
             .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
             .MemBurst = LL_DMA_MBURST_SINGLE,
-            .PeriphBurst = LL_DMA_PBURST_SINGLE
+            .PeriphBurst = LL_DMA_PBURST_SINGLE,
         });
 
         dma_enable_irq(if_pwm->dma, TIMER_DMA_IRQ_PRIORITY, if_pwm);

@@ -93,13 +93,13 @@ static const uint32_t exti_irqn[16] = {
 static const uint32_t gpio_pull[] = {
     [GPIO_PULL_NONE] = LL_GPIO_PULL_NO,
     [GPIO_PULL_UP] = LL_GPIO_PULL_UP,
-    [GPIO_PULL_DOWN] = LL_GPIO_PULL_DOWN
+    [GPIO_PULL_DOWN] = LL_GPIO_PULL_DOWN,
 };
 
 static const uint8_t gpio_trigger[] = {
     [GPIO_EDGE_RISING] = LL_EXTI_TRIGGER_RISING,
     [GPIO_EDGE_FALLING] = LL_EXTI_TRIGGER_FALLING,
-    [GPIO_EDGE_BOTH] = LL_EXTI_TRIGGER_RISING_FALLING
+    [GPIO_EDGE_BOTH] = LL_EXTI_TRIGGER_RISING_FALLING,
 };
 
 /* Masks the line and stops its triggers and pending flag, so the interrupt does not read its state */
@@ -171,7 +171,7 @@ int gpio_if_configure(
             .Line_0_31 = gpio->mask,
             .LineCommand = ENABLE,
             .Mode = LL_EXTI_MODE_IT,
-            .Trigger = gpio_trigger[config->u.in_edge.edge]
+            .Trigger = gpio_trigger[config->u.in_edge.edge],
         });
 
         NVIC_SetPriority(exti_irqn[line], EXTI_IRQ_PRIORITY);

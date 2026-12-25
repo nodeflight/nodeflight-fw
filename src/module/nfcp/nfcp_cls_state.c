@@ -106,24 +106,24 @@ static nfcp_op_status_t nfcp_cls_state_op_get_chip_id(
 const static nfcp_operation_t nfcp_cls_state_ops[NFCP_CLS_STATE_NUM_OPS] = {
     [NFCP_CLS_STATE_OP_GET_IDENTITY] = {
         .handler = nfcp_cls_state_op_get_identity,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_STATE_OP_GET_LOAD] = {
         .handler = nfcp_cls_state_op_get_load,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_STATE_OP_GET_HEALTH] = {
         .handler = nfcp_cls_state_op_get_health,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_STATE_OP_GET_SCHEDULE] = {
         .handler = nfcp_cls_state_op_get_schedule,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_STATE_OP_GET_CHIP_ID] = {
         .handler = nfcp_cls_state_op_get_chip_id,
-        .handle_call = true
-    }
+        .handle_call = true,
+    },
 };
 
 const nfcp_cls_t nfcp_cls_state = {
@@ -131,7 +131,7 @@ const nfcp_cls_t nfcp_cls_state = {
     .init = nfcp_cls_state_init,
     .reset = nfcp_cls_state_reset,
     .num_ops = NFCP_CLS_STATE_NUM_OPS,
-    .ops = nfcp_cls_state_ops
+    .ops = nfcp_cls_state_ops,
 };
 
 static void *nfcp_cls_state_init(
@@ -154,7 +154,7 @@ static int nfcp_cls_state_status(
     nfcp_status_t status)
 {
     return nfcp_cls_state_pkt_status_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE, &(const nfcp_cls_state_pkt_status_t) {
-        .status = status
+        .status = status,
     });
 }
 
@@ -231,7 +231,7 @@ static int nfcp_cls_state_load(
         .state = (uint8_t) state,
         .line = line,
         .text = text,
-        .text_len = text_len
+        .text_len = text_len,
     });
 }
 
@@ -244,7 +244,7 @@ static int nfcp_cls_state_health(
         .status = NFCP_STATUS_OK,
         .uptime_ms = rtos_ticks_to_ms(rtos_tick_count()),
         .heap_size = heap_get_size(),
-        .heap_used = heap_get_usage()
+        .heap_used = heap_get_usage(),
     });
 }
 
@@ -276,7 +276,7 @@ static int nfcp_cls_state_schedule(
         .exec_max_us = timing.exec_max_us,
         .name = name,
         /* A name longer than the packet is cut */
-        .name_len = nfcp_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN)
+        .name_len = nfcp_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN),
     });
 }
 
@@ -291,7 +291,7 @@ static int nfcp_cls_state_chip_id(
         &(const nfcp_cls_state_pkt_chip_id_resp_t) {
         .status = NFCP_STATUS_OK,
         .id = id,
-        .id_len = id_len
+        .id_len = id_len,
     });
 }
 

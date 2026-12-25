@@ -69,20 +69,20 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
 const static nfcp_operation_t nfcp_cls_cap_ops[NFCP_CLS_CAP_NUM_OPS] = {
     [NFCP_CLS_CAP_GET_INFO] = {
         .handler = nfcp_cls_cap_op_get_info,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_CAP_GET_RS] = {
         .handler = nfcp_cls_cap_op_get_resource,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_CAP_GET_PP] = {
         .handler = nfcp_cls_cap_op_get_peripheral,
-        .handle_call = true
+        .handle_call = true,
     },
     [NFCP_CLS_CAP_GET_MD] = {
         .handler = nfcp_cls_cap_op_get_module,
-        .handle_call = true
-    }
+        .handle_call = true,
+    },
 };
 
 const nfcp_cls_t nfcp_cls_cap = {
@@ -90,7 +90,7 @@ const nfcp_cls_t nfcp_cls_cap = {
     .init = nfcp_cls_cap_init,
     .reset = nfcp_cls_cap_reset,
     .num_ops = NFCP_CLS_CAP_NUM_OPS,
-    .ops = nfcp_cls_cap_ops
+    .ops = nfcp_cls_cap_ops,
 };
 
 static void *nfcp_cls_cap_init(
@@ -194,7 +194,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_info(
             .md_count = md_get_decl_count(),
             .cpu_mhz = rtos_cpu_clock_hz() / 1000000ul,
             .target = nf_target,
-            .target_len = cap_text_len(nfcp, &nfcp->tx_buffer[resp_len], NFCP_CLS_CAP_PKT_INFO_RESP_LEN, nf_target)
+            .target_len = cap_text_len(nfcp, &nfcp->tx_buffer[resp_len], NFCP_CLS_CAP_PKT_INFO_RESP_LEN, nf_target),
         });
 
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
@@ -234,7 +234,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_resource(
             .type = rs.kind,
             .count_avail = rs_get_count_avail(rs),
             .name = name,
-            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_RS_INFO_LEN, name)
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_RS_INFO_LEN, name),
         });
     }
     send_response(nfcp, ptr);
@@ -274,14 +274,14 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_peripheral(
             .num_rscs = pp->decl->num_rscs,
             .num_arg_opts = pp->num_rscs_opts,
             .tag = pp->tag,
-            .tag_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_INFO_LEN, pp->tag)
+            .tag_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_INFO_LEN, pp->tag),
         });
     } else if (field_type == 1 && field_idx < pp->num_rscs_opts) {
         rs_get_name(pp_get_rs_id(&pp->rscs[field_idx]), name);
         ptr += nfcp_cls_cap_pkt_pp_arg_pack(ptr, cap_room(nfcp, ptr), &(const nfcp_cls_cap_pkt_pp_arg_t) {
             .arg_nr = pp->rscs[field_idx].arg_nr,
             .name = name,
-            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_ARG_LEN, name)
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_PP_ARG_LEN, name),
         });
     }
 
@@ -333,7 +333,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
             .num_args = num_args,
             .num_outputs = num_outputs,
             .name = md->name,
-            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_INFO_LEN, md->name)
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_INFO_LEN, md->name),
         });
     } else if (field_type == 1 && field_idx < num_args) {
         const md_arg_decl_t *arg = &md->args[field_idx];
@@ -342,7 +342,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
             .type = arg->type,
             .subtype = arg->subtype,
             .name = arg->name,
-            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_ARG_LEN, arg->name)
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_ARG_LEN, arg->name),
         });
     } else if (field_type == 2 && field_idx < num_outputs) {
         const lk_named_type_t *output = &md->outputs[field_idx];
@@ -351,7 +351,7 @@ static nfcp_op_status_t nfcp_cls_cap_op_get_module(
             &(const nfcp_cls_cap_pkt_md_output_t) {
             .type = output->type,
             .name = output->name,
-            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_OUTPUT_LEN, output->name)
+            .name_len = cap_text_len(nfcp, ptr, NFCP_CLS_CAP_PKT_MD_OUTPUT_LEN, output->name),
         });
     }
     send_response(nfcp, ptr);

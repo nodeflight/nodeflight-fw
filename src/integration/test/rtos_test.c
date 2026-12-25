@@ -67,7 +67,7 @@ static void rtos_test_notify_later(
     rtos_test_notifier = (rtos_test_notifier_t) {
         .target = rtos_task_current(),
         .kind = kind,
-        .bits = bits
+        .bits = bits,
     };
     rtos_task_create_system(NULL, rtos_test_notifier_task, &rtos_test_notifier, "notifier",
         RTOS_TEST_NOTIFIER_STACK_WORDS, RTOS_TEST_NOTIFIER_PRIORITY);

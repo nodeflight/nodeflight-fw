@@ -78,7 +78,7 @@ int servo_init(
         .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
         .pulses_count = 1,
         .update_values_cb = servo_new_values,
-        .storage = servo
+        .storage = servo,
     });
     if (status != 0) {
         return -1;

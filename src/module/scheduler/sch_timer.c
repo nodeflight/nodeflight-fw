@@ -59,7 +59,7 @@ int sch_timer_init(
         .period_ticks = SCH_TIMER_PERIOD_TICKS,
         .pulses_count = 1,
         .update_values_cb = sch_timer_trigger,
-        .storage = schtm
+        .storage = schtm,
     });
     if (status != 0) {
         return -1;

@@ -29,7 +29,7 @@ void systime_init(
         .CounterMode = LL_TIM_COUNTERMODE_UP,
         .Autoreload = 0xffff,
         .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
-        .RepetitionCounter = 0
+        .RepetitionCounter = 0,
     });
     LL_TIM_EnableCounter(TIM7);
     LL_TIM_EnableIT_UPDATE(TIM7);

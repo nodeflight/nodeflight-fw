@@ -51,7 +51,7 @@ struct timer_def_s {
         .channel = LL_TIM_CHANNEL_CH ## _CH, \
         .channel_n = LL_TIM_CHANNEL_CH ## _CH ## N, \
         .timer_id = _TIMER_ID - 1, \
-        .channel_id = _CH - 1 \
+        .channel_id = _CH - 1, \
     }
 
 /* Defined here, not in timer.c: the generated timer_md.c takes its size */

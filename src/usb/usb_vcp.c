@@ -133,7 +133,7 @@ int usb_vcp_init(
         .write_desc = usb_vcp_write_desc,
         .mounted = usb_vcp_mounted,
         .stopped = NULL,
-        .poll = usb_vcp_poll
+        .poll = usb_vcp_poll,
     };
 
     if (usb_device_register(&vcp->function) < 0) {

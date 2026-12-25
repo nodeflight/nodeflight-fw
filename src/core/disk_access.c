@@ -84,7 +84,7 @@ void disk_access_init(
     disks_mounted = 0;
     for (i = 0; i < FF_VOLUMES; i++) {
         disk_access_vols[i] = (disk_access_vol_t) {
-            .dacc = NULL
+            .dacc = NULL,
         };
         VolumeStr[i] = volume_str_not_mounted;
     }

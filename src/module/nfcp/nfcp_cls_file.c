@@ -141,7 +141,7 @@ static const uint8_t nfcp_cls_file_fr_status[] = {
     [FR_LOCKED] = NFCP_STATUS_BUSY,
     [FR_NOT_ENOUGH_CORE] = NFCP_STATUS_IO,
     [FR_TOO_MANY_OPEN_FILES] = NFCP_STATUS_BUSY,
-    [FR_INVALID_PARAMETER] = NFCP_STATUS_INVALID
+    [FR_INVALID_PARAMETER] = NFCP_STATUS_INVALID,
 };
 
 _Static_assert(sizeof(nfcp_cls_file_fr_status) == FR_INVALID_PARAMETER + 1, "FatFs result without a status");
@@ -175,7 +175,7 @@ static int nfcp_cls_file_status(
     nfcp_status_t status)
 {
     return nfcp_cls_file_pkt_status_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_status_t) {
-        .status = status
+        .status = status,
     });
 }
 
@@ -451,7 +451,7 @@ static int nfcp_cls_file_stat_build(
         .status = NFCP_STATUS_OK,
         .type = entry.type,
         .flags = entry.flags,
-        .size = entry.size
+        .size = entry.size,
     });
 }
 
@@ -466,7 +466,7 @@ static int nfcp_cls_file_list_build(
     nfcp_cls_file_path_t path;
     const disk_access_t *dacc;
     nfcp_cls_file_entry_t entry = {
-        .type = NFCP_CLS_FILE_TYPE_NONE
+        .type = NFCP_CLS_FILE_TYPE_NONE,
     };
     const char *name = "";
     uint16_t name_len;
@@ -508,7 +508,7 @@ static int nfcp_cls_file_list_build(
         .flags = entry.flags,
         .size = entry.size,
         .name = name,
-        .name_len = name_len
+        .name_len = name_len,
     });
 }
 
@@ -571,12 +571,12 @@ static int nfcp_cls_file_open_build(
     }
     file->open = (nfcp_cls_file_open_t) {
         .state = (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? NFCP_CLS_FILE_OPEN_READ : NFCP_CLS_FILE_OPEN_WRITE,
-        .u.open.dacc = dacc
+        .u.open.dacc = dacc,
     };
 
     return nfcp_cls_file_pkt_open_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_open_resp_t) {
         .status = NFCP_STATUS_OK,
-        .size = nfcp_cls_file_size(f_size(&file->file))
+        .size = nfcp_cls_file_size(f_size(&file->file)),
     });
 }
 
@@ -623,7 +623,7 @@ static int nfcp_cls_file_read_build(
         .status = NFCP_STATUS_OK,
         .crc32 = crc32_update(0, data, len),
         .data = data,
-        .data_len = (uint16_t) len
+        .data_len = (uint16_t) len,
     });
 }
 
@@ -860,7 +860,7 @@ static int nfcp_cls_file_checksum_build(
         &(const nfcp_cls_file_pkt_checksum_resp_t) {
         .status = NFCP_STATUS_OK,
         .covered = covered,
-        .crc32 = crc
+        .crc32 = crc,
     });
 }
 
@@ -967,7 +967,7 @@ const static nfcp_operation_t nfcp_cls_file_ops[NFCP_CLS_FILE_NUM_OPS] = {
     [NFCP_CLS_FILE_OP_REMOVE] = { .handler = nfcp_cls_file_op_remove, .handle_call = true },
     [NFCP_CLS_FILE_OP_MKDIR] = { .handler = nfcp_cls_file_op_mkdir, .handle_call = true },
     [NFCP_CLS_FILE_OP_CHECKSUM] = { .handler = nfcp_cls_file_op_checksum, .handle_call = true },
-    [NFCP_CLS_FILE_OP_EXPORT] = { .handler = nfcp_cls_file_op_export, .handle_call = true }
+    [NFCP_CLS_FILE_OP_EXPORT] = { .handler = nfcp_cls_file_op_export, .handle_call = true },
 };
 
 const nfcp_cls_t nfcp_cls_file = {
@@ -975,7 +975,7 @@ const nfcp_cls_t nfcp_cls_file = {
     .init = nfcp_cls_file_init,
     .reset = nfcp_cls_file_reset,
     .num_ops = NFCP_CLS_FILE_NUM_OPS,
-    .ops = nfcp_cls_file_ops
+    .ops = nfcp_cls_file_ops,
 };
 
 static void *nfcp_cls_file_init(
