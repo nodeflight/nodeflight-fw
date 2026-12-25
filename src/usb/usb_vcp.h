@@ -22,6 +22,7 @@
 #include "usb/usb_vcp_md.h"
 
 #include "integration/rtos.h"
+#include "usb/usb_device.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -29,12 +30,28 @@
 /* Power of two, as the positions wrap at 2^32 */
 #define USB_VCP_TX_BUF_SIZE 4096
 
+/* Instances: usb_vcp and usb_vcp2, two CDC interfaces. Sizes the tables of usb_vcp.c and CFG_TUD_CDC */
+#define USB_VCP_NUM_INSTANCES 2
+
+typedef struct usb_vcp_def_s usb_vcp_def_t;
 typedef struct usb_vcp_if_s usb_vcp_if_t;
+
+struct usb_vcp_def_s {
+    uint8_t id; /* Instance, from 0: selects the name of the interface and the duplicate check */
+};
+
+#define USB_VCP_DEF(_ID) \
+    (void *) &(const usb_vcp_def_t) { \
+        .id = _ID \
+    }
 
 /* Defined here, not in usb_vcp.c: the generated usb_vcp_md.c takes its size */
 struct usb_vcp_if_s {
     if_serial_t header;
     if_serial_cf_t config;
+
+    usb_function_t function;
+    uint8_t cdc; /* Index of the CDC interface in TinyUSB: the order of registration among the instances */
 
     /*
      * TX. The positions count bytes since start, modulo 2^32. Protected by critical section:

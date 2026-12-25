@@ -92,7 +92,7 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 | `spi`           | `spi1` to `spi6`; STM32F4: `spi1` to `spi5`         | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
 | `gpio`          | `gpio_a00`, `gpio_a01`, ...                         | `pin`                                     |
 | `timer`         | `tim1_ch1`, `tim1_ch2`, ...                         | `pin`, `dma`                              |
-| `usb_vcp`       | `usb_vcp`                                           | none                                      |
+| `usb_vcp`       | `usb_vcp`, `usb_vcp2`                               | none                                      |
 | `host_stdio`    | `host_stdio` (native only)                          | none                                      |
 
 The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.kdl`, see [Hardware descriptions](hardware_descriptions.md)).
@@ -171,6 +171,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Dup disk <name>`        | `usb_msc`: disk `<name>` exported before                                       |
 | `LUNs >2`                | `usb_msc`: 2 disks exported before                                             |
 | `Dup usb_vcp`            | `per`: a `usb_vcp` peripheral created before                                    |
+| `Dup usb_vcp2`           | `per`: a `usb_vcp2` peripheral created before                                   |
 | `USB funcs >4`           | `usb_vcp`, `usb_msc`: 4 USB functions registered before                        |
 | `USB itfs >n`            | `usb_vcp`, `usb_msc`: the functions need more than `n` USB interfaces          |
 | `USB IN eps >n`          | `usb_vcp`, `usb_msc`: the functions need more than `n` IN endpoints            |
@@ -251,14 +252,20 @@ The maximum is never reset and includes the first runs after start. `-` marks a 
 
 ## Log over USB
 
-`usb_vcp` is a serial port on the USB connector of the chip (CDC ACM), available on STM32F4 and STM32F7. On the host it appears as a serial device, such as `/dev/ttyACM0` on Linux. It takes no arguments, and uses the pins `pin_a11` and `pin_a12`. Only one instance can be created.
+`usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4 and STM32F7. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments, and use the pins `pin_a11` and `pin_a12`. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
 
-The following lines send the log to it:
+The device numbers its interfaces in the order of registration, which is the order of the `per` lines (and `mod` lines of `usb_msc`) in `boot.nfll`, whichever of `usb_vcp` and `usb_vcp2` a line names. Each port takes two interfaces, so on Linux the first port created is `/dev/serial/by-id/usb-NodeFlight_<target>_<id>-if00` and the second `-if02`; a `usb_msc` line after both has `-if04`. Swapping two lines swaps the suffixes, and the name of the interface (`NodeFlight port 1` or `2`) stays with the peripheral. The example keeps NFCP on `-if00` by creating it first:
 
 ```
-per usb_log usb_vcp
+per ser_usb usb_vcp
+mod - nfcp ser_usb
+per usb_log usb_vcp2
 mod - stdout usb_log
 ```
+
+A log alone on one port needs only the last two lines, with `usb_vcp`.
+
+Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each. The STM32F446 and STM32F7 have 5 of each beside EP0, which fits two ports and the disks. The STM32F405 and F411 have 3, so a second port is rejected there with `USB IN eps >3` ([Errors](#errors)): one port and the disks fit (3 IN endpoints), and two ports need 4.
 
 `stdout` can be loaded several times, so a log over UART continues in parallel. Each log starts with the configuration line after its own `mod` line.
 
@@ -283,9 +290,9 @@ mod - usb_msc int
 mod - usb_msc ext
 ```
 
-Each line adds the disk as the next logical unit (LUN) of one USB mass storage interface, from LUN 0 in the order of the lines, up to 2 disks. A disk is exported once. The host reads the number of LUNs when it enumerates the device, so each line after the first disconnects the device; it connects again 200 ms after the last `usb_msc` or `usb_vcp` line.
+Each line adds the disk as the next logical unit (LUN) of one USB mass storage interface, from LUN 0 in the order of the lines, up to 2 disks. A disk is exported once. The host reads the number of LUNs when it enumerates the device, so each line after the first disconnects the device; it connects again 200 ms after the last `usb_msc`, `usb_vcp` or `usb_vcp2` line.
 
-A disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. With `usb_vcp` as well, the USB device has both the serial port and the disks.
+A disk is read-only over USB when its status has write protection (`STA_PROTECT`); `int` always has it. With `usb_vcp` or `usb_vcp2` as well, the USB device has both the serial ports and the disks.
 
 The host and the firmware never use a disk at the same time. The firmware has every disk at boot, and the host sees the USB disk without a medium, so it mounts nothing. NFCP `FILE EXPORT` hands a disk to the host ([NFCP specification](nfcp-specification.md), section 7.3); the host then sees a medium and may mount it, and NFCP `FILE` operations on the volume get `BUSY`. The disk returns to the firmware when the host ejects it, when the host unconfigures or suspends the USB device, at an unplug, and at a restart. Use the export for troubleshooting; configure the device through NFCP `FILE`.
 

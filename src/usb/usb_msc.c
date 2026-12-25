@@ -71,11 +71,12 @@ struct usb_msc_lun_s {
 };
 
 static void usb_msc_write_desc(
+    const usb_function_t *function,
     uint8_t *desc,
     const usb_function_ids_t *first);
 
 static void usb_msc_stopped(
-    void);
+    const usb_function_t *function);
 
 /*
  * The callbacks in the USB task read the table without a lock while the config task fills it. Entries fill in order
@@ -163,7 +164,7 @@ static disk_access_t *usb_msc_get_host_disk(
 
 /* Every disk returns to the target; the host gets one again at its next export */
 void usb_msc_stopped(
-    void)
+    const usb_function_t *function)
 {
     uint8_t lun;
     for (lun = 0; lun < USB_MSC_MAX_LUNS && usb_msc_luns[lun].disk != NULL; lun++) {
@@ -173,6 +174,7 @@ void usb_msc_stopped(
 }
 
 void usb_msc_write_desc(
+    const usb_function_t *function,
     uint8_t *desc,
     const usb_function_ids_t *first)
 {

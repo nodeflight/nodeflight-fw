@@ -167,7 +167,7 @@ static void usb_device_build_config(
 
     for (i = 0; i < usb_num_functions; i++) {
         const usb_function_t *function = usb_functions[i];
-        function->write_desc(desc, &next);
+        function->write_desc(function, desc, &next);
         desc += function->desc_size;
         next.itf += function->num_itf;
         next.ep_in += function->num_ep_in;
@@ -218,7 +218,7 @@ static bool usb_device_run(
     tud_task_ext(0, false);
     for (i = 0; i < usb_num_functions; i++) {
         if (usb_functions[i]->poll != NULL) {
-            usb_functions[i]->poll();
+            usb_functions[i]->poll(usb_functions[i]);
         }
     }
     return (flags & USB_NOTIFY_RECONNECT) != 0;
@@ -273,7 +273,7 @@ void tud_mount_cb(
     int i;
     for (i = 0; i < usb_num_functions; i++) {
         if (usb_functions[i]->mounted != NULL) {
-            usb_functions[i]->mounted();
+            usb_functions[i]->mounted(usb_functions[i]);
         }
     }
 }
@@ -284,7 +284,7 @@ static void usb_device_stopped(
     int i;
     for (i = 0; i < usb_num_functions; i++) {
         if (usb_functions[i]->stopped != NULL) {
-            usb_functions[i]->stopped();
+            usb_functions[i]->stopped(usb_functions[i]);
         }
     }
 }

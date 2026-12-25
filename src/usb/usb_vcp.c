@@ -26,7 +26,8 @@
  * - Terminal closed: the buffer keeps the newest USB_VCP_TX_BUF_SIZE bytes, and tx_write never blocks.
  * - Terminal open: tx_write waits up to USB_VCP_TX_TIMEOUT_MS for space, and drops the new data if there is none.
  *
- * One task at a time writes, and one task at a time reads.
+ * Each instance (usb_vcp, usb_vcp2) is one CDC interface with its own buffers. One task at a time writes, and one task
+ * at a time reads, per instance.
  */
 
 #include "usb/usb_vcp.h"
@@ -46,11 +47,16 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 #define USB_VCP_TX_TIMEOUT_MS  100
 
 #define USB_VCP_NOTIFY_EP_SIZE 8
+
+/* The callbacks of usb_device receive the function, which is a member of the instance */
+#define usb_vcp_from_function(_function) \
+    ((usb_vcp_if_t *) ((uintptr_t) (_function) - offsetof(usb_vcp_if_t, function)))
 
 static int usb_vcp_configure(
     if_serial_t *iface,
@@ -72,39 +78,44 @@ static int usb_vcp_rx_read(
     rtos_tick_t timeout);
 
 static void usb_vcp_write_desc(
+    const usb_function_t *function,
     uint8_t *desc,
     const usb_function_ids_t *first);
 
 static void usb_vcp_mounted(
-    void);
+    const usb_function_t *function);
 
 static void usb_vcp_poll(
-    void);
+    const usb_function_t *function);
 
-/* The single instance, for the callbacks of TinyUSB */
-static usb_vcp_if_t *usb_vcp_if = NULL;
+/*
+ * The instances by the index of their CDC interface, for the callbacks of TinyUSB. TinyUSB gives the indexes in the
+ * order of the CDC interfaces in the configuration descriptor, which is the order of registration.
+ */
+static usb_vcp_if_t *usb_vcp_by_cdc[CFG_TUD_CDC];
 
+/* Bit n: instance n has been created */
+static uint8_t usb_vcp_created;
 
-static const usb_function_t usb_vcp_function = {
-    .name = "NodeFlight serial port",
-    .num_itf = 2,
-    .num_ep_in = 2,
-    .num_ep_out = 1,
-    .desc_size = TUD_CDC_DESC_LEN,
-    .write_desc = usb_vcp_write_desc,
-    .mounted = usb_vcp_mounted,
-    .stopped = NULL,
-    .poll = usb_vcp_poll
+/* Strings of the interfaces, by instance */
+static const char *const usb_vcp_names[USB_VCP_NUM_INSTANCES] = {
+    "NodeFlight port 1",
+    "NodeFlight port 2"
 };
 
 int usb_vcp_init(
     if_header_t *iface)
 {
     usb_vcp_if_t *vcp = (usb_vcp_if_t *) iface;
+    const usb_vcp_def_t *def = iface->peripheral->storage;
+    uint8_t cdc = 0;
 
-    if (usb_vcp_if != NULL) {
-        cf_error("Dup usb_vcp");
+    if (usb_vcp_created & (1u << def->id)) {
+        cf_error("Dup %s", iface->peripheral->tag);
         return -1;
+    }
+    while (usb_vcp_by_cdc[cdc] != NULL) {
+        cdc++;
     }
 
     vcp->header.configure = usb_vcp_configure;
@@ -112,8 +123,25 @@ int usb_vcp_init(
     vcp->header.tx_wait_done = usb_vcp_tx_wait_done;
     vcp->header.rx_read = usb_vcp_rx_read;
 
-    usb_vcp_if = vcp;
-    return usb_device_register(&usb_vcp_function);
+    vcp->cdc = cdc;
+    vcp->function = (usb_function_t) {
+        .name = usb_vcp_names[def->id],
+        .num_itf = 2,
+        .num_ep_in = 2,
+        .num_ep_out = 1,
+        .desc_size = TUD_CDC_DESC_LEN,
+        .write_desc = usb_vcp_write_desc,
+        .mounted = usb_vcp_mounted,
+        .stopped = NULL,
+        .poll = usb_vcp_poll
+    };
+
+    if (usb_device_register(&vcp->function) < 0) {
+        return -1;
+    }
+    usb_vcp_by_cdc[cdc] = vcp;
+    usb_vcp_created |= 1u << def->id;
+    return 0;
 }
 
 int usb_vcp_configure(
@@ -150,7 +178,7 @@ static bool usb_vcp_tx_reserve(
 
         taskENTER_CRITICAL();
         limit = vcp->tx_end + bytes - USB_VCP_TX_BUF_SIZE;
-        if ((int32_t) (limit - vcp->tx_first) > 0 && !tud_cdc_connected()) {
+        if ((int32_t) (limit - vcp->tx_first) > 0 && !tud_cdc_n_connected(vcp->cdc)) {
             vcp->tx_first = limit;
             if ((int32_t) (limit - vcp->tx_next) > 0) {
                 vcp->tx_next = limit;
@@ -233,7 +261,7 @@ void usb_vcp_tx_wait_done(
 
         /* With the terminal closed, the data stays in the buffer */
         taskENTER_CRITICAL();
-        done = expired || vcp->tx_first == vcp->tx_end || !tud_cdc_connected();
+        done = expired || vcp->tx_first == vcp->tx_end || !tud_cdc_n_connected(vcp->cdc);
         vcp->tx_task = done ? NULL : rtos_task_current();
         taskEXIT_CRITICAL();
 
@@ -258,15 +286,15 @@ int usb_vcp_rx_read(
     vcp->rx_task = rtos_task_current();
 
     vTaskSetTimeOutState(&start);
-    while (tud_cdc_available() == 0 && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
+    while (tud_cdc_n_available(vcp->cdc) == 0 && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
         rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, left);
     }
 
     if (!(vcp->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER)) {
-        return tud_cdc_read(dst, dst_size);
+        return tud_cdc_n_read(vcp->cdc, dst, dst_size);
     }
 
-    while (out_size < dst_size && tud_cdc_read(&dst[out_size], 1) == 1) {
+    while (out_size < dst_size && tud_cdc_n_read(vcp->cdc, &dst[out_size], 1) == 1) {
         if (dst[out_size++] == vcp->config.frame_delimiter) {
             break;
         }
@@ -279,6 +307,7 @@ int usb_vcp_rx_read(
  */
 
 void usb_vcp_write_desc(
+    const usb_function_t *function,
     uint8_t *desc,
     const usb_function_ids_t *first)
 {
@@ -296,22 +325,24 @@ void usb_vcp_write_desc(
 }
 
 void usb_vcp_mounted(
-    void)
+    const usb_function_t *function)
 {
+    usb_vcp_if_t *vcp = usb_vcp_from_function(function);
+
     /* TinyUSB has discarded the data that a bus reset interrupted. Send it again */
     taskENTER_CRITICAL();
-    usb_vcp_if->tx_next = usb_vcp_if->tx_first;
+    vcp->tx_next = vcp->tx_first;
     taskEXIT_CRITICAL();
 }
 
 void usb_vcp_poll(
-    void)
+    const usb_function_t *function)
 {
-    usb_vcp_if_t *vcp = usb_vcp_if;
+    usb_vcp_if_t *vcp = usb_vcp_from_function(function);
     uint8_t packet[CFG_TUD_CDC_TX_BUFSIZE];
 
-    while (tud_cdc_connected()) {
-        uint32_t len = tud_cdc_write_available();
+    while (tud_cdc_n_connected(vcp->cdc)) {
+        uint32_t len = tud_cdc_n_write_available(vcp->cdc);
         uint32_t offset;
 
         /* The writer may replace the data as soon as the terminal closes. Copying one packet at a time limits the time
@@ -327,19 +358,19 @@ void usb_vcp_poll(
         if (len == 0) {
             break;
         }
-        tud_cdc_write(packet, len);
-        tud_cdc_write_flush();
+        tud_cdc_n_write(vcp->cdc, packet, len);
+        tud_cdc_n_write_flush(vcp->cdc);
     }
 }
 
 void tud_cdc_tx_complete_cb(
     uint8_t itf)
 {
-    usb_vcp_if_t *vcp = usb_vcp_if;
+    usb_vcp_if_t *vcp = usb_vcp_by_cdc[itf];
     rtos_task_t *waiting;
 
     /* The endpoint is idle here. The host has all data passed to TinyUSB, except what is left in its FIFO */
-    uint32_t left = CFG_TUD_CDC_TX_BUFSIZE - tud_cdc_write_available();
+    uint32_t left = CFG_TUD_CDC_TX_BUFSIZE - tud_cdc_n_write_available(itf);
 
     taskENTER_CRITICAL();
     uint32_t sent = vcp->tx_next - left;
@@ -363,18 +394,18 @@ void tud_cdc_line_state_cb(
 {
     /* The next terminal may read, even if the last did not */
     taskENTER_CRITICAL();
-    usb_vcp_if->tx_stalled = false;
+    usb_vcp_by_cdc[itf]->tx_stalled = false;
     taskEXIT_CRITICAL();
 }
 
 void tud_cdc_rx_cb(
     uint8_t itf)
 {
-    usb_vcp_if_t *vcp = usb_vcp_if;
+    usb_vcp_if_t *vcp = usb_vcp_by_cdc[itf];
 
     if (vcp->config.rx_buf_size == 0) {
         /* No receiver. Data left in the FIFO blocks the host, which waits for it to drain when it closes the port */
-        tud_cdc_read_flush();
+        tud_cdc_n_read_flush(itf);
     } else if (vcp->rx_task != NULL) {
         rtos_task_notify(vcp->rx_task, RTOS_NOTIFY_RX, 0);
     }

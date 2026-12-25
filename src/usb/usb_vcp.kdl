@@ -3,4 +3,5 @@ nodeflight-peripherals version=1
 
 peripheral usb_vcp type=serial {
     doc "Serial port over USB (CDC ACM), a function of the USB device. The pins of the USB port are not resources."
+    // USB_VCP_DEF(id): id selects the interface name and the duplicate check; up to USB_VCP_NUM_INSTANCES instances
 }

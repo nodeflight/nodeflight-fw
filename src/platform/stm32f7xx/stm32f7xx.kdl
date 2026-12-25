@@ -265,8 +265,10 @@ family stm32f7xx memory=flash {
         dma_rx dma_1_6 channel=5
     }
 
-    // usb_vcp <tag>: the USB CDC ACM port of src/usb, no resources
-    usb_vcp usb_vcp
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
+    // resources
+    usb_vcp usb_vcp 0
+    usb_vcp usb_vcp2 1
 
     // timer <tag> <timer> <channel> <irq>: TIMER_DEF(timer, channel, irq) of timer.h. The pins of a
     // channel's complementary output CHxN are marked complementary=#true.
@@ -736,7 +738,7 @@ chip stm32f722xe family=stm32f7xx {
     with dma 1 2
     with gpio a b c d e f g h i
     with uart uart1=f72x_f74x uart2 uart3 uart4=f72x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
@@ -764,7 +766,7 @@ chip stm32f745xg family=stm32f7xx {
     with dma 1 2
     with gpio a b c d e f g h i
     with uart uart1=f72x_f74x uart2 uart3 uart4=f74x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
@@ -793,7 +795,7 @@ chip stm32f746xg family=stm32f7xx {
     with dma 1 2
     with gpio a b c d e f g h i j k
     with uart uart1=f72x_f74x uart2 uart3 uart4=f74x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
@@ -822,7 +824,7 @@ chip stm32f765xi family=stm32f7xx {
     with dma 1 2
     with gpio a b c d e f g h i j k
     with uart uart1=f76x uart2 uart3 uart4=f76x uart5=f76x uart6 uart7=f76x uart8
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1 tim2_ch2 tim2_ch3 tim2_ch4
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4

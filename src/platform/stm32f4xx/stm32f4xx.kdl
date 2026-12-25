@@ -225,8 +225,10 @@ family stm32f4xx memory=flash {
         dma_rx dma_2_1 channel=5
         dma_rx dma_2_2 channel=5
     }
-    // usb_vcp <tag>: the USB CDC ACM port of src/usb, no resources
-    usb_vcp usb_vcp
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
+    // resources
+    usb_vcp usb_vcp 0
+    usb_vcp usb_vcp2 1
 
     // timer <tag> <timer> <channel> <irq>: TIMER_DEF(timer, channel, irq) of timer.h. The pins of a
     // channel's complementary output CHxN are marked complementary=#true.
@@ -751,7 +753,7 @@ chip stm32f405xg family=stm32f4xx {
     with dma 1 2
     with gpio a b c d e f g h i
     with uart uart1=f405_f446 uart2=f405_f446 uart3=f405 uart4 uart5=f405 uart6=f405_f446
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f405_f411 tim2_ch2=f405_f411 tim2_ch3 tim2_ch4=f405_f411
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
@@ -781,7 +783,7 @@ chip stm32f411xe family=stm32f4xx {
     with dma 1 2
     with gpio a b c d e h
     with uart uart1=f411 uart2=f411 uart6=f411
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f405_f411 tim2_ch2=f405_f411 tim2_ch3 tim2_ch4=f405_f411
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4
@@ -804,7 +806,7 @@ chip stm32f446xe family=stm32f4xx {
     with dma 1 2
     with gpio a b c d e f g h
     with uart uart1=f405_f446 uart2=f405_f446 uart3=f446 uart4 uart5=f446 uart6=f405_f446
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f446 tim2_ch2=f446 tim2_ch3 tim2_ch4=f446
     with timer tim3_ch1 tim3_ch2 tim3_ch3 tim3_ch4

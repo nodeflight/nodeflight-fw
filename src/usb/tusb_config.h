@@ -32,7 +32,7 @@
 #define CFG_TUD_ENDPOINT0_SIZE 64
 
 /* Functions of each class */
-#define CFG_TUD_CDC            1
+#define CFG_TUD_CDC            2
 #define CFG_TUD_MSC            1
 
 /*

@@ -27,14 +27,14 @@ differs between the lines has variants named by the lines that share them:
 `f72x`, `f74x`, `f76x`, and `f72x_f74x` where F72x and F74x agree and F76x
 differs (`uart4` has three, `uart1` two). A chip has the U(S)ARTs, SPIs and
 timer channels of its line, gpio on every port of its largest package, and
-`usb_vcp`. TIM6 and TIM7, the basic timers, have no instances: they have no
+`usb_vcp` and `usb_vcp2`. TIM6 and TIM7, the basic timers, have no instances: they have no
 channels or pins, and TIM7 is the system time.
 
 The STM32F4 description covers the lines F405 (`stm32f405xg`), F411
 (`stm32f411xe`) and F446 (`stm32f446xe`), with variants named the same way:
 `f405`, `f411`, `f446`, and `f405_f411`, `f405_f446`, `f411_f446` where two
 lines agree. A chip has the U(S)ARTs, SPIs and timer channels of its line,
-gpio on every port of its packages, and `usb_vcp`. The F405 has PI0 and PI1 in
+gpio on every port of its packages, and `usb_vcp` and `usb_vcp2`. The F405 has PI0 and PI1 in
 the WLCSP90 package only. TIM6 and TIM7 of the F405 and F446 have no instances, and TIM7
 is their system time. The F411 has no basic timers: its system time runs on
 TIM11, which has no instance on the F411 (`stm32f4xx/systime.h`). The F405
@@ -82,7 +82,8 @@ family stm32f7xx memory=flash {
         dma dma_2_6 channel=0
         dma dma_none
     }
-    usb_vcp usb_vcp
+    usb_vcp usb_vcp 0
+    usb_vcp usb_vcp2 1
 }
 
 chip stm32f722xe family=stm32f7xx {
@@ -91,7 +92,7 @@ chip stm32f722xe family=stm32f7xx {
     with gpio a b c d e f g h i
     with uart uart1
     with timer tim1_ch1
-    with usb_vcp usb_vcp
+    with usb_vcp usb_vcp usb_vcp2
 
     flash origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"
     ram ram origin=0x20000000 size="256K"
@@ -361,7 +362,8 @@ const pp_inst_decl_t peripheral_index[] = {
     ...
     { .decl = &uart_md_uart, .tag = "uart1", .rscs = peripheral_index_uart1_rscs, .storage = UART_DEF(USART1, 0), .num_rscs_opts = 11 },
     ...
-    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = NULL, .storage = NULL, .num_rscs_opts = 0 },
+    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp", .rscs = NULL, .storage = USB_VCP_DEF(0), .num_rscs_opts = 0 },
+    { .decl = &usb_vcp_md_usb_vcp, .tag = "usb_vcp2", .rscs = NULL, .storage = USB_VCP_DEF(1), .num_rscs_opts = 0 },
 };
 
 const int peripheral_index_count = 191;
@@ -645,6 +647,8 @@ per type, each argument to the signals it takes:
 | `spi` | `spi{n}` | `SPI{n}` | `pin_sck`: `SCK`; `pin_mosi`: `MOSI`; `pin_miso`: `MISO`; `dma_tx`: `TX`; `dma_rx`: `RX` |
 | `timer` | `tim{n}_ch{c}` | `TIM{n}` | `pin`: `CH{c}`, and `CH{c}N` as `complementary=#true`; `dma`: `CH{c}` |
 | `usb_vcp` | `usb_vcp` | `USB_OTG_FS` | none |
+
+`usb_vcp2`, the second CDC interface of `usb_vcp`, has no data peripheral and is not compared.
 
 A field of the tag that the peripheral name does not hold, `{c}` of a timer,
 takes each value that a signal of the peripheral gives: `TIM3` with `CH1` to

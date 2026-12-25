@@ -133,6 +133,9 @@ TYPE_MAP: Tuple[TypeMap, ...] = (
     TypeMap("usb_vcp", tag="usb_vcp", peripherals=("USB_OTG_FS",), args={}),
 )
 
+# Instances without a data peripheral: usb_vcp2 is a second CDC interface on the USB_OTG_FS of usb_vcp
+EXTRA_TAGS: Tuple[str, ...] = ("usb_vcp2",)
+
 # Types with one instance per pin of a port (a pin group): compared by port, against the ports of the data
 PORT_GROUP_TYPES: Tuple[str, ...] = ("gpio",)
 
@@ -662,7 +665,7 @@ def compare_chip(chip: hwdesc.Chip, source: str, types: Mapping[str, hwdesc.PpTy
     # Tagged instances
     described: Set[str] = set()
     for inst in hw.instances:
-        if inst.ptype in PORT_GROUP_TYPES:
+        if inst.ptype in PORT_GROUP_TYPES or inst.tag in EXTRA_TAGS:
             continue
         described.add(inst.tag)
         found = instances.get(inst.tag)

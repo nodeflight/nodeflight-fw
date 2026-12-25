@@ -67,6 +67,7 @@ struct usb_function_s {
      * Writes the part of the configuration descriptor that belongs to the function
      */
     void (*write_desc)(
+        const usb_function_t *function,
         uint8_t *desc,
         const usb_function_ids_t *first);
 
@@ -74,20 +75,20 @@ struct usb_function_s {
      * The host has configured the device. Transfers started before are lost. Optional
      */
     void (*mounted)(
-        void);
+        const usb_function_t *function);
 
     /**
      * The host has stopped using the device: it unconfigured or suspended the device, or the cable is unplugged.
      * Optional
      */
     void (*stopped)(
-        void);
+        const usb_function_t *function);
 
     /**
      * Called after USB events, and after usb_device_wakeup(). Optional
      */
     void (*poll)(
-        void);
+        const usb_function_t *function);
 };
 
 /**
@@ -95,7 +96,8 @@ struct usb_function_s {
  *
  * Only called from the task that loads the configuration.
  *
- * @param function  Description of the function, which must remain valid
+ * @param function  Description of the function, which must remain valid. The callbacks receive it, so a function
+ *                  embeds it in its own state
  *
  * @return 0, or -1 if the function does not fit in the device, or if the hardware is not available
  */
