@@ -125,6 +125,14 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
 
 `--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
 
+`tools/nfcp_put.py` writes one local file to the device over NFCP `FILE` and verifies it by CRC-32. It creates missing parent directories:
+```
+python3 -I tools/nfcp_put.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
+    <card-dir>/nf/main.nfll /ext/nf/main.nfll
+```
+
+The device loads the file at the next start: reset it with `nfcp_check.py --reset`.
+
 ## Native target
 
 The target `native` builds NodeFlight as a program of the build machine, on the POSIX port of FreeRTOS. It has no hardware peripherals; the serial port `host_stdio` is the standard output of the process.
