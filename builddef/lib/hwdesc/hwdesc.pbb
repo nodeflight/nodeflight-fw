@@ -24,12 +24,9 @@
 #
 # With `hwdesc.link`, the same build also writes memory.ld, and the link gets
 # `-T memory.ld` and then `-T` of each script of `hwdesc.link`, so the MEMORY
-# block is read before the sections that refer to it. The link of lead-lib
-# takes no dependencies besides its objects. Two things order it after
-# memory.ld: peripheral_index.o, one of its objects, comes from the same build
-# as memory.ld; and the targets that link with memory.ld have `link_depfile`
-# (builddef/targets.pbb), so the linker lists the scripts it read and ninja
-# links again when memory.ld changes.
+# block is read before the sections that refer to it. The scripts are
+# `link_deps` of the link as well: a path in `ldflags` carries no build, so
+# the link would not wait for memory.ld on a clean build.
 let
     script = "${cwd}/hwdesc.py";
     deps = [script, kdl, moddesc,];
@@ -109,6 +106,10 @@ in
             ldflags = match (self.hwdesc.link) {
                 [] => [];
                 scripts => [ |g| "-Wl,-T,${g.ld}" for self.hwdesc.generated ] ++ [ |s| "-Wl,-T,${s}" for scripts ];
+            };
+            link_deps = match (self.hwdesc.link) {
+                [] => [];
+                scripts => [ |g| g.ld for self.hwdesc.generated ] ++ scripts;
             };
         };
     };
