@@ -117,6 +117,12 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze
 ```
 
+`--ext <dir>` maps `/ext/<path>` to `<dir>/<path>`, as `config_digest.py --ext` does, and compares each file below `<dir>` with the card by CRC-32. Without it, or with a file missing in `<dir>`, a deployment that includes `/ext/nf/main.nfll` is expected to stop outside a block at that file, line 0 (load state 2): the state of a card without its configuration. With every file present the expected state is complete. `<dir>` is a local copy of the files of the card, kept outside the repository:
+```
+python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
+    --deployment deployments/nucleo-f722ze --ext <card-dir>
+```
+
 `--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
 
 ## Native target

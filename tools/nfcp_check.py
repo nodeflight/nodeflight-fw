@@ -17,7 +17,7 @@
 
 """Smoke test of a NodeFlight device over NFCP, run from the host.
 
-    python3 -I tools/nfcp_check.py --port <dev> --deployment <dir> [--ext-write] [--reset]
+    python3 -I tools/nfcp_check.py --port <dev> --deployment <dir> [--ext <dir>] [--ext-write] [--reset]
     python3 -I tools/nfcp_check.py --selftest
 
 `--port` is the USB CDC port of the device, such as
@@ -29,8 +29,16 @@
 Checks: session and identity, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
 `/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back).
 `--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again.
-`--reset` ends with MGMT RESET and waits for the port. A deployment that
-loads files from `/ext` cannot be compared (config_digest.py reads `/int` only).
+`--reset` ends with MGMT RESET and waits for the port.
+
+`--ext <dir>` maps `/ext/<path>` to `<dir>/<path>` for the files that the
+configuration loads from `/ext` (see config_digest.py), and compares each file
+below `<dir>` with the card by CRC-32. Without a file that resolves, the
+expected load is a stop outside a block at that path, line 0: load state 2 in
+the identity block and in STATE GET_LOAD, with that path. A load that stops so
+is the expected state of a card without its `/ext/nf/main.nfll`. NFCP does not
+report the count of started blocks; the boot block that starts the NFCP module
+and defines the parameters is the evidence that blocks started.
 
 Prints one line per check and exits with 1 when a check fails. Standard library
 only; the port is driven with termios, as pyserial is not required.
@@ -57,6 +65,7 @@ TIMEOUT, TRIES = 1.0, 3
 REFRESH = 1.0
 CHECKSUM_RANGE = 65536
 LOAD_COMPLETE = 1
+LOAD_STOPPED_AT_LINE = 2
 STATUS = ["OK", "INVALID", "NOT_FOUND", "EXISTS", "READ_ONLY", "DENIED", "BUSY", "NOT_OPEN", "RANGE", "TYPE",
           "CHECKSUM", "IO", "FULL", "NO_SESSION", "BLOCKED"]
 VTYPE = {"float": 1, "bool": 2, "int": 3}
@@ -261,6 +270,11 @@ def load_digest_module():
     return mod
 
 
+def expected_state(outcome, digest):
+    """Returns the load state that the device reports for an expected outcome."""
+    return LOAD_STOPPED_AT_LINE if isinstance(outcome, digest.StoppedAt) else LOAD_COMPLETE
+
+
 def expected_params(stream):
     """Parses the `var` lines of a canonical stream into [(name, type, value bytes, min, max)]."""
     params = []
@@ -366,13 +380,13 @@ class Checker:
         info = self.link.open_session()
         ident = parse_identity(info[3:110])
         self.ident = ident
-        if ident["load_state"] != LOAD_COMPLETE:
-            raise CheckError(f"Load state {ident['load_state']}")
+        if ident["load_state"] != self.state:
+            raise CheckError(f"Load state {ident['load_state']}, expected {self.state}")
         if not ident["flags"] & 4:
             raise CheckError("Digest flag bit 2 clear")
         dirty = "dirty" if ident["flags"] & 2 else "clean"
         commit = ident["commit"].hex()[:7] if ident["flags"] & 1 else "none"
-        return f"version {info[0]}, max packet {self.link.max_packet}, commit {commit} {dirty}, load complete"
+        return f"version {info[0]}, max packet {self.link.max_packet}, commit {commit} {dirty}, {self.outcome_text}"
 
     def check_config_digest(self):
         if self.ident["config"] != hashlib.sha256(self.stream).digest():
@@ -382,8 +396,16 @@ class Checker:
 
     def check_load(self):
         _, rsp = self.link.call(STATE, 1)
-        if rsp[0] != LOAD_COMPLETE:
-            raise CheckError(f"State {rsp[0]}, line {struct.unpack('>I', rsp[1:5])[0]}, {rsp[5:]!r}")
+        line = struct.unpack(">I", rsp[1:5])[0]
+        if rsp[0] != self.state:
+            raise CheckError(f"State {rsp[0]}, expected {self.state}, line {line}, {rsp[5:]!r}")
+        if self.state == LOAD_COMPLETE:
+            return None
+        path, _, reason = rsp[5:].partition(b"\0")
+        want = self.outcome.path
+        if line != 0 or path.decode(errors="replace") != want:
+            raise CheckError(f"Stopped at {path.decode(errors='replace')} line {line}, expected {want} line 0")
+        return f"stopped at {want}, line 0, {reason.decode(errors='replace')}"
 
     def check_health(self):
         _, rsp = self.link.call(STATE, 2)
@@ -425,6 +447,24 @@ class Checker:
             count += 1
         if not count:
             raise CheckError("No files")
+        return f"{count} files"
+
+    def check_ext_files(self):
+        """Compares each file below the --ext directory with the card."""
+        count = 0
+        for base, _, names in sorted(os.walk(self.args.ext)):
+            for name in sorted(names):
+                local = os.path.join(base, name)
+                path = "/ext/" + os.path.relpath(local, self.args.ext).replace(os.sep, "/")
+                with open(local, "rb") as file:
+                    data = file.read()
+                try:
+                    file_crc_check(self.link, path, data)
+                except CheckError as err:
+                    raise CheckError(f"{path} differs from {local}: {err}") from err
+                count += 1
+        if not count:
+            raise CheckError(f"No files in {self.args.ext}")
         return f"{count} files"
 
     def check_params(self):
@@ -525,20 +565,29 @@ class Checker:
                 break
             time.sleep(0.1)
             ident = parse_identity(self.link.open_session()[3:110])
-        if ident["load_state"] != LOAD_COMPLETE:
-            raise CheckError(f"Load state {ident['load_state']} after reset")
+        if ident["load_state"] != self.state:
+            raise CheckError(f"Load state {ident['load_state']} after reset, expected {self.state}")
         _, rsp = self.link.call(STATE, 2)
         up = struct.unpack(">I", rsp[:4])[0]
         if up > 15000:
             raise CheckError(f"Uptime {up} ms after reset")
-        return f"load complete, uptime {up} ms"
+        return f"{self.outcome_text}, uptime {up} ms"
 
     def main(self):
         args = self.args
         self.root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.name = os.path.basename(os.path.normpath(args.deployment))
         digest = load_digest_module()
-        self.stream = digest.canonical_stream(args.deployment)
+        if args.ext is not None and not os.path.isdir(args.ext):
+            raise CheckError(f"Missing directory {args.ext}")
+        try:
+            loaded = digest.load(args.deployment, args.ext)
+        except digest.DigestError as err:
+            raise CheckError(f"Digest: {err}") from err
+        self.stream = loaded.stream
+        self.outcome = loaded.outcome
+        self.state = expected_state(self.outcome, digest)
+        self.outcome_text = digest.describe(self.outcome)
         self.params = expected_params(self.stream)
         self.link = Link(args.port)
         try:
@@ -552,6 +601,8 @@ class Checker:
             self.run("PARAM LIST and GET", self.check_params)
             self.run("PARAM GET_DIGEST", self.check_param_digest)
             self.run("PARAM SET test_kp", self.check_param_set)
+            if args.ext is not None:
+                self.run("/ext files", self.check_ext_files)
             if args.ext_write:
                 self.run("/ext write", self.check_ext_write)
             if args.reset:
@@ -579,6 +630,9 @@ def selftest():
           ("armed", 2, struct.pack(">I", 0), b"", b"")]
     assert param_digest(kp).hex() == "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
+    digest = load_digest_module()
+    assert expected_state(digest.Complete(), digest) == LOAD_COMPLETE
+    assert expected_state(digest.StoppedAt("/ext/nf/main.nfll"), digest) == LOAD_STOPPED_AT_LINE
     print("selftest ok")
     return 0
 
@@ -587,6 +641,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description="NFCP smoke test of a NodeFlight device")
     parser.add_argument("--port")
     parser.add_argument("--deployment")
+    parser.add_argument("--ext")
     parser.add_argument("--ext-write", action="store_true")
     parser.add_argument("--reset", action="store_true")
     parser.add_argument("--selftest", action="store_true")
@@ -595,7 +650,11 @@ def main(argv):
         return selftest()
     if not args.port or not args.deployment:
         parser.error("--port and --deployment are required")
-    return Checker(args).main()
+    try:
+        return Checker(args).main()
+    except CheckError as err:
+        print(f"[check error]: {err}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
