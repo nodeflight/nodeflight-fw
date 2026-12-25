@@ -35,8 +35,8 @@
 #define RTOS_TEST_NOTIFIER_PRIORITY    2
 #define RTOS_TEST_NOTIFIER_STACK_WORDS 1024
 
-#define RTOS_TEST_TIMEOUT_TICKS        20
-#define RTOS_TEST_DELAY_TICKS          5
+#define RTOS_TEST_TIMEOUT_TICKS 20
+#define RTOS_TEST_DELAY_TICKS   5
 
 typedef struct rtos_test_notifier_s rtos_test_notifier_t;
 
@@ -69,8 +69,13 @@ static void rtos_test_notify_later(
         .kind = kind,
         .bits = bits,
     };
-    rtos_task_create_system(NULL, rtos_test_notifier_task, &rtos_test_notifier, "notifier",
-        RTOS_TEST_NOTIFIER_STACK_WORDS, RTOS_TEST_NOTIFIER_PRIORITY);
+    rtos_task_create_system(
+        NULL,
+        rtos_test_notifier_task,
+        &rtos_test_notifier,
+        "notifier",
+        RTOS_TEST_NOTIFIER_STACK_WORDS,
+        RTOS_TEST_NOTIFIER_PRIORITY);
 }
 
 /* A notification of RX does not end a wait of JOB, as one of usb_vcp ended the wait for an SD job */
@@ -133,7 +138,7 @@ TEST rtos_test_clear_leaves_other_kind(
 TEST rtos_test_atomic_u32_basic(
     void)
 {
-    rtos_atomic_u32_t a = { 0 };
+    rtos_atomic_u32_t a = {0};
 
     ASSERT_EQ(0, rtos_atomic_u32_load(&a));
     rtos_atomic_u32_store(&a, 5);
@@ -147,7 +152,7 @@ TEST rtos_test_atomic_u32_basic(
 TEST rtos_test_atomic_u32_wrap(
     void)
 {
-    rtos_atomic_u32_t a = { UINT32_MAX };
+    rtos_atomic_u32_t a = {UINT32_MAX};
 
     ASSERT_EQ(0, rtos_atomic_u32_add(&a, 1));
     ASSERT_EQ(0, rtos_atomic_u32_load(&a));
@@ -182,9 +187,14 @@ TEST rtos_test_atomic_u32_tasks(
 
     rtos_atomic_u32_store(&rtos_test_atomic_hammer, 0);
     for (int i = 0; i < 2; i++) {
-        done[i] = (rtos_test_notifier_t) { .target = rtos_task_current(), .kind = RTOS_NOTIFY_EVENT, .bits = 1u << i };
-        rtos_task_create_system(NULL, rtos_test_atomic_task, &done[i], "atomic",
-            RTOS_TEST_NOTIFIER_STACK_WORDS, RTOS_TEST_NOTIFIER_PRIORITY);
+        done[i] = (rtos_test_notifier_t) {.target = rtos_task_current(), .kind = RTOS_NOTIFY_EVENT, .bits = 1u << i};
+        rtos_task_create_system(
+            NULL,
+            rtos_test_atomic_task,
+            &done[i],
+            "atomic",
+            RTOS_TEST_NOTIFIER_STACK_WORDS,
+            RTOS_TEST_NOTIFIER_PRIORITY);
     }
     while (seen != 0x3) {
         ASSERT(rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &value, RTOS_WAIT_FOREVER));

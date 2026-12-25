@@ -34,7 +34,7 @@
 static int interface_test_claimed(
     uint16_t num)
 {
-    const rs_id_t pin = { .kind = RS_TYPE_PIN, .num = num };
+    const rs_id_t pin = {.kind = RS_TYPE_PIN, .num = num};
     if (!rs_allocate(pin)) {
         return 1;
     }
@@ -53,7 +53,7 @@ TEST interface_test_release_on_busy(
     uint16_t member;
     char name[RS_NAME_LEN];
 
-    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 0 }, name);
+    rs_get_name((rs_id_t) {.kind = RS_TYPE_PIN, .num = 0}, name);
     ASSERT_STR_EQ("pin_a00", name);
     ASSERT_EQ(NULL, if_create(3, busy, PP_NONE));
     /* The pin of the first slot is free again, and the failed attempt left nothing on the second */
@@ -95,14 +95,14 @@ TEST interface_test_names(
 {
     char name[RS_NAME_LEN];
 
-    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 15 }, name);
+    rs_get_name((rs_id_t) {.kind = RS_TYPE_PIN, .num = 15}, name);
     ASSERT_STR_EQ("pin_a15", name);
-    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = RS_NUM_NONE }, name);
+    rs_get_name((rs_id_t) {.kind = RS_TYPE_PIN, .num = RS_NUM_NONE}, name);
     ASSERT_STR_EQ("pin_none", name);
     /* A number beyond the units of the chip and a kind not on the chip have no name */
-    rs_get_name((rs_id_t) { .kind = RS_TYPE_PIN, .num = 16 }, name);
+    rs_get_name((rs_id_t) {.kind = RS_TYPE_PIN, .num = 16}, name);
     ASSERT_STR_EQ("", name);
-    rs_get_name((rs_id_t) { .kind = RS_TYPE_DMA, .num = 0 }, name);
+    rs_get_name((rs_id_t) {.kind = RS_TYPE_DMA, .num = 0}, name);
     ASSERT_STR_EQ("", name);
     PASS();
 }

@@ -29,14 +29,14 @@
  * leaves it out. The F411 chip node of stm32f4xx.kdl has no tim11 instance.
  */
 #if defined(TIM7)
-#define SYSTIME_TIM TIM7
-#define SYSTIME_IRQN TIM7_IRQn
+#define SYSTIME_TIM         TIM7
+#define SYSTIME_IRQN        TIM7_IRQn
 #define SYSTIME_IRQ_HANDLER TIM7_IRQHandler
 #else
-#define SYSTIME_TIM TIM11
-#define SYSTIME_IRQN TIM1_TRG_COM_TIM11_IRQn
+#define SYSTIME_TIM         TIM11
+#define SYSTIME_IRQN        TIM1_TRG_COM_TIM11_IRQn
 #define SYSTIME_IRQ_HANDLER TIM1_TRG_COM_TIM11_IRQHandler
-#define SYSTIME_ON_TIM11 1
+#define SYSTIME_ON_TIM11    1
 #endif
 
 /**
@@ -52,13 +52,11 @@
 /**
  * Start the High resolution runtime counter
  */
-void systime_init(
-    void);
+void systime_init(void);
 
 /**
  * Get current runtime in microseconds since start
  *
  * Wraps around after about 71 minutes (2^32 us)
  */
-uint32_t systime_get_runtime(
-    void);
+uint32_t systime_get_runtime(void);

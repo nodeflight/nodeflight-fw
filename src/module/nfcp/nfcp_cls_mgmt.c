@@ -26,29 +26,29 @@
 #include "integration/rtos.h"
 #include "platform/platform.h"
 
-#define NFCP_SESSION_ID_NONE       0x00000000
+#define NFCP_SESSION_ID_NONE 0x00000000
 
 /* Longest wait for the response of RESET to leave the transmitter */
 #define NFCP_CLS_MGMT_RESET_DRAIN_MS 100
 
-#define NFCP_CLS_MGMT_DEBUG        0
+#define NFCP_CLS_MGMT_DEBUG 0
 
 #if NFCP_CLS_MGMT_DEBUG
 #pragma message "NFCP_CLS_MGMT_DEBUG defined"
 #define D_PRINTLN(...) log_println(__VA_ARGS__);
 #else
-#define D_PRINTLN(...) do {} while(0)
+#define D_PRINTLN(...) \
+    do {               \
+    } while (0)
 #endif
 
 typedef struct nfcp_cls_mgmt_s nfcp_cls_mgmt_t;
 
 struct nfcp_cls_mgmt_s {
     uint32_t session_id;
-
 };
 
-static void *nfcp_cls_mgmt_init(
-    nfcp_t *nfcp);
+static void *nfcp_cls_mgmt_init(nfcp_t *nfcp);
 
 static void nfcp_cls_mgmt_reset(
     nfcp_t *nfcp,
@@ -101,26 +101,31 @@ static void nfcp_cls_mgmt_log_handler(
     void *storage);
 
 const static nfcp_operation_t nfcp_cls_mgmt_ops[NFCP_CLS_MGMT_NUM_OPS] = {
-    [NFCP_CLS_MGMT_OP_SESSION_ID] = {
-        .handler = nfcp_cls_op_session_id,
-        .handle_call = true,
-    },
-    [NFCP_CLS_MGMT_OP_LOG_MESSAGE] = {
-        .handler = nfcp_cls_op_log_message,
-        .handle_info = true,
-    },
-    [NFCP_CLS_MGMT_OP_INVALID_CLASS] = {
-        .handler = nfcp_cls_op_invalid_class,
-        .handle_info = true,
-    },
-    [NFCP_CLS_MGMT_OP_INVALID_OPERATION] = {
-        .handler = nfcp_cls_op_invalid_operation,
-        .handle_info = true,
-    },
-    [NFCP_CLS_MGMT_OP_RESET] = {
-        .handler = nfcp_cls_op_reset,
-        .handle_call = true,
-    },
+    [NFCP_CLS_MGMT_OP_SESSION_ID] =
+        {
+            .handler = nfcp_cls_op_session_id,
+            .handle_call = true,
+        },
+    [NFCP_CLS_MGMT_OP_LOG_MESSAGE] =
+        {
+            .handler = nfcp_cls_op_log_message,
+            .handle_info = true,
+        },
+    [NFCP_CLS_MGMT_OP_INVALID_CLASS] =
+        {
+            .handler = nfcp_cls_op_invalid_class,
+            .handle_info = true,
+        },
+    [NFCP_CLS_MGMT_OP_INVALID_OPERATION] =
+        {
+            .handler = nfcp_cls_op_invalid_operation,
+            .handle_info = true,
+        },
+    [NFCP_CLS_MGMT_OP_RESET] =
+        {
+            .handler = nfcp_cls_op_reset,
+            .handle_call = true,
+        },
 };
 
 const nfcp_cls_t nfcp_cls_mgmt = {
@@ -158,11 +163,13 @@ static int nfcp_cls_mgmt_session_info(
     uint8_t *dst,
     int dstlen)
 {
-    int len = nfcp_cls_mgmt_pkt_session_info_pack(dst, dstlen,
+    int len = nfcp_cls_mgmt_pkt_session_info_pack(
+        dst,
+        dstlen,
         &(const nfcp_cls_mgmt_pkt_session_info_t) {
-        .version = NFCP_VERSION,
-        .max_packet = NFCP_MAX_PACKET_LENGTH,
-    });
+            .version = NFCP_VERSION,
+            .max_packet = NFCP_MAX_PACKET_LENGTH,
+        });
     return len + nfcp_identity_pack(&dst[len]);
 }
 
@@ -177,8 +184,8 @@ nfcp_op_status_t nfcp_cls_op_session_id(
     nfcp_cls_mgmt_t *mgmt = cls_storage;
     bool is_new;
     nfcp_cls_mgmt_pkt_session_id_req_t req;
-    if (length != NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN || !is_call
-        || nfcp_cls_mgmt_pkt_session_id_req_unpack(&req, payload, length) < 0) {
+    if (length != NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN || !is_call ||
+        nfcp_cls_mgmt_pkt_session_id_req_unpack(&req, payload, length) < 0) {
         return NFCP_OP_STATUS_ERROR;
     }
 
@@ -264,10 +271,12 @@ nfcp_op_status_t nfcp_cls_op_reset(
 
     if (0 == nfcp_tx_take(nfcp)) {
         int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);
-        len += nfcp_cls_mgmt_pkt_reset_resp_pack(&nfcp->tx_buffer[len], NFCP_PACKET_BUFFER_SIZE - len,
+        len += nfcp_cls_mgmt_pkt_reset_resp_pack(
+            &nfcp->tx_buffer[len],
+            NFCP_PACKET_BUFFER_SIZE - len,
             &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
-            .result = result,
-        });
+                .result = result,
+            });
         nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
         nfcp_tx_give(nfcp);
     }
@@ -319,13 +328,14 @@ void nfcp_cls_mgmt_log_handler(
             msg_len = nfcp_text_len(message, text_max - task_len - 1);
             memcpy(&text[task_len + 1], message, msg_len);
 
-            len += nfcp_cls_mgmt_pkt_log_message_pack(&nfcp->tx_buffer[len],
+            len += nfcp_cls_mgmt_pkt_log_message_pack(
+                &nfcp->tx_buffer[len],
                 NFCP_PACKET_BUFFER_SIZE - len,
                 &(const nfcp_cls_mgmt_pkt_log_message_t) {
-                .context = 0,
-                .text = (const char *) text,
-                .text_len = task_len + 1 + msg_len,
-            });
+                    .context = 0,
+                    .text = (const char *) text,
+                    .text_len = task_len + 1 + msg_len,
+                });
 
             nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
             nfcp_tx_give(nfcp);

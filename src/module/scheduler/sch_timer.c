@@ -54,13 +54,15 @@ int sch_timer_init(
         return -1;
     }
 
-    status = schtm->if_timer->configure(schtm->if_timer, &(const if_pwm_cf_t) {
-        .clock_hz = SCH_TIMER_PERIOD_TICKS * args[SCH_TIMER_ARG_FREQUENCY].const_int,
-        .period_ticks = SCH_TIMER_PERIOD_TICKS,
-        .pulses_count = 1,
-        .update_values_cb = sch_timer_trigger,
-        .storage = schtm,
-    });
+    status = schtm->if_timer->configure(
+        schtm->if_timer,
+        &(const if_pwm_cf_t) {
+            .clock_hz = SCH_TIMER_PERIOD_TICKS * args[SCH_TIMER_ARG_FREQUENCY].const_int,
+            .period_ticks = SCH_TIMER_PERIOD_TICKS,
+            .pulses_count = 1,
+            .update_values_cb = sch_timer_trigger,
+            .storage = schtm,
+        });
     if (status != 0) {
         return -1;
     }

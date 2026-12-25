@@ -44,18 +44,27 @@ struct arith_map_s {
 
 /* Common for all operations. Each has the arguments of add_f, up to its operand count: arith_init() reads them by the
  * indices of add_f, and a description that orders them otherwise fails here. */
-_Static_assert(ARITHMETIC_ADD_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_1 + 1, "operands follow each other");
-_Static_assert(ARITHMETIC_SUB_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-    ARITHMETIC_SUB_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_SUB_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+_Static_assert(
+    ARITHMETIC_ADD_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_1 + 1,
+    "operands follow each other");
+_Static_assert(
+    ARITHMETIC_SUB_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_SUB_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
+        ARITHMETIC_SUB_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
     "sub_f args as add_f");
-_Static_assert(ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-    ARITHMETIC_MUL_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_MUL_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+_Static_assert(
+    ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_MUL_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
+        ARITHMETIC_MUL_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
     "mul_f args as add_f");
-_Static_assert(ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-    ARITHMETIC_DIV_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 && ARITHMETIC_DIV_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+_Static_assert(
+    ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_DIV_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
+        ARITHMETIC_DIV_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
     "div_f args as add_f");
-_Static_assert(ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-    ARITHMETIC_NEG_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1,
+_Static_assert(
+    ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_NEG_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1,
     "neg_f args as add_f");
 
 static void arith_sch_init(

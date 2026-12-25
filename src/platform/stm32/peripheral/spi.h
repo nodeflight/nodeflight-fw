@@ -36,11 +36,10 @@ struct spi_def_s {
     int16_t IRQn;
 };
 
-#define SPI_DEF(_ID) \
-    (void *) &(const spi_def_t) { \
-        .reg = SPI ## _ID, \
-        .id = _ID - 1, \
-        .IRQn = SPI ## _ID ## _IRQn, \
+#define SPI_DEF(_ID)                                             \
+    (void *) &(const spi_def_t)                                  \
+    {                                                            \
+        .reg = SPI##_ID, .id = _ID - 1, .IRQn = SPI##_ID##_IRQn, \
     }
 
 /* Defined here, not in spi.c: the generated spi_md.c takes its size */

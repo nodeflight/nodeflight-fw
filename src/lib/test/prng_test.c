@@ -28,8 +28,18 @@
 #include <stddef.h>
 
 /* Outputs of a Python reference of splitmix64: state += 0x9e3779b97f4a7c15, finalizer, high 32 bits */
-static const uint32_t prng_test_seed0[] = {0xe220a839, 0x6e789e6a, 0x06c45d18, 0xf88bb8a8,};
-static const uint32_t prng_test_seed1[] = {0x157a3807, 0xd573529b, 0x2f90b72e, 0xa2d41933,};
+static const uint32_t prng_test_seed0[] = {
+    0xe220a839,
+    0x6e789e6a,
+    0x06c45d18,
+    0xf88bb8a8,
+};
+static const uint32_t prng_test_seed1[] = {
+    0x157a3807,
+    0xd573529b,
+    0x2f90b72e,
+    0xa2d41933,
+};
 
 static void prng_test_check(
     uint64_t seed,

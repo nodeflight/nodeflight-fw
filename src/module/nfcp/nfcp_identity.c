@@ -24,7 +24,9 @@
 
 #include <string.h>
 
-_Static_assert(NFCP_IDENTITY_DIGEST_SIZE == SHA256_SIZE, "Digest field differs from SHA-256");
+_Static_assert(
+    NFCP_IDENTITY_DIGEST_SIZE == SHA256_SIZE,
+    "Digest field differs from SHA-256");
 
 uint8_t nfcp_identity_commit(
     uint8_t *dst,
@@ -78,10 +80,13 @@ int nfcp_identity_pack(
         flags |= NFCP_IDENTITY_FLAG_PARAM_DIGEST;
     }
 
-    nfcp_pkt_identity_pack(dst, NFCP_PKT_IDENTITY_LEN, &(const nfcp_pkt_identity_t) {
-        .load_state = (uint8_t) load_state,
-        .flags = flags,
-        .build_id_len = build_id_len,
-    });
+    nfcp_pkt_identity_pack(
+        dst,
+        NFCP_PKT_IDENTITY_LEN,
+        &(const nfcp_pkt_identity_t) {
+            .load_state = (uint8_t) load_state,
+            .flags = flags,
+            .build_id_len = build_id_len,
+        });
     return NFCP_IDENTITY_LEN;
 }

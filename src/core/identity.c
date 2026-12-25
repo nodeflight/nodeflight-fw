@@ -282,8 +282,17 @@ void identity_log(
     if (identity_get_build_id(&bytes) < 8) {
         bytes = (const uint8_t *) "\0\0\0\0\0\0\0";
     }
-    log_println("build: %02x%02x%02x%02x%02x%02x%02x%02x %s", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4],
-        bytes[5], bytes[6], bytes[7], identity_commit);
+    log_println(
+        "build: %02x%02x%02x%02x%02x%02x%02x%02x %s",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        identity_commit);
     bytes = identity_get_config_digest();
     identity_hex(hex, bytes, (bytes != NULL) ? SHA256_SIZE : 0);
     log_println("config: %s", hex);
@@ -299,8 +308,8 @@ void identity_log(
     if (path != NULL) {
         log_println("load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
     } else {
-        log_println("load: %sstop %s: %s", degraded, (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch",
-            reason);
+        log_println(
+            "load: %sstop %s: %s", degraded, (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch", reason);
     }
 }
 

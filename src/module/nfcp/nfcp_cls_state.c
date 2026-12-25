@@ -39,11 +39,14 @@
 #define NFCP_CLS_STATE_PAYLOAD_SIZE (NFCP_MAX_PACKET_LENGTH - NFCP_PKT_HDR_CALL_LEN)
 
 /* The fixed responses fit; the tails are cut to fit by their builders */
-_Static_assert(NFCP_CLS_STATE_PKT_STATUS_LEN + NFCP_IDENTITY_LEN <= NFCP_CLS_STATE_PAYLOAD_SIZE,
+_Static_assert(
+    NFCP_CLS_STATE_PKT_STATUS_LEN + NFCP_IDENTITY_LEN <= NFCP_CLS_STATE_PAYLOAD_SIZE,
     "GET_IDENTITY response does not fit");
-_Static_assert(NFCP_CLS_STATE_PKT_LOAD_RESP_LEN + IDENTITY_REASON_SIZE <= NFCP_CLS_STATE_PAYLOAD_SIZE,
+_Static_assert(
+    NFCP_CLS_STATE_PKT_LOAD_RESP_LEN + IDENTITY_REASON_SIZE <= NFCP_CLS_STATE_PAYLOAD_SIZE,
     "GET_LOAD reason does not fit");
-_Static_assert(NFCP_CLS_STATE_PKT_CHIP_ID_RESP_LEN + PLATFORM_CHIP_ID_MAX <= NFCP_CLS_STATE_PAYLOAD_SIZE,
+_Static_assert(
+    NFCP_CLS_STATE_PKT_CHIP_ID_RESP_LEN + PLATFORM_CHIP_ID_MAX <= NFCP_CLS_STATE_PAYLOAD_SIZE,
     "GET_CHIP_ID response does not fit");
 
 /**
@@ -56,8 +59,7 @@ typedef int (*nfcp_cls_state_build_t)(
     uint8_t *dst,
     const uint8_t *req);
 
-static void *nfcp_cls_state_init(
-    nfcp_t *nfcp);
+static void *nfcp_cls_state_init(nfcp_t *nfcp);
 
 static void nfcp_cls_state_reset(
     nfcp_t *nfcp,
@@ -104,26 +106,31 @@ static nfcp_op_status_t nfcp_cls_state_op_get_chip_id(
     int length);
 
 const static nfcp_operation_t nfcp_cls_state_ops[NFCP_CLS_STATE_NUM_OPS] = {
-    [NFCP_CLS_STATE_OP_GET_IDENTITY] = {
-        .handler = nfcp_cls_state_op_get_identity,
-        .handle_call = true,
-    },
-    [NFCP_CLS_STATE_OP_GET_LOAD] = {
-        .handler = nfcp_cls_state_op_get_load,
-        .handle_call = true,
-    },
-    [NFCP_CLS_STATE_OP_GET_HEALTH] = {
-        .handler = nfcp_cls_state_op_get_health,
-        .handle_call = true,
-    },
-    [NFCP_CLS_STATE_OP_GET_SCHEDULE] = {
-        .handler = nfcp_cls_state_op_get_schedule,
-        .handle_call = true,
-    },
-    [NFCP_CLS_STATE_OP_GET_CHIP_ID] = {
-        .handler = nfcp_cls_state_op_get_chip_id,
-        .handle_call = true,
-    },
+    [NFCP_CLS_STATE_OP_GET_IDENTITY] =
+        {
+            .handler = nfcp_cls_state_op_get_identity,
+            .handle_call = true,
+        },
+    [NFCP_CLS_STATE_OP_GET_LOAD] =
+        {
+            .handler = nfcp_cls_state_op_get_load,
+            .handle_call = true,
+        },
+    [NFCP_CLS_STATE_OP_GET_HEALTH] =
+        {
+            .handler = nfcp_cls_state_op_get_health,
+            .handle_call = true,
+        },
+    [NFCP_CLS_STATE_OP_GET_SCHEDULE] =
+        {
+            .handler = nfcp_cls_state_op_get_schedule,
+            .handle_call = true,
+        },
+    [NFCP_CLS_STATE_OP_GET_CHIP_ID] =
+        {
+            .handler = nfcp_cls_state_op_get_chip_id,
+            .handle_call = true,
+        },
 };
 
 const nfcp_cls_t nfcp_cls_state = {
@@ -153,9 +160,12 @@ static int nfcp_cls_state_status(
     uint8_t *dst,
     nfcp_status_t status)
 {
-    return nfcp_cls_state_pkt_status_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE, &(const nfcp_cls_state_pkt_status_t) {
-        .status = status,
-    });
+    return nfcp_cls_state_pkt_status_pack(
+        dst,
+        NFCP_CLS_STATE_PAYLOAD_SIZE,
+        &(const nfcp_cls_state_pkt_status_t) {
+            .status = status,
+        });
 }
 
 /**
@@ -216,8 +226,8 @@ static int nfcp_cls_state_load(
         reason_len = nfcp_text_len(reason, IDENTITY_REASON_SIZE - 1);
         if (path != NULL) {
             /* The path gives way to the reason: its end is cut */
-            path_len = nfcp_text_len(path,
-                NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_LOAD_RESP_LEN - 1 - reason_len);
+            path_len = nfcp_text_len(
+                path, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_LOAD_RESP_LEN - 1 - reason_len);
             memcpy(text, path, path_len);
         }
         text[path_len] = '\0';
@@ -225,27 +235,31 @@ static int nfcp_cls_state_load(
         text_len = path_len + 1 + reason_len;
     }
 
-    return nfcp_cls_state_pkt_load_resp_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE,
+    return nfcp_cls_state_pkt_load_resp_pack(
+        dst,
+        NFCP_CLS_STATE_PAYLOAD_SIZE,
         &(const nfcp_cls_state_pkt_load_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .state = (uint8_t) state,
-        .line = line,
-        .text = text,
-        .text_len = text_len,
-    });
+            .status = NFCP_STATUS_OK,
+            .state = (uint8_t) state,
+            .line = line,
+            .text = text,
+            .text_len = text_len,
+        });
 }
 
 static int nfcp_cls_state_health(
     uint8_t *dst,
     const uint8_t *req)
 {
-    return nfcp_cls_state_pkt_health_resp_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE,
+    return nfcp_cls_state_pkt_health_resp_pack(
+        dst,
+        NFCP_CLS_STATE_PAYLOAD_SIZE,
         &(const nfcp_cls_state_pkt_health_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .uptime_ms = rtos_ticks_to_ms(rtos_tick_count()),
-        .heap_size = heap_get_size(),
-        .heap_used = heap_get_usage(),
-    });
+            .status = NFCP_STATUS_OK,
+            .uptime_ms = rtos_ticks_to_ms(rtos_tick_count()),
+            .heap_size = heap_get_size(),
+            .heap_used = heap_get_usage(),
+        });
 }
 
 static int nfcp_cls_state_schedule(
@@ -265,19 +279,21 @@ static int nfcp_cls_state_schedule(
     sc_get_timing(sched, &timing);
     name = sc_get_name(sched);
 
-    return nfcp_cls_state_pkt_schedule_resp_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE,
+    return nfcp_cls_state_pkt_schedule_resp_pack(
+        dst,
+        NFCP_CLS_STATE_PAYLOAD_SIZE,
         &(const nfcp_cls_state_pkt_schedule_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .count = sc_get_count(),
-        .runs = timing.runs,
-        .period_last_us = timing.period_last_us,
-        .period_max_us = timing.period_max_us,
-        .exec_last_us = timing.exec_last_us,
-        .exec_max_us = timing.exec_max_us,
-        .name = name,
-        /* A name longer than the packet is cut */
-        .name_len = nfcp_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN),
-    });
+            .status = NFCP_STATUS_OK,
+            .count = sc_get_count(),
+            .runs = timing.runs,
+            .period_last_us = timing.period_last_us,
+            .period_max_us = timing.period_max_us,
+            .exec_last_us = timing.exec_last_us,
+            .exec_max_us = timing.exec_max_us,
+            .name = name,
+            /* A name longer than the packet is cut */
+            .name_len = nfcp_text_len(name, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_SCHEDULE_RESP_LEN),
+        });
 }
 
 static int nfcp_cls_state_chip_id(
@@ -287,12 +303,14 @@ static int nfcp_cls_state_chip_id(
     const uint8_t *id;
     uint8_t id_len = platform_get_chip_id(&id);
 
-    return nfcp_cls_state_pkt_chip_id_resp_pack(dst, NFCP_CLS_STATE_PAYLOAD_SIZE,
+    return nfcp_cls_state_pkt_chip_id_resp_pack(
+        dst,
+        NFCP_CLS_STATE_PAYLOAD_SIZE,
         &(const nfcp_cls_state_pkt_chip_id_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .id = id,
-        .id_len = id_len,
-    });
+            .status = NFCP_STATUS_OK,
+            .id = id,
+            .id_len = id_len,
+        });
 }
 
 static nfcp_op_status_t nfcp_cls_state_op_get_identity(
@@ -303,8 +321,8 @@ static nfcp_op_status_t nfcp_cls_state_op_get_identity(
     uint8_t *payload,
     int length)
 {
-    return nfcp_cls_state_reply(nfcp, NFCP_CLS_STATE_OP_GET_IDENTITY, seq_nr, payload, length, 0,
-        nfcp_cls_state_identity);
+    return nfcp_cls_state_reply(
+        nfcp, NFCP_CLS_STATE_OP_GET_IDENTITY, seq_nr, payload, length, 0, nfcp_cls_state_identity);
 }
 
 static nfcp_op_status_t nfcp_cls_state_op_get_load(
@@ -326,8 +344,7 @@ static nfcp_op_status_t nfcp_cls_state_op_get_health(
     uint8_t *payload,
     int length)
 {
-    return nfcp_cls_state_reply(nfcp, NFCP_CLS_STATE_OP_GET_HEALTH, seq_nr, payload, length, 0,
-        nfcp_cls_state_health);
+    return nfcp_cls_state_reply(nfcp, NFCP_CLS_STATE_OP_GET_HEALTH, seq_nr, payload, length, 0, nfcp_cls_state_health);
 }
 
 static nfcp_op_status_t nfcp_cls_state_op_get_schedule(
@@ -338,8 +355,14 @@ static nfcp_op_status_t nfcp_cls_state_op_get_schedule(
     uint8_t *payload,
     int length)
 {
-    return nfcp_cls_state_reply(nfcp, NFCP_CLS_STATE_OP_GET_SCHEDULE, seq_nr, payload, length,
-        NFCP_CLS_STATE_PKT_SCHEDULE_REQ_LEN, nfcp_cls_state_schedule);
+    return nfcp_cls_state_reply(
+        nfcp,
+        NFCP_CLS_STATE_OP_GET_SCHEDULE,
+        seq_nr,
+        payload,
+        length,
+        NFCP_CLS_STATE_PKT_SCHEDULE_REQ_LEN,
+        nfcp_cls_state_schedule);
 }
 
 static nfcp_op_status_t nfcp_cls_state_op_get_chip_id(
@@ -350,6 +373,6 @@ static nfcp_op_status_t nfcp_cls_state_op_get_chip_id(
     uint8_t *payload,
     int length)
 {
-    return nfcp_cls_state_reply(nfcp, NFCP_CLS_STATE_OP_GET_CHIP_ID, seq_nr, payload, length, 0,
-        nfcp_cls_state_chip_id);
+    return nfcp_cls_state_reply(
+        nfcp, NFCP_CLS_STATE_OP_GET_CHIP_ID, seq_nr, payload, length, 0, nfcp_cls_state_chip_id);
 }

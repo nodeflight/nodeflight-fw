@@ -138,6 +138,7 @@ int calculus_int_wrap_f_init(
         return -1;
     }
 
-    sc_register_client(args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
+    sc_register_client(
+        args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
     return 0;
 }

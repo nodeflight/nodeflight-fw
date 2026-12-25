@@ -74,21 +74,18 @@ struct usb_function_s {
     /**
      * The host has configured the device. Transfers started before are lost. Optional
      */
-    void (*mounted)(
-        const usb_function_t *function);
+    void (*mounted)(const usb_function_t *function);
 
     /**
      * The host has stopped using the device: it unconfigured or suspended the device, or the cable is unplugged.
      * Optional
      */
-    void (*stopped)(
-        const usb_function_t *function);
+    void (*stopped)(const usb_function_t *function);
 
     /**
      * Called after USB events, and after usb_device_wakeup(). Optional
      */
-    void (*poll)(
-        const usb_function_t *function);
+    void (*poll)(const usb_function_t *function);
 };
 
 /**
@@ -101,8 +98,7 @@ struct usb_function_s {
  *
  * @return 0, or -1 if the function does not fit in the device, or if the hardware is not available
  */
-int usb_device_register(
-    const usb_function_t *function);
+int usb_device_register(const usb_function_t *function);
 
 /**
  * Disconnects the device, and connects it again USB_DEVICE_CONNECT_DELAY_MS after the last request or registration
@@ -110,11 +106,9 @@ int usb_device_register(
  * A function calls it when its descriptors or the answers to class requests of the enumeration change, so the host
  * enumerates the device again. Only called from the task that loads the configuration, after a registration succeeded.
  */
-void usb_device_reconnect(
-    void);
+void usb_device_reconnect(void);
 
 /**
  * Requests a call to poll of the functions, from any task
  */
-void usb_device_wakeup(
-    void);
+void usb_device_wakeup(void);

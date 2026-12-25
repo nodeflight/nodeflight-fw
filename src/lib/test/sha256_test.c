@@ -37,21 +37,31 @@ typedef struct {
 static const sha256_test_vector_t sha256_test_vectors[] = {
     {"empty", "", 1, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
     {"abc", "abc", 1, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
-    {"448_bits", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 1,
+    {"448_bits",
+     "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+     1,
      "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"},
     {"896_bits",
      "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrst"
-     "nopqrstu", 1, "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"},
+     "nopqrstu",
+     1,
+     "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"},
     {"million_a", "a", 1000000, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"},
     /*
      * 55, 56 and 64 bytes: the length fits in the last block, needs a block of its own, or follows a full block.
      * Digests from coreutils sha256sum.
      */
-    {"55_bytes", "0123456789012345678901234567890123456789012345678901234", 1,
+    {"55_bytes",
+     "0123456789012345678901234567890123456789012345678901234",
+     1,
      "f34d5a0f80c0cbf84c8c0b90218c22637abd199965249da736a20143c8c9c9d9"},
-    {"56_bytes", "01234567890123456789012345678901234567890123456789012345", 1,
+    {"56_bytes",
+     "01234567890123456789012345678901234567890123456789012345",
+     1,
      "83aa034bda83e458a0dc9cbce0d4e354716aa0ff770ed37ac0ed2b292052e4af"},
-    {"64_bytes", "0123456789012345678901234567890123456789012345678901234567890123", 1,
+    {"64_bytes",
+     "0123456789012345678901234567890123456789012345678901234567890123",
+     1,
      "9674d9e078535b7cec43284387a6ee39956188e735a85452b0050b55341cda56"},
 };
 

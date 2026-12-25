@@ -22,38 +22,38 @@
 
 extern const nfcp_cls_t nfcp_cls_file;
 
-#define NFCP_CLS_FILE                       2
-#define NFCP_CLS_FILE_OP_STAT               0
-#define NFCP_CLS_FILE_OP_LIST               1
-#define NFCP_CLS_FILE_OP_OPEN               2
-#define NFCP_CLS_FILE_OP_READ               3
-#define NFCP_CLS_FILE_OP_WRITE              4
-#define NFCP_CLS_FILE_OP_CLOSE              5
-#define NFCP_CLS_FILE_OP_RENAME             6
-#define NFCP_CLS_FILE_OP_REMOVE             7
-#define NFCP_CLS_FILE_OP_MKDIR              8
-#define NFCP_CLS_FILE_OP_CHECKSUM           9
-#define NFCP_CLS_FILE_OP_EXPORT             10
-#define NFCP_CLS_FILE_NUM_OPS               11
+#define NFCP_CLS_FILE             2
+#define NFCP_CLS_FILE_OP_STAT     0
+#define NFCP_CLS_FILE_OP_LIST     1
+#define NFCP_CLS_FILE_OP_OPEN     2
+#define NFCP_CLS_FILE_OP_READ     3
+#define NFCP_CLS_FILE_OP_WRITE    4
+#define NFCP_CLS_FILE_OP_CLOSE    5
+#define NFCP_CLS_FILE_OP_RENAME   6
+#define NFCP_CLS_FILE_OP_REMOVE   7
+#define NFCP_CLS_FILE_OP_MKDIR    8
+#define NFCP_CLS_FILE_OP_CHECKSUM 9
+#define NFCP_CLS_FILE_OP_EXPORT   10
+#define NFCP_CLS_FILE_NUM_OPS     11
 
 /* Entry type */
-#define NFCP_CLS_FILE_TYPE_NONE             0
-#define NFCP_CLS_FILE_TYPE_FILE             1
-#define NFCP_CLS_FILE_TYPE_DIR              2
+#define NFCP_CLS_FILE_TYPE_NONE 0
+#define NFCP_CLS_FILE_TYPE_FILE 1
+#define NFCP_CLS_FILE_TYPE_DIR  2
 
 /* Entry flags */
-#define NFCP_CLS_FILE_FLAG_READ_ONLY        0x01
-#define NFCP_CLS_FILE_FLAG_NAME_CUT         0x02
+#define NFCP_CLS_FILE_FLAG_READ_ONLY 0x01
+#define NFCP_CLS_FILE_FLAG_NAME_CUT  0x02
 
 /* Mode of OPEN */
-#define NFCP_CLS_FILE_MODE_READ             0
-#define NFCP_CLS_FILE_MODE_WRITE            1
+#define NFCP_CLS_FILE_MODE_READ  0
+#define NFCP_CLS_FILE_MODE_WRITE 1
 
 /* Flags of RENAME */
-#define NFCP_CLS_FILE_RENAME_REPLACE        0x01
+#define NFCP_CLS_FILE_RENAME_REPLACE 0x01
 
 /* Longest path, in bytes */
-#define NFCP_CLS_FILE_PATH_MAX              60
+#define NFCP_CLS_FILE_PATH_MAX 60
 
 /* Most bytes one CHECKSUM covers */
-#define NFCP_CLS_FILE_CHECKSUM_MAX          65536
+#define NFCP_CLS_FILE_CHECKSUM_MAX 65536

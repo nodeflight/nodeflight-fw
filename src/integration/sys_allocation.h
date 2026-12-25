@@ -31,10 +31,10 @@
  *
  * Each entry expands to: task name, stack words, priority.
  */
-#define SYS_ALLOCATION_TASK_MAIN             "main", 1024, 1
-#define SYS_ALLOCATION_TASK_LOG              "sys log", 128, 2
+#define SYS_ALLOCATION_TASK_MAIN "main", 1024, 1
+#define SYS_ALLOCATION_TASK_LOG  "sys log", 128, 2
 /* Above the log, below the tasks of the control loop */
-#define SYS_ALLOCATION_TASK_USB              "sys usb", 256, 4
+#define SYS_ALLOCATION_TASK_USB "sys usb", 256, 4
 
 /*
  * Module-instance tasks, created by RTOS_TASK_MODULE(<id>, ...), named
@@ -43,11 +43,11 @@
  * Each entry expands to: module type in the task name, stack words, priority.
  */
 /* FILE calls FatFs, which takes about 1.2 KB of stack for a long name with exFAT */
-#define SYS_ALLOCATION_MD_NFCP               "nfcp", 768, 2
-#define SYS_ALLOCATION_MD_SDCARD             "sdcard", 256, 2
-#define SYS_ALLOCATION_MD_FPORT              "fport", 256, 7
+#define SYS_ALLOCATION_MD_NFCP   "nfcp", 768, 2
+#define SYS_ALLOCATION_MD_SDCARD "sdcard", 256, 2
+#define SYS_ALLOCATION_MD_FPORT  "fport", 256, 7
 /* At the top of the schedule band, the priority of schedule offset 7 */
-#define SYS_ALLOCATION_MD_MPU6500            "mpu6500", 256, 15
+#define SYS_ALLOCATION_MD_MPU6500 "mpu6500", 256, 15
 
 /*
  * Schedule tasks, created by RTOS_TASK_SCHEDULE(), named "sc <name>".
@@ -55,6 +55,6 @@
  * A schedule runs at SYS_ALLOCATION_SC_PRIORITY_BASE + offset, offset 0 to
  * SYS_ALLOCATION_SC_PRIORITY_COUNT - 1.
  */
-#define SYS_ALLOCATION_SC_STACK_WORDS        256
-#define SYS_ALLOCATION_SC_PRIORITY_BASE      8
-#define SYS_ALLOCATION_SC_PRIORITY_COUNT     8
+#define SYS_ALLOCATION_SC_STACK_WORDS    256
+#define SYS_ALLOCATION_SC_PRIORITY_BASE  8
+#define SYS_ALLOCATION_SC_PRIORITY_COUNT 8

@@ -33,7 +33,7 @@
  * takes 7 wait states (RM0431 rev 5, 3.3.2, table 5, page 71; RM0385 rev 9, 3.3.2, table 5, page 80; RM0410 rev 5,
  * 3.3.2, table 7, page 91).
  */
-#define PLATFORM_LATENCY    LL_FLASH_LATENCY_7
+#define PLATFORM_LATENCY LL_FLASH_LATENCY_7
 
 /*
  * Polls of one clock step before it counts as failed. Each poll takes at least one CPU cycle on the 16 MHz HSI: at
@@ -42,8 +42,7 @@
  */
 #define PLATFORM_CLOCK_POLLS (UINT32_C(1) << 20)
 
-static void platform_clock_config(
-    void);
+static void platform_clock_config(void);
 
 void platform_init(
     void)
@@ -85,7 +84,7 @@ static __attribute__((noinline)) void platform_clock_wait(
     uint32_t polls = PLATFORM_CLOCK_POLLS;
     while ((*reg & mask) != value) {
         if (--polls == 0) {
-            asm ("bkpt 255");
+            asm("bkpt 255");
         }
     }
 }
@@ -101,7 +100,7 @@ static void platform_clock_config(
 {
     /* PLLCFGR and VOS take writes only while the PLL is off: a reset turns it off, a jump from a boot loader may not */
     if (LL_RCC_PLL_IsReady()) {
-        asm ("bkpt 255");
+        asm("bkpt 255");
     }
 
     LL_PWR_SetRegulVoltageScaling(LL_PWR_REGU_VOLTAGE_SCALE1);

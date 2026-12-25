@@ -29,11 +29,9 @@
 extern const uint8_t __l1conf_start[];
 extern const uint8_t __l1conf_end[];
 
-static DSTATUS disk_int_initialize(
-    void *storage);
+static DSTATUS disk_int_initialize(void *storage);
 
-static DSTATUS disk_int_status(
-    void *storage);
+static DSTATUS disk_int_status(void *storage);
 
 static DRESULT disk_int_read(
     void *storage,
@@ -41,13 +39,13 @@ static DRESULT disk_int_read(
     LBA_t sector,
     UINT count);
 
-static DRESULT disk_int_write (
+static DRESULT disk_int_write(
     void *storage,
     const BYTE *buff,
     LBA_t sector,
     UINT count);
 
-static DRESULT disk_int_ioctl (
+static DRESULT disk_int_ioctl(
     void *storage,
     BYTE cmd,
     void *buff);
@@ -94,7 +92,7 @@ DRESULT disk_int_read(
     return RES_OK;
 }
 
-DRESULT disk_int_write (
+DRESULT disk_int_write(
     void *storage,
     const BYTE *buff,
     LBA_t sector,
@@ -103,7 +101,7 @@ DRESULT disk_int_write (
     return RES_WRPRT;
 }
 
-DRESULT disk_int_ioctl (
+DRESULT disk_int_ioctl(
     void *storage,
     BYTE cmd,
     void *buff)

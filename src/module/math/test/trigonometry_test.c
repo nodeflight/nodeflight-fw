@@ -58,14 +58,21 @@ static int trigonometry_test_load(
     float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
-    snprintf(cfg, sizeof(cfg),
+    snprintf(
+        cfg,
+        sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 2000000000 1000\n"
         "var v float 0\n"
         "mod s sin_f %s_s @v\n"
         "end %s\n",
-        block, block, block, block, block, block);
+        block,
+        block,
+        block,
+        block,
+        block,
+        block);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }

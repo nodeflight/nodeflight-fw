@@ -58,5 +58,4 @@ void prng_absorb(
  *
  * Constant time. Not cryptographic.
  */
-uint32_t prng_get(
-    prng_t *prng);
+uint32_t prng_get(prng_t *prng);

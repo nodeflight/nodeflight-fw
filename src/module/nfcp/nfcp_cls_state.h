@@ -22,10 +22,10 @@
 
 extern const nfcp_cls_t nfcp_cls_state;
 
-#define NFCP_CLS_STATE                      4
-#define NFCP_CLS_STATE_OP_GET_IDENTITY      0
-#define NFCP_CLS_STATE_OP_GET_LOAD          1
-#define NFCP_CLS_STATE_OP_GET_HEALTH        2
-#define NFCP_CLS_STATE_OP_GET_SCHEDULE      3
-#define NFCP_CLS_STATE_OP_GET_CHIP_ID       4
-#define NFCP_CLS_STATE_NUM_OPS              5
+#define NFCP_CLS_STATE                 4
+#define NFCP_CLS_STATE_OP_GET_IDENTITY 0
+#define NFCP_CLS_STATE_OP_GET_LOAD     1
+#define NFCP_CLS_STATE_OP_GET_HEALTH   2
+#define NFCP_CLS_STATE_OP_GET_SCHEDULE 3
+#define NFCP_CLS_STATE_OP_GET_CHIP_ID  4
+#define NFCP_CLS_STATE_NUM_OPS         5

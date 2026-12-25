@@ -27,13 +27,13 @@
 #include "module/nfcp/nfcp_pkt.h"
 
 /* Protocol version of docs/nfcp-specification.md */
-#define NFCP_VERSION                  1
+#define NFCP_VERSION 1
 
-#define NFCP_MAX_PACKET_LENGTH        128
+#define NFCP_MAX_PACKET_LENGTH 128
 /* The frame of a full packet: the CRC appended, every byte escaped, then the frame delimiter */
-#define NFCP_PACKET_BUFFER_SIZE       ((NFCP_MAX_PACKET_LENGTH + 2) * 2 + 1)
+#define NFCP_PACKET_BUFFER_SIZE ((NFCP_MAX_PACKET_LENGTH + 2) * 2 + 1)
 
-#define NFCP_MAX_CLASSES              6
+#define NFCP_MAX_CLASSES 6
 
 /* The status byte that starts every response of the classes from FILE on, section 6 of the specification */
 typedef enum nfcp_status_s {
@@ -72,8 +72,7 @@ typedef nfcp_op_status_t (*nfcp_operation_handler_t)(
     uint8_t *payload,
     int length);
 
-typedef void *(*nfcp_cls_init_t)(
-    nfcp_t *nfcp);
+typedef void *(*nfcp_cls_init_t)(nfcp_t *nfcp);
 
 typedef void (*nfcp_cls_reset_t)(
     nfcp_t *nfcp,
@@ -130,28 +129,24 @@ int nfcp_tx_packet(
  *
  * @return 0 on success, negative on error
  */
-int nfcp_tx_abort(
-    nfcp_t *nfcp);
+int nfcp_tx_abort(nfcp_t *nfcp);
 
 /**
  * Take TX mutex
  */
-int nfcp_tx_take(
-    nfcp_t *nfcp);
+int nfcp_tx_take(nfcp_t *nfcp);
 
 /**
  * Give TX mutex
  */
-void nfcp_tx_give(
-    nfcp_t *nfcp);
+void nfcp_tx_give(nfcp_t *nfcp);
 
 /**
  * Reset a NFCP connection
  *
  * Resetting the connection clears all ongoing operations and reset the current session ID
  */
-void nfcp_reset(
-    nfcp_t *nfcp);
+void nfcp_reset(nfcp_t *nfcp);
 
 /**
  * Refresh NFCP session timeout
@@ -160,8 +155,7 @@ void nfcp_reset(
  *
  * Intended to be called every second
  */
-void nfcp_refresh_session(
-    nfcp_t *nfcp);
+void nfcp_refresh_session(nfcp_t *nfcp);
 
 /**
  * Returns true while the prohibit-write input blocks PARAM SET and MGMT RESET (specification section 6)
@@ -204,12 +198,25 @@ static inline int nfcp_set_header(
     uint8_t seq_nr)
 {
     if (is_call) {
-        return nfcp_pkt_hdr_call_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_call_t) {
-            .cls = cls, .is_call = 1, .is_resp = is_resp, .op = op, .seq_nr = seq_nr,
-        });
+        return nfcp_pkt_hdr_call_pack(
+            tx_buf,
+            NFCP_PACKET_BUFFER_SIZE,
+            &(const nfcp_pkt_hdr_call_t) {
+                .cls = cls,
+                .is_call = 1,
+                .is_resp = is_resp,
+                .op = op,
+                .seq_nr = seq_nr,
+            });
     } else {
-        return nfcp_pkt_hdr_info_pack(tx_buf, NFCP_PACKET_BUFFER_SIZE, &(const nfcp_pkt_hdr_info_t) {
-            .cls = cls, .is_call = 0, .is_resp = is_resp, .op = op,
-        });
+        return nfcp_pkt_hdr_info_pack(
+            tx_buf,
+            NFCP_PACKET_BUFFER_SIZE,
+            &(const nfcp_pkt_hdr_info_t) {
+                .cls = cls,
+                .is_call = 0,
+                .is_resp = is_resp,
+                .op = op,
+            });
     }
 }

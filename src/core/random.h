@@ -23,8 +23,7 @@
  *
  * Note that the backend needs to be initialized by the platform itself
  */
-void random_init(
-    void);
+void random_init(void);
 
 /**
  * Get a random number
@@ -36,5 +35,4 @@ void random_init(
  * @return 32 bit random number: true random from a hardware RNG, pseudo-random on chips without one (the F411
  *         and F446), not fit for cryptography there
  */
-uint32_t random_get(
-    void);
+uint32_t random_get(void);

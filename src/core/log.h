@@ -22,7 +22,7 @@
 
 #include <stdbool.h>
 
-#define LOG_MAX_LEN           80
+#define LOG_MAX_LEN 80
 
 typedef struct log_line_s log_line_t;
 
@@ -39,8 +39,7 @@ struct log_line_s {
     char buffer[LOG_MAX_LEN + 1];
 };
 
-void log_init(
-    void);
+void log_init(void);
 
 void log_register(
     log_handler_t handler,
@@ -62,13 +61,11 @@ bool log_try_println(
     const char *fmt,
     ...);
 
-void log_begin_line(
-    log_line_t *log_line);
+void log_begin_line(log_line_t *log_line);
 
 void log_printf(
     log_line_t *log_line,
     const char *fmt,
     ...);
 
-void log_finish_line(
-    log_line_t *log_line);
+void log_finish_line(log_line_t *log_line);

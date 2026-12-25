@@ -121,10 +121,12 @@ static int nfcp_test_session_req(
     uint32_t session_id)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_SESSION_ID, true, false, seq_nr);
-    return len + nfcp_cls_mgmt_pkt_session_id_req_pack(&buf[len], NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN,
-        &(const nfcp_cls_mgmt_pkt_session_id_req_t) {
-        .session_id = session_id,
-    });
+    return len + nfcp_cls_mgmt_pkt_session_id_req_pack(
+                     &buf[len],
+                     NFCP_CLS_MGMT_PKT_SESSION_ID_REQ_LEN,
+                     &(const nfcp_cls_mgmt_pkt_session_id_req_t) {
+                         .session_id = session_id,
+                     });
 }
 
 static int nfcp_test_e1(
@@ -139,16 +141,21 @@ static int nfcp_test_e2(
     int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_SESSION_ID, true, true, 1);
     int i;
 
-    len += nfcp_cls_mgmt_pkt_session_info_pack(&buf[len], NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN,
+    len += nfcp_cls_mgmt_pkt_session_info_pack(
+        &buf[len],
+        NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN,
         &(const nfcp_cls_mgmt_pkt_session_info_t) {
-        .version = NFCP_VERSION,
-        .max_packet = NFCP_MAX_PACKET_LENGTH,
-    });
-    len += nfcp_pkt_identity_pack(&buf[len], NFCP_PKT_IDENTITY_LEN, &(const nfcp_pkt_identity_t) {
-        .load_state = IDENTITY_LOAD_COMPLETE,
-        .flags = NFCP_IDENTITY_FLAG_COMMIT,
-        .build_id_len = 20,
-    });
+            .version = NFCP_VERSION,
+            .max_packet = NFCP_MAX_PACKET_LENGTH,
+        });
+    len += nfcp_pkt_identity_pack(
+        &buf[len],
+        NFCP_PKT_IDENTITY_LEN,
+        &(const nfcp_pkt_identity_t) {
+            .load_state = IDENTITY_LOAD_COMPLETE,
+            .flags = NFCP_IDENTITY_FLAG_COMMIT,
+            .build_id_len = 20,
+        });
     for (i = 0; i < 20; i++) {
         buf[len++] = (uint8_t) (0x10 + i);
     }
@@ -186,10 +193,12 @@ static int nfcp_test_e7(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_LOG_MESSAGE, false, false, 0);
-    len += nfcp_cls_mgmt_pkt_log_message_pack(&buf[len], NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN,
+    len += nfcp_cls_mgmt_pkt_log_message_pack(
+        &buf[len],
+        NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN,
         &(const nfcp_cls_mgmt_pkt_log_message_t) {
-        .context = 0,
-    });
+            .context = 0,
+        });
     return len + nfcp_test_text(&buf[len], "main\tload: complete");
 }
 
@@ -204,9 +213,16 @@ static int nfcp_test_e9(
 {
     /* As nfcp_task() rejects a packet: the rejected header in call layout */
     int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_CLASS, false, false, 0);
-    return len + nfcp_pkt_hdr_call_pack(&buf[len], NFCP_PKT_HDR_CALL_LEN, &(const nfcp_pkt_hdr_call_t) {
-        .cls = 63, .is_call = 1, .is_resp = 0, .op = 0, .seq_nr = 4,
-    });
+    return len + nfcp_pkt_hdr_call_pack(
+                     &buf[len],
+                     NFCP_PKT_HDR_CALL_LEN,
+                     &(const nfcp_pkt_hdr_call_t) {
+                         .cls = 63,
+                         .is_call = 1,
+                         .is_resp = 0,
+                         .op = 0,
+                         .seq_nr = 4,
+                     });
 }
 
 static int nfcp_test_e10(
@@ -219,10 +235,15 @@ static int nfcp_test_e11(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_CAP, NFCP_CLS_CAP_GET_INFO, true, true, 5);
-    len += nfcp_cls_cap_pkt_info_resp_pack(&buf[len], NFCP_CLS_CAP_PKT_INFO_RESP_LEN,
+    len += nfcp_cls_cap_pkt_info_resp_pack(
+        &buf[len],
+        NFCP_CLS_CAP_PKT_INFO_RESP_LEN,
         &(const nfcp_cls_cap_pkt_info_resp_t) {
-        .rs_count = 162, .pp_count = 191, .md_count = 15, .cpu_mhz = 216,
-    });
+            .rs_count = 162,
+            .pp_count = 191,
+            .md_count = 15,
+            .cpu_mhz = 216,
+        });
     return len + nfcp_test_text(&buf[len], "nodeflight-stm32f722xe");
 }
 
@@ -231,10 +252,14 @@ static int nfcp_test_obj_ref(
     bool is_resp)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_CAP, NFCP_CLS_CAP_GET_MD, true, is_resp, 6);
-    return len + nfcp_cls_cap_pkt_obj_ref_pack(&buf[len], NFCP_CLS_CAP_PKT_OBJ_REF_LEN,
-        &(const nfcp_cls_cap_pkt_obj_ref_t) {
-        .obj_id = 2, .field_type = 1, .field_idx = 0,
-    });
+    return len + nfcp_cls_cap_pkt_obj_ref_pack(
+                     &buf[len],
+                     NFCP_CLS_CAP_PKT_OBJ_REF_LEN,
+                     &(const nfcp_cls_cap_pkt_obj_ref_t) {
+                         .obj_id = 2,
+                         .field_type = 1,
+                         .field_idx = 0,
+                     });
 }
 
 static int nfcp_test_e12(
@@ -247,9 +272,14 @@ static int nfcp_test_e13(
     uint8_t *buf)
 {
     int len = nfcp_test_obj_ref(buf, true);
-    len += nfcp_cls_cap_pkt_md_arg_pack(&buf[len], NFCP_CLS_CAP_PKT_MD_ARG_LEN, &(const nfcp_cls_cap_pkt_md_arg_t) {
-        .mode = 0, .type = 0, .subtype = 2,
-    });
+    len += nfcp_cls_cap_pkt_md_arg_pack(
+        &buf[len],
+        NFCP_CLS_CAP_PKT_MD_ARG_LEN,
+        &(const nfcp_cls_cap_pkt_md_arg_t) {
+            .mode = 0,
+            .type = 0,
+            .subtype = 2,
+        });
     return len + nfcp_test_text(&buf[len], "serial");
 }
 
@@ -264,51 +294,58 @@ static int nfcp_test_e15(
 {
     int len = nfcp_set_header(buf, NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_LOAD, true, true, 7);
     static const char text[] = "/ext/nf/main.nfll\0Unknown type foo";
-    return len + nfcp_cls_state_pkt_load_resp_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_state_pkt_load_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .state = IDENTITY_LOAD_STOP_CONFIG,
-        .line = 12,
-        .text = text,
-        .text_len = sizeof(text) - 1,
-    });
+    return len + nfcp_cls_state_pkt_load_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_state_pkt_load_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .state = IDENTITY_LOAD_STOP_CONFIG,
+                         .line = 12,
+                         .text = text,
+                         .text_len = sizeof(text) - 1,
+                     });
 }
 
 static int nfcp_test_e16(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_SCHEDULE, true, false, 8);
-    return len + nfcp_cls_state_pkt_schedule_req_pack(&buf[len], NFCP_CLS_STATE_PKT_SCHEDULE_REQ_LEN,
-        &(const nfcp_cls_state_pkt_schedule_req_t) {
-        .index = 0,
-    });
+    return len + nfcp_cls_state_pkt_schedule_req_pack(
+                     &buf[len],
+                     NFCP_CLS_STATE_PKT_SCHEDULE_REQ_LEN,
+                     &(const nfcp_cls_state_pkt_schedule_req_t) {
+                         .index = 0,
+                     });
 }
 
 static int nfcp_test_e17(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_SCHEDULE, true, true, 8);
-    return len + nfcp_cls_state_pkt_schedule_resp_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_state_pkt_schedule_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .count = 1,
-        .runs = 4000,
-        .period_last_us = 1000,
-        .period_max_us = 1012,
-        .exec_last_us = 37,
-        .exec_max_us = 52,
-        .name = "ctrl",
-        .name_len = 4,
-    });
+    return len + nfcp_cls_state_pkt_schedule_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_state_pkt_schedule_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .count = 1,
+                         .runs = 4000,
+                         .period_last_us = 1000,
+                         .period_max_us = 1012,
+                         .exec_last_us = 37,
+                         .exec_max_us = 52,
+                         .name = "ctrl",
+                         .name_len = 4,
+                     });
 }
 
 /* The file of E21 */
-static const char nfcp_test_boot_cfg[] = "per ser_usb usb_vcp\nvar nfcp_lock bool false\nmod - nfcp ser_usb @nfcp_lock\n";
+static const char nfcp_test_boot_cfg[] =
+    "per ser_usb usb_vcp\nvar nfcp_lock bool false\nmod - nfcp ser_usb @nfcp_lock\n";
 #define NFCP_TEST_BOOT_CFG_CRC32 0x92ff9233
 
 /* The chunk of E22 */
 static const char nfcp_test_chunk[] = "sch ctrl 1\n";
-#define NFCP_TEST_CHUNK_CRC32    0xee903170
+#define NFCP_TEST_CHUNK_CRC32 0xee903170
 
 static int nfcp_test_open_req(
     uint8_t *buf,
@@ -316,12 +353,14 @@ static int nfcp_test_open_req(
     uint8_t mode)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_OPEN, true, false, seq_nr);
-    return len + nfcp_cls_file_pkt_open_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_open_req_t) {
-        .mode = mode,
-        .path = "/int/boot.nfll",
-        .path_len = 14,
-    });
+    return len + nfcp_cls_file_pkt_open_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_open_req_t) {
+                         .mode = mode,
+                         .path = "/int/boot.nfll",
+                         .path_len = 14,
+                     });
 }
 
 static int nfcp_test_file_status(
@@ -331,10 +370,12 @@ static int nfcp_test_file_status(
     nfcp_status_t status)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, op, true, true, seq_nr);
-    return len + nfcp_cls_file_pkt_status_pack(&buf[len], NFCP_CLS_FILE_PKT_STATUS_LEN,
-        &(const nfcp_cls_file_pkt_status_t) {
-        .status = status,
-    });
+    return len + nfcp_cls_file_pkt_status_pack(
+                     &buf[len],
+                     NFCP_CLS_FILE_PKT_STATUS_LEN,
+                     &(const nfcp_cls_file_pkt_status_t) {
+                         .status = status,
+                     });
 }
 
 static int nfcp_test_e18(
@@ -347,48 +388,56 @@ static int nfcp_test_e19(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_OPEN, true, true, 9);
-    return len + nfcp_cls_file_pkt_open_resp_pack(&buf[len], NFCP_CLS_FILE_PKT_OPEN_RESP_LEN,
-        &(const nfcp_cls_file_pkt_open_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .size = sizeof(nfcp_test_boot_cfg) - 1,
-    });
+    return len + nfcp_cls_file_pkt_open_resp_pack(
+                     &buf[len],
+                     NFCP_CLS_FILE_PKT_OPEN_RESP_LEN,
+                     &(const nfcp_cls_file_pkt_open_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .size = sizeof(nfcp_test_boot_cfg) - 1,
+                     });
 }
 
 static int nfcp_test_e20(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_READ, true, false, 10);
-    return len + nfcp_cls_file_pkt_read_req_pack(&buf[len], NFCP_CLS_FILE_PKT_READ_REQ_LEN,
-        &(const nfcp_cls_file_pkt_read_req_t) {
-        .offset = 0,
-        .length = 112,
-    });
+    return len + nfcp_cls_file_pkt_read_req_pack(
+                     &buf[len],
+                     NFCP_CLS_FILE_PKT_READ_REQ_LEN,
+                     &(const nfcp_cls_file_pkt_read_req_t) {
+                         .offset = 0,
+                         .length = 112,
+                     });
 }
 
 static int nfcp_test_e21(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_READ, true, true, 10);
-    return len + nfcp_cls_file_pkt_read_resp_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_read_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .crc32 = NFCP_TEST_BOOT_CFG_CRC32,
-        .data = (const uint8_t *) nfcp_test_boot_cfg,
-        .data_len = sizeof(nfcp_test_boot_cfg) - 1,
-    });
+    return len + nfcp_cls_file_pkt_read_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_read_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .crc32 = NFCP_TEST_BOOT_CFG_CRC32,
+                         .data = (const uint8_t *) nfcp_test_boot_cfg,
+                         .data_len = sizeof(nfcp_test_boot_cfg) - 1,
+                     });
 }
 
 static int nfcp_test_e22(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_WRITE, true, false, 11);
-    return len + nfcp_cls_file_pkt_write_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_write_req_t) {
-        .offset = 0,
-        .crc32 = NFCP_TEST_CHUNK_CRC32,
-        .data = (const uint8_t *) nfcp_test_chunk,
-        .data_len = sizeof(nfcp_test_chunk) - 1,
-    });
+    return len + nfcp_cls_file_pkt_write_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_write_req_t) {
+                         .offset = 0,
+                         .crc32 = NFCP_TEST_CHUNK_CRC32,
+                         .data = (const uint8_t *) nfcp_test_chunk,
+                         .data_len = sizeof(nfcp_test_chunk) - 1,
+                     });
 }
 
 static int nfcp_test_e23(
@@ -402,12 +451,14 @@ static int nfcp_test_e24(
 {
     static const char paths[] = "/ext/nf/main.tmp\0/ext/nf/main.nfll";
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_RENAME, true, false, 12);
-    return len + nfcp_cls_file_pkt_rename_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_rename_req_t) {
-        .flags = NFCP_CLS_FILE_RENAME_REPLACE,
-        .paths = paths,
-        .paths_len = sizeof(paths) - 1,
-    });
+    return len + nfcp_cls_file_pkt_rename_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_rename_req_t) {
+                         .flags = NFCP_CLS_FILE_RENAME_REPLACE,
+                         .paths = paths,
+                         .paths_len = sizeof(paths) - 1,
+                     });
 }
 
 static int nfcp_test_e25(
@@ -433,10 +484,12 @@ static int nfcp_test_reset_resp(
     uint8_t result)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, 16);
-    return len + nfcp_cls_mgmt_pkt_reset_resp_pack(&buf[len], NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
-        &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
-        .result = result,
-    });
+    return len + nfcp_cls_mgmt_pkt_reset_resp_pack(
+                     &buf[len],
+                     NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
+                     &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
+                         .result = result,
+                     });
 }
 
 static int nfcp_test_e32(
@@ -455,36 +508,42 @@ static int nfcp_test_e34(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CHECKSUM, true, false, 17);
-    return len + nfcp_cls_file_pkt_checksum_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_checksum_req_t) {
-        .offset = 0,
-        .length = NFCP_CLS_FILE_CHECKSUM_MAX,
-        .path = "/int/boot.nfll",
-        .path_len = 14,
-    });
+    return len + nfcp_cls_file_pkt_checksum_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_checksum_req_t) {
+                         .offset = 0,
+                         .length = NFCP_CLS_FILE_CHECKSUM_MAX,
+                         .path = "/int/boot.nfll",
+                         .path_len = 14,
+                     });
 }
 
 static int nfcp_test_e35(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CHECKSUM, true, true, 17);
-    return len + nfcp_cls_file_pkt_checksum_resp_pack(&buf[len], NFCP_CLS_FILE_PKT_CHECKSUM_RESP_LEN,
-        &(const nfcp_cls_file_pkt_checksum_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .covered = sizeof(nfcp_test_boot_cfg) - 1,
-        .crc32 = NFCP_TEST_BOOT_CFG_CRC32,
-    });
+    return len + nfcp_cls_file_pkt_checksum_resp_pack(
+                     &buf[len],
+                     NFCP_CLS_FILE_PKT_CHECKSUM_RESP_LEN,
+                     &(const nfcp_cls_file_pkt_checksum_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .covered = sizeof(nfcp_test_boot_cfg) - 1,
+                         .crc32 = NFCP_TEST_BOOT_CFG_CRC32,
+                     });
 }
 
 static int nfcp_test_e36(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_EXPORT, true, false, 18);
-    return len + nfcp_cls_file_pkt_export_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_file_pkt_export_req_t) {
-        .name = "ext",
-        .name_len = 3,
-    });
+    return len + nfcp_cls_file_pkt_export_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_file_pkt_export_req_t) {
+                         .name = "ext",
+                         .name_len = 3,
+                     });
 }
 
 static int nfcp_test_e37(
@@ -501,13 +560,15 @@ static int nfcp_test_set_req(
     const char *name)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, false, seq_nr);
-    return len + nfcp_cls_param_pkt_set_req_pack(&buf[len], NFCP_MAX_PACKET_LENGTH - len,
-        &(const nfcp_cls_param_pkt_set_req_t) {
-        .type = type,
-        .value = value,
-        .name = name,
-        .name_len = (uint16_t) strlen(name),
-    });
+    return len + nfcp_cls_param_pkt_set_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_param_pkt_set_req_t) {
+                         .type = type,
+                         .value = value,
+                         .name = name,
+                         .name_len = (uint16_t) strlen(name),
+                     });
 }
 
 static int nfcp_test_e27(
@@ -520,12 +581,14 @@ static int nfcp_test_e28(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, true, 14);
-    return len + nfcp_cls_param_pkt_value_resp_pack(&buf[len], NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN,
-        &(const nfcp_cls_param_pkt_value_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .type = LK_TYPE_FLOAT,
-        .value = 0x3fc00000,
-    });
+    return len + nfcp_cls_param_pkt_value_resp_pack(
+                     &buf[len],
+                     NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN,
+                     &(const nfcp_cls_param_pkt_value_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .type = LK_TYPE_FLOAT,
+                         .value = 0x3fc00000,
+                     });
 }
 
 static int nfcp_test_e29(
@@ -538,10 +601,12 @@ static int nfcp_test_e30(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, true, true, 15);
-    return len + nfcp_cls_param_pkt_status_pack(&buf[len], NFCP_CLS_PARAM_PKT_STATUS_LEN,
-        &(const nfcp_cls_param_pkt_status_t) {
-        .status = NFCP_STATUS_RANGE,
-    });
+    return len + nfcp_cls_param_pkt_status_pack(
+                     &buf[len],
+                     NFCP_CLS_PARAM_PKT_STATUS_LEN,
+                     &(const nfcp_cls_param_pkt_status_t) {
+                         .status = NFCP_STATUS_RANGE,
+                     });
 }
 
 static const nfcp_test_example_t nfcp_test_examples[] = {
@@ -655,8 +720,7 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
     {"E27", "16 03 0e 01 3f c0 00 00 6b 70", "16 03 0e 01 3f c0 00 00 6b 70 9c 6d 7e", nfcp_test_e27},
     {"E28", "17 03 0e 00 01 3f c0 00 00", "7d 37 03 0e 00 01 3f c0 00 00 6c 09 7e", nfcp_test_e28},
-    {"E29", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 9d 1d 7e",
-     nfcp_test_e29},
+    {"E29", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 9d 1d 7e", nfcp_test_e29},
     {"E30", "17 03 0f 08", "7d 37 03 0f 08 82 ec 7e", nfcp_test_e30},
     {"E31", "02 04 10", "02 04 10 b0 95 7e", nfcp_test_e31},
     {"E32", "03 04 10 00", "03 04 10 00 44 6f 7e", nfcp_test_e32},
@@ -766,9 +830,9 @@ typedef struct {
 /* Frames that the receiver drops */
 static const nfcp_test_drop_t nfcp_test_drops[] = {
     {"empty", "7e"},
-    {"abort", "02 00 01 12 34 ab cd ec 7d 7e"},         /* E1 cut by the abort sequence */
-    {"crc", "02 00 01 12 34 ab cd ec 7d 5c 7e"},        /* E1 with a wrong CRC */
-    {"short", "03 7e"},                                 /* Shorter than the CRC */
+    {"abort", "02 00 01 12 34 ab cd ec 7d 7e"},  /* E1 cut by the abort sequence */
+    {"crc", "02 00 01 12 34 ab cd ec 7d 5c 7e"}, /* E1 with a wrong CRC */
+    {"short", "03 7e"},                          /* Shorter than the CRC */
 };
 
 TEST nfcp_test_drop(
@@ -871,9 +935,15 @@ static enum greatest_test_res nfcp_test_call(
     ASSERT_GT(cls->num_ops, hdr.op);
 
     nfcp_test_sent_len = 0;
-    ASSERT_EQ(NFCP_OP_STATUS_SUCCESS, cls->ops[hdr.op].handler(&nfcp_test_nfcp,
-        nfcp_test_nfcp.class_storage[hdr.cls], true, hdr.seq_nr, &req[NFCP_PKT_HDR_CALL_LEN],
-        request_len - NFCP_PKT_HDR_CALL_LEN));
+    ASSERT_EQ(
+        NFCP_OP_STATUS_SUCCESS,
+        cls->ops[hdr.op].handler(
+            &nfcp_test_nfcp,
+            nfcp_test_nfcp.class_storage[hdr.cls],
+            true,
+            hdr.seq_nr,
+            &req[NFCP_PKT_HDR_CALL_LEN],
+            request_len - NFCP_PKT_HDR_CALL_LEN));
     PASS();
 }
 
@@ -990,8 +1060,8 @@ static int nfcp_test_identity(
         memcpy(commit_hex, commit, digits);
         commit_hex[digits] = '\0';
         nfcp_test_hex(&block[23], commit_hex);
-        block[1] = (commit[digits] == '\0') ? NFCP_IDENTITY_FLAG_COMMIT :
-            NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY;
+        block[1] = (commit[digits] == '\0') ? NFCP_IDENTITY_FLAG_COMMIT
+                                            : NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY;
     }
 
     /* Config digest: at offset 43, parameter digest at offset 75 */
@@ -1016,8 +1086,8 @@ TEST nfcp_test_get_identity(
     ASSERT_EQ(NFCP_IDENTITY_BUILD_ID_SIZE, identity_get_build_id(&build_id));
     nfcp_test_load();
     identity_load_complete();
-    CHECK_CALL(nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x21,
-        NFCP_TEST_PARAM_DIGEST_NONE)));
+    CHECK_CALL(
+        nfcp_test_handle(req, sizeof(req), expected, nfcp_test_identity(expected, 0x21, NFCP_TEST_PARAM_DIGEST_NONE)));
     PASS();
 }
 
@@ -1208,7 +1278,8 @@ TEST nfcp_test_get_schedule_none(
 TEST nfcp_test_get_schedule_e16(
     void)
 {
-    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_examples[15].packet,
+    CHECK_CALL(nfcp_test_handle_hex(
+        nfcp_test_examples[15].packet,
         "13 03 08 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 63 74 72 6c"));
     PASS();
 }
@@ -1241,7 +1312,10 @@ TEST nfcp_test_get_schedule_long_name(
     char expected[4 * NFCP_MAX_PACKET_LENGTH];
     int i;
 
-    i = snprintf(expected, sizeof(expected), "13 03 54 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 "
+    i = snprintf(
+        expected,
+        sizeof(expected),
+        "13 03 54 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 "
         "00 00 00 00 00 00 00 00");
     for (; i < 3 * NFCP_MAX_PACKET_LENGTH - 1; i += 3) {
         memcpy(&expected[i], " 6e", 4);
@@ -1253,8 +1327,8 @@ TEST nfcp_test_get_schedule_long_name(
 TEST nfcp_test_get_schedule_second(
     void)
 {
-    CHECK_CALL(nfcp_test_handle_hex("12 03 56 00 01",
-        "13 03 56 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 63 74 72 6c"));
+    CHECK_CALL(nfcp_test_handle_hex(
+        "12 03 56 00 01", "13 03 56 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 63 74 72 6c"));
     PASS();
 }
 
@@ -1277,15 +1351,16 @@ TEST nfcp_test_get_chip_id_payload(
 TEST nfcp_test_chip_id_stm32(
     void)
 {
-    static const uint8_t chip_id[12] = {
-        0x2e, 0x00, 0x39, 0x00, 0x0b, 0x51, 0x37, 0x31, 0x34, 0x34, 0x30, 0x36
-    };
+    static const uint8_t chip_id[12] = {0x2e, 0x00, 0x39, 0x00, 0x0b, 0x51, 0x37, 0x31, 0x34, 0x34, 0x30, 0x36};
     uint8_t buf[NFCP_MAX_PACKET_LENGTH];
-    int len = nfcp_cls_state_pkt_chip_id_resp_pack(buf, sizeof(buf), &(const nfcp_cls_state_pkt_chip_id_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .id = chip_id,
-        .id_len = sizeof(chip_id),
-    });
+    int len = nfcp_cls_state_pkt_chip_id_resp_pack(
+        buf,
+        sizeof(buf),
+        &(const nfcp_cls_state_pkt_chip_id_resp_t) {
+            .status = NFCP_STATUS_OK,
+            .id = chip_id,
+            .id_len = sizeof(chip_id),
+        });
 
     CHECK_CALL(nfcp_test_compare("00 2e 00 39 00 0b 51 37 31 34 34 30 36", buf, len));
     PASS();
@@ -1299,13 +1374,13 @@ TEST nfcp_test_get_resource(
     void)
 {
     /* pin_a00, pin_a15: type 1 (pin), taken once */
-    CHECK_CALL(nfcp_test_handle_hex("06 01 31 00 00 00 00 00",
-        "07 01 31 00 00 00 00 00 00 01 00 01 70 69 6e 5f 61 30 30"));
-    CHECK_CALL(nfcp_test_handle_hex("06 01 32 00 0f 00 00 00",
-        "07 01 32 00 0f 00 00 00 00 01 00 01 70 69 6e 5f 61 31 35"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("06 01 31 00 00 00 00 00", "07 01 31 00 00 00 00 00 00 01 00 01 70 69 6e 5f 61 30 30"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("06 01 32 00 0f 00 00 00", "07 01 32 00 0f 00 00 00 00 01 00 01 70 69 6e 5f 61 31 35"));
     /* pin_none, last: any number of slots */
-    CHECK_CALL(nfcp_test_handle_hex("06 01 33 00 10 00 00 00",
-        "07 01 33 00 10 00 00 00 00 01 ff ff 70 69 6e 5f 6e 6f 6e 65"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("06 01 33 00 10 00 00 00", "07 01 33 00 10 00 00 00 00 01 ff ff 70 69 6e 5f 6e 6f 6e 65"));
     /* Beyond the last resource, and an unknown field: the object reference only */
     CHECK_CALL(nfcp_test_handle_hex("06 01 34 00 11 00 00 00", "07 01 34 00 11 00 00 00"));
     CHECK_CALL(nfcp_test_handle_hex("06 01 35 00 00 01 00 00", "07 01 35 00 00 01 00 00"));
@@ -1316,20 +1391,19 @@ TEST nfcp_test_get_peripheral(
     void)
 {
     /* host_pins: type gpio, 2 slots, 6 options */
-    CHECK_CALL(nfcp_test_handle_hex("06 02 41 00 00 00 00 00",
-        "07 02 41 00 00 00 00 00 01 00 02 00 06 68 6f 73 74 5f 70 69 6e 73"));
+    CHECK_CALL(nfcp_test_handle_hex(
+        "06 02 41 00 00 00 00 00", "07 02 41 00 00 00 00 00 01 00 02 00 06 68 6f 73 74 5f 70 69 6e 73"));
     /* Options 0 and 3: pin_none of slots 0 and 1; option 5: pin_a01 of slot 1 */
-    CHECK_CALL(nfcp_test_handle_hex("06 02 42 00 00 01 00 00",
-        "07 02 42 00 00 01 00 00 00 00 70 69 6e 5f 6e 6f 6e 65"));
-    CHECK_CALL(nfcp_test_handle_hex("06 02 43 00 00 01 00 03",
-        "07 02 43 00 00 01 00 03 00 01 70 69 6e 5f 6e 6f 6e 65"));
-    CHECK_CALL(nfcp_test_handle_hex("06 02 44 00 00 01 00 05",
-        "07 02 44 00 00 01 00 05 00 01 70 69 6e 5f 61 30 31"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("06 02 42 00 00 01 00 00", "07 02 42 00 00 01 00 00 00 00 70 69 6e 5f 6e 6f 6e 65"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("06 02 43 00 00 01 00 03", "07 02 43 00 00 01 00 03 00 01 70 69 6e 5f 6e 6f 6e 65"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 44 00 00 01 00 05", "07 02 44 00 00 01 00 05 00 01 70 69 6e 5f 61 30 31"));
     /* Beyond the last option */
     CHECK_CALL(nfcp_test_handle_hex("06 02 45 00 00 01 00 06", "07 02 45 00 00 01 00 06"));
     /* host_stdio: type serial, no slots and no options */
-    CHECK_CALL(nfcp_test_handle_hex("06 02 46 00 01 00 00 00",
-        "07 02 46 00 01 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
+    CHECK_CALL(nfcp_test_handle_hex(
+        "06 02 46 00 01 00 00 00", "07 02 46 00 01 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
     CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 01 01 00 00", "07 02 47 00 01 01 00 00"));
     /* Beyond the last peripheral */
     CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 02 00 00 00", "07 02 48 00 02 00 00 00"));
@@ -1610,8 +1684,8 @@ static enum greatest_test_res nfcp_test_file_checksum(
 
     nfcp_test_u32(fixed, offset);
     nfcp_test_u32(&fixed[4], length);
-    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, fixed, sizeof(fixed), path, (int) strlen(path),
-        NFCP_STATUS_OK));
+    CHECK_CALL(
+        nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, fixed, sizeof(fixed), path, (int) strlen(path), NFCP_STATUS_OK));
     ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_CHECKSUM_RESP_LEN, nfcp_test_resp_len);
     ASSERT_EQ(covered, NFCP_TEST_RESP_U32(1));
     /* The CRC-32 of 0 bytes is 0 */
@@ -1650,8 +1724,7 @@ static enum greatest_test_res nfcp_test_file_list(
     uint8_t fixed[2] = {(uint8_t) (index >> 8), (uint8_t) index};
     int name_len;
 
-    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, fixed, sizeof(fixed), path, (int) strlen(path),
-        NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, fixed, sizeof(fixed), path, (int) strlen(path), NFCP_STATUS_OK));
     name_len = nfcp_test_resp_len - NFCP_PKT_HDR_CALL_LEN - NFCP_CLS_FILE_PKT_LIST_RESP_LEN;
     ASSERT_EQ(type, NFCP_TEST_RESP_U8(1));
     ASSERT_EQ_FMT(flags, NFCP_TEST_RESP_U8(2), "0x%02x");
@@ -1676,8 +1749,8 @@ static enum greatest_test_res nfcp_test_file_put(
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
     ASSERT_EQ(0, NFCP_TEST_RESP_U32(1));
     for (offset = 0; offset < len; offset += chunk) {
-        CHECK_CALL(nfcp_test_file_write(offset, &data[offset], (int) ((len - offset < chunk) ? len - offset : chunk),
-            NFCP_STATUS_OK));
+        CHECK_CALL(nfcp_test_file_write(
+            offset, &data[offset], (int) ((len - offset < chunk) ? len - offset : chunk), NFCP_STATUS_OK));
     }
     CHECK_CALL(nfcp_test_file_close());
     PASS();
@@ -1799,8 +1872,8 @@ TEST nfcp_test_file_deploy(
     /* Repeated, without the stored reply: from is gone, and to stays */
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 02"));
     CHECK_CALL(nfcp_test_file_get("/ext/nf/main.nfll", (const uint8_t *) expected, (uint32_t) len));
-    CHECK_CALL(nfcp_test_file_checksum("/ext/nf/main.nfll", 0, NFCP_CLS_FILE_CHECKSUM_MAX,
-        (const uint8_t *) expected, (uint32_t) len));
+    CHECK_CALL(nfcp_test_file_checksum(
+        "/ext/nf/main.nfll", 0, NFCP_CLS_FILE_CHECKSUM_MAX, (const uint8_t *) expected, (uint32_t) len));
     PASS();
 }
 
@@ -1810,8 +1883,12 @@ TEST nfcp_test_file_checksum_ranges(
     CHECK_CALL(nfcp_test_file_put("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
     CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
     CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 0, 0xffffffff, nfcp_test_big, NFCP_CLS_FILE_CHECKSUM_MAX));
-    CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", NFCP_CLS_FILE_CHECKSUM_MAX, 0xffffffff,
-        &nfcp_test_big[NFCP_CLS_FILE_CHECKSUM_MAX], NFCP_TEST_BIG_LEN - NFCP_CLS_FILE_CHECKSUM_MAX));
+    CHECK_CALL(nfcp_test_file_checksum(
+        "/ext/big.bin",
+        NFCP_CLS_FILE_CHECKSUM_MAX,
+        0xffffffff,
+        &nfcp_test_big[NFCP_CLS_FILE_CHECKSUM_MAX],
+        NFCP_TEST_BIG_LEN - NFCP_CLS_FILE_CHECKSUM_MAX));
     CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", NFCP_TEST_BIG_LEN, 0xffffffff, NULL, 0));
     CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 0xffffffff, 10, NULL, 0));
     CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 1, 10, &nfcp_test_big[1], 10));
@@ -1842,8 +1919,8 @@ TEST nfcp_test_file_list_dirs(
     CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfll"));
     CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
     CHECK_CALL(nfcp_test_file_list("/ext/nf", 1, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
-    CHECK_CALL(nfcp_test_file_list("/int", 0, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
-        sizeof(nfcp_test_boot_cfg) - 1, "boot.nfll"));
+    CHECK_CALL(nfcp_test_file_list(
+        "/int", 0, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1, "boot.nfll"));
     /* Names compare without case within a volume */
     CHECK_CALL(nfcp_test_file_list("/ext/NF", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfll"));
 
@@ -1875,8 +1952,7 @@ TEST nfcp_test_file_list_dirs(
     CHECK_CALL(nfcp_test_file_list("/ext/long", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 0, long_name));
     ASSERT_EQ(NFCP_MAX_PACKET_LENGTH, nfcp_test_resp_len);
     long_name[117] = '\0';
-    CHECK_CALL(nfcp_test_file_list("/ext/long", 1, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_NAME_CUT, 0,
-        long_name));
+    CHECK_CALL(nfcp_test_file_list("/ext/long", 1, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_NAME_CUT, 0, long_name));
     PASS();
 }
 
@@ -1923,8 +1999,8 @@ TEST nfcp_test_file_stat_entries(
     CHECK_CALL(nfcp_test_file_stat("/int", NFCP_CLS_FILE_TYPE_DIR, NFCP_CLS_FILE_FLAG_READ_ONLY, 0));
     CHECK_CALL(nfcp_test_file_stat("/ext/nf", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
     CHECK_CALL(nfcp_test_file_stat("/ext/NF/MAIN.NFLL", NFCP_CLS_FILE_TYPE_FILE, 0, 35));
-    CHECK_CALL(nfcp_test_file_stat("/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
-        sizeof(nfcp_test_boot_cfg) - 1));
+    CHECK_CALL(nfcp_test_file_stat(
+        "/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
     PASS();
 }
 
@@ -2026,14 +2102,14 @@ TEST nfcp_test_file_read_only(
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/int/d", NFCP_STATUS_READ_ONLY));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/int/boot.nfll", NFCP_STATUS_READ_ONLY));
     CHECK_CALL(nfcp_test_file_rename(0, "/int/boot.nfll", "/int/b.nfll", NFCP_STATUS_READ_ONLY));
-    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/int/none", "/int/boot.nfll",
-        NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(
+        nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/int/none", "/int/boot.nfll", NFCP_STATUS_READ_ONLY));
     /* A file of a read-only volume opens in mode read only */
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/int/boot.nfll", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_DENIED));
     CHECK_CALL(nfcp_test_file_close());
-    CHECK_CALL(nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg,
-        sizeof(nfcp_test_boot_cfg) - 1));
+    CHECK_CALL(
+        nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
     PASS();
 }
 
@@ -2151,11 +2227,10 @@ TEST nfcp_test_file_export(
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/e.bin", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_rename(0, "/ext/e.bin", "/ext/g.bin", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\1", 2, "/ext", 4, NFCP_STATUS_BUSY));
-    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, "\0\0\0\0\0\0\0\x0a", 8, "/ext/e.bin", 10,
-        NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, "\0\0\0\0\0\0\0\x0a", 8, "/ext/e.bin", 10, NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_list("/", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "ext"));
-    CHECK_CALL(nfcp_test_file_stat("/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY,
-        sizeof(nfcp_test_boot_cfg) - 1));
+    CHECK_CALL(nfcp_test_file_stat(
+        "/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
 
     /* The host removes e.bin, and ejects the disk */
     memcpy(nfcp_test_disk_ext.data, image, sizeof(image));
@@ -2218,17 +2293,17 @@ TEST nfcp_test_reset_session(
 #define NFCP_TEST_VAR_SPEC "var kp float 1.5\nvar count int 3 0 10\nvar armed bool false\n"
 
 /* Every type, with and without a range */
-#define NFCP_TEST_VAR_ALL  NFCP_TEST_VAR_SPEC "var gain float 0.5 -1 2\nvar n int -4\n"
+#define NFCP_TEST_VAR_ALL NFCP_TEST_VAR_SPEC "var gain float 0.5 -1 2\nvar n int -4\n"
 
 /* Bit patterns of float values */
-#define NFCP_TEST_F_0_5    0x3f000000u
-#define NFCP_TEST_F_1_5    0x3fc00000u
-#define NFCP_TEST_F_2      0x40000000u
-#define NFCP_TEST_F_3      0x40400000u
-#define NFCP_TEST_F_M1     0xbf800000u
-#define NFCP_TEST_F_INF    0x7f800000u
-#define NFCP_TEST_F_M_INF  0xff800000u
-#define NFCP_TEST_F_NAN    0x7fc00000u
+#define NFCP_TEST_F_0_5   0x3f000000u
+#define NFCP_TEST_F_1_5   0x3fc00000u
+#define NFCP_TEST_F_2     0x40000000u
+#define NFCP_TEST_F_3     0x40400000u
+#define NFCP_TEST_F_M1    0xbf800000u
+#define NFCP_TEST_F_INF   0x7f800000u
+#define NFCP_TEST_F_M_INF 0xff800000u
+#define NFCP_TEST_F_NAN   0x7fc00000u
 
 typedef struct {
     const char *name;
@@ -2373,8 +2448,8 @@ static enum greatest_test_res nfcp_test_param_set(
 
     fixed[0] = type;
     nfcp_test_u32(&fixed[1], value);
-    CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, sizeof(fixed), test->name, (int) strlen(test->name),
-        status));
+    CHECK_CALL(
+        nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, sizeof(fixed), test->name, (int) strlen(test->name), status));
     if (status == NFCP_STATUS_OK) {
         test->value = value;
         ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_VALUE_RESP_LEN, nfcp_test_resp_len);
@@ -2393,7 +2468,8 @@ TEST nfcp_test_param_spec_input(
     uint8_t input[64];
     uint8_t digest[SHA256_SIZE];
     uint8_t expected[SHA256_SIZE];
-    int len = nfcp_test_hex(input,
+    int len = nfcp_test_hex(
+        input,
         "61 72 6d 65 64 00 02 00 00 00 00\n"
         "63 6f 75 6e 74 00 03 00 00 00 03\n"
         "6b 70 00 01 3f c0 00 00");
@@ -2538,8 +2614,8 @@ TEST nfcp_test_param_list(
         index[0] = (uint8_t) (i >> 8);
         index[1] = (uint8_t) i;
         CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, index, 2, "", 0, NFCP_STATUS_OK));
-        ASSERT_EQ(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + (int) strlen(test->name),
-            nfcp_test_resp_len);
+        ASSERT_EQ(
+            NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + (int) strlen(test->name), nfcp_test_resp_len);
         ASSERT_EQ(test->type, NFCP_TEST_RESP_U8(1));
         ASSERT_EQ_FMT(test->value, NFCP_TEST_RESP_U32(2), "0x%08x");
         ASSERT_EQ_FMT(test->min, NFCP_TEST_RESP_U32(6), "0x%08x");
@@ -2560,8 +2636,8 @@ TEST nfcp_test_param_get_all(
     uint16_t i;
 
     for (i = 0; i < NFCP_TEST_PARAM_COUNT; i++) {
-        CHECK_CALL(nfcp_test_param_get(nfcp_test_params[i].name, (int) strlen(nfcp_test_params[i].name),
-            &nfcp_test_params[i], NFCP_STATUS_OK));
+        CHECK_CALL(nfcp_test_param_get(
+            nfcp_test_params[i].name, (int) strlen(nfcp_test_params[i].name), &nfcp_test_params[i], NFCP_STATUS_OK));
     }
     CHECK_CALL(nfcp_test_param_get("ki", 2, NULL, NFCP_STATUS_NOT_FOUND));
     CHECK_CALL(nfcp_test_param_get("k", 1, NULL, NFCP_STATUS_NOT_FOUND));
@@ -2674,12 +2750,12 @@ static enum greatest_test_res nfcp_test_blocked(
     ASSERT_EQ(drains, nfcp_test_drains);
 
     /* The reads of PARAM and all of FILE stay open */
-    CHECK_CALL(nfcp_test_param_get(nfcp_test_params[1].name, (int) strlen(nfcp_test_params[1].name),
-        &nfcp_test_params[1], NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_param_get(
+        nfcp_test_params[1].name, (int) strlen(nfcp_test_params[1].name), &nfcp_test_params[1], NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\0", 2, "", 0, NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET_DIGEST, "", 0, "", 0, NFCP_STATUS_OK));
-    CHECK_CALL(nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg,
-        sizeof(nfcp_test_boot_cfg) - 1));
+    CHECK_CALL(
+        nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
     CHECK_CALL(nfcp_test_file_put("/ext/blocked.bin", (const uint8_t *) "abc", 3));
     CHECK_CALL(nfcp_test_file_get("/ext/blocked.bin", (const uint8_t *) "abc", 3));
 

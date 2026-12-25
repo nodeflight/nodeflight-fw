@@ -21,9 +21,9 @@
 
 extern const nfcp_cls_t nfcp_cls_param;
 
-#define NFCP_CLS_PARAM                      5
-#define NFCP_CLS_PARAM_OP_GET_DIGEST        0
-#define NFCP_CLS_PARAM_OP_LIST              1
-#define NFCP_CLS_PARAM_OP_GET               2
-#define NFCP_CLS_PARAM_OP_SET               3
-#define NFCP_CLS_PARAM_NUM_OPS              4
+#define NFCP_CLS_PARAM               5
+#define NFCP_CLS_PARAM_OP_GET_DIGEST 0
+#define NFCP_CLS_PARAM_OP_LIST       1
+#define NFCP_CLS_PARAM_OP_GET        2
+#define NFCP_CLS_PARAM_OP_SET        3
+#define NFCP_CLS_PARAM_NUM_OPS       4

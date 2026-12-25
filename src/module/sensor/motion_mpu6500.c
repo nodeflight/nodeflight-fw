@@ -34,23 +34,23 @@
 #include "module/sensor/motion_mpu6500_md.h"
 
 /* Specificataions from datasheet */
-#define MPU6500_SPI_FREQ_STARTUP_HZ  1000000UL
-#define MPU6500_SPI_FREQ_RUNNING_HZ  20000000UL
-#define MPU6500_SPI_MODE             SPI_MODE_TRAILING_HIGH
+#define MPU6500_SPI_FREQ_STARTUP_HZ 1000000UL
+#define MPU6500_SPI_FREQ_RUNNING_HZ 20000000UL
+#define MPU6500_SPI_MODE            SPI_MODE_TRAILING_HIGH
 
 /* mpu6500 configuration */
-#define MPU6500_SAMPLE_RATE          8000
+#define MPU6500_SAMPLE_RATE 8000
 
 /*
  * Output scales of the configured ranges, by full scale over the 16-bit range. The datasheet gives the accelerometer
  * sensitivity in LSB/g (4096 LSB/g at ±8 g, PS-MPU-6500A-01 rev 1.1, p. 10) without a value of g: standard gravity.
  */
-#define MPU6500_STANDARD_GRAVITY     9.80665f
-#define MPU6500_ACCEL_SCALE          (8.0f * MPU6500_STANDARD_GRAVITY / 32768.0f)
-#define MPU6500_GYRO_SCALE           (2000.0f * (float) M_PI / (32768.0f * 180.0f))
+#define MPU6500_STANDARD_GRAVITY 9.80665f
+#define MPU6500_ACCEL_SCALE      (8.0f * MPU6500_STANDARD_GRAVITY / 32768.0f)
+#define MPU6500_GYRO_SCALE       (2000.0f * (float) M_PI / (32768.0f * 180.0f))
 
-#define MPU6500_NOTIFY_INT           0x00000001
-#define MPU6500_NOTIFY_TIMEOUT       pdMS_TO_TICKS(2)
+#define MPU6500_NOTIFY_INT     0x00000001
+#define MPU6500_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
 
 typedef struct mpu6500_s mpu6500_t;
 
@@ -68,11 +68,9 @@ struct mpu6500_s {
     float out_temp;
 };
 
-static void mpu6500_task(
-    void *storage);
+static void mpu6500_task(void *storage);
 
-static void mpu6500_wakeup(
-    void *storage);
+static void mpu6500_wakeup(void *storage);
 
 int motion_mpu6500_init(
     const md_decl_t *md,
@@ -89,17 +87,21 @@ int motion_mpu6500_init(
     mpu->pin_int = IF_GPIO(args[MOTION_MPU6500_ARG_INT].iface);
     mpu->sched = args[MOTION_MPU6500_ARG_SCHEDULE].sched;
 
-    status = mpu->spi->configure(mpu->spi, &(const if_spi_cf_t) {
-        .max_baud_rate = MPU6500_SPI_FREQ_STARTUP_HZ,
-        .mode = MPU6500_SPI_MODE,
-    });
+    status = mpu->spi->configure(
+        mpu->spi,
+        &(const if_spi_cf_t) {
+            .max_baud_rate = MPU6500_SPI_FREQ_STARTUP_HZ,
+            .mode = MPU6500_SPI_MODE,
+        });
     if (status != 0) {
         return -1;
     }
 
-    status = mpu->pin_cs->configure(mpu->pin_cs, &(const if_gpio_cf_t) {
-        .mode = GPIO_MODE_OUT,
-    });
+    status = mpu->pin_cs->configure(
+        mpu->pin_cs,
+        &(const if_gpio_cf_t) {
+            .mode = GPIO_MODE_OUT,
+        });
     if (status != 0) {
         return -1;
     }
@@ -109,25 +111,33 @@ int motion_mpu6500_init(
         return -1;
     }
 
-    status = lk_register(md, name,
-        &mpu->out_gyro[0], &mpu->out_gyro[1], &mpu->out_gyro[2],
-        &mpu->out_acc[0], &mpu->out_acc[1], &mpu->out_acc[2],
-        &mpu->out_temp
-    );
+    status = lk_register(
+        md,
+        name,
+        &mpu->out_gyro[0],
+        &mpu->out_gyro[1],
+        &mpu->out_gyro[2],
+        &mpu->out_acc[0],
+        &mpu->out_acc[1],
+        &mpu->out_acc[2],
+        &mpu->out_temp);
     if (status < 0) {
         return -1;
     }
 
     /* Before the task, so a busy interrupt line fails the init without a task left behind */
-    status = mpu->pin_int->configure(mpu->pin_int, &(const if_gpio_cf_t) {
-        .mode = GPIO_MODE_IN_EDGE,
-        .u.in_edge = {
-            .pull = GPIO_PULL_NONE,
-            .edge = GPIO_EDGE_FALLING,
-            .callback = mpu6500_wakeup,
-            .storage = mpu,
-        },
-    });
+    status = mpu->pin_int->configure(
+        mpu->pin_int,
+        &(const if_gpio_cf_t) {
+            .mode = GPIO_MODE_IN_EDGE,
+            .u.in_edge =
+                {
+                    .pull = GPIO_PULL_NONE,
+                    .edge = GPIO_EDGE_FALLING,
+                    .callback = mpu6500_wakeup,
+                    .storage = mpu,
+                },
+        });
     if (status != 0) {
         return -1;
     }
@@ -234,10 +244,12 @@ void mpu6500_task(
     /*
      * Reconfigure driver for higher speed
      */
-    mpu->spi->configure(mpu->spi, &(const if_spi_cf_t) {
-        .max_baud_rate = MPU6500_SPI_FREQ_RUNNING_HZ,
-        .mode = MPU6500_SPI_MODE,
-    });
+    mpu->spi->configure(
+        mpu->spi,
+        &(const if_spi_cf_t) {
+            .max_baud_rate = MPU6500_SPI_FREQ_RUNNING_HZ,
+            .mode = MPU6500_SPI_MODE,
+        });
 
     for (;;) {
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, MPU6500_NOTIFY_TIMEOUT);

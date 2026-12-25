@@ -36,12 +36,14 @@
 #include <stdbool.h>
 #include <string.h>
 
-#define DEBUG_CONFIG                1
+#define DEBUG_CONFIG 1
 
 #if DEBUG_CONFIG
 #define D_CONFIG_PRINTLN(...) log_println(__VA_ARGS__);
 #else
-#define D_CONFIG_PRINTLN(...) do {} while(0)
+#define D_CONFIG_PRINTLN(...) \
+    do {                      \
+    } while (0)
 #endif
 
 #define CONFIG_PATH_QUEUE_LENGTH 16
@@ -49,7 +51,7 @@
 /* Static: the heap never frees, so a buffer allocated for loading would stay allocated */
 #define LINEBUF_SIZE 512
 /* f_gets() keeps 2 bytes free for a multi-byte character (FF_LFN_UNICODE 2), beside the terminator */
-#define LINEBUF_MAX (LINEBUF_SIZE - 3)
+#define LINEBUF_MAX      (LINEBUF_SIZE - 3)
 #define LINEBUF_NUM_ARGS 32
 
 /* Bytes of a block name, with the terminator */

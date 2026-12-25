@@ -25,15 +25,15 @@
 #define RS_COUNT_INF 0xffff
 
 /* rs_id_t.num of pin_none and dma_none */
-#define RS_NUM_NONE  0xffff
+#define RS_NUM_NONE 0xffff
 
 /* Bytes of the name of a resource, with its terminating zero */
-#define RS_NAME_LEN  16
+#define RS_NAME_LEN 16
 
 /* The kinds of resources, rs_id_t.kind, as the CAP class reports them: the kinds pin and dma of the hardware
  * descriptions (docs/hardware_descriptions.md) */
-#define RS_TYPE_PIN  1
-#define RS_TYPE_DMA  2
+#define RS_TYPE_PIN 1
+#define RS_TYPE_DMA 2
 
 typedef struct rs_id_s rs_id_t;
 typedef struct rs_unit_decl_s rs_unit_decl_t;
@@ -84,8 +84,7 @@ struct rs_kind_decl_s {
 /**
  * Returns the number of resources of the chip
  */
-int rs_get_count(
-    void);
+int rs_get_count(void);
 
 /**
  * Finds the resource at a position in the numbering of the CAP class: the kinds in the order of their prefixes, and
@@ -119,19 +118,16 @@ void rs_get_name(
 /**
  * Returns the number of slots that can hold a resource at once: 1, or RS_COUNT_INF for RS_NUM_NONE
  */
-uint16_t rs_get_count_avail(
-    rs_id_t id);
+uint16_t rs_get_count_avail(rs_id_t id);
 
 /**
  * Claims a resource; RS_NUM_NONE takes any number of claims
  *
  * @return false if the resource is claimed already
  */
-bool rs_allocate(
-    rs_id_t id);
+bool rs_allocate(rs_id_t id);
 
 /**
  * Gives back a resource claimed by rs_allocate(), so another interface can claim it
  */
-void rs_release(
-    rs_id_t id);
+void rs_release(rs_id_t id);

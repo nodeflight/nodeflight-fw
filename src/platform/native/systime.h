@@ -31,8 +31,7 @@
  *
  * The time is counted from this call.
  */
-void systime_init(
-    void);
+void systime_init(void);
 
 /**
  * Get the time since systime_init in microseconds
@@ -40,5 +39,4 @@ void systime_init(
  * Wraps around after about 71 minutes. Also used as the run time counter of
  * FreeRTOS.
  */
-uint32_t systime_get_runtime(
-    void);
+uint32_t systime_get_runtime(void);

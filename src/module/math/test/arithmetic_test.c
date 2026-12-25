@@ -54,14 +54,22 @@ static int arithmetic_test_load(
     float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
-    snprintf(cfg, sizeof(cfg),
+    snprintf(
+        cfg,
+        sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 1000 1\n"
         "var v float 0\n"
         "mod m map_f %s_s @v %s\n"
         "end %s\n",
-        block, block, block, block, block, args, block);
+        block,
+        block,
+        block,
+        block,
+        block,
+        args,
+        block);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }

@@ -43,9 +43,7 @@ struct timer_s {
     timer_if_t *no_dma_channel[4];
 };
 
-static timer_t timers[PERIPHERAL_INDEX_TIMER_UNITS] = {
-    0
-};
+static timer_t timers[PERIPHERAL_INDEX_TIMER_UNITS] = {0};
 
 static int timer_configure(
     if_pwm_t *iface,
@@ -76,13 +74,15 @@ static void timer_configure_main_block(
     timer->clock_hz = config->clock_hz;
     timer->period_ticks = config->period_ticks;
 
-    LL_TIM_Init(timer->reg, &(LL_TIM_InitTypeDef) {
-        .Prescaler = (stm32_timer_clock_hz(timer->reg) / timer->clock_hz) - 1, /* Prescale down to 1us */
-        .CounterMode = LL_TIM_COUNTERMODE_UP,
-        .Autoreload = timer->period_ticks - 1,
-        .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
-        .RepetitionCounter = 0,
-    });
+    LL_TIM_Init(
+        timer->reg,
+        &(LL_TIM_InitTypeDef) {
+            .Prescaler = (stm32_timer_clock_hz(timer->reg) / timer->clock_hz) - 1, /* Prescale down to 1us */
+            .CounterMode = LL_TIM_COUNTERMODE_UP,
+            .Autoreload = timer->period_ticks - 1,
+            .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
+            .RepetitionCounter = 0,
+        });
     LL_TIM_EnableCounter(timer->reg);
     LL_TIM_EnableARRPreload(timer->reg);
 }
@@ -128,16 +128,19 @@ int timer_configure(
 
         uint32_t channel = chxn ? if_pwm->def.channel_n : if_pwm->def.channel;
 
-        LL_TIM_OC_Init(if_pwm->def.reg, channel, &(LL_TIM_OC_InitTypeDef) {
-            .OCMode = LL_TIM_OCMODE_PWM1,
-            .CompareValue = 0,
-            .OCState = chxn ? LL_TIM_OCSTATE_DISABLE : LL_TIM_OCSTATE_ENABLE,
-            .OCPolarity = LL_TIM_OCPOLARITY_HIGH,
-            .OCIdleState = LL_TIM_OCIDLESTATE_LOW,
-            .OCNState = chxn ? LL_TIM_OCSTATE_ENABLE : LL_TIM_OCSTATE_DISABLE,
-            .OCNPolarity = LL_TIM_OCPOLARITY_HIGH,
-            .OCNIdleState = LL_TIM_OCIDLESTATE_LOW,
-        });
+        LL_TIM_OC_Init(
+            if_pwm->def.reg,
+            channel,
+            &(LL_TIM_OC_InitTypeDef) {
+                .OCMode = LL_TIM_OCMODE_PWM1,
+                .CompareValue = 0,
+                .OCState = chxn ? LL_TIM_OCSTATE_DISABLE : LL_TIM_OCSTATE_ENABLE,
+                .OCPolarity = LL_TIM_OCPOLARITY_HIGH,
+                .OCIdleState = LL_TIM_OCIDLESTATE_LOW,
+                .OCNState = chxn ? LL_TIM_OCSTATE_ENABLE : LL_TIM_OCSTATE_DISABLE,
+                .OCNPolarity = LL_TIM_OCPOLARITY_HIGH,
+                .OCNIdleState = LL_TIM_OCIDLESTATE_LOW,
+            });
 
         gpio_configure_alternative(&rscs[TIMER_ARG_PIN], LL_GPIO_PULL_NO);
     }
@@ -145,23 +148,26 @@ int timer_configure(
     if (if_pwm->dma != NULL && !if_rs_is_none(&rscs[TIMER_ARG_PIN])) {
         /* DMA is used */
 
-        LL_DMA_Init(if_pwm->dma->reg, if_pwm->dma->stream, &(LL_DMA_InitTypeDef) {
-            .PeriphOrM2MSrcAddress = if_pwm->def.compare_reg,
-            .MemoryOrM2MDstAddress = (uint32_t) if_pwm->pulses,
-            .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
-            .Mode = LL_DMA_MODE_CIRCULAR,
-            .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
-            .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
-            .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_WORD,
-            .MemoryOrM2MDstDataSize = LL_DMA_PDATAALIGN_WORD,
-            .NbData = if_pwm->pulses_count,
-            .Channel = rscs[TIMER_ARG_DMA].opt->attr << DMA_SxCR_CHSEL_Pos,
-            .Priority = LL_DMA_PRIORITY_HIGH,
-            .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
-            .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
-            .MemBurst = LL_DMA_MBURST_SINGLE,
-            .PeriphBurst = LL_DMA_PBURST_SINGLE,
-        });
+        LL_DMA_Init(
+            if_pwm->dma->reg,
+            if_pwm->dma->stream,
+            &(LL_DMA_InitTypeDef) {
+                .PeriphOrM2MSrcAddress = if_pwm->def.compare_reg,
+                .MemoryOrM2MDstAddress = (uint32_t) if_pwm->pulses,
+                .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
+                .Mode = LL_DMA_MODE_CIRCULAR,
+                .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
+                .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
+                .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_WORD,
+                .MemoryOrM2MDstDataSize = LL_DMA_PDATAALIGN_WORD,
+                .NbData = if_pwm->pulses_count,
+                .Channel = rscs[TIMER_ARG_DMA].opt->attr << DMA_SxCR_CHSEL_Pos,
+                .Priority = LL_DMA_PRIORITY_HIGH,
+                .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
+                .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
+                .MemBurst = LL_DMA_MBURST_SINGLE,
+                .PeriphBurst = LL_DMA_PBURST_SINGLE,
+            });
 
         dma_enable_irq(if_pwm->dma, TIMER_DMA_IRQ_PRIORITY, if_pwm);
         dma_set_transfer_complete_cb(if_pwm->dma, timer_update_values_cb);

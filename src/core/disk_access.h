@@ -29,11 +29,9 @@ typedef struct disk_access_s disk_access_t;
 struct disk_access_s {
     const char *name;
 
-    DSTATUS (*initialize)(
-        void *storage);
+    DSTATUS (*initialize)(void *storage);
 
-    DSTATUS (*status)(
-        void *storage);
+    DSTATUS (*status)(void *storage);
 
     DRESULT (*read)(
         void *storage,
@@ -41,13 +39,13 @@ struct disk_access_s {
         LBA_t sector,
         UINT count);
 
-    DRESULT (*write) (
+    DRESULT (*write)(
         void *storage,
         const BYTE *buff,
         LBA_t sector,
         UINT count);
 
-    DRESULT (*ioctl) (
+    DRESULT (*ioctl)(
         void *storage,
         BYTE cmd,
         void *buff);
@@ -77,11 +75,9 @@ typedef enum disk_access_export_s {
     DISK_ACCESS_EXPORT_BUSY
 } disk_access_export_t;
 
-void disk_access_init(
-    void);
+void disk_access_init(void);
 
-int disk_access_register(
-    disk_access_t *dacc);
+int disk_access_register(disk_access_t *dacc);
 
 /**
  * Finds a registered disk
@@ -90,34 +86,29 @@ int disk_access_register(
  *
  * @return the disk, or NULL if no disk has that name
  */
-disk_access_t *disk_access_get(
-    const char *name);
+disk_access_t *disk_access_get(const char *name);
 
 /**
  * Returns the registered disk at index, from 0 in the order of registration, or NULL at or after the last one
  */
-disk_access_t *disk_access_get_by_index(
-    uint16_t index);
+disk_access_t *disk_access_get_by_index(uint16_t index);
 
 /**
  * Returns true for a disk that cannot be written: its status has STA_PROTECT
  */
-bool disk_access_is_read_only(
-    const disk_access_t *dacc);
+bool disk_access_is_read_only(const disk_access_t *dacc);
 
 /**
  * Marks a disk as exportable to the USB host, by the function that exports it
  *
  * Called from the task that loads the configuration, before the host can ask for the disk.
  */
-void disk_access_allow_export(
-    const disk_access_t *dacc);
+void disk_access_allow_export(const disk_access_t *dacc);
 
 /**
  * Returns the owner of a disk; any task
  */
-disk_access_owner_t disk_access_get_owner(
-    const disk_access_t *dacc);
+disk_access_owner_t disk_access_get_owner(const disk_access_t *dacc);
 
 /**
  * Holds a disk for the target, for an object of FatFs that lives across calls, such as an open file
@@ -126,14 +117,12 @@ disk_access_owner_t disk_access_get_owner(
  *
  * @return true if held, false while the host owns the disk
  */
-bool disk_access_hold(
-    const disk_access_t *dacc);
+bool disk_access_hold(const disk_access_t *dacc);
 
 /**
  * Ends a hold of disk_access_hold()
  */
-void disk_access_release(
-    const disk_access_t *dacc);
+void disk_access_release(const disk_access_t *dacc);
 
 /**
  * Hands a disk to the USB host
@@ -142,13 +131,11 @@ void disk_access_release(
  * keeps nothing of it; the volume mounts again at its first access after the disk returns. Exporting a disk that the
  * host owns does nothing and succeeds. Called from a task of the target, never from the USB task.
  */
-disk_access_export_t disk_access_export(
-    const disk_access_t *dacc);
+disk_access_export_t disk_access_export(const disk_access_t *dacc);
 
 /**
  * Hands a disk back to the target; does nothing for a disk that the target owns
  *
  * Called from the USB task only, between the commands of the host, so that no access of the host runs.
  */
-void disk_access_reclaim(
-    const disk_access_t *dacc);
+void disk_access_reclaim(const disk_access_t *dacc);

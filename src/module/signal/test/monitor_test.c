@@ -82,14 +82,23 @@ static int monitor_test_load(
     char name[32];
     char reason[IDENTITY_REASON_SIZE];
 
-    snprintf(cfg, sizeof(cfg),
+    snprintf(
+        cfg,
+        sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 2000000000 1000\n"
         "var v float 0\n"
         "mod %s print_f %s_s @v %s\n"
         "end %s\n",
-        block, block, block, block, inst, block, every, block);
+        block,
+        block,
+        block,
+        block,
+        inst,
+        block,
+        every,
+        block);
     if (test_disk_load(cfg, strlen(cfg)) < 0 || lk_connect(reason) < 0) {
         return -1;
     }

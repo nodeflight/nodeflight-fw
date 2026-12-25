@@ -57,9 +57,7 @@ static void spi_dma_error_irq(
     const dma_stream_def_t *def,
     void *storage);
 
-static spi_if_t *spi_interfaces[PERIPHERAL_INDEX_SPI_UNITS] = {
-    0
-};
+static spi_if_t *spi_interfaces[PERIPHERAL_INDEX_SPI_UNITS] = {0};
 
 /**
  * Configures a stream between the data register and memory; spi_transfer_dma() sets address and length per transfer
@@ -71,24 +69,27 @@ static void spi_dma_init(
     uint32_t direction,
     uint32_t priority)
 {
-    LL_DMA_Init(dma->reg, dma->stream, &(LL_DMA_InitTypeDef) {
-        .PeriphOrM2MSrcAddress = LL_SPI_DMA_GetRegAddr(spi->def.reg),
-        .MemoryOrM2MDstAddress = 0,
-        .Direction = direction,
-        .Mode = LL_DMA_MODE_NORMAL,
-        .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
-        .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
-        .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
-        .MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_BYTE,
-        .NbData = 0,
-        .Channel = rs->opt->attr << DMA_SxCR_CHSEL_Pos,
-        .Priority = priority,
-        /* Direct mode: both sides move a byte per request, the FIFO would only add latency */
-        .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
-        .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_4,
-        .MemBurst = LL_DMA_MBURST_SINGLE,
-        .PeriphBurst = LL_DMA_PBURST_SINGLE,
-    });
+    LL_DMA_Init(
+        dma->reg,
+        dma->stream,
+        &(LL_DMA_InitTypeDef) {
+            .PeriphOrM2MSrcAddress = LL_SPI_DMA_GetRegAddr(spi->def.reg),
+            .MemoryOrM2MDstAddress = 0,
+            .Direction = direction,
+            .Mode = LL_DMA_MODE_NORMAL,
+            .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
+            .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
+            .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
+            .MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_BYTE,
+            .NbData = 0,
+            .Channel = rs->opt->attr << DMA_SxCR_CHSEL_Pos,
+            .Priority = priority,
+            /* Direct mode: both sides move a byte per request, the FIFO would only add latency */
+            .FIFOMode = LL_DMA_FIFOMODE_DISABLE,
+            .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_4,
+            .MemBurst = LL_DMA_MBURST_SINGLE,
+            .PeriphBurst = LL_DMA_PBURST_SINGLE,
+        });
 
     dma_enable_irq(dma, SPI_IRQ_PRIORITY, spi);
     dma_set_transfer_error_cb(dma, spi_dma_error_irq);
@@ -147,8 +148,8 @@ static uint32_t spi_calc_baud_rate(
      * 1.6.2 Table 1; RM0090 rev 23, 2.3 Table 1). SystemCoreClock is HCLK.
      */
     uint32_t current_baudrate = ((uintptr_t) reg >= APB2PERIPH_BASE)
-        ? __LL_RCC_CALC_PCLK2_FREQ(SystemCoreClock, LL_RCC_GetAPB2Prescaler())
-        : __LL_RCC_CALC_PCLK1_FREQ(SystemCoreClock, LL_RCC_GetAPB1Prescaler());
+                                    ? __LL_RCC_CALC_PCLK2_FREQ(SystemCoreClock, LL_RCC_GetAPB2Prescaler())
+                                    : __LL_RCC_CALC_PCLK1_FREQ(SystemCoreClock, LL_RCC_GetAPB1Prescaler());
     uint32_t idx = 0;
     current_baudrate >>= 1;
     while (current_baudrate > baudrate_hz && idx < 7) {
@@ -414,21 +415,45 @@ static void spi_irqhandler(
 
 /* *INDENT-OFF* */
 #ifdef SPI1
-void SPI1_IRQHandler(void) { spi_irqhandler(SPI1, spi_interfaces[0]); }
+void SPI1_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI1, spi_interfaces[0]);
+}
 #endif
 #ifdef SPI2
-void SPI2_IRQHandler(void) { spi_irqhandler(SPI2, spi_interfaces[1]); }
+void SPI2_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI2, spi_interfaces[1]);
+}
 #endif
 #ifdef SPI3
-void SPI3_IRQHandler(void) { spi_irqhandler(SPI3, spi_interfaces[2]); }
+void SPI3_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI3, spi_interfaces[2]);
+}
 #endif
 #ifdef SPI4
-void SPI4_IRQHandler(void) { spi_irqhandler(SPI4, spi_interfaces[3]); }
+void SPI4_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI4, spi_interfaces[3]);
+}
 #endif
 #ifdef SPI5
-void SPI5_IRQHandler(void) { spi_irqhandler(SPI5, spi_interfaces[4]); }
+void SPI5_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI5, spi_interfaces[4]);
+}
 #endif
 #ifdef SPI6
-void SPI6_IRQHandler(void) { spi_irqhandler(SPI6, spi_interfaces[5]); }
+void SPI6_IRQHandler(
+    void)
+{
+    spi_irqhandler(SPI6, spi_interfaces[5]);
+}
 #endif
 /* *INDENT-ON* */

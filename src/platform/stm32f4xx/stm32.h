@@ -43,9 +43,8 @@
 static inline uint32_t stm32_timer_clock_hz(
     const TIM_TypeDef *tim)
 {
-    uint32_t ppre = ((uintptr_t) tim < APB2PERIPH_BASE)
-        ? (RCC->CFGR & RCC_CFGR_PPRE1) >> RCC_CFGR_PPRE1_Pos
-        : (RCC->CFGR & RCC_CFGR_PPRE2) >> RCC_CFGR_PPRE2_Pos;
+    uint32_t ppre = ((uintptr_t) tim < APB2PERIPH_BASE) ? (RCC->CFGR & RCC_CFGR_PPRE1) >> RCC_CFGR_PPRE1_Pos
+                                                        : (RCC->CFGR & RCC_CFGR_PPRE2) >> RCC_CFGR_PPRE2_Pos;
 
     /* PPREx: 0xx HCLK, 100 HCLK/2, 101 HCLK/4, 110 HCLK/8, 111 HCLK/16 */
     return ppre < 4 ? SystemCoreClock : SystemCoreClock >> (ppre - 4);

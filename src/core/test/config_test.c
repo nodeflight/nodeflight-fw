@@ -162,16 +162,18 @@ TEST config_test_block_starts(
     const float *x;
     const float *y;
 
-    ASSERT_EQ(0, config_test_load(
-        "# Outside a block: comments, empty lines\n"
-        "\n"
-        "begin st 0.1\n"
-        "sch st_a 0\n"
-        "mod - sch_decim st_a st_a 1000 1\n"
-        "var k float 1\n"
-        "mod x add_f st_a @k @k\n"
-        "mod y add_f st_a x.out x.out\n"
-        "end st\n"));
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "# Outside a block: comments, empty lines\n"
+            "\n"
+            "begin st 0.1\n"
+            "sch st_a 0\n"
+            "mod - sch_decim st_a st_a 1000 1\n"
+            "var k float 1\n"
+            "mod x add_f st_a @k @k\n"
+            "mod y add_f st_a x.out x.out\n"
+            "end st\n"));
     ASSERT_EQ(IDENTITY_LOAD_COMPLETE, identity_get_load_state());
     ASSERT_EQ(1, identity_get_blocks_started());
     x = config_test_output("x.out");
@@ -266,16 +268,18 @@ TEST config_test_name_31(
 TEST config_test_link_later(
     void)
 {
-    ASSERT_EQ(-1, config_test_load(
-        "begin l1 0.1\n"
-        "sch ll_a 0\n"
-        "mod - sch_decim ll_a ll_a 1000 1\n"
-        "mod y add_f ll_a z.out z.out\n"
-        "end l1\n"
-        "begin l2 0.1\n"
-        "var k float 1\n"
-        "mod z add_f ll_a @k @k\n"
-        "end l2\n"));
+    ASSERT_EQ(
+        -1,
+        config_test_load(
+            "begin l1 0.1\n"
+            "sch ll_a 0\n"
+            "mod - sch_decim ll_a ll_a 1000 1\n"
+            "mod y add_f ll_a z.out z.out\n"
+            "end l1\n"
+            "begin l2 0.1\n"
+            "var k float 1\n"
+            "mod z add_f ll_a @k @k\n"
+            "end l2\n"));
     ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
     ASSERT_STR_EQ("Unknown z.out", identity_get_load_reason());
     ASSERT_EQ(0, identity_get_blocks_started());
@@ -291,14 +295,16 @@ TEST config_test_join(
     const float *y;
 
     ASSERT_EQ(0, test_disk_file("/int/j2.nfll", block_2, sizeof(block_2) - 1));
-    ASSERT_EQ(0, config_test_load(
-        "begin j1 0.1\n"
-        "sch jn_a 0\n"
-        "mod - sch_decim jn_a jn_a 1000 1\n"
-        "var k float 1\n"
-        "mod x add_f jn_a @k @k\n"
-        "end j1\n"
-        "inc /int/j2.nfll\n"));
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin j1 0.1\n"
+            "sch jn_a 0\n"
+            "mod - sch_decim jn_a jn_a 1000 1\n"
+            "var k float 1\n"
+            "mod x add_f jn_a @k @k\n"
+            "end j1\n"
+            "inc /int/j2.nfll\n"));
     ASSERT_EQ(2, identity_get_blocks_started());
     x = config_test_output("x.out");
     y = config_test_output("y.out");
@@ -341,7 +347,9 @@ TEST config_test_fail(
 
     /* A schedule of its own per load */
     snprintf(sched, sizeof(sched), "fs_%d", count++);
-    snprintf(text, sizeof(text),
+    snprintf(
+        text,
+        sizeof(text),
         "begin f1 0.1\n"
         "sch %s 0\n"
         "mod - sch_decim %s %s 1000 1\n"
@@ -352,7 +360,13 @@ TEST config_test_fail(
         "begin f2 0.1\n"
         "mod z add_f %s y.out y.out\n"
         "%s",
-        sched, sched, sched, sched, sched, sched, test->block_2);
+        sched,
+        sched,
+        sched,
+        sched,
+        sched,
+        sched,
+        test->block_2);
     /* The schedule of the test case stands in for fs_a */
     for (at = strstr(text, "fs_a"); at != NULL; at = strstr(at, "fs_a")) {
         memcpy(at, sched, 4);
@@ -421,19 +435,19 @@ TEST config_test_degraded_log(
     config_test_log_count = 0;
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nmod - foo\n"));
     CHECK_CALL(config_test_log_has("loaded block: d1"));
-    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, block d2 not started",
-        "load: degraded, stop /int/boot.nfll:4: Unknown type foo"));
+    CHECK_CALL(config_test_log_end(
+        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop /int/boot.nfll:4: Unknown type foo"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nsch dg_a 0\nend d2\n"));
     config_test_give_period("dg_a");
-    CHECK_CALL(config_test_log_end(
-        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop sch: No period dg_a"));
+    CHECK_CALL(
+        config_test_log_end("WARNING: DEGRADED, block d2 not started", "load: degraded, stop sch: No period dg_a"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\n"));
-    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, block d2 not started",
-        "load: degraded, stop /int/boot.nfll:3: No end d2"));
+    CHECK_CALL(config_test_log_end(
+        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop /int/boot.nfll:3: No end d2"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nend d2\nmod - foo\n"));
     CHECK_CALL(config_test_log_has("loaded block: d2"));
-    CHECK_CALL(config_test_log_end("WARNING: DEGRADED, stop outside a block",
-        "load: degraded, stop /int/boot.nfll:5: Not in block"));
+    CHECK_CALL(config_test_log_end(
+        "WARNING: DEGRADED, stop outside a block", "load: degraded, stop /int/boot.nfll:5: Not in block"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nmod - foo\n"));
     CHECK_CALL(config_test_log_end(NULL, "load: stop /int/boot.nfll:2: Unknown type foo"));
     PASS();

@@ -25,5 +25,4 @@
  * The task MAIN of integration/sys_allocation.h, created by main() (main_entry.c). Suspends itself at the end, also
  * when the load stops.
  */
-void main_task(
-    void *storage);
+void main_task(void *storage);

@@ -31,7 +31,7 @@
 #include <stddef.h>
 
 /* Below the other peripherals: USB tolerates latency. Must be at least the max syscall priority of FreeRTOS */
-#define USB_IRQ_PRIORITY  12
+#define USB_IRQ_PRIORITY 12
 
 #define USB_PIN_ALTERNATE 10
 
@@ -57,8 +57,8 @@ const usb_port_t usb_port = {
 
 /* pin_a11 and pin_a12: members 11 and 12 of port a, the first unit of 16 pins of the STM32 families */
 static const pp_inst_rs_t usb_port_pins[] = {
-    { .attr = USB_PIN_ALTERNATE, .num = 11, .kind = RS_TYPE_PIN, .arg_nr = 0 }, /* DM */
-    { .attr = USB_PIN_ALTERNATE, .num = 12, .kind = RS_TYPE_PIN, .arg_nr = 1 }  /* DP */
+    {.attr = USB_PIN_ALTERNATE, .num = 11, .kind = RS_TYPE_PIN, .arg_nr = 0}, /* DM */
+    {.attr = USB_PIN_ALTERNATE, .num = 12, .kind = RS_TYPE_PIN, .arg_nr = 1}  /* DP */
 };
 
 #define USB_PORT_NUM_PINS (sizeof(usb_port_pins) / sizeof(usb_port_pins[0]))
@@ -87,7 +87,10 @@ void usb_port_get_serial(
     char *dst,
     int size)
 {
-    tfp_snprintf(dst, size, "%08lX%08lX%08lX",
+    tfp_snprintf(
+        dst,
+        size,
+        "%08lX%08lX%08lX",
         (unsigned long) LL_GetUID_Word2(),
         (unsigned long) LL_GetUID_Word1(),
         (unsigned long) LL_GetUID_Word0());

@@ -60,14 +60,22 @@ static int calculus_test_load(
     float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
-    snprintf(cfg, sizeof(cfg),
+    snprintf(
+        cfg,
+        sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 2000000000 1000\n"
         "var v float 0\n"
         "mod w int_wrap_f %s_s @v %s\n"
         "end %s\n",
-        block, block, block, block, block, args, block);
+        block,
+        block,
+        block,
+        block,
+        block,
+        args,
+        block);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
@@ -213,8 +221,9 @@ TEST calculus_test_bad_range(
     ASSERT_EQ(-1, calculus_test_load("e2", "5 2"));
     ASSERT_STR_EQ("Bad wrap range", identity_get_load_reason());
     /* The interval of 6e38 overflows the single precision, though both bounds are finite */
-    ASSERT_EQ(-1, calculus_test_load("e3",
-        "-300000000000000000000000000000000000000 300000000000000000000000000000000000000"));
+    ASSERT_EQ(
+        -1,
+        calculus_test_load("e3", "-300000000000000000000000000000000000000 300000000000000000000000000000000000000"));
     ASSERT_STR_EQ("Bad wrap range", identity_get_load_reason());
     PASS();
 }

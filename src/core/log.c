@@ -22,7 +22,7 @@
 
 #include "tinyprintf.h"
 
-#define LOG_QUEUE_LEN          8
+#define LOG_QUEUE_LEN 8
 
 typedef struct log_handler_node_s log_handler_node_t;
 
@@ -32,8 +32,7 @@ struct log_handler_node_s {
     void *storage;
 };
 
-static void log_task(
-    void *storage);
+static void log_task(void *storage);
 
 static log_handler_node_t *log_handlers;
 static rtos_queue_t *log_queue;

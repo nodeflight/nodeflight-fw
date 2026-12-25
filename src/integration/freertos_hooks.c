@@ -24,5 +24,6 @@ void vApplicationStackOverflowHook(
     char *pcTaskName)
 {
     configASSERT(0);
-    for (;;);
+    for (;;)
+        ;
 }

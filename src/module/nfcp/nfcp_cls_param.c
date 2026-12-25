@@ -38,9 +38,12 @@
 #define NFCP_CLS_PARAM_PAYLOAD_SIZE (NFCP_MAX_PACKET_LENGTH - NFCP_PKT_HDR_CALL_LEN)
 
 /* LIST sends the whole name: none is cut */
-_Static_assert(NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + PARAM_NAME_MAX <= NFCP_CLS_PARAM_PAYLOAD_SIZE,
+_Static_assert(
+    NFCP_CLS_PARAM_PKT_LIST_RESP_LEN + PARAM_NAME_MAX <= NFCP_CLS_PARAM_PAYLOAD_SIZE,
     "LIST response does not fit");
-_Static_assert(NFCP_CLS_PARAM_PKT_DIGEST_RESP_LEN == 7 + SHA256_SIZE, "Digest field differs from SHA-256");
+_Static_assert(
+    NFCP_CLS_PARAM_PKT_DIGEST_RESP_LEN == 7 + SHA256_SIZE,
+    "Digest field differs from SHA-256");
 
 /**
  * Writes the payload of a response from the status byte on
@@ -73,9 +76,12 @@ static int nfcp_cls_param_status(
     uint8_t *dst,
     nfcp_status_t status)
 {
-    return nfcp_cls_param_pkt_status_pack(dst, NFCP_CLS_PARAM_PAYLOAD_SIZE, &(const nfcp_cls_param_pkt_status_t) {
-        .status = status,
-    });
+    return nfcp_cls_param_pkt_status_pack(
+        dst,
+        NFCP_CLS_PARAM_PAYLOAD_SIZE,
+        &(const nfcp_cls_param_pkt_status_t) {
+            .status = status,
+        });
 }
 
 /**
@@ -109,12 +115,14 @@ static int nfcp_cls_param_value(
 {
     lk_type_t type = param_get_type(param);
 
-    return nfcp_cls_param_pkt_value_resp_pack(dst, NFCP_CLS_PARAM_PAYLOAD_SIZE,
+    return nfcp_cls_param_pkt_value_resp_pack(
+        dst,
+        NFCP_CLS_PARAM_PAYLOAD_SIZE,
         &(const nfcp_cls_param_pkt_value_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .type = (uint8_t) type,
-        .value = param_value_to_word(type, param_get_value(param)),
-    });
+            .status = NFCP_STATUS_OK,
+            .type = (uint8_t) type,
+            .value = param_value_to_word(type, param_get_value(param)),
+        });
 }
 
 static int nfcp_cls_param_get_digest_build(
@@ -161,16 +169,18 @@ static int nfcp_cls_param_list_build(
     type = param_get_type(param);
     param_get_range(param, &min, &max);
 
-    return nfcp_cls_param_pkt_list_resp_pack(dst, NFCP_CLS_PARAM_PAYLOAD_SIZE,
+    return nfcp_cls_param_pkt_list_resp_pack(
+        dst,
+        NFCP_CLS_PARAM_PAYLOAD_SIZE,
         &(const nfcp_cls_param_pkt_list_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .type = (uint8_t) type,
-        .value = param_value_to_word(type, param_get_value(param)),
-        .min = param_value_to_word(type, min),
-        .max = param_value_to_word(type, max),
-        .name = name,
-        .name_len = (uint16_t) strlen(name),
-    });
+            .status = NFCP_STATUS_OK,
+            .type = (uint8_t) type,
+            .value = param_value_to_word(type, param_get_value(param)),
+            .min = param_value_to_word(type, min),
+            .max = param_value_to_word(type, max),
+            .name = name,
+            .name_len = (uint16_t) strlen(name),
+        });
 }
 
 static int nfcp_cls_param_get_build(
@@ -281,10 +291,10 @@ NFCP_CLS_PARAM_HANDLER(get, NFCP_CLS_PARAM_OP_GET)
 NFCP_CLS_PARAM_HANDLER(set, NFCP_CLS_PARAM_OP_SET)
 
 const static nfcp_operation_t nfcp_cls_param_ops[NFCP_CLS_PARAM_NUM_OPS] = {
-    [NFCP_CLS_PARAM_OP_GET_DIGEST] = { .handler = nfcp_cls_param_op_get_digest, .handle_call = true },
-    [NFCP_CLS_PARAM_OP_LIST] = { .handler = nfcp_cls_param_op_list, .handle_call = true },
-    [NFCP_CLS_PARAM_OP_GET] = { .handler = nfcp_cls_param_op_get, .handle_call = true },
-    [NFCP_CLS_PARAM_OP_SET] = { .handler = nfcp_cls_param_op_set, .handle_call = true },
+    [NFCP_CLS_PARAM_OP_GET_DIGEST] = {.handler = nfcp_cls_param_op_get_digest, .handle_call = true},
+    [NFCP_CLS_PARAM_OP_LIST] = {.handler = nfcp_cls_param_op_list, .handle_call = true},
+    [NFCP_CLS_PARAM_OP_GET] = {.handler = nfcp_cls_param_op_get, .handle_call = true},
+    [NFCP_CLS_PARAM_OP_SET] = {.handler = nfcp_cls_param_op_set, .handle_call = true},
 };
 
 const nfcp_cls_t nfcp_cls_param = {

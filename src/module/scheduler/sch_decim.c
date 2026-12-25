@@ -37,8 +37,7 @@ static void sch_decim_src_init(
     float period_sec,
     void *storage);
 
-static void sch_decim_src_run(
-    void *storage);
+static void sch_decim_src_run(void *storage);
 
 int sch_decim_init(
     const md_decl_t *md,

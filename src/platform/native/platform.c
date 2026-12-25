@@ -53,8 +53,7 @@
 extern uint8_t __l1conf_start[];
 extern uint8_t __l1conf_end[];
 
-static void platform_l1conf_load(
-    void);
+static void platform_l1conf_load(void);
 
 void platform_init(
     void)

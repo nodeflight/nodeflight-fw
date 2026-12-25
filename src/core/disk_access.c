@@ -30,7 +30,9 @@
 #include "core/log.h"
 #define PRINTLN(...) log_println(__VA_ARGS__)
 #else
-#define PRINTLN(...) do {} while(0)
+#define PRINTLN(...) \
+    do {             \
+    } while (0)
 #endif
 
 /*
@@ -260,7 +262,7 @@ void disk_access_reclaim(
  * diskio interface for fatfs
  */
 
-DSTATUS disk_initialize (
+DSTATUS disk_initialize(
     BYTE pdrv)
 {
     PRINTLN("disk_initialize(%u)", pdrv);
@@ -270,7 +272,7 @@ DSTATUS disk_initialize (
     return disk_access_vols[pdrv].dacc->initialize(disk_access_vols[pdrv].dacc->storage);
 }
 
-DSTATUS disk_status (
+DSTATUS disk_status(
     BYTE pdrv)
 {
     PRINTLN("disk_status(%u)", pdrv);
@@ -281,7 +283,7 @@ DSTATUS disk_status (
     return disk_access_vols[pdrv].dacc->status(disk_access_vols[pdrv].dacc->storage);
 }
 
-DRESULT disk_read (
+DRESULT disk_read(
     BYTE pdrv,
     BYTE *buff,
     LBA_t sector,
@@ -294,7 +296,7 @@ DRESULT disk_read (
     return disk_access_vols[pdrv].dacc->read(disk_access_vols[pdrv].dacc->storage, buff, sector, count);
 }
 
-DRESULT disk_write (
+DRESULT disk_write(
     BYTE pdrv,
     const BYTE *buff,
     LBA_t sector,
@@ -307,7 +309,7 @@ DRESULT disk_write (
     return disk_access_vols[pdrv].dacc->write(disk_access_vols[pdrv].dacc->storage, buff, sector, count);
 }
 
-DRESULT disk_ioctl (
+DRESULT disk_ioctl(
     BYTE pdrv,
     BYTE cmd,
     void *buff)

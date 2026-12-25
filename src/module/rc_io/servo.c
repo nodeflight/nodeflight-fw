@@ -30,9 +30,9 @@
 
 #include <stddef.h>
 
-#define PWM_CLOCK_HZ      2048000UL                /**< source clock frequency, ticks per second */
-#define PWM_FREQUENCY_HZ  50UL                     /**< pulses per second */
-#define PWM_MS            (PWM_CLOCK_HZ / 1000UL)  /**< ticks per millisecond */
+#define PWM_CLOCK_HZ     2048000UL               /**< source clock frequency, ticks per second */
+#define PWM_FREQUENCY_HZ 50UL                    /**< pulses per second */
+#define PWM_MS           (PWM_CLOCK_HZ / 1000UL) /**< ticks per millisecond */
 
 typedef struct servo_s servo_t;
 
@@ -54,8 +54,7 @@ static void servo_sched_init(
     float period_sec,
     void *storage);
 
-static void servo_sched_run(
-    void *storage);
+static void servo_sched_run(void *storage);
 
 int servo_init(
     const md_decl_t *md,
@@ -65,21 +64,19 @@ int servo_init(
     servo_t *servo;
     int status;
 
-    servo = rtos_malloc(
-        sizeof(servo_t));
+    servo = rtos_malloc(sizeof(servo_t));
 
-    servo->if_pwm = IF_PWM(
-        args[SERVO_ARG_PWM_OUT].iface);
+    servo->if_pwm = IF_PWM(args[SERVO_ARG_PWM_OUT].iface);
 
     status = servo->if_pwm->configure(
         servo->if_pwm,
         &(const if_pwm_cf_t) {
-        .clock_hz = PWM_CLOCK_HZ,
-        .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
-        .pulses_count = 1,
-        .update_values_cb = servo_new_values,
-        .storage = servo,
-    });
+            .clock_hz = PWM_CLOCK_HZ,
+            .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
+            .pulses_count = 1,
+            .update_values_cb = servo_new_values,
+            .storage = servo,
+        });
     if (status != 0) {
         return -1;
     }
@@ -90,11 +87,7 @@ int servo_init(
         return -1;
     }
 
-    sc_register_client(
-        args[SERVO_ARG_SCHEDULE].sched,
-        servo_sched_init,
-        servo_sched_run,
-        servo);
+    sc_register_client(args[SERVO_ARG_SCHEDULE].sched, servo_sched_init, servo_sched_run, servo);
 
     return 0;
 }

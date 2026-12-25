@@ -45,8 +45,7 @@ typedef union param_value_u {
     bool b;
 } param_value_t;
 
-void param_init(
-    void);
+void param_init(void);
 
 /**
  * Defines a parameter from the words of a `var` line after `var`: name, type, value, and for float and int
@@ -68,48 +67,41 @@ int param_define(
  * The first call counts; a later call changes nothing. The configuration loader calls it before the load state
  * leaves running (core/identity.h), so a task that sees another load state finds both indexes.
  */
-void param_fix(
-    void);
+void param_fix(void);
 
 /**
  * Returns the number of parameters
  */
-uint16_t param_get_count(
-    void);
+uint16_t param_get_count(void);
 
 /**
  * Returns the parameter at index, in the order of the `var` lines, or NULL at or after the count
  *
  * Valid once the set is fixed (param_fix()).
  */
-param_t *param_get_by_index(
-    uint16_t index);
+param_t *param_get_by_index(uint16_t index);
 
 /**
  * Returns the name of the parameter at index, as param_get_by_index(); NULL at or after the count
  */
-const char *param_get_name(
-    uint16_t index);
+const char *param_get_name(uint16_t index);
 
 /**
  * Looks up a parameter by name
  *
  * @return the parameter, or NULL for an unknown name
  */
-param_t *param_get(
-    const char *name);
+param_t *param_get(const char *name);
 
 /**
  * Returns the type of a parameter: LK_TYPE_FLOAT, LK_TYPE_INT or LK_TYPE_BOOL
  */
-lk_type_t param_get_type(
-    const param_t *param);
+lk_type_t param_get_type(const param_t *param);
 
 /**
  * Returns the current value
  */
-param_value_t param_get_value(
-    const param_t *param);
+param_value_t param_get_value(const param_t *param);
 
 /**
  * Writes the limits of a parameter: the range of its `var` line, or the limits of its type; false and true for a bool
@@ -133,16 +125,14 @@ uint32_t param_value_to_word(
  *
  * See docs/nfcp-specification.md section 7.6. Valid once the set is fixed (param_fix()).
  */
-void param_get_digest(
-    uint8_t digest[SHA256_SIZE]);
+void param_get_digest(uint8_t digest[SHA256_SIZE]);
 
 /**
  * Returns a pointer to the current value: float *, int32_t * or bool *, by the type
  *
  * The value stays in place for the life time of the firmware.
  */
-void *param_get_value_ptr(
-    param_t *param);
+void *param_get_value_ptr(param_t *param);
 
 /**
  * Writes the current value, the member of type of value, and counts the write
@@ -163,5 +153,4 @@ int param_set_value(
  *
  * The values of the `var` lines do not count.
  */
-uint32_t param_get_change_count(
-    void);
+uint32_t param_get_change_count(void);

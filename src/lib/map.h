@@ -48,8 +48,7 @@ struct map_iter_s {
  *
  * @return storage for a new map
  */
-map_t *map_create(
-    void);
+map_t *map_create(void);
 
 /**
  * Set a value in a map

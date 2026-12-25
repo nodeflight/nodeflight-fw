@@ -33,7 +33,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#define UART_TX_DMA_IRQ_PRIORITY 11
+#define UART_TX_DMA_IRQ_PRIORITY  11
 #define UART_RX_CHAR_IRQ_PRIORITY 10
 
 /*
@@ -43,12 +43,12 @@
  * configures normal levels.
  */
 #if defined(USART_ICR_ORECF)
-#define UART_FLAG_RXNE LL_USART_ISR_RXNE
-#define UART_FLAG_TXE LL_USART_ISR_TXE
+#define UART_FLAG_RXNE         LL_USART_ISR_RXNE
+#define UART_FLAG_TXE          LL_USART_ISR_TXE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg, LL_USART_DMA_REG_DATA_TRANSMIT)
 #else
-#define UART_FLAG_RXNE LL_USART_SR_RXNE
-#define UART_FLAG_TXE LL_USART_SR_TXE
+#define UART_FLAG_RXNE         LL_USART_SR_RXNE
+#define UART_FLAG_TXE          LL_USART_SR_TXE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg)
 #endif
 
@@ -93,12 +93,9 @@ static void uart_tx_dma_end_irq(
     const dma_stream_def_t *def,
     void *storage);
 
-static void uart_irqhandler(
-    uart_if_t *if_uart);
+static void uart_irqhandler(uart_if_t *if_uart);
 
-static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {
-    0
-};
+static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {0};
 
 int uart_init(
     if_header_t *iface)
@@ -138,20 +135,21 @@ int uart_configure(
     bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
     bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]);
 
-    LL_USART_Init(if_uart->def.reg, &(LL_USART_InitTypeDef) {
-        .BaudRate = config->baudrate,
-        .DataWidth = LL_USART_DATAWIDTH_8B,
-        .StopBits = LL_USART_STOPBITS_1,
-        .Parity = LL_USART_PARITY_NONE,
-        .TransferDirection = (
-            (tx_en && rx_en) ? LL_USART_DIRECTION_TX_RX
-            : (tx_en && !rx_en) ? LL_USART_DIRECTION_TX
-            : (!tx_en && rx_en) ? LL_USART_DIRECTION_RX
-            : LL_USART_DIRECTION_NONE
-            ),
-        .HardwareFlowControl = LL_USART_HWCONTROL_NONE,
-        .OverSampling = LL_USART_OVERSAMPLING_16,
-    });
+    LL_USART_Init(
+        if_uart->def.reg,
+        &(LL_USART_InitTypeDef) {
+            .BaudRate = config->baudrate,
+            .DataWidth = LL_USART_DATAWIDTH_8B,
+            .StopBits = LL_USART_STOPBITS_1,
+            .Parity = LL_USART_PARITY_NONE,
+            .TransferDirection =
+                ((tx_en && rx_en)    ? LL_USART_DIRECTION_TX_RX
+                 : (tx_en && !rx_en) ? LL_USART_DIRECTION_TX
+                 : (!tx_en && rx_en) ? LL_USART_DIRECTION_RX
+                                     : LL_USART_DIRECTION_NONE),
+            .HardwareFlowControl = LL_USART_HWCONTROL_NONE,
+            .OverSampling = LL_USART_OVERSAMPLING_16,
+        });
     LL_USART_ConfigAsyncMode(if_uart->def.reg);
 
     /* TX */
@@ -163,32 +161,33 @@ int uart_configure(
         gpio_configure_alternative(&rscs[UART_ARG_PIN_TX], LL_GPIO_PULL_NO);
 
 #if defined(USART_CR2_TXINV)
-        LL_USART_SetTXPinLevel(if_uart->def.reg,
-            (config->flags & IF_SERIAL_INVERTED_TX)
-            ? LL_USART_TXPIN_LEVEL_INVERTED
-            : LL_USART_TXPIN_LEVEL_STANDARD
-        );
+        LL_USART_SetTXPinLevel(
+            if_uart->def.reg,
+            (config->flags & IF_SERIAL_INVERTED_TX) ? LL_USART_TXPIN_LEVEL_INVERTED : LL_USART_TXPIN_LEVEL_STANDARD);
 #endif
         if (tx_dma != NULL) {
             /* DMA based transmission */
             if_uart->tx.dma = tx_dma;
-            LL_DMA_Init(tx_dma->reg, tx_dma->stream, &(LL_DMA_InitTypeDef) {
-                .PeriphOrM2MSrcAddress = UART_TX_DATA_ADDR(if_uart->def.reg),
-                .MemoryOrM2MDstAddress = (uint32_t) if_uart->tx_buf,
-                .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
-                .Mode = LL_DMA_MODE_NORMAL,
-                .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
-                .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
-                .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
-                .MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_BYTE,
-                .NbData = 0,
-                .Channel = rscs[UART_ARG_DMA_TX].opt->attr << DMA_SxCR_CHSEL_Pos,
-                .Priority = LL_DMA_PRIORITY_MEDIUM,
-                .FIFOMode = LL_DMA_FIFOMODE_ENABLE,
-                .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
-                .MemBurst = LL_DMA_MBURST_SINGLE,
-                .PeriphBurst = LL_DMA_PBURST_SINGLE,
-            });
+            LL_DMA_Init(
+                tx_dma->reg,
+                tx_dma->stream,
+                &(LL_DMA_InitTypeDef) {
+                    .PeriphOrM2MSrcAddress = UART_TX_DATA_ADDR(if_uart->def.reg),
+                    .MemoryOrM2MDstAddress = (uint32_t) if_uart->tx_buf,
+                    .Direction = LL_DMA_DIRECTION_MEMORY_TO_PERIPH,
+                    .Mode = LL_DMA_MODE_NORMAL,
+                    .PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT,
+                    .MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT,
+                    .PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_BYTE,
+                    .MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_BYTE,
+                    .NbData = 0,
+                    .Channel = rscs[UART_ARG_DMA_TX].opt->attr << DMA_SxCR_CHSEL_Pos,
+                    .Priority = LL_DMA_PRIORITY_MEDIUM,
+                    .FIFOMode = LL_DMA_FIFOMODE_ENABLE,
+                    .FIFOThreshold = LL_DMA_FIFOTHRESHOLD_1_2,
+                    .MemBurst = LL_DMA_MBURST_SINGLE,
+                    .PeriphBurst = LL_DMA_PBURST_SINGLE,
+                });
 
             dma_enable_irq(tx_dma, UART_TX_DMA_IRQ_PRIORITY, if_uart);
             dma_set_transfer_complete_cb(tx_dma, uart_tx_dma_end_irq);
@@ -219,11 +218,9 @@ int uart_configure(
         gpio_configure_alternative(&rscs[UART_ARG_PIN_RX], LL_GPIO_PULL_NO);
 
 #if defined(USART_CR2_RXINV)
-        LL_USART_SetRXPinLevel(if_uart->def.reg,
-            (config->flags & IF_SERIAL_INVERTED_RX)
-            ? LL_USART_RXPIN_LEVEL_INVERTED
-            : LL_USART_RXPIN_LEVEL_STANDARD
-        );
+        LL_USART_SetRXPinLevel(
+            if_uart->def.reg,
+            (config->flags & IF_SERIAL_INVERTED_RX) ? LL_USART_RXPIN_LEVEL_INVERTED : LL_USART_RXPIN_LEVEL_STANDARD);
 #endif
         LL_USART_EnableIT_RXNE(if_uart->def.reg);
     }
@@ -347,8 +344,8 @@ static inline void uart_tx_wait_tc(
      * TCIE, at TC, also after a timeout
      */
     vTaskSetTimeOutState(&start);
-    while (!((!ring || if_uart->tx.ring.head == if_uart->tx.ring.tail) && LL_USART_IsActiveFlag_TC(reg))
-        && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
+    while (!((!ring || if_uart->tx.ring.head == if_uart->tx.ring.tail) && LL_USART_IsActiveFlag_TC(reg)) &&
+           pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
         LL_USART_EnableIT_TC(reg);
         rtos_task_notify_wait(RTOS_NOTIFY_DRIVER, 0, NULL, left);
     }
@@ -458,8 +455,8 @@ void uart_irqhandler(
             should_wakeup = (rx_byte == if_uart->config.frame_delimiter);
         }
         if (!should_wakeup) {
-            uint16_t remain =
-                (if_uart->rx_buf_tail - if_uart->rx_buf_head + if_uart->rx_buf_size) % if_uart->rx_buf_size;
+            uint16_t remain = (if_uart->rx_buf_tail - if_uart->rx_buf_head + if_uart->rx_buf_size) %
+                              if_uart->rx_buf_size;
             should_wakeup = remain < (if_uart->rx_buf_size / 4); /* If more than close to full, wakeup anyway */
         }
         if (should_wakeup && if_uart->rx_task != NULL) {
@@ -512,27 +509,59 @@ void uart_irqhandler(
 
 /* *INDENT-OFF* */
 #ifdef USART1
-void USART1_IRQHandler(void) { uart_irqhandler(uart_ifs[0]); }
+void USART1_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[0]);
+}
 #endif
 #ifdef USART2
-void USART2_IRQHandler(void) { uart_irqhandler(uart_ifs[1]); }
+void USART2_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[1]);
+}
 #endif
 #ifdef USART3
-void USART3_IRQHandler(void) { uart_irqhandler(uart_ifs[2]); }
+void USART3_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[2]);
+}
 #endif
 #ifdef UART4
-void UART4_IRQHandler(void)  { uart_irqhandler(uart_ifs[3]); }
+void UART4_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[3]);
+}
 #endif
 #ifdef UART5
-void UART5_IRQHandler(void)  { uart_irqhandler(uart_ifs[4]); }
+void UART5_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[4]);
+}
 #endif
 #ifdef USART6
-void USART6_IRQHandler(void) { uart_irqhandler(uart_ifs[5]); }
+void USART6_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[5]);
+}
 #endif
 #ifdef UART7
-void UART7_IRQHandler(void)  { uart_irqhandler(uart_ifs[6]); }
+void UART7_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[6]);
+}
 #endif
 #ifdef UART8
-void UART8_IRQHandler(void)  { uart_irqhandler(uart_ifs[7]); }
+void UART8_IRQHandler(
+    void)
+{
+    uart_irqhandler(uart_ifs[7]);
+}
 #endif
 /* *INDENT-ON* */

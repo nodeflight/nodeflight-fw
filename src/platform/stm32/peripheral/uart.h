@@ -35,11 +35,10 @@ struct uart_def_s {
     int16_t IRQn;
 };
 
-#define UART_DEF(_UART, _ID) \
-    (void *) &(const uart_def_t) { \
-        .reg = _UART, \
-        .id = _ID, \
-        .IRQn = _UART ## _IRQn, \
+#define UART_DEF(_UART, _ID)                           \
+    (void *) &(const uart_def_t)                       \
+    {                                                  \
+        .reg = _UART, .id = _ID, .IRQn = _UART##_IRQn, \
     }
 
 /*

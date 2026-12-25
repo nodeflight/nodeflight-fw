@@ -59,8 +59,7 @@ if_header_t *if_create(
 /**
  * Returns true for pin_none and dma_none: the slot uses no resource
  */
-bool if_rs_is_none(
-    const if_rs_t *rs);
+bool if_rs_is_none(const if_rs_t *rs);
 
 /**
  * Gets the unit and member of the resource of a slot, as rs_get_place()

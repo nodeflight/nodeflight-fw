@@ -32,15 +32,13 @@
  *
  * @return 0, or -1 after a stop
  */
-int cf_init(
-    const char *path);
+int cf_init(const char *path);
 
 /**
  * Looks up the words of a `per` line after its tag: the peripheral instance, then one resource per slot, terminated
  * by NULL
  */
-char *const *cf_get_pp_config(
-    const char *tag);
+char *const *cf_get_pp_config(const char *tag);
 
 /**
  * Logs the rejection of the line being loaded, as `[config error]: <file>:<line>: <reason>`, and records it as the

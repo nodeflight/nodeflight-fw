@@ -53,7 +53,7 @@
 #define USB_MSC_EP_SIZE    64
 
 /* One per volume of today's targets: `int` and `ext` */
-#define USB_MSC_MAX_LUNS   2
+#define USB_MSC_MAX_LUNS 2
 
 typedef struct usb_msc_lun_s usb_msc_lun_t;
 
@@ -75,8 +75,7 @@ static void usb_msc_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first);
 
-static void usb_msc_stopped(
-    const usb_function_t *function);
+static void usb_msc_stopped(const usb_function_t *function);
 
 /*
  * The callbacks in the USB task read the table without a lock while the config task fills it. Entries fill in order
@@ -179,8 +178,7 @@ void usb_msc_write_desc(
     const usb_function_ids_t *first)
 {
     const uint8_t msc_desc[TUD_MSC_DESC_LEN] = {
-        TUD_MSC_DESCRIPTOR(first->itf, first->str, first->ep_out, first->ep_in, USB_MSC_EP_SIZE)
-    };
+        TUD_MSC_DESCRIPTOR(first->itf, first->str, first->ep_out, first->ep_in, USB_MSC_EP_SIZE)};
     memcpy(desc, msc_desc, sizeof(msc_desc));
 }
 

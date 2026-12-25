@@ -38,8 +38,7 @@ typedef struct {
 /**
  * Starts a computation
  */
-void sha256_init(
-    sha256_t *ctx);
+void sha256_init(sha256_t *ctx);
 
 /**
  * Adds len bytes of data to the message

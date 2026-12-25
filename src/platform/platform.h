@@ -28,27 +28,23 @@
  *
  * Executed after process storage is set up, but prior to scheduling
  */
-void platform_init(
-    void);
+void platform_init(void);
 
 /**
  * Get a random number
  *
  * Does not have to be thread safe
  */
-uint32_t platform_random_get(
-    void);
+uint32_t platform_random_get(void);
 
 /**
  * Returns the length of the unique ID of the chip, at most PLATFORM_CHIP_ID_MAX, and points id at it
  *
  * 0 on a platform without one, with id still valid for memcpy() of 0 bytes.
  */
-uint8_t platform_get_chip_id(
-    const uint8_t **id);
+uint8_t platform_get_chip_id(const uint8_t **id);
 
 /**
  * Restarts the device as after power-on: the configuration loads again
  */
-__attribute__((noreturn)) void platform_reset(
-    void);
+__attribute__((noreturn)) void platform_reset(void);

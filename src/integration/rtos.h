@@ -72,8 +72,7 @@ typedef struct rtos_mutex_s rtos_mutex_t;
 typedef struct rtos_recursive_mutex_s rtos_recursive_mutex_t;
 typedef struct rtos_queue_s rtos_queue_t;
 
-typedef void (*rtos_task_func_t)(
-    void *storage);
+typedef void (*rtos_task_func_t)(void *storage);
 
 /*
  * Conversion to FreeRTOS
@@ -134,8 +133,7 @@ static inline uint32_t rtos_cpu_clock_hz(
  * Never returns NULL: an exhausted heap halts the device. Memory is never
  * freed.
  */
-void *rtos_malloc(
-    size_t size);
+void *rtos_malloc(size_t size);
 
 /*
  * Tasks
@@ -149,14 +147,14 @@ void *rtos_malloc(
  * Creates the system task SYS_ALLOCATION_TASK_<_id>
  */
 #define RTOS_TASK_SYSTEM(_id, _handle, _func, _storage) \
-    rtos_task_create_system(_handle, _func, _storage, SYS_ALLOCATION_TASK_ ## _id)
+    rtos_task_create_system(_handle, _func, _storage, SYS_ALLOCATION_TASK_##_id)
 
 /**
  * Creates the task of module instance _instance (NULL for none) from the
  * entry SYS_ALLOCATION_MD_<_id>, named "md <type> <instance>"
  */
 #define RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage) \
-    rtos_task_create_module(_handle, _func, _storage, _instance, SYS_ALLOCATION_MD_ ## _id)
+    rtos_task_create_module(_handle, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id)
 
 /**
  * Creates the task of schedule _name at offset _offset in the schedule
@@ -194,7 +192,8 @@ void rtos_task_create_schedule(
  * Stops the compiler from moving a memory access across this point. The cores are single, so task and ISR
  * observe each other's stores in program order and no hardware barrier is needed
  */
-static inline void rtos_compiler_barrier(void)
+static inline void rtos_compiler_barrier(
+    void)
 {
     __asm__ volatile("" ::: "memory");
 }
@@ -259,7 +258,8 @@ typedef enum {
     RTOS_NOTIFY_COUNT
 } rtos_notify_t;
 
-_Static_assert(RTOS_NOTIFY_COUNT == configTASK_NOTIFICATION_ARRAY_ENTRIES,
+_Static_assert(
+    RTOS_NOTIFY_COUNT == configTASK_NOTIFICATION_ARRAY_ENTRIES,
     "configTASK_NOTIFICATION_ARRAY_ENTRIES must equal RTOS_NOTIFY_COUNT");
 
 /**

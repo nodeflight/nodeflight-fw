@@ -27,7 +27,9 @@
 #include "core/log.h"
 #define PRINTLN(...) log_println(__VA_ARGS__)
 #else
-#define PRINTLN(...) do {} while(0)
+#define PRINTLN(...) \
+    do {             \
+    } while (0)
 #endif
 
 /*
@@ -37,7 +39,7 @@
  */
 static SemaphoreHandle_t fs_mutexes[FF_VOLUMES + 1];
 
-int ff_mutex_create (
+int ff_mutex_create(
     int vol)
 {
     if (fs_mutexes[vol] == NULL) {
@@ -48,7 +50,7 @@ int ff_mutex_create (
     return (int) (fs_mutexes[vol] != NULL);
 }
 
-void ff_mutex_delete (
+void ff_mutex_delete(
     int vol)
 {
     /* Can't free, kept for the next mount of the volume */
@@ -56,14 +58,14 @@ void ff_mutex_delete (
     PRINTLN("ff_mutex_delete(%d)", vol);
 }
 
-int ff_mutex_take (
+int ff_mutex_take(
     int vol)
 {
     PRINTLN("ff_mutex_take(%d)", vol);
     return (int) (xSemaphoreTake(fs_mutexes[vol], FF_FS_TIMEOUT) == pdTRUE);
 }
 
-void ff_mutex_give (
+void ff_mutex_give(
     int vol)
 {
     PRINTLN("ff_mutex_give(%d)", vol);

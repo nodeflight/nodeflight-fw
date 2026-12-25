@@ -42,8 +42,7 @@ struct dma_stream_def_s {
 /**
  * Returns the stream of the DMA resource of a slot; NULL for dma_none
  */
-const dma_stream_def_t *dma_get(
-    const if_rs_t *rs);
+const dma_stream_def_t *dma_get(const if_rs_t *rs);
 
 /**
  * Clears the event flags of a stream
@@ -56,7 +55,7 @@ static inline void dma_clear_flags(
 {
     /* flags points to LISR or HISR; LIFCR and HIFCR follow two words later */
     def->flags[2] = (DMA_LIFCR_CFEIF0 | DMA_LIFCR_CDMEIF0 | DMA_LIFCR_CTEIF0 | DMA_LIFCR_CHTIF0 | DMA_LIFCR_CTCIF0)
-        << def->flag_bit;
+                    << def->flag_bit;
 }
 
 void dma_enable_irq(

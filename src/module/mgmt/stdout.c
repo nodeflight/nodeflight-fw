@@ -65,13 +65,14 @@ int stdout_init(
 
     out_if->iface = IF_SERIAL(args[STDOUT_ARG_SERIAL].iface);
 
-    out_if->iface->configure(out_if->iface,
+    out_if->iface->configure(
+        out_if->iface,
         &(const if_serial_cf_t) {
-        .baudrate = 1000000,
-        .tx_buf_size = STDOUT_LINE_LENGTH,
-        .rx_buf_size = 0,
-        .flags = 0,
-    });
+            .baudrate = 1000000,
+            .tx_buf_size = STDOUT_LINE_LENGTH,
+            .rx_buf_size = 0,
+            .flags = 0,
+        });
 
     log_register(stdout_log_handler, out_if);
 
@@ -93,13 +94,12 @@ static void stdout_log_handler(
         out_if->buffer,
         STDOUT_LINE_LENGTH,
         "%3lu:%02lu:%02lu.%03lu  %-16s: %s\n",
-        (unsigned long)(tick / (60 * 60 * 1000)),
-        (unsigned long)((tick / (60 * 1000)) % 60),
-        (unsigned long)((tick / 1000) % 60),
-        (unsigned long)(tick % 1000),
+        (unsigned long) (tick / (60 * 60 * 1000)),
+        (unsigned long) ((tick / (60 * 1000)) % 60),
+        (unsigned long) ((tick / 1000) % 60),
+        (unsigned long) (tick % 1000),
         rtos_task_name(task),
-        message
-    );
+        message);
     if (len >= STDOUT_LINE_LENGTH - 1) {
         len = STDOUT_LINE_LENGTH - 1;
     }

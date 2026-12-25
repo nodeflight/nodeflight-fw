@@ -48,11 +48,9 @@ typedef void (*sc_clinet_init_t)(
     float period_sec,
     void *storage);
 
-typedef void (*sc_clinet_run_t)(
-    void *storage);
+typedef void (*sc_clinet_run_t)(void *storage);
 
-void sc_init(
-    void);
+void sc_init(void);
 
 sc_t *sc_define(
     const char *name,
@@ -64,28 +62,24 @@ sc_client_t *sc_register_client(
     sc_clinet_run_t run,
     void *storage);
 
-sc_t *sc_get(
-    const char *name);
+sc_t *sc_get(const char *name);
 
 /**
  * Returns the number of schedules
  */
-uint16_t sc_get_count(
-    void);
+uint16_t sc_get_count(void);
 
 /**
  * Returns the schedule at index, from 0, or NULL at or after sc_get_count()
  *
  * The order changes only while the configuration defines schedules.
  */
-sc_t *sc_get_by_index(
-    uint16_t index);
+sc_t *sc_get_by_index(uint16_t index);
 
 /**
  * Returns the name of a schedule
  */
-const char *sc_get_name(
-    const sc_t *sched);
+const char *sc_get_name(const sc_t *sched);
 
 /**
  * Copies the timing of a schedule, consistent within one run
@@ -99,18 +93,15 @@ void sc_get_timing(
  *
  * "-" marks a figure without a value.
  */
-void sc_log_timing(
-    void);
+void sc_log_timing(void);
 
 int sc_configure_source(
     sc_t *sched,
     float period_sec);
 
-void sc_trigger_from_isr(
-    sc_t *scheduler);
+void sc_trigger_from_isr(sc_t *scheduler);
 
-void sc_trigger(
-    sc_t *scheduler);
+void sc_trigger(sc_t *scheduler);
 
 /**
  * Starts the schedules defined since the last start, at the end of a configuration block
@@ -123,5 +114,4 @@ void sc_trigger(
  * @param reason receives the reason of a failure, IDENTITY_REASON_SIZE bytes (core/identity.h)
  * @return 0, or -1 after writing the reason
  */
-int sc_start(
-    char *reason);
+int sc_start(char *reason);

@@ -22,9 +22,9 @@
 
 extern const nfcp_cls_t nfcp_cls_cap;
 
-#define NFCP_CLS_CAP                        1
-#define NFCP_CLS_CAP_GET_INFO               0
-#define NFCP_CLS_CAP_GET_RS                 1
-#define NFCP_CLS_CAP_GET_PP                 2
-#define NFCP_CLS_CAP_GET_MD                 3
-#define NFCP_CLS_CAP_NUM_OPS                4
+#define NFCP_CLS_CAP          1
+#define NFCP_CLS_CAP_GET_INFO 0
+#define NFCP_CLS_CAP_GET_RS   1
+#define NFCP_CLS_CAP_GET_PP   2
+#define NFCP_CLS_CAP_GET_MD   3
+#define NFCP_CLS_CAP_NUM_OPS  4

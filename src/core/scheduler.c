@@ -31,9 +31,9 @@
 #include "systime.h"
 #include "tinyprintf.h"
 
-#define SCHEDULER_CLIENTS_PER_POOL    32
-#define SCHEDULER_NOTIFY_EXECUTE      (1 << 0)
-#define SCHEDULER_TIMEOUT_MS          1000
+#define SCHEDULER_CLIENTS_PER_POOL 32
+#define SCHEDULER_NOTIFY_EXECUTE   (1 << 0)
+#define SCHEDULER_TIMEOUT_MS       1000
 
 typedef struct sc_client_pool_s sc_client_pool_t;
 
@@ -64,8 +64,7 @@ struct sc_s {
 static sc_t *sc_schedulers;
 static rtos_mutex_t *sc_mutex;
 
-static void sc_task(
-    void *storage);
+static void sc_task(void *storage);
 
 sc_t *sc_get(
     const char *name)
@@ -148,9 +147,7 @@ void sc_log_timing(
     log_println("....schedule ......runs ..period .....max ....exec .....max");
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         sc_get_timing(sched, &timing);
-        const uint32_t fig[4] = {
-            timing.period_last_us, timing.period_max_us, timing.exec_last_us, timing.exec_max_us
-        };
+        const uint32_t fig[4] = {timing.period_last_us, timing.period_max_us, timing.exec_last_us, timing.exec_max_us};
 
         log_begin_line(&line);
         log_printf(&line, "%-12s %10lu", sched->name, (unsigned long) timing.runs);

@@ -28,7 +28,7 @@
 #define MPU_WRAPPERS_INCLUDED_FROM_API_FILE
 #include "FreeRTOS.h"
 #include "task.h"
-#undef  MPU_WRAPPERS_INCLUDED_FROM_API_FILE
+#undef MPU_WRAPPERS_INCLUDED_FROM_API_FILE
 
 #include "integration/heap.h"
 
@@ -39,8 +39,7 @@
 #endif
 
 #if configUSE_MALLOC_FAILED_HOOK
-extern void vApplicationMallocFailedHook(
-    void);
+extern void vApplicationMallocFailedHook(void);
 #endif
 
 /* Heap defined by linker script */

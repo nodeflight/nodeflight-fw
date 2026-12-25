@@ -41,32 +41,31 @@
  * (RM0390 rev 9, table 5, page 66).
  */
 #if defined(STM32F405xx)
-#define PLATFORM_PLLN       168
-#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_2
-#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_7
-#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_4
-#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_2
-#define PLATFORM_LATENCY    LL_FLASH_LATENCY_5
+#define PLATFORM_PLLN     168
+#define PLATFORM_PLLP     LL_RCC_PLLP_DIV_2
+#define PLATFORM_PLLQ     LL_RCC_PLLQ_DIV_7
+#define PLATFORM_APB1_DIV LL_RCC_APB1_DIV_4
+#define PLATFORM_APB2_DIV LL_RCC_APB2_DIV_2
+#define PLATFORM_LATENCY  LL_FLASH_LATENCY_5
 #elif defined(STM32F411xE)
-#define PLATFORM_PLLN       192
-#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_4
-#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_8
-#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_2
-#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_1
-#define PLATFORM_LATENCY    LL_FLASH_LATENCY_3
+#define PLATFORM_PLLN     192
+#define PLATFORM_PLLP     LL_RCC_PLLP_DIV_4
+#define PLATFORM_PLLQ     LL_RCC_PLLQ_DIV_8
+#define PLATFORM_APB1_DIV LL_RCC_APB1_DIV_2
+#define PLATFORM_APB2_DIV LL_RCC_APB2_DIV_1
+#define PLATFORM_LATENCY  LL_FLASH_LATENCY_3
 #elif defined(STM32F446xx)
-#define PLATFORM_PLLN       180
-#define PLATFORM_PLLP       LL_RCC_PLLP_DIV_2
-#define PLATFORM_PLLQ       LL_RCC_PLLQ_DIV_8
-#define PLATFORM_APB1_DIV   LL_RCC_APB1_DIV_4
-#define PLATFORM_APB2_DIV   LL_RCC_APB2_DIV_2
-#define PLATFORM_LATENCY    LL_FLASH_LATENCY_5
+#define PLATFORM_PLLN     180
+#define PLATFORM_PLLP     LL_RCC_PLLP_DIV_2
+#define PLATFORM_PLLQ     LL_RCC_PLLQ_DIV_8
+#define PLATFORM_APB1_DIV LL_RCC_APB1_DIV_4
+#define PLATFORM_APB2_DIV LL_RCC_APB2_DIV_2
+#define PLATFORM_LATENCY  LL_FLASH_LATENCY_5
 #else
 #error "[platform error]: Unknown STM32F4 chip, no clock configuration"
 #endif
 
-static void platform_clock_config(
-    void);
+static void platform_clock_config(void);
 
 #if !defined(RNG)
 /* Conversions while seeding, alternating between the temperature sensor and VREFINT */
@@ -118,8 +117,8 @@ static void platform_noise_absorb(
     for (uint32_t i = 0; i < PLATFORM_NOISE_SAMPLES; i++) {
         uint32_t polls = PLATFORM_NOISE_POLLS;
 
-        LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1,
-                                     (i & 1) ? LL_ADC_CHANNEL_VREFINT : LL_ADC_CHANNEL_TEMPSENSOR);
+        LL_ADC_REG_SetSequencerRanks(
+            ADC1, LL_ADC_REG_RANK_1, (i & 1) ? LL_ADC_CHANNEL_VREFINT : LL_ADC_CHANNEL_TEMPSENSOR);
         LL_ADC_REG_StartConversionSWStart(ADC1);
         while (!LL_ADC_IsActiveFlag_EOCS(ADC1) && --polls != 0) {
         }

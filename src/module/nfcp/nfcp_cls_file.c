@@ -50,10 +50,11 @@
 #define NFCP_CLS_FILE_PAYLOAD_SIZE (NFCP_MAX_PACKET_LENGTH - NFCP_PKT_HDR_CALL_LEN)
 
 /* Largest chunk of READ: the maximum packet size minus 8 */
-#define NFCP_CLS_FILE_CHUNK_MAX    (NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_READ_RESP_LEN)
+#define NFCP_CLS_FILE_CHUNK_MAX (NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_READ_RESP_LEN)
 
-_Static_assert(NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_RENAME_REQ_LEN + 2 * NFCP_CLS_FILE_PATH_MAX + 1
-    <= NFCP_MAX_PACKET_LENGTH, "RENAME with two paths does not fit");
+_Static_assert(
+    NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_RENAME_REQ_LEN + 2 * NFCP_CLS_FILE_PATH_MAX + 1 <= NFCP_MAX_PACKET_LENGTH,
+    "RENAME with two paths does not fit");
 
 typedef char nfcp_cls_file_path_t[NFCP_CLS_FILE_PATH_MAX + 1];
 
@@ -144,10 +145,11 @@ static const uint8_t nfcp_cls_file_fr_status[] = {
     [FR_INVALID_PARAMETER] = NFCP_STATUS_INVALID,
 };
 
-_Static_assert(sizeof(nfcp_cls_file_fr_status) == FR_INVALID_PARAMETER + 1, "FatFs result without a status");
+_Static_assert(
+    sizeof(nfcp_cls_file_fr_status) == FR_INVALID_PARAMETER + 1,
+    "FatFs result without a status");
 
-static void *nfcp_cls_file_init(
-    nfcp_t *nfcp);
+static void *nfcp_cls_file_init(nfcp_t *nfcp);
 
 static void nfcp_cls_file_reset(
     nfcp_t *nfcp,
@@ -174,9 +176,12 @@ static int nfcp_cls_file_status(
     uint8_t *dst,
     nfcp_status_t status)
 {
-    return nfcp_cls_file_pkt_status_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_status_t) {
-        .status = status,
-    });
+    return nfcp_cls_file_pkt_status_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
+        &(const nfcp_cls_file_pkt_status_t) {
+            .status = status,
+        });
 }
 
 /**
@@ -399,8 +404,8 @@ static nfcp_status_t nfcp_cls_file_readdir(
     FILINFO *fno)
 {
     nfcp_cls_file_list_t *list = &file->list;
-    bool cached = list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next
-        && strcmp(path, list->u.open.path) == 0;
+    bool cached = list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next &&
+                  strcmp(path, list->u.open.path) == 0;
     nfcp_status_t status;
     FRESULT res;
 
@@ -447,12 +452,15 @@ static int nfcp_cls_file_stat_build(
     if (res != FR_OK) {
         return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
     }
-    return nfcp_cls_file_pkt_stat_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_stat_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .type = entry.type,
-        .flags = entry.flags,
-        .size = entry.size,
-    });
+    return nfcp_cls_file_pkt_stat_resp_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
+        &(const nfcp_cls_file_pkt_stat_resp_t) {
+            .status = NFCP_STATUS_OK,
+            .type = entry.type,
+            .flags = entry.flags,
+            .size = entry.size,
+        });
 }
 
 static int nfcp_cls_file_list_build(
@@ -502,14 +510,17 @@ static int nfcp_cls_file_list_build(
 
     /* Before the pack, as it sets a flag */
     name_len = nfcp_cls_file_name_len(name, NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_LIST_RESP_LEN, &entry.flags);
-    return nfcp_cls_file_pkt_list_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_list_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .type = entry.type,
-        .flags = entry.flags,
-        .size = entry.size,
-        .name = name,
-        .name_len = name_len,
-    });
+    return nfcp_cls_file_pkt_list_resp_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
+        &(const nfcp_cls_file_pkt_list_resp_t) {
+            .status = NFCP_STATUS_OK,
+            .type = entry.type,
+            .flags = entry.flags,
+            .size = entry.size,
+            .name = name,
+            .name_len = name_len,
+        });
 }
 
 static int nfcp_cls_file_open_build(
@@ -563,8 +574,8 @@ static int nfcp_cls_file_open_build(
     if (!disk_access_hold(dacc)) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_BUSY);
     }
-    res = f_open(&file->file, path,
-        (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? FA_READ : (FA_READ | FA_WRITE | FA_CREATE_ALWAYS));
+    res = f_open(
+        &file->file, path, (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? FA_READ : (FA_READ | FA_WRITE | FA_CREATE_ALWAYS));
     if (res != FR_OK) {
         disk_access_release(dacc);
         return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_FULL));
@@ -574,10 +585,13 @@ static int nfcp_cls_file_open_build(
         .u.open.dacc = dacc,
     };
 
-    return nfcp_cls_file_pkt_open_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_open_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .size = nfcp_cls_file_size(f_size(&file->file)),
-    });
+    return nfcp_cls_file_pkt_open_resp_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
+        &(const nfcp_cls_file_pkt_open_resp_t) {
+            .status = NFCP_STATUS_OK,
+            .size = nfcp_cls_file_size(f_size(&file->file)),
+        });
 }
 
 static int nfcp_cls_file_read_build(
@@ -619,12 +633,15 @@ static int nfcp_cls_file_read_build(
         return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
     }
 
-    return nfcp_cls_file_pkt_read_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE, &(const nfcp_cls_file_pkt_read_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .crc32 = crc32_update(0, data, len),
-        .data = data,
-        .data_len = (uint16_t) len,
-    });
+    return nfcp_cls_file_pkt_read_resp_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
+        &(const nfcp_cls_file_pkt_read_resp_t) {
+            .status = NFCP_STATUS_OK,
+            .crc32 = crc32_update(0, data, len),
+            .data = data,
+            .data_len = (uint16_t) len,
+        });
 }
 
 static int nfcp_cls_file_write_build(
@@ -697,9 +714,8 @@ static int nfcp_cls_file_rename_build(
     nfcp_status_t status;
     FRESULT res;
 
-    if (nfcp_cls_file_pkt_rename_req_unpack(&rreq, req, req_len) < 0
-        || (rreq.flags & ~NFCP_CLS_FILE_RENAME_REPLACE) != 0
-        || (sep = memchr(rreq.paths, '\0', rreq.paths_len)) == NULL) {
+    if (nfcp_cls_file_pkt_rename_req_unpack(&rreq, req, req_len) < 0 ||
+        (rreq.flags & ~NFCP_CLS_FILE_RENAME_REPLACE) != 0 || (sep = memchr(rreq.paths, '\0', rreq.paths_len)) == NULL) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
     }
     from_len = (uint16_t) (sep - rreq.paths);
@@ -856,12 +872,14 @@ static int nfcp_cls_file_checksum_build(
         return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
     }
 
-    return nfcp_cls_file_pkt_checksum_resp_pack(dst, NFCP_CLS_FILE_PAYLOAD_SIZE,
+    return nfcp_cls_file_pkt_checksum_resp_pack(
+        dst,
+        NFCP_CLS_FILE_PAYLOAD_SIZE,
         &(const nfcp_cls_file_pkt_checksum_resp_t) {
-        .status = NFCP_STATUS_OK,
-        .covered = covered,
-        .crc32 = crc,
-    });
+            .status = NFCP_STATUS_OK,
+            .covered = covered,
+            .crc32 = crc,
+        });
 }
 
 static int nfcp_cls_file_export_build(
@@ -876,9 +894,9 @@ static int nfcp_cls_file_export_build(
     const disk_access_t *dacc;
     disk_access_export_t res;
 
-    if (nfcp_cls_file_pkt_export_req_unpack(&ereq, req, req_len) < 0
-        || ereq.name_len < 1 || ereq.name_len > NFCP_CLS_FILE_PATH_MAX - 1
-        || memchr(ereq.name, '\0', ereq.name_len) != NULL || memchr(ereq.name, '/', ereq.name_len) != NULL) {
+    if (nfcp_cls_file_pkt_export_req_unpack(&ereq, req, req_len) < 0 || ereq.name_len < 1 ||
+        ereq.name_len > NFCP_CLS_FILE_PATH_MAX - 1 || memchr(ereq.name, '\0', ereq.name_len) != NULL ||
+        memchr(ereq.name, '/', ereq.name_len) != NULL) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
     }
     memcpy(name, ereq.name, ereq.name_len);
@@ -957,17 +975,17 @@ NFCP_CLS_FILE_HANDLER(checksum, NFCP_CLS_FILE_OP_CHECKSUM)
 NFCP_CLS_FILE_HANDLER(export, NFCP_CLS_FILE_OP_EXPORT)
 
 const static nfcp_operation_t nfcp_cls_file_ops[NFCP_CLS_FILE_NUM_OPS] = {
-    [NFCP_CLS_FILE_OP_STAT] = { .handler = nfcp_cls_file_op_stat, .handle_call = true },
-    [NFCP_CLS_FILE_OP_LIST] = { .handler = nfcp_cls_file_op_list, .handle_call = true },
-    [NFCP_CLS_FILE_OP_OPEN] = { .handler = nfcp_cls_file_op_open, .handle_call = true },
-    [NFCP_CLS_FILE_OP_READ] = { .handler = nfcp_cls_file_op_read, .handle_call = true },
-    [NFCP_CLS_FILE_OP_WRITE] = { .handler = nfcp_cls_file_op_write, .handle_call = true },
-    [NFCP_CLS_FILE_OP_CLOSE] = { .handler = nfcp_cls_file_op_close, .handle_call = true },
-    [NFCP_CLS_FILE_OP_RENAME] = { .handler = nfcp_cls_file_op_rename, .handle_call = true },
-    [NFCP_CLS_FILE_OP_REMOVE] = { .handler = nfcp_cls_file_op_remove, .handle_call = true },
-    [NFCP_CLS_FILE_OP_MKDIR] = { .handler = nfcp_cls_file_op_mkdir, .handle_call = true },
-    [NFCP_CLS_FILE_OP_CHECKSUM] = { .handler = nfcp_cls_file_op_checksum, .handle_call = true },
-    [NFCP_CLS_FILE_OP_EXPORT] = { .handler = nfcp_cls_file_op_export, .handle_call = true },
+    [NFCP_CLS_FILE_OP_STAT] = {.handler = nfcp_cls_file_op_stat, .handle_call = true},
+    [NFCP_CLS_FILE_OP_LIST] = {.handler = nfcp_cls_file_op_list, .handle_call = true},
+    [NFCP_CLS_FILE_OP_OPEN] = {.handler = nfcp_cls_file_op_open, .handle_call = true},
+    [NFCP_CLS_FILE_OP_READ] = {.handler = nfcp_cls_file_op_read, .handle_call = true},
+    [NFCP_CLS_FILE_OP_WRITE] = {.handler = nfcp_cls_file_op_write, .handle_call = true},
+    [NFCP_CLS_FILE_OP_CLOSE] = {.handler = nfcp_cls_file_op_close, .handle_call = true},
+    [NFCP_CLS_FILE_OP_RENAME] = {.handler = nfcp_cls_file_op_rename, .handle_call = true},
+    [NFCP_CLS_FILE_OP_REMOVE] = {.handler = nfcp_cls_file_op_remove, .handle_call = true},
+    [NFCP_CLS_FILE_OP_MKDIR] = {.handler = nfcp_cls_file_op_mkdir, .handle_call = true},
+    [NFCP_CLS_FILE_OP_CHECKSUM] = {.handler = nfcp_cls_file_op_checksum, .handle_call = true},
+    [NFCP_CLS_FILE_OP_EXPORT] = {.handler = nfcp_cls_file_op_export, .handle_call = true},
 };
 
 const nfcp_cls_t nfcp_cls_file = {

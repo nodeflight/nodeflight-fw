@@ -24,16 +24,16 @@
  * CFG_TUSB_MCU is set by the build, per chip.
  */
 
-#define CFG_TUSB_OS            OPT_OS_FREERTOS
-#define CFG_TUSB_DEBUG         0
+#define CFG_TUSB_OS    OPT_OS_FREERTOS
+#define CFG_TUSB_DEBUG 0
 
 #define CFG_TUD_ENABLED        1
 #define CFG_TUD_MAX_SPEED      OPT_MODE_FULL_SPEED
 #define CFG_TUD_ENDPOINT0_SIZE 64
 
 /* Functions of each class */
-#define CFG_TUD_CDC            2
-#define CFG_TUD_MSC            1
+#define CFG_TUD_CDC 2
+#define CFG_TUD_MSC 1
 
 /*
  * One packet. usb_vcp.c holds the buffer of the transmitter: data in this FIFO cannot be replaced by newer data.

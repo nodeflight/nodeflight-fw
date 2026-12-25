@@ -48,8 +48,7 @@ extern const usb_port_t usb_port;
  *
  * @return 0, or -1 if a pin is in use
  */
-int usb_port_init(
-    void);
+int usb_port_init(void);
 
 /**
  * Writes the serial number, unique for the chip, as a string

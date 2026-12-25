@@ -23,11 +23,11 @@
 #include "module/nfcp/nfcp_pkt.h"
 
 /* The identity block of docs/nfcp-specification.md section 8.5, in SESSION_ID and STATE GET_IDENTITY */
-#define NFCP_IDENTITY_BUILD_ID_SIZE  20
-#define NFCP_IDENTITY_COMMIT_SIZE    20
-#define NFCP_IDENTITY_DIGEST_SIZE    32
-#define NFCP_IDENTITY_LEN            (NFCP_PKT_IDENTITY_LEN + NFCP_IDENTITY_BUILD_ID_SIZE \
-                                      + NFCP_IDENTITY_COMMIT_SIZE + 2 * NFCP_IDENTITY_DIGEST_SIZE)
+#define NFCP_IDENTITY_BUILD_ID_SIZE 20
+#define NFCP_IDENTITY_COMMIT_SIZE   20
+#define NFCP_IDENTITY_DIGEST_SIZE   32
+#define NFCP_IDENTITY_LEN \
+    (NFCP_PKT_IDENTITY_LEN + NFCP_IDENTITY_BUILD_ID_SIZE + NFCP_IDENTITY_COMMIT_SIZE + 2 * NFCP_IDENTITY_DIGEST_SIZE)
 
 /* Flags of the identity block */
 #define NFCP_IDENTITY_FLAG_COMMIT       0x01 /* The commit field holds the commit */
@@ -50,5 +50,4 @@ uint8_t nfcp_identity_commit(
  *
  * @return NFCP_IDENTITY_LEN
  */
-int nfcp_identity_pack(
-    uint8_t *dst);
+int nfcp_identity_pack(uint8_t *dst);

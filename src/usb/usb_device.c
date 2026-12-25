@@ -38,11 +38,11 @@
 #define USB_STRING_MAX_LEN   32
 
 /* Test ID of pid.codes. Not allowed in products */
-#define USB_VENDOR_ID        0x1209
-#define USB_PRODUCT_ID       0x0001
+#define USB_VENDOR_ID  0x1209
+#define USB_PRODUCT_ID 0x0001
 
-#define USB_DEVICE_RELEASE   0x0100
-#define USB_MAX_POWER_MA     100
+#define USB_DEVICE_RELEASE 0x0100
+#define USB_MAX_POWER_MA   100
 
 #define USB_NOTIFY_EVENT     0x00000001
 #define USB_NOTIFY_WAKEUP    0x00000002
@@ -56,8 +56,7 @@ enum {
     USB_STR_FUNCTIONS /* First of the functions, must be last */
 };
 
-static void usb_device_task(
-    void *storage);
+static void usb_device_task(void *storage);
 
 /* Written by usb_device_register() only */
 static const usb_function_t *usb_functions[USB_MAX_FUNCTIONS];
@@ -176,8 +175,7 @@ static void usb_device_build_config(
     }
 
     const uint8_t header[TUD_CONFIG_DESC_LEN] = {
-        TUD_CONFIG_DESCRIPTOR(1, next.itf, 0, desc - usb_config_desc, 0, USB_MAX_POWER_MA)
-    };
+        TUD_CONFIG_DESCRIPTOR(1, next.itf, 0, desc - usb_config_desc, 0, USB_MAX_POWER_MA)};
     memcpy(usb_config_desc, header, sizeof(header));
 }
 

@@ -38,8 +38,7 @@ struct lk_named_type_s {
 /**
  * Initializes the link registry
  */
-void lk_init(
-    void);
+void lk_init(void);
 
 /**
  * Resolves the links requested since the last call to pointers into the
@@ -53,8 +52,7 @@ void lk_init(
  *               IDENTITY_REASON_SIZE bytes (core/identity.h)
  * @return 0 on success, negative on error
  */
-int lk_connect(
-    char *reason);
+int lk_connect(char *reason);
 
 /**
  * Registers the outputs of a module instance as link sources

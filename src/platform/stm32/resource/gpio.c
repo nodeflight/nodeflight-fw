@@ -94,28 +94,32 @@ void gpio_configure_alternative(
     if (!gpio_get_pin(rs, &port, &mask)) {
         return;
     }
-    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
-        .Pin = mask,
-        .Mode = LL_GPIO_MODE_ALTERNATE,
-        .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
-        .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
-        .Pull = pull,
-        .Alternate = rs->opt->attr & 0x0f,
-    });
+    LL_GPIO_Init(
+        port,
+        &(LL_GPIO_InitTypeDef) {
+            .Pin = mask,
+            .Mode = LL_GPIO_MODE_ALTERNATE,
+            .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
+            .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
+            .Pull = pull,
+            .Alternate = rs->opt->attr & 0x0f,
+        });
 }
 
 void gpio_configure_out(
     GPIO_TypeDef *port,
     uint16_t mask)
 {
-    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
-        .Pin = mask,
-        .Mode = LL_GPIO_MODE_OUTPUT,
-        .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
-        .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
-        .Pull = LL_GPIO_PULL_NO,
-        .Alternate = 0,
-    });
+    LL_GPIO_Init(
+        port,
+        &(LL_GPIO_InitTypeDef) {
+            .Pin = mask,
+            .Mode = LL_GPIO_MODE_OUTPUT,
+            .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
+            .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
+            .Pull = LL_GPIO_PULL_NO,
+            .Alternate = 0,
+        });
 }
 
 void gpio_configure_in(
@@ -123,14 +127,16 @@ void gpio_configure_in(
     uint16_t mask,
     uint32_t pull)
 {
-    LL_GPIO_Init(port, &(LL_GPIO_InitTypeDef) {
-        .Pin = mask,
-        .Mode = LL_GPIO_MODE_INPUT,
-        .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
-        .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
-        .Pull = pull,
-        .Alternate = 0,
-    });
+    LL_GPIO_Init(
+        port,
+        &(LL_GPIO_InitTypeDef) {
+            .Pin = mask,
+            .Mode = LL_GPIO_MODE_INPUT,
+            .Speed = LL_GPIO_SPEED_FREQ_VERY_HIGH,
+            .OutputType = LL_GPIO_OUTPUT_PUSHPULL,
+            .Pull = pull,
+            .Alternate = 0,
+        });
 }
 
 void gpio_set_value(

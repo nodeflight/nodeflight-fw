@@ -44,8 +44,7 @@ bool gpio_get_pin(
  * Gets the position of a port in the family, port a 0: the unit of its pins in the resources and the port number of
  * the SYSCFG EXTI source selection
  */
-uint8_t gpio_port_index(
-    const GPIO_TypeDef *port);
+uint8_t gpio_port_index(const GPIO_TypeDef *port);
 
 /**
  * Configures the pin of a slot for the alternate function of its option; does nothing for pin_none

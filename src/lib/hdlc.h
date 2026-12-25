@@ -25,8 +25,8 @@
 #define HDLC_ESCAPE_BITS    0x20
 
 /* Escape for transmission, in case a link needs them. Not used otherwise */
-#define HDLC_XON            0x17
-#define HDLC_XOFF           0x19
+#define HDLC_XON  0x17
+#define HDLC_XOFF 0x19
 
 /**
  * Unstuff packet in-place

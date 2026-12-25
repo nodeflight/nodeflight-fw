@@ -115,9 +115,7 @@ int param_define(
     char *const *argv)
 {
     param_num_t def;
-    param_value_t *const dest[] = {
-        &def.head.value, &def.min, &def.max
-    };
+    param_value_t *const dest[] = {&def.head.value, &def.min, &def.max};
     param_t *param;
     lk_type_t type;
     int i;

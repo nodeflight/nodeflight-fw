@@ -50,13 +50,12 @@
 #include <stdint.h>
 #include <string.h>
 
-#define USB_VCP_TX_TIMEOUT_MS  100
+#define USB_VCP_TX_TIMEOUT_MS 100
 
 #define USB_VCP_NOTIFY_EP_SIZE 8
 
 /* The callbacks of usb_device receive the function, which is a member of the instance */
-#define usb_vcp_from_function(_function) \
-    ((usb_vcp_if_t *) ((uintptr_t) (_function) - offsetof(usb_vcp_if_t, function)))
+#define usb_vcp_from_function(_function) ((usb_vcp_if_t *) ((uintptr_t) (_function) - offsetof(usb_vcp_if_t, function)))
 
 static int usb_vcp_configure(
     if_serial_t *iface,
@@ -82,11 +81,9 @@ static void usb_vcp_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first);
 
-static void usb_vcp_mounted(
-    const usb_function_t *function);
+static void usb_vcp_mounted(const usb_function_t *function);
 
-static void usb_vcp_poll(
-    const usb_function_t *function);
+static void usb_vcp_poll(const usb_function_t *function);
 
 /*
  * The instances by the index of their CDC interface, for the callbacks of TinyUSB. TinyUSB gives the indexes in the
@@ -98,10 +95,7 @@ static usb_vcp_if_t *usb_vcp_by_cdc[CFG_TUD_CDC];
 static uint8_t usb_vcp_created;
 
 /* Strings of the interfaces, by instance */
-static const char *const usb_vcp_names[USB_VCP_NUM_INSTANCES] = {
-    "NodeFlight port 1",
-    "NodeFlight port 2"
-};
+static const char *const usb_vcp_names[USB_VCP_NUM_INSTANCES] = {"NodeFlight port 1", "NodeFlight port 2"};
 
 int usb_vcp_init(
     if_header_t *iface)
@@ -311,16 +305,14 @@ void usb_vcp_write_desc(
     uint8_t *desc,
     const usb_function_ids_t *first)
 {
-    const uint8_t vcp_desc[TUD_CDC_DESC_LEN] = {
-        TUD_CDC_DESCRIPTOR(
-            first->itf,
-            first->str,
-            first->ep_in,
-            USB_VCP_NOTIFY_EP_SIZE,
-            first->ep_out,
-            (uint8_t) (first->ep_in + 1),
-            TUD_EPSIZE_BULK_MAX)
-    };
+    const uint8_t vcp_desc[TUD_CDC_DESC_LEN] = {TUD_CDC_DESCRIPTOR(
+        first->itf,
+        first->str,
+        first->ep_in,
+        USB_VCP_NOTIFY_EP_SIZE,
+        first->ep_out,
+        (uint8_t) (first->ep_in + 1),
+        TUD_EPSIZE_BULK_MAX)};
     memcpy(desc, vcp_desc, sizeof(vcp_desc));
 }
 

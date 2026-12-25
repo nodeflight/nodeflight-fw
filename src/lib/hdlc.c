@@ -62,10 +62,7 @@ int hdlc_frame_stuff(
     out_len = 0;
     for (rd = 0; rd < len; rd++) {
         uint8_t c = buf[rd];
-        if (c == HDLC_ESCAPE_CHAR
-            || c == HDLC_FRAME_BOUNDARY
-            || c == HDLC_XON
-            || c == HDLC_XOFF) {
+        if (c == HDLC_ESCAPE_CHAR || c == HDLC_FRAME_BOUNDARY || c == HDLC_XON || c == HDLC_XOFF) {
             out_len += 2;
         } else {
             out_len += 1;
@@ -79,10 +76,7 @@ int hdlc_frame_stuff(
 
     for (rd = len - 1; rd >= 0; rd--) {
         uint8_t c = buf[rd];
-        if (c == HDLC_ESCAPE_CHAR
-            || c == HDLC_FRAME_BOUNDARY
-            || c == HDLC_XON
-            || c == HDLC_XOFF) {
+        if (c == HDLC_ESCAPE_CHAR || c == HDLC_FRAME_BOUNDARY || c == HDLC_XON || c == HDLC_XOFF) {
             buf[--wr] = c ^ HDLC_ESCAPE_BITS;
             buf[--wr] = HDLC_ESCAPE_CHAR;
         } else {

@@ -80,7 +80,7 @@ typedef int md_init_t(
  */
 struct md_decl_s {
     const char *name;
-    const md_arg_decl_t *args; /**< Terminated by an entry with name NULL; NULL for no arguments */
+    const md_arg_decl_t *args;      /**< Terminated by an entry with name NULL; NULL for no arguments */
     const lk_named_type_t *outputs; /**< Terminated by LK_NULL_TYPE; NULL for no outputs */
     md_init_t *init;
 };
@@ -97,8 +97,6 @@ int md_init(
     int argc,
     char **argv);
 
-const md_decl_t *md_get_decl_by_id(
-    int index);
+const md_decl_t *md_get_decl_by_id(int index);
 
-int md_get_decl_count(
-    void);
+int md_get_decl_count(void);

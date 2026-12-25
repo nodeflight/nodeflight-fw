@@ -40,9 +40,10 @@ struct usb_vcp_def_s {
     uint8_t id; /* Instance, from 0: selects the name of the interface and the duplicate check */
 };
 
-#define USB_VCP_DEF(_ID) \
-    (void *) &(const usb_vcp_def_t) { \
-        .id = _ID, \
+#define USB_VCP_DEF(_ID)            \
+    (void *) &(const usb_vcp_def_t) \
+    {                               \
+        .id = _ID,                  \
     }
 
 /* Defined here, not in usb_vcp.c: the generated usb_vcp_md.c takes its size */

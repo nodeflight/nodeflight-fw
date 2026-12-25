@@ -58,8 +58,7 @@ typedef enum pp_type_s {
  *              Index them with the `<FILE>_..._ARG_<NAME>` constants of `<file>_md.h`.
  * @return 0, or a negative value on failure
  */
-typedef int pp_init_t(
-    if_header_t *iface);
+typedef int pp_init_t(if_header_t *iface);
 
 /**
  * Declaration of a peripheral type, generated from its description `<file>.kdl` into `<file>_md.c`
@@ -105,17 +104,14 @@ struct pp_inst_rs_s {
 static inline rs_id_t pp_get_rs_id(
     const pp_inst_rs_t *rsc)
 {
-    return (rs_id_t) { .num = rsc->num, .kind = rsc->kind };
+    return (rs_id_t) {.num = rsc->num, .kind = rsc->kind};
 }
 
-const pp_inst_decl_t *pp_get_by_index(
-    int index);
+const pp_inst_decl_t *pp_get_by_index(int index);
 
-const int pp_get_count(
-    void);
+const int pp_get_count(void);
 
-const pp_inst_decl_t *pp_get_by_tag(
-    const char *tag);
+const pp_inst_decl_t *pp_get_by_tag(const char *tag);
 
 /**
  * Finds the option of an argument of an instance by the name of its resource

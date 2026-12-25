@@ -29,8 +29,7 @@ int strops_line_copy(
     int dst_len,
     const char **ptr);
 
-char *strops_dup(
-    const char *source);
+char *strops_dup(const char *source);
 
 /**
  * Parses a decimal integer, optionally negative
@@ -52,11 +51,9 @@ int strops_parse_float(
     const char *word,
     float *value);
 
-char **strops_argv_dup(
-    char *const *argv);
+char **strops_argv_dup(char *const *argv);
 
-int strops_get_argc(
-    char *const *argv);
+int strops_get_argc(char *const *argv);
 
 /**
  * Splits a line in place into words, separated by spaces; double quotes anywhere in a word enclose spaces and are dropped, as in a shell

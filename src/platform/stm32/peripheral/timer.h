@@ -33,7 +33,7 @@ struct timer_def_s {
     uint32_t compare_reg;
     uint32_t channel;
     uint32_t channel_n;
-    uint8_t timer_id; /* TIM resource id enumerated from 0 (TIM1 = id 0, TIM3 = id 2) */
+    uint8_t timer_id;   /* TIM resource id enumerated from 0 (TIM1 = id 0, TIM3 = id 2) */
     uint8_t channel_id; /* TIM resource id enumerated from 0 (TIM1 = id 0, TIM3 = id 2) */
 };
 
@@ -43,15 +43,12 @@ struct timer_def_s {
 #define LL_TIM_CHANNEL_CH4N 0
 #endif
 
-#define TIMER_DEF(_TIMER_ID, _CH, _IRQN) \
-    (void *) &(const timer_def_t) { \
-        .reg = TIM ## _TIMER_ID, \
-        .irqn = _IRQN, \
-        .compare_reg = (uint32_t) &TIM ## _TIMER_ID->CCR ## _CH, \
-        .channel = LL_TIM_CHANNEL_CH ## _CH, \
-        .channel_n = LL_TIM_CHANNEL_CH ## _CH ## N, \
-        .timer_id = _TIMER_ID - 1, \
-        .channel_id = _CH - 1, \
+#define TIMER_DEF(_TIMER_ID, _CH, _IRQN)                                                                      \
+    (void *) &(const timer_def_t)                                                                             \
+    {                                                                                                         \
+        .reg = TIM##_TIMER_ID, .irqn = _IRQN, .compare_reg = (uint32_t) &TIM##_TIMER_ID->CCR##_CH,            \
+        .channel = LL_TIM_CHANNEL_CH##_CH, .channel_n = LL_TIM_CHANNEL_CH##_CH##N, .timer_id = _TIMER_ID - 1, \
+        .channel_id = _CH - 1,                                                                                \
     }
 
 /* Defined here, not in timer.c: the generated timer_md.c takes its size */

@@ -30,8 +30,7 @@
 typedef struct gpio_edge_state_s gpio_edge_state_t;
 
 struct gpio_edge_state_s {
-    void (*edge_callback)(
-        void *storage);
+    void (*edge_callback)(void *storage);
     void *edge_storage;
 };
 
@@ -43,13 +42,10 @@ static void gpio_if_set_value(
     if_gpio_t *iface,
     bool value);
 
-static bool gpio_if_get_value(
-    if_gpio_t *iface);
+static bool gpio_if_get_value(if_gpio_t *iface);
 
 /* Even though there are more channels in EXTI, only 16 is used for pins */
-static gpio_edge_state_t edge_state[16] = {
-    0
-};
+static gpio_edge_state_t edge_state[16] = {0};
 
 /* Mapping for exti pin and line reference */
 static const uint32_t exti_line[16] = {
@@ -68,8 +64,7 @@ static const uint32_t exti_line[16] = {
     LL_SYSCFG_EXTI_LINE12,
     LL_SYSCFG_EXTI_LINE13,
     LL_SYSCFG_EXTI_LINE14,
-    LL_SYSCFG_EXTI_LINE15
-};
+    LL_SYSCFG_EXTI_LINE15};
 
 static const uint32_t exti_irqn[16] = {
     EXTI0_IRQn,
@@ -87,8 +82,7 @@ static const uint32_t exti_irqn[16] = {
     EXTI15_10_IRQn,
     EXTI15_10_IRQn,
     EXTI15_10_IRQn,
-    EXTI15_10_IRQn
-};
+    EXTI15_10_IRQn};
 
 static const uint32_t gpio_pull[] = {
     [GPIO_PULL_NONE] = LL_GPIO_PULL_NO,
@@ -211,11 +205,39 @@ static inline void gpio_exti_serve(
 }
 
 /* *INDENT-OFF* */
-void EXTI0_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_0); }
-void EXTI1_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_1); }
-void EXTI2_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_2); }
-void EXTI3_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_3); }
-void EXTI4_IRQHandler(void)     { gpio_exti_serve(LL_EXTI_LINE_4); }
-void EXTI9_5_IRQHandler(void)   { gpio_exti_serve(0x000003e0); }
-void EXTI15_10_IRQHandler(void) { gpio_exti_serve(0x0000fc00); }
+void EXTI0_IRQHandler(
+    void)
+{
+    gpio_exti_serve(LL_EXTI_LINE_0);
+}
+void EXTI1_IRQHandler(
+    void)
+{
+    gpio_exti_serve(LL_EXTI_LINE_1);
+}
+void EXTI2_IRQHandler(
+    void)
+{
+    gpio_exti_serve(LL_EXTI_LINE_2);
+}
+void EXTI3_IRQHandler(
+    void)
+{
+    gpio_exti_serve(LL_EXTI_LINE_3);
+}
+void EXTI4_IRQHandler(
+    void)
+{
+    gpio_exti_serve(LL_EXTI_LINE_4);
+}
+void EXTI9_5_IRQHandler(
+    void)
+{
+    gpio_exti_serve(0x000003e0);
+}
+void EXTI15_10_IRQHandler(
+    void)
+{
+    gpio_exti_serve(0x0000fc00);
+}
 /* *INDENT-ON* */

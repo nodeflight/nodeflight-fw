@@ -32,42 +32,44 @@
 #include <stddef.h>
 #include <stdbool.h>
 
-#define DEBUG_ERRORS          0
+#define DEBUG_ERRORS 0
 
 #if DEBUG_ERRORS
 #define D_ERROR_PRINTLN(...) log_println(__VA_ARGS__);
 #else
-#define D_ERROR_PRINTLN(...) do {} while(0)
+#define D_ERROR_PRINTLN(...) \
+    do {                     \
+    } while (0)
 #endif
 
-#define FPORT_FLAG_FAILSAFE        0x08
-#define FPORT_FLAG_FRAME_LOST      0x04
-#define FPORT_FLAG_CH18            0x02
-#define FPORT_FLAG_CH17            0x01
+#define FPORT_FLAG_FAILSAFE   0x08
+#define FPORT_FLAG_FRAME_LOST 0x04
+#define FPORT_FLAG_CH18       0x02
+#define FPORT_FLAG_CH17       0x01
 
-#define FPORT_TIMEOUT_MS           50
+#define FPORT_TIMEOUT_MS 50
 
-#define FPORT_RAW_VALUE_MIN        192
-#define FPORT_RAW_VALUE_MAX        1792
+#define FPORT_RAW_VALUE_MIN 192
+#define FPORT_RAW_VALUE_MAX 1792
 
 /**
  * Buffer size packet processing
  *
  * It will be stored unstuffed in this buffer. Worst case is therefore double the size
  */
-#define FPORT_RX_MAX_PACKET_SIZE   64
+#define FPORT_RX_MAX_PACKET_SIZE 64
 /**
  * Buffer size for uart rx queue
  * Note that this should handle padding, and reception of next packet prior to previous being processed
  *
  * Can be less than packet size, at the expense of more task switches
  */
-#define FPORT_RX_BUFFER_SIZE       64
+#define FPORT_RX_BUFFER_SIZE 64
 /**
  * Buffer size for uart tx queue
  * Should handle telemetry response, nothing more reall
  */
-#define FPORT_TX_BUFFER_SIZE       32
+#define FPORT_TX_BUFFER_SIZE 32
 
 typedef struct fport_s fport_t;
 
@@ -83,8 +85,7 @@ struct fport_s {
     bool signal_loss;
 };
 
-static void fport_task(
-    void *storage);
+static void fport_task(void *storage);
 
 int fport_init(
     const md_decl_t *md,
@@ -108,28 +109,42 @@ int fport_init(
         }
     }
 
-    fport_if->if_ser->configure(fport_if->if_ser,
+    fport_if->if_ser->configure(
+        fport_if->if_ser,
         &(const if_serial_cf_t) {
-        .baudrate = 115200,
-        .tx_buf_size = FPORT_TX_BUFFER_SIZE,
-        .rx_buf_size = FPORT_RX_BUFFER_SIZE,
-        .flags = (
-            IF_SERIAL_HALF_DUPLEX
-            | IF_SERIAL_INVERTED_RX
-            | IF_SERIAL_INVERTED_TX
-            | IF_SERIAL_HAS_FRAME_DELIMITER
-            ),
-        .frame_delimiter = HDLC_FRAME_BOUNDARY,
-        .storage = fport_if,
-    });
+            .baudrate = 115200,
+            .tx_buf_size = FPORT_TX_BUFFER_SIZE,
+            .rx_buf_size = FPORT_RX_BUFFER_SIZE,
+            .flags =
+                (IF_SERIAL_HALF_DUPLEX | IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX | IF_SERIAL_HAS_FRAME_DELIMITER),
+            .frame_delimiter = HDLC_FRAME_BOUNDARY,
+            .storage = fport_if,
+        });
 
-    status = lk_register(md, name,
-        &fport_if->f_chn[0], &fport_if->f_chn[1], &fport_if->f_chn[2], &fport_if->f_chn[3],
-        &fport_if->f_chn[4], &fport_if->f_chn[5], &fport_if->f_chn[6], &fport_if->f_chn[7],
-        &fport_if->f_chn[8], &fport_if->f_chn[9], &fport_if->f_chn[10], &fport_if->f_chn[11],
-        &fport_if->f_chn[12], &fport_if->f_chn[13], &fport_if->f_chn[14], &fport_if->f_chn[15],
-        &fport_if->f_chn[16], &fport_if->f_chn[17], &fport_if->f_rssi,
-        &fport_if->failsafe, &fport_if->signal_loss);
+    status = lk_register(
+        md,
+        name,
+        &fport_if->f_chn[0],
+        &fport_if->f_chn[1],
+        &fport_if->f_chn[2],
+        &fport_if->f_chn[3],
+        &fport_if->f_chn[4],
+        &fport_if->f_chn[5],
+        &fport_if->f_chn[6],
+        &fport_if->f_chn[7],
+        &fport_if->f_chn[8],
+        &fport_if->f_chn[9],
+        &fport_if->f_chn[10],
+        &fport_if->f_chn[11],
+        &fport_if->f_chn[12],
+        &fport_if->f_chn[13],
+        &fport_if->f_chn[14],
+        &fport_if->f_chn[15],
+        &fport_if->f_chn[16],
+        &fport_if->f_chn[17],
+        &fport_if->f_rssi,
+        &fport_if->failsafe,
+        &fport_if->signal_loss);
     if (status < 0) {
         return -1;
     }
@@ -144,8 +159,7 @@ static float raw2float(
 {
     int16_t signed_raw = 0x07ff & raw;
     /* Map to range 0.0f to 1.0f */
-    float val = (float) (signed_raw - FPORT_RAW_VALUE_MIN)
-        / (FPORT_RAW_VALUE_MAX - FPORT_RAW_VALUE_MIN);
+    float val = (float) (signed_raw - FPORT_RAW_VALUE_MIN) / (FPORT_RAW_VALUE_MAX - FPORT_RAW_VALUE_MIN);
     /* Extend to range -1.0f to 1.0f */
     return val * 2.0f - 1.0f;
 }
@@ -171,8 +185,8 @@ void fport_task(
                 /* TODO: Error handling. For now, wrap around, the packet will get bad checksum anyway */
                 len = 0;
             }
-            res = fport_if->if_ser->rx_read(fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len,
-                rtos_ms_to_ticks(FPORT_TIMEOUT_MS));
+            res = fport_if->if_ser->rx_read(
+                fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len, rtos_ms_to_ticks(FPORT_TIMEOUT_MS));
             if (res < 0) {
                 /* TODO: error handling */
             } else if (res == 0) {
@@ -220,25 +234,25 @@ void fport_task(
         /* Parse packet */
         channel_update = false;
         if (buf[1] == 0x00 && len == 27) {
-/* Control frame */
+            /* Control frame */
             fport_if->f_chn[0] = raw2float(((uint16_t) buf[2]) >> 0 | ((uint16_t) buf[3]) << 8);
             fport_if->f_chn[1] = raw2float(((uint16_t) buf[3]) >> 3 | ((uint16_t) buf[4]) << 5);
-            fport_if->f_chn[2] =
-                raw2float(((uint16_t) buf[4]) >> 6 | ((uint16_t) buf[5]) << 2 | ((uint16_t) buf[6]) << 10);
+            fport_if->f_chn[2] = raw2float(
+                ((uint16_t) buf[4]) >> 6 | ((uint16_t) buf[5]) << 2 | ((uint16_t) buf[6]) << 10);
             fport_if->f_chn[3] = raw2float(((uint16_t) buf[6]) >> 1 | ((uint16_t) buf[7]) << 7);
             fport_if->f_chn[4] = raw2float(((uint16_t) buf[7]) >> 4 | ((uint16_t) buf[8]) << 4);
-            fport_if->f_chn[5] =
-                raw2float(((uint16_t) buf[8]) >> 7 | ((uint16_t) buf[9]) << 1 | ((uint16_t) buf[10]) << 9);
+            fport_if->f_chn[5] = raw2float(
+                ((uint16_t) buf[8]) >> 7 | ((uint16_t) buf[9]) << 1 | ((uint16_t) buf[10]) << 9);
             fport_if->f_chn[6] = raw2float(((uint16_t) buf[10]) >> 2 | ((uint16_t) buf[11]) << 6);
             fport_if->f_chn[7] = raw2float(((uint16_t) buf[11]) >> 5 | ((uint16_t) buf[12]) << 3);
             fport_if->f_chn[8] = raw2float(((uint16_t) buf[13]) >> 0 | ((uint16_t) buf[14]) << 8);
             fport_if->f_chn[9] = raw2float(((uint16_t) buf[14]) >> 3 | ((uint16_t) buf[15]) << 5);
-            fport_if->f_chn[10] =
-                raw2float(((uint16_t) buf[15]) >> 6 | ((uint16_t) buf[16]) << 2 | ((uint16_t) buf[17]) << 10);
+            fport_if->f_chn[10] = raw2float(
+                ((uint16_t) buf[15]) >> 6 | ((uint16_t) buf[16]) << 2 | ((uint16_t) buf[17]) << 10);
             fport_if->f_chn[11] = raw2float(((uint16_t) buf[17]) >> 1 | ((uint16_t) buf[18]) << 7);
             fport_if->f_chn[12] = raw2float(((uint16_t) buf[18]) >> 4 | ((uint16_t) buf[19]) << 4);
-            fport_if->f_chn[13] =
-                raw2float(((uint16_t) buf[19]) >> 7 | ((uint16_t) buf[20]) << 1 | ((uint16_t) buf[21]) << 9);
+            fport_if->f_chn[13] = raw2float(
+                ((uint16_t) buf[19]) >> 7 | ((uint16_t) buf[20]) << 1 | ((uint16_t) buf[21]) << 9);
             fport_if->f_chn[14] = raw2float(((uint16_t) buf[21]) >> 2 | ((uint16_t) buf[22]) << 6);
             fport_if->f_chn[15] = raw2float(((uint16_t) buf[22]) >> 5 | ((uint16_t) buf[23]) << 3);
             fport_if->f_chn[16] = (buf[24] & FPORT_FLAG_CH17) ? 1.0f : -1.0f;
@@ -248,13 +262,12 @@ void fport_task(
             fport_if->signal_loss = (buf[24] & FPORT_FLAG_FRAME_LOST) ? true : false;
             channel_update = true;
         } else if (buf[0] == 0x01) {
-/* Downlink data */
-/* TODO: add telemetry */
+            /* Downlink data */
+            /* TODO: add telemetry */
         }
 
         if (channel_update && fport_if->target_scheduler != NULL) {
             sc_trigger(fport_if->target_scheduler);
         }
-
     }
 }

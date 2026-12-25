@@ -24,13 +24,15 @@ static volatile uint32_t systime_high = 0;
 void systime_init(
     void)
 {
-    LL_TIM_Init(SYSTIME_TIM, &(LL_TIM_InitTypeDef) {
-        .Prescaler = (stm32_timer_clock_hz(SYSTIME_TIM) / 1000000) - 1, /* Prescale down to 1us */
-        .CounterMode = LL_TIM_COUNTERMODE_UP,
-        .Autoreload = 0xffff,
-        .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
-        .RepetitionCounter = 0,
-    });
+    LL_TIM_Init(
+        SYSTIME_TIM,
+        &(LL_TIM_InitTypeDef) {
+            .Prescaler = (stm32_timer_clock_hz(SYSTIME_TIM) / 1000000) - 1, /* Prescale down to 1us */
+            .CounterMode = LL_TIM_COUNTERMODE_UP,
+            .Autoreload = 0xffff,
+            .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
+            .RepetitionCounter = 0,
+        });
     LL_TIM_EnableCounter(SYSTIME_TIM);
     LL_TIM_EnableIT_UPDATE(SYSTIME_TIM);
     NVIC_SetPriority(SYSTIME_IRQN, 0); /* The update needs to be atomic, prio 0 */
@@ -47,7 +49,7 @@ uint32_t systime_get_runtime(
     do {
         high_bits = systime_high;
         low_bits = LL_TIM_GetCounter(SYSTIME_TIM);
-    } while(systime_high != high_bits);
+    } while (systime_high != high_bits);
 
     return low_bits | high_bits;
 }

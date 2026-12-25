@@ -136,7 +136,7 @@ int strops_parse_int(
 
 /* The divisor of strops_parse_float() reaches 399 bits, 5^158 * 2^32 for 113 digits just above 2^-150, and the
  * dividend stays below twice the divisor */
-#define STROPS_BIG_WORDS    13
+#define STROPS_BIG_WORDS 13
 
 /* The integer helpers below are neither inlined nor unrolled: -O3 would take 4.4 KB for the parse instead of 0.9 KB on
  * the Cortex-M7, a speed a parse at configuration load does not need */

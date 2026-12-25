@@ -33,13 +33,11 @@
 /**
  * Start the High resolution runtime counter
  */
-void systime_init(
-    void);
+void systime_init(void);
 
 /**
  * Get current runtime in microseconds since start
  *
  * Wraps around after about 71 minutes (2^32 us)
  */
-uint32_t systime_get_runtime(
-    void);
+uint32_t systime_get_runtime(void);

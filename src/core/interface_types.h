@@ -55,8 +55,7 @@ struct if_gpio_cf_s {
         struct {
             if_gpio_pull_t pull;
             if_gpio_edge_t edge;
-            void (*callback)(
-                void *storage);
+            void (*callback)(void *storage);
             void *storage;
         } in_edge;
     } u;
@@ -78,8 +77,7 @@ struct if_gpio_s {
         if_gpio_t *iface,
         bool value);
 
-    bool (*get_value)(
-        if_gpio_t *iface);
+    bool (*get_value)(if_gpio_t *iface);
 };
 
 #define IF_GPIO(_INTERFACE) ((if_gpio_t *) (_INTERFACE))
@@ -90,17 +88,17 @@ typedef struct if_serial_cf_s if_serial_cf_t;
 /**
  * The TX line is inverted, which means active low.
  */
-#define IF_SERIAL_INVERTED_TX         0x00000001
+#define IF_SERIAL_INVERTED_TX 0x00000001
 
 /**
  * The RX line is inverted, which means active low.
  */
-#define IF_SERIAL_INVERTED_RX         0x00000002
+#define IF_SERIAL_INVERTED_RX 0x00000002
 
 /**
  * RX is coupled to the TX line, and TX is in tri-state when not transmitting
  */
-#define IF_SERIAL_HALF_DUPLEX         0x00000004
+#define IF_SERIAL_HALF_DUPLEX 0x00000004
 
 /**
  * The protocol has a frame delimiter character
@@ -171,7 +169,7 @@ struct if_pwm_cf_s {
      * For DSHOT600 with 600kbits/second, and one bit is a pulse either of 33% on, 67% off or 67%off and 33% on,
      * gives a resolution of three ticks per bit, thus 1800000 Hz
      */
-    uint32_t clock_hz;     /**< clock-rate. For 1000 steps 1-2ms 50Hz pulses, 1MHz clock is required */
+    uint32_t clock_hz; /**< clock-rate. For 1000 steps 1-2ms 50Hz pulses, 1MHz clock is required */
 
     /**
      * Number of ticks per pulse

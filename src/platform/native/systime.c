@@ -35,8 +35,7 @@ uint32_t systime_get_runtime(
     int64_t us;
 
     clock_gettime(CLOCK_MONOTONIC, &now);
-    us = (int64_t) (now.tv_sec - systime_start.tv_sec) * 1000000
-        + (now.tv_nsec - systime_start.tv_nsec) / 1000;
+    us = (int64_t) (now.tv_sec - systime_start.tv_sec) * 1000000 + (now.tv_nsec - systime_start.tv_nsec) / 1000;
 
     return (uint32_t) us;
 }

@@ -47,8 +47,7 @@ typedef enum {
 /**
  * Starts the load status and the config digest; called once before the first configuration file
  */
-void identity_init(
-    void);
+void identity_init(void);
 
 /**
  * Adds an executed configuration line to the config digest: its words joined by one space, followed by a newline
@@ -60,16 +59,14 @@ void identity_config_line(
 /**
  * Counts a started configuration block; a stop with started blocks is a degraded run
  */
-void identity_block_started(
-    void);
+void identity_block_started(void);
 
 /**
  * Ends the load as complete
  *
  * The first end of a load counts; a later call changes nothing, as for the stops below.
  */
-void identity_load_complete(
-    void);
+void identity_load_complete(void);
 
 /**
  * Ends the load at a rejected line of a configuration file
@@ -102,61 +99,51 @@ void identity_load_stop_clients(
 /**
  * Returns the state of the load
  */
-identity_load_state_t identity_get_load_state(
-    void);
+identity_load_state_t identity_get_load_state(void);
 
 /**
  * Returns the number of started configuration blocks: so far while loading, at the end in every other state
  */
-uint16_t identity_get_blocks_started(
-    void);
+uint16_t identity_get_blocks_started(void);
 
 /**
  * Returns the reason of a stopped load, or NULL while loading and after a complete load
  */
-const char *identity_get_load_reason(
-    void);
+const char *identity_get_load_reason(void);
 
 /**
  * Returns the name of the block that a stopped load leaves unstarted, "" for a stop outside of a block, or NULL while
  * loading and after a complete load
  */
-const char *identity_get_load_block(
-    void);
+const char *identity_get_load_block(void);
 
 /**
  * Returns the path of the file of a load stopped at a configuration line, and its line, or NULL in any other state
  */
-const char *identity_get_load_path(
-    uint32_t *line);
+const char *identity_get_load_path(uint32_t *line);
 
 /**
  * Returns the SHA-256 digest of the executed configuration lines, or NULL while loading
  */
-const uint8_t *identity_get_config_digest(
-    void);
+const uint8_t *identity_get_config_digest(void);
 
 /**
  * Returns the length of the build ID of the firmware, and points id at it; 0 if the program has no build ID note
  */
-uint8_t identity_get_build_id(
-    const uint8_t **id);
+uint8_t identity_get_build_id(const uint8_t **id);
 
 /**
  * Returns the git commit of the build, see identity_commit.h
  */
-const char *identity_get_commit(
-    void);
+const char *identity_get_commit(void);
 
 /**
  * Logs the build ID (first 8 bytes) and commit, the config digest and the load status, one line each
  */
-void identity_log(
-    void);
+void identity_log(void);
 
 /**
  * Logs `WARNING: DEGRADED, block <name> not started`, or `WARNING: DEGRADED, stop outside a block`, after a stop with
  * started blocks; logs nothing in any other state
  */
-void identity_log_degraded(
-    void);
+void identity_log_degraded(void);

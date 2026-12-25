@@ -37,7 +37,7 @@ typedef struct lk_request_s lk_request_t;
 
 struct lk_source_s {
     const lk_named_type_t *outputs; /**< Output declaration of the module, terminated by LK_TYPE_NULL */
-    void **storage; /**< Storage of each output, in the order of outputs */
+    void **storage;                 /**< Storage of each output, in the order of outputs */
 };
 
 struct lk_request_s {

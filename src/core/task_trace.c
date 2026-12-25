@@ -60,14 +60,8 @@ static int task_trace_cmp(
 {
     task_trace_task_info_t *tia;
     task_trace_task_info_t *tib;
-    tia = pvTaskGetThreadLocalStoragePointer(
-        (*(TaskStatus_t **) ela)->xHandle,
-        THREAD_LOCAL_STORAGE_TIMESTAT_IDX
-    );
-    tib = pvTaskGetThreadLocalStoragePointer(
-        (*(TaskStatus_t **) elb)->xHandle,
-        THREAD_LOCAL_STORAGE_TIMESTAT_IDX
-    );
+    tia = pvTaskGetThreadLocalStoragePointer((*(TaskStatus_t **) ela)->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
+    tib = pvTaskGetThreadLocalStoragePointer((*(TaskStatus_t **) elb)->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
     if (tia->runtime_since_last < tib->runtime_since_last) {
         return 1;
     } else if (tia->runtime_since_last > tib->runtime_since_last) {
@@ -108,27 +102,22 @@ void task_trace_print(
         task_trace_task_sorted_status[i] = t;
     }
 
-    qsort(
-        task_trace_task_sorted_status,
-        num_tasks,
-        sizeof(task_trace_task_info_t *),
-        task_trace_cmp
-    );
+    qsort(task_trace_task_sorted_status, num_tasks, sizeof(task_trace_task_info_t *), task_trace_cmp);
 
     log_println("ID ................name ....state time ...prio free");
     for (i = 0; i < num_tasks; i++) {
         TaskStatus_t *t = task_trace_task_sorted_status[i];
         task_trace_task_info_t *ti;
         ti = pvTaskGetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
-        log_println("%2lu %-20s %9s %3d%% %2lu (%2lu) %4u",
+        log_println(
+            "%2lu %-20s %9s %3d%% %2lu (%2lu) %4u",
             t->xTaskNumber,
             t->pcTaskName,
             task_state_name[t->eCurrentState],
             (int) (100.0 * (float) ti->runtime_since_last / (float) tot_since_last),
             t->uxCurrentPriority,
             t->uxBasePriority,
-            t->usStackHighWaterMark
-        );
+            t->usStackHighWaterMark);
     }
 
     sc_log_timing();
@@ -148,18 +137,15 @@ void task_trace_run(
 void task_trace_init(
     void)
 {
-
 }
 
 void task_trace_print(
     void)
 {
-
 }
 
 void task_trace_run(
     void)
 {
-
 }
 #endif
