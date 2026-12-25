@@ -81,8 +81,8 @@ void dma_enable_irq(
     dma_stream_state_t *state = &dma_stream_state_def[def - dma_stream_def];
 
     NVIC_ClearPendingIRQ(def->IRQn);
-    NVIC_EnableIRQ(def->IRQn);
     NVIC_SetPriority(def->IRQn, irq_priority);
+    NVIC_EnableIRQ(def->IRQn);
 
     state->storage = storage;
 }
