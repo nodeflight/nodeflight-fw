@@ -96,6 +96,15 @@ int usb_device_register(
     const usb_function_t *function);
 
 /**
+ * Disconnects the device, and connects it again USB_DEVICE_CONNECT_DELAY_MS after the last request or registration
+ *
+ * A function calls it when its descriptors or the answers to class requests of the enumeration change, so the host
+ * enumerates the device again. Only called from the task that loads the configuration, after a registration succeeded.
+ */
+void usb_device_reconnect(
+    void);
+
+/**
  * Requests a call to poll of the functions, from any task
  */
 void usb_device_wakeup(

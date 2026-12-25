@@ -45,7 +45,7 @@
 
 #define USB_NOTIFY_EVENT     0x00000001
 #define USB_NOTIFY_WAKEUP    0x00000002
-#define USB_NOTIFY_REGISTER  0x00000004
+#define USB_NOTIFY_RECONNECT 0x00000004
 
 enum {
     USB_STR_LANGUAGE = 0,
@@ -121,9 +121,15 @@ int usb_device_register(
     if (usb_task == NULL) {
         RTOS_TASK_SYSTEM(USB, &usb_task, usb_device_task, NULL);
     } else {
-        rtos_task_notify(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_REGISTER);
+        usb_device_reconnect();
     }
     return 0;
+}
+
+void usb_device_reconnect(
+    void)
+{
+    rtos_task_notify(usb_task, RTOS_NOTIFY_EVENT, USB_NOTIFY_RECONNECT);
 }
 
 void usb_device_wakeup(
@@ -184,7 +190,7 @@ static void usb_device_connect(
 /**
  * Handles USB events until a wakeup or the timeout
  *
- * @return true if a function has been registered
+ * @return true if a reconnect has been requested
  */
 static bool usb_device_run(
     TickType_t timeout)
@@ -200,7 +206,7 @@ static bool usb_device_run(
             usb_functions[i]->poll();
         }
     }
-    return (flags & USB_NOTIFY_REGISTER) != 0;
+    return (flags & USB_NOTIFY_RECONNECT) != 0;
 }
 
 static void usb_device_wait_registrations(
