@@ -30,6 +30,8 @@
 
         deployments = include "${repo}/deployments/deployments.pbb";
 
+        board_check = include "${repo}/tools/board_check.pbb" { kdl = "${cwd}/lib/kdl.py"; };
+
         py_tests = include "${cwd}/tests.pbb" { repo; lib; };
 
         # The modules of the firmware of a target
@@ -69,15 +71,29 @@
         # `firmware`, which pb writes once.
         deployment = |name|
         let
-            { target, files, ... } = deployments.{name};
+            { target, files, board ? false, ... } = deployments.{name};
+            dir = repo / "deployments" / name;
             app = lib.combine (firmware_mods target ++ [
                 lib.lang.l1conf.mod {
                     files = files;
                     outdir = pb.lock (repo / "out" / name);
                 },
             ]);
+            # The stamp of the check of board.kdl against boot.nfll and the
+            # target, for a deployment with a board file
+            checks = switch board {
+                false => [];
+                true => [
+                    board_check {
+                        dir = dir;
+                        input = dir / "board.kdl";
+                        output = pb.lock (repo / "out" / name) / "board.stamp";
+                        deps = [dir / "boot.nfll", dir / "${name}.pbb",];
+                    },
+                ];
+            };
         in
-        switch (target == "native") {
+        checks ++ switch (target == "native") {
             true => app.l1conf.img;
             false => app.l1conf.img ++ app.l1conf.hex;
         };

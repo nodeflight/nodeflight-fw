@@ -1,0 +1,31 @@
+|{ cwd, pb, ... } { kdl }|
+# The check of the board metadata of a deployment, tools/board_check.py, as a
+# rule of the build: a stamp that exists once board.kdl matches the target and
+# the boot.nfll of the deployment. A deployment that fails the check fails the
+# build.
+#
+#   kdl     The KDL parser kdl.py that the check imports
+#
+# Returns a function of
+#
+#   dir     The directory of the deployment
+#   input   The board.kdl of the deployment
+#   output  The stamp file, written by board_check.py when the check passes
+#   deps    The files that rerun the check when they change: the boot.nfll
+#           and the <name>.pbb of the deployment
+#
+# which returns the build of the stamp.
+let
+    script = "${cwd}/board_check.py";
+
+    rule_check = pb.rule (|{ input, output, dir, ... }| {
+        command = ["python3", "-I", script, "--stamp", output, dir];
+        description = "BOARD ${input}";
+    });
+in
+|{ dir, input, output, deps, ... }| rule_check {
+    dir = dir;
+    input = input;
+    output = output;
+    deps = [script, kdl,] ++ deps;
+}

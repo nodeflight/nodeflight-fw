@@ -48,4 +48,9 @@ in
             "${bl}/kdl.py",
         ];
     },
+    pytest {
+        tests = ["${repo}/tools/board_check_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/board_check.py", "${bl}/kdl.py"];
+    },
 ]
