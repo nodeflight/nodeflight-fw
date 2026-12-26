@@ -134,8 +134,8 @@ float sc_get_period(const sc_t *sched);
  * Adds a tap to a schedule: the schedule task calls it after the last client of each run, within the measured execution
  * time
  *
- * Allocates nothing. The tap is in no schedule. Callable at any time from a task below the priority of every schedule;
- * a run in progress may include the tap.
+ * Allocates nothing. The tap is in no schedule. Callable at any time from a task below the priority of every schedule,
+ * where a run in progress may include the tap, and from a client of the schedule, whose run includes it.
  */
 void sc_add_tap(
     sc_t *sched,
@@ -145,7 +145,8 @@ void sc_add_tap(
  * Removes a tap from its schedule; the tap does not run after the return, and may be added to another schedule
  *
  * The schedule task walks the taps without a lock. The removal waits for no walk, as none is in progress while the
- * caller runs:
+ * caller runs. This holds for a client of the schedule, which runs before the walk, and for a task that meets these
+ * conditions:
  *
  * - The caller is a task below the priority of every schedule (SYS_ALLOCATION_SC_PRIORITY_BASE).
  * - A tap never blocks, so a schedule task in its walk stays ready, and the caller does not run before the walk ends. A

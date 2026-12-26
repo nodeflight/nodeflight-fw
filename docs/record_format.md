@@ -1,6 +1,6 @@
 # Record format
 
-A record, a file `<name>.nfrec`, holds samples of values: the values that a simulation reads and writes ([Simulation](simulation.md)), and values that host tools produce. Every sample has its number and its time, so a gap in the samples is visible.
+A record, a file `<name>.nfrec`, holds samples of values: the values that a `recorder` module writes to a disk of the device ([Recorders](configuration.md#recorders)), the values that a simulation reads and writes ([Simulation](simulation.md)), and values that host tools produce. Every sample has its number and its time, so a gap in the samples is visible.
 
 One file holds the samples of one schedule. The runs of different schedules have numbers and times of their own, so a writer with several schedules writes a file for each.
 

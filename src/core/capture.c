@@ -161,6 +161,16 @@ void capture_set_channel(
     };
 }
 
+int capture_request_channel(
+    capture_buffer_t *buffer,
+    uint8_t channel,
+    lk_type_t type,
+    const char *name)
+{
+    capture_set_channel(buffer, channel, type, NULL);
+    return lk_request(name, type, (void **) &buffer->channels[channel].value);
+}
+
 uint8_t capture_get_channel_count(
     const capture_buffer_t *buffer)
 {
@@ -194,6 +204,12 @@ void capture_stop(
     capture_run_t *run)
 {
     sc_remove_tap(run->config.sched, &run->tap);
+}
+
+uint32_t capture_get_number(
+    const capture_run_t *run)
+{
+    return run->number;
 }
 
 bool capture_has_batch(

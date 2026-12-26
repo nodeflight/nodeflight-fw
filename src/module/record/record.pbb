@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# The recorder: samples of a schedule in files on a disk, in the record format
+# of src/core/nfrec.h. The unit test records on a disk in RAM and reads the
+# files back.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/recorder.c",]; tests = ["${cwd}/test/recorder_test.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["recorder.nfmod",]; },
+]

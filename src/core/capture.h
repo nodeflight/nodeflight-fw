@@ -137,6 +137,18 @@ void capture_set_channel(
     const void *value);
 
 /**
+ * Sets the source of a channel below channel_max to a link, as lk_request(); the buffer has no run before the link
+ * resolves
+ *
+ * @return 0, or -1 for a link that lk_request() rejects
+ */
+int capture_request_channel(
+    capture_buffer_t *buffer,
+    uint8_t channel,
+    lk_type_t type,
+    const char *name);
+
+/**
  * Returns the number of channels set from channel 0 on without a gap
  */
 uint8_t capture_get_channel_count(const capture_buffer_t *buffer);
@@ -152,9 +164,15 @@ void capture_start(
     const capture_config_t *config);
 
 /**
- * Ends a run; the samples in the ring are lost. The reader does not use the run after this call
+ * Ends a run: the ring gets no sample after the return. The reader may read the waiting ones until the next
+ * capture_start() on the buffer. Has no effect on a run that has ended
  */
 void capture_stop(capture_run_t *run);
+
+/**
+ * Returns the number of samples due since the start, dropped ones included; final after capture_stop()
+ */
+uint32_t capture_get_number(const capture_run_t *run);
 
 /**
  * Returns true if at least a batch of samples waits; called by the reader

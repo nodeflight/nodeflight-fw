@@ -756,9 +756,9 @@ The volume returns to the device, and the disk reports no medium again, when:
 
 The device then reads the volume as the host left it. After an eject, the host has written all its data; after an unplug or a suspend, the volume holds what the host had written by then.
 
-`EXPORT` of a volume that the host already has gives `OK` and changes nothing, so a repeated request is safe (section 5.7). The device refuses it while any session has a file of the volume open, so no open file loses its data.
+`EXPORT` of a volume that the host already has gives `OK` and changes nothing, so a repeated request is safe (section 5.7). The device refuses it while any session has a file of the volume open, or a `recorder` module records on the volume, so no open file loses its data.
 
-Errors: `NOT_FOUND` (no such volume, or no USB disk of it), `BUSY` (a file of the volume is open, the configuration is loading), `NO_SESSION`, `INVALID` (a name empty, longer than 59 bytes, or with `/` or 0x00).
+Errors: `NOT_FOUND` (no such volume, or no USB disk of it), `BUSY` (a file of the volume is open or recorded, the configuration is loading), `NO_SESSION`, `INVALID` (a name empty, longer than 59 bytes, or with `/` or 0x00).
 
 Examples: E36, E37.
 

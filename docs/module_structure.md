@@ -470,7 +470,7 @@ be NULL.
 | Macro                                                          | Entry                     | Task name               |
 | -------------------------------------------------------------- | ------------------------- | ----------------------- |
 | `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
-| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
+| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
 | `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
 A schedule runs at priority `SYS_ALLOCATION_SC_PRIORITY_BASE` (8) plus its
@@ -726,9 +726,13 @@ schedule from outside the configuration. The caller owns the tap, and adds,
 removes and moves it to another schedule at run time without an allocation.
 The schedule task walks the taps without a lock, so a tap never blocks, and
 the task that adds or removes one runs below the priority of every schedule:
-it does not run during a walk. `src/core/capture.c` samples values
+it does not run during a walk. A client of the schedule may add and remove taps
+too, as it runs before the walk. `src/core/capture.c` samples values
 into a ring from a tap. The module `monitor` (`src/module/nfcp/nfcp_monitor.c`)
-sends the samples over NFCP, from a task at the priority of `nfcp`.
+sends the samples over NFCP, from a task at the priority of `nfcp`. The module
+`recorder` (`src/module/record/recorder.c`) starts and stops its capture in a
+client of the schedule, at the run that sees its `run` link change, and writes
+the samples to a file from a task above `nfcp`.
 
 `sc_task()` reads `systime_get_runtime()` (32-bit, microseconds on every
 target) before the clients and after the taps of a run. Each `sc_t` holds `runs`

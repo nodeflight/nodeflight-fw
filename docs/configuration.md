@@ -185,8 +185,19 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
-| `Buffer <n>, min <m>`    | `monitor`: buffer smaller than 32 samples of all channels, `<m>` bytes         |
+| `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
 | `Monitors >255`          | `monitor`: 255 monitors defined before                                         |
+| `No recorder name`       | `recorder`: `-` as instance name                                               |
+| `Dup recorder <name>`    | `recorder`: recorder `<name>` defined before                                   |
+| `Read-only disk <name>`  | `recorder`: disk `<name>` cannot be written, such as `int`                     |
+| `Sch name >64B`          | `recorder`: schedule name longer than 64 bytes                                 |
+| `Channels <n>, 1<=x<=255` | `recorder`: number of channels out of range                                   |
+| `Decimation <n>, min 1`  | `recorder`: decimation below 1                                                 |
+| `Unknown recorder <name>` | `rec_f`, `rec_b`, `rec_i`: no `recorder` line `<name>` before                 |
+| `Recorder <name> started` | `rec_f`, `rec_b`, `rec_i`: the recorder belongs to an earlier stage           |
+| `Channel name >64B`      | `rec_f`, `rec_b`, `rec_i`: link name longer than 64 bytes                      |
+| `Channels ><n>`          | `rec_f`, `rec_b`, `rec_i`: the recorder has its `<n>` channels                 |
+| `Dup channel <name>`     | `rec_f`, `rec_b`, `rec_i`: the recorder has the channel `<name>`               |
 | `Freq <n>, 1<=x<=1000000` | `sch_sim`: frequency out of range                                             |
 | `Bad channel name`       | `sim_in`, `sim_out`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)  |
 | `Dup input <name>`       | `sim_in`: input `<name>` defined before                                        |
@@ -269,7 +280,7 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 
 ## Schedule timing
 
-Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors that stream it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
@@ -307,6 +318,99 @@ Each line takes its memory from the heap at load, for good:
 A sample of n values takes 8 + 4 × n bytes of the buffer. The buffer holds the samples while the link is busy: 8192 bytes hold 340 samples of 4 values, 42 ms at 8 kHz. A sample that finds the buffer full is dropped, and the host sees the gap. The smallest buffer is 32 samples of all channels, 32 × (8 + 4 × `<channels>`) bytes: 384 for 1 channel, 768 for 4, 2304 for 16 and 3968 for 29.
 
 A monitor that does not stream takes no execution time. A streaming one adds its sampling to each run of its schedule, and sends at a priority below every schedule.
+
+## Recorders
+
+A `recorder` line records samples of a schedule in files on a disk, without a host. The lines `rec_f`, `rec_b` and `rec_i` after it, in the same stage, add its channels: a `float`, a `bool` and an `int`, each a module output or a `var` parameter.
+
+```
+mod rec recorder fast ext 4 49152 1 @rec_run
+mod - rec_f rec gyro.gyro_x
+mod - rec_f rec sum.out
+mod - rec_b rec rx.armed
+```
+
+| Argument     | Meaning                                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| `schedule`   | Schedule that is sampled, after its last module                                               |
+| `disk`       | A registered disk that can be written, such as the instance name of an `sdcard` line before    |
+| `channels`   | Most channels, 1 to 255                                                                       |
+| `buffer`     | Size of the ring in bytes, at least 32 samples of all channels                                |
+| `decimation` | Runs of the schedule per sample, from 1                                                       |
+| `run`        | A `bool` link that starts and ends the recordings, or `-`                                     |
+
+A channel has the name of its link, `gyro.gyro_x` or `@gain`, of at most 64 bytes and once per recorder. The recorder needs an instance name. One without channels logs `[recorder error]: No channels <name>` at the start of its stage, and never records.
+
+### Files
+
+Each recording is a file `/<disk>/rec/<number>.nfrec` in the [record format](record_format.md). The number has 5 digits and is one above the highest in the directory, so the order of the numbers is the order of the recordings, and the gap of a removed file stays. The directory is created if missing. After `99999.nfrec`, a start fails until that file is removed. The files have no useful time: the firmware has no clock.
+
+Read a file with NFCP `FILE`, over USB or from the card, and convert it on the host:
+
+```sh
+tools/nfrec.py info 00001.nfrec
+tools/nfrec.py to-csv 00001.nfrec 00001.csv
+```
+
+### Start and end
+
+The recorder reads `run` once per run of the schedule, at the position of its line among the modules: place the line after the module that computes `run`.
+
+- `run` changes to `true`: the sample of this run is the first of a new file.
+- `run` changes to `false`: the sample of the run before is the last one. A `true` of a single run gives a file of one sample.
+- `run` changes back to `true` while the task still writes the end of the last file: the next file starts at the first run after that file is closed. A `true` that begins and ends in this time is lost, as is a change that ends between two runs.
+- Before the end of the load, complete or stopped, `run` counts as `false`: the header holds the final config digest. A `run` that is `true` at the end of the load starts a recording then.
+- `-` records from the end of the load on, for good.
+
+A recorder whose stage did not start gives no file.
+
+At the end of a recording the log shows the file, its samples and the samples that found the ring full:
+
+```
+recorded /ext/rec/00007.nfrec: 80000 samples, 0 dropped
+```
+
+### Memory and buffer size
+
+Each line takes its memory from the heap at load, for good:
+
+| Part                                                | Bytes                                        |
+| --------------------------------------------------- | -------------------------------------------- |
+| Ring                                                | `<buffer>`                                   |
+| `channels`                                          | 12 per channel, and twice the name of each used one |
+| Task with its stack, block for writes, bookkeeping   | About 5500, and 4 per channel above 14       |
+
+The ring holds the samples while the disk is busy: also at the start, while the task searches the directory and creates the file. An SD card can block a write for 250 ms, and an SDXC card for 500 ms. A sample of n channels takes 8 + 4 × n bytes, so the ring needs
+
+    buffer = (8 + 4 × n) × rate / decimation × delay
+
+4 channels at 8 kHz give 24 bytes × 8000 / s = 192 kB/s; a delay of 250 ms needs 48000 bytes. A `decimation` of 4 needs 12000. A sample that finds the ring full is dropped. The file shows the gap in its sample numbers, and the times after it stay correct.
+
+Give the `spi` of the card both DMA streams. With `dma_none`, an interrupt per byte of the card delays every schedule: on the NUCLEO-F722ZE, a schedule at 8 kHz lost 7 % of its runs during a recording, and none with DMA. The lost runs are no gap in the file, as the sample numbers count the runs that took place; the times of the samples show them.
+
+A recorder adds its sampling to each run of its schedule while it records. Its task writes blocks of 2 KiB at a priority below every schedule and above `nfcp`.
+
+### Loss of power and restart
+
+The task completes the file on the disk every 1 s. After a loss of power, an NFCP `MGMT RESET` or any other restart during a recording, the file holds the samples up to the last completion: it misses about the last 1 s, more by the time that the disk was busy. The restart does not close the file. The disk can keep a few blocks that no file uses.
+
+### USB export and other access
+
+A recording holds the disk: NFCP `FILE EXPORT` gets `BUSY` until the file is closed, always with `-`. NFCP `FILE` keeps working on the disk meanwhile. Do not remove, rename or overwrite the file that is being recorded: the firmware does not prevent it, and it damages the file system.
+
+### Errors
+
+An error ends the recording with one line in the log. The recorder releases the disk, and starts again at the next change of `run` to `true`; with `-` it records no more until a restart.
+
+| Message                                            | Meaning                                                                     |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `[recorder error]: Disk exported <disk>`           | The USB host has the disk at the start                                       |
+| `[recorder error]: Disk full <file>`               | No space on the disk. The file keeps the samples that fit                    |
+| `[recorder error]: No number left <directory>`     | `99999.nfrec` exists                                                        |
+| `[recorder error]: Cannot write <file>, FR <n>`    | `<n>` is the FatFs `FRESULT`: 1 for a failed write, 3 for a missing card     |
+| `[recorder error]: No channels <name>`             | The recorder has no `rec_f`, `rec_b` or `rec_i` line                        |
+
+A FAT volume holds files of up to 4 GiB; a recording that reaches it ends with `Disk full`.
 
 ## Log over USB
 

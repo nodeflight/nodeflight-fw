@@ -48,8 +48,13 @@
 #define SYS_ALLOCATION_MD_NFCP "nfcp", 768, 2
 /* The priority of NFCP, below every schedule; its stack holds a frame of 261 bytes */
 #define SYS_ALLOCATION_MD_MONITOR "monitor", 256, 2
-#define SYS_ALLOCATION_MD_SDCARD  "sdcard", 256, 2
-#define SYS_ALLOCATION_MD_FPORT   "fport", 256, 7
+/*
+ * Above NFCP: tasks of one priority do not share time, so the reads of FILE CHECKSUM, one after the other, would keep
+ * the volume from the recorder. Below every schedule. The stack holds an open file of 600 bytes beside FatFs
+ */
+#define SYS_ALLOCATION_MD_RECORDER "recorder", 768, 3
+#define SYS_ALLOCATION_MD_SDCARD   "sdcard", 256, 2
+#define SYS_ALLOCATION_MD_FPORT    "fport", 256, 7
 /* At the top of the schedule band, the priority of schedule offset 7 */
 #define SYS_ALLOCATION_MD_MPU6500 "mpu6500", 256, 15
 

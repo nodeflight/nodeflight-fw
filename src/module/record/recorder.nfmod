@@ -1,0 +1,54 @@
+// Module descriptions of recorder.c, see docs/module_description_format.md
+nodeflight-modules version=1
+
+module recorder {
+    doc "Records samples of a schedule on a disk, one file per recording: `/<disk>/rec/<number>.nfrec`, with the next number after the highest in the directory. Lines of `rec_f`, `rec_b` and `rec_i` name the values. The line holds all memory: the buffer, 12 bytes per channel and about 5.5 KB for its task and a write. The instance needs a name. See docs/configuration.md, section Recorders."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that is sampled, after its last module."
+    }
+    arg disk kind=string {
+        doc "Name of a registered disk, such as ext. It is not exported over USB during a recording."
+    }
+    arg channels kind=const type=int quantity="1" min=1 max=255 {
+        doc "Most values of a sample: the number of `rec_f`, `rec_b` and `rec_i` lines at most."
+    }
+    arg buffer kind=const type=int quantity="1" min=384 {
+        doc "Size of the ring in bytes, a multiple of 4, which holds the samples while the disk is busy. A sample takes 8 + 4 * values bytes: 49152 bytes hold 256 ms of 4 values at 8 kHz. At least 32 samples of `channels` values. A sample that finds the ring full is dropped, a gap in the file."
+    }
+    arg decimation kind=const type=int quantity="1" min=1 default=1 {
+        doc "Runs of the schedule per sample."
+    }
+    arg run kind=link type=bool optional=#true {
+        doc "Read once per run of the schedule, at the position of the line. A change to true starts a recording with the sample of that run, false ends it before the sample. Counts as false until the end of the load. `-` records from the end of the load on."
+    }
+}
+
+module rec_f {
+    doc "Adds a float to the samples of a recorder of the same stage, named as the link. The channels have the order of the lines."
+    arg recorder kind=string {
+        doc "Instance name of a `recorder` line before."
+    }
+    arg value kind=link type=float quantity="x" {
+        doc "Value to record, a module output or a `var` parameter, with a name of at most 64 bytes."
+    }
+}
+
+module rec_b {
+    doc "Adds a bool to the samples of a recorder, as `rec_f`."
+    arg recorder kind=string {
+        doc "Instance name of a `recorder` line before."
+    }
+    arg value kind=link type=bool {
+        doc "Value to record, a module output or a `var` parameter, with a name of at most 64 bytes."
+    }
+}
+
+module rec_i {
+    doc "Adds an int to the samples of a recorder, as `rec_f`."
+    arg recorder kind=string {
+        doc "Instance name of a `recorder` line before."
+    }
+    arg value kind=link type=int quantity="x" {
+        doc "Value to record, a module output or a `var` parameter, with a name of at most 64 bytes."
+    }
+}
