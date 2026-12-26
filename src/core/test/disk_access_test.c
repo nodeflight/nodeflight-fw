@@ -20,7 +20,8 @@
  * Checks the owner of a disk in core/disk_access.c, on the disk `int` of test_disk.h in RAM, volume 0: the target
  * owns it at start; a hold blocks the export; while the host owns it, the diskio functions of FatFs refuse every
  * access and FatFs keeps nothing of the volume; after the reclaim, FatFs mounts the volume again and sees what the
- * host wrote. A disk whose name equals a registered one without regard to case is rejected.
+ * host wrote. A disk whose name equals a registered one without regard to case is rejected, as is one
+ * more than FatFs has volumes.
  */
 
 #include "core/disk_access.h"
@@ -153,14 +154,45 @@ TEST disk_access_test_dup_name(
     PASS();
 }
 
+static uint8_t disk_access_test_full_logs;
+
+static void disk_access_test_full_log(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    if (strstr(message, "Disks >4") != NULL) {
+        disk_access_test_full_logs++;
+    }
+}
+
+/* After disk_access_test_dup_name(), which leaves three disks */
+TEST disk_access_test_full(
+    void)
+{
+    static disk_access_t last = {.name = "last", .status = test_disk_status};
+    static disk_access_t over = {.name = "over", .status = test_disk_status};
+
+    log_register(disk_access_test_full_log, NULL);
+    ASSERT_EQ(0, disk_access_register(&last));
+    ASSERT_EQ(-1, disk_access_register(&over));
+    ASSERT_EQ(&last, disk_access_get_by_index(FF_VOLUMES - 1));
+    ASSERT_EQ(NULL, disk_access_get("over"));
+    rtos_delay(20);
+    ASSERT_EQ(1, disk_access_test_full_logs);
+    PASS();
+}
+
 SUITE(disk_access_suite)
 {
     RUN_TEST(disk_access_test_start);
     RUN_TEST(disk_access_test_hold);
     RUN_TEST(disk_access_test_handover);
     RUN_TEST(disk_access_test_refused);
-    /* Last: its disks stay registered */
+    /* Last: their disks stay registered */
     RUN_TEST(disk_access_test_dup_name);
+    RUN_TEST(disk_access_test_full);
 }
 
 GREATEST_MAIN_DEFS();

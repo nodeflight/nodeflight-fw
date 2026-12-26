@@ -138,6 +138,7 @@ int disk_access_register(
         }
     }
     if (disks_mounted >= FF_VOLUMES) {
+        cf_error("Disks >%d", FF_VOLUMES);
         return -1;
     }
     int disk_id = disks_mounted++;

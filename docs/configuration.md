@@ -170,6 +170,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Sch <name> has source`  | `mod`: schedule `<name>` has a period source from a module before              |
 | `Unknown disk <name>`    | `mod`: no registered disk `<name>`                                             |
 | `Dup disk <name>`        | `usb_msc`: disk `<name>` exported before; `sdcard`: a disk named `<name>`, in any case, registered before |
+| `Disks >4`              | `sdcard`: 4 disks registered before, `int` included                            |
 | `LUNs >2`                | `usb_msc`: 2 disks exported before                                             |
 | `Dup usb_vcp`            | `per`: a `usb_vcp` peripheral created before                                    |
 | `Dup usb_vcp2`           | `per`: a `usb_vcp2` peripheral created before                                   |
