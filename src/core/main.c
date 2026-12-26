@@ -19,6 +19,7 @@
 #include "core/main.h"
 #include "core/config.h"
 
+#include "core/disk_access.h"
 #include "core/disk_file.h"
 #include "core/disk_int.h"
 #include "core/identity.h"
@@ -82,6 +83,7 @@ void main_task(
     param_init();
     sc_init();
 
+    disk_access_init();
     disk_file_init();
     disk_int_init();
 
