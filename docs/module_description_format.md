@@ -1,6 +1,6 @@
 # NodeFlight module description format
 
-Each module C file has a description file beside it: `arithmetic.kdl`
+Each module C file has a description file beside it: `arithmetic.nfmod`
 describes the module types `add_f`, `sub_f`, `mul_f`, `div_f`, `neg_f` and `map_f` of
 `arithmetic.c`. A description gives the module, its arguments and its
 outputs: names, kinds, structural types, quantities, ranges, defaults and
@@ -14,7 +14,7 @@ firmware: the build generates the C declarations of the module types from
 them (see [Generated declarations](#generated-declarations)). The firmware
 contains the names, kinds, structural types and modes; quantities, ranges,
 defaults and documentation stay in the descriptions. The build copies the
-descriptions of the modules a target contains, and `units.kdl`, the
+descriptions of the modules a target contains, and `units.nfunits`, the
 quantities they name, to `out/<target>/modules/` and to `/int/modules/` of
 each deployment of that target. The NFCP capability
 class (`CAP`) reports what the firmware contains; `/int/modules/` is a
@@ -54,7 +54,7 @@ module int_f {
 ```
 
 A file describes the module types that its C file implements: each module
-type needs its init function in the C file. The file name without `.kdl` is a
+type needs its init function in the C file. The file name without `.nfmod` is a
 C identifier, the prefix of the generated C names, and unique across the
 source tree: the copies in `modules/` are flat.
 
@@ -127,7 +127,7 @@ in [Units](module_descriptions.md#1-units) of the module reference.
 
 ### Units file
 
-`src/module/units.kdl` defines the quantities. The build validates every
+`src/module/units.nfunits` defines the quantities. The build validates every
 module description against it and copies it with the descriptions to
 `out/<target>/modules/` and `/int/modules/`.
 
@@ -156,7 +156,7 @@ unit time symbol="s" {
 
 An expression is one or more factors joined by `*` or `/`, without spaces:
 
-- a quantity of `units.kdl`: `time`, `angle/time`;
+- a quantity of `units.nfunits`: `time`, `angle/time`;
 - `1`, for a dimensionless value, as the only factor or the first one:
   `1`, `1/time` (a frequency in Hz);
 - a variable, one lowercase letter: `x`, `x*time`, `x/y`.
@@ -221,7 +221,7 @@ Bare `true`, `false`, `null`, `inf` and `nan` are errors, as in KDL v2.
 ## Generated declarations
 
 The language `moddesc` (`builddef/lib/moddesc/`) generates, for each
-description `<file>.kdl` of a target, two files in the object directory of
+description `<file>.nfmod` of a target, two files in the object directory of
 the target, at the path of `<file>.c` below it
 (`build/<target>/nodeflight/src/module/math/arithmetic_md.c`):
 
@@ -232,11 +232,11 @@ the target, at the path of `<file>.c` below it
   the declaration of its init function, and the index of each argument in
   `args[]`.
 
-| Name           | Module named as its file (`sch_decim` in `sch_decim.kdl`) | Other module (`add_f` in `arithmetic.kdl`) |
-| -------------- | ------------------------------- | ------------------------------- |
-| Declaration    | `sch_decim_md_sch_decim`        | `arithmetic_md_add_f`           |
-| Init function  | `sch_decim_init`                | `arithmetic_add_f_init`         |
-| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`     | `ARITHMETIC_ADD_F_ARG_IN_1`     |
+| Name           | Module named as its file (`sch_decim` in `sch_decim.nfmod`) | Other module (`add_f` in `arithmetic.nfmod`) |
+| -------------- | ----------------------------------------------------------- | -------------------------------------------- |
+| Declaration    | `sch_decim_md_sch_decim`                                    | `arithmetic_md_add_f`                        |
+| Init function  | `sch_decim_init`                                            | `arithmetic_add_f_init`                      |
+| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_IN_1`                  |
 
 The init function is declared with the type `md_init_t` of
 `src/core/module.h`. `<file>.c` defines it, not `static`, and includes
@@ -261,8 +261,8 @@ The generator validates each description before it writes anything, and
 fails the build with messages of the form
 
 ```
-[moddesc error]: src/module/math/arithmetic.kdl:12: Invalid type integer, expected one of float, bool, int
-[moddesc error]: src/module/math/calculus.kdl:4: Duplicate module add_f, also src/module/math/arithmetic.kdl
+[moddesc error]: src/module/math/arithmetic.nfmod:12: Invalid type integer, expected one of float, bool, int
+[moddesc error]: src/module/math/calculus.nfmod:4: Duplicate module add_f, also src/module/math/arithmetic.nfmod
 ```
 
 A module type without its init function in the C file fails the link; an
@@ -270,7 +270,7 @@ init function whose signature differs from `md_init_t` fails the compile of
 its C file.
 
 Every generated file is an output of a build of ninja, with the description,
-`units.kdl` and the generator (`moddesc.py`, `kdl.py`) as inputs. The
+`units.nfunits` and the generator (`moddesc.py`, `kdl.py`) as inputs. The
 generator writes a file only when its content changes, and its rules have
 `restat`: a change of a description recompiles only what includes the
 changed header, and a change of documentation, quantities, units or ranges
@@ -289,7 +289,7 @@ Each module registers its descriptions in its `.pbb`, merged with its
 ```
 lib.merge [
     lib.lang.c.mod { src = ["${cwd}/arithmetic.c", "${cwd}/calculus.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.kdl", "calculus.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod", "calculus.nfmod",]; },
 ]
 ```
 
@@ -300,7 +300,7 @@ generated headers are included relative to `src/`.
 
 `builddef/lib/moddesc/moddoc.py` generates `out/docs/module_descriptions.md`
 from `docs/module_descriptions.md`: it replaces the marker line
-`<!-- moddoc: units -->` by the table of the quantities of `units.kdl`, and
+`<!-- moddoc: units -->` by the table of the quantities of `units.nfunits`, and
 `<!-- moddoc: modules -->` by a quick reference and a section per module
 type. The module types are those of the descriptions of every target, the
 union of `moddesc.src` over the targets. Each marker is in the file once.
@@ -334,7 +334,7 @@ target `test` is sorted by name.
 
 ## Adding a module
 
-1. Write the description `<file>.kdl` and the C file `<file>.c` beside it.
+1. Write the description `<file>.nfmod` and the C file `<file>.c` beside it.
    The C file includes `<file>_md.h` and defines the init function of each
    module type, named as in [Generated declarations](#generated-declarations).
    It indexes `args[]` with the generated constants.

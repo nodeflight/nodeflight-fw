@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for board_check.py: the parsing of board.kdl and boot.nfll and the
+Tests for board_check.py: the parsing of board.nfboard and boot.nfll and the
 comparison, on temporary deployments.
 
 Run with:
@@ -148,7 +148,7 @@ class CheckTest(unittest.TestCase):
 
 class ParseBoardTest(unittest.TestCase):
     def parse(self, text):
-        return bc.parse_board("board.kdl", textwrap.dedent(text))
+        return bc.parse_board("board.nfboard", textwrap.dedent(text))
 
     def assert_error(self, expected, text):
         with self.assertRaises(bc.BoardError) as ctx:

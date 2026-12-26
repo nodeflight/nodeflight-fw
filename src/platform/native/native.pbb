@@ -12,8 +12,8 @@ lib.merge [
         src = ["${cwd}/host_pins.c", "${cwd}/host_stdio.c", "${cwd}/platform.c", "${cwd}/systime.c",];
         inc = ["${cwd}",];
     }),
-    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.kdl", "host_stdio.kdl",]; }),
-    (lib.lang.hwdesc.mod { src = "${cwd}/native.kdl"; chip = "native"; }),
+    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.nfperiph", "host_stdio.nfperiph",]; }),
+    (lib.lang.hwdesc.mod { src = "${cwd}/native.nfchip"; chip = "native"; }),
     (lib.lang.c.config {
         cflags = ["-pthread",];
         ldflags = ["-Wl,-T,${cwd}/native.ld", "-pthread", "-lm",];

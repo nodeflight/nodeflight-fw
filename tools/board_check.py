@@ -19,7 +19,7 @@
 
     python3 -I tools/board_check.py [--stamp <file>] <deployment dir>
 
-Parses `<dir>/board.kdl` (docs/board_metadata.md) and compares it with the
+Parses `<dir>/board.nfboard` (docs/board_metadata.md) and compares it with the
 target in `<dir>/<name>.pbb` and with the `boot.nfll` of the deployment, in
 both directions: each line of the metadata needs its counterpart in the
 configuration, and each NFCP port, log port, SD card, USB disk and chained
@@ -44,7 +44,7 @@ from kdl import KdlError, parse_kdl  # noqa: E402
 
 FORMAT = "nodeflight-board"
 VERSION = 1
-BOARD_FILE = "board.kdl"
+BOARD_FILE = "board.nfboard"
 BOOT_FILE = "boot.nfll"
 INT_DISK = "int"
 DISK_KINDS = ("int", "sdcard")
@@ -61,7 +61,7 @@ class BoardError(Exception):
 
 @dataclass
 class Board:
-    """The content of board.kdl."""
+    """The content of board.nfboard."""
 
     name: str = ""
     vendor: str = ""
@@ -75,7 +75,7 @@ class Board:
 
 @dataclass
 class Boot:
-    """The lines of boot.nfll that board.kdl describes."""
+    """The lines of boot.nfll that board.nfboard describes."""
 
     nfcp: List[str] = field(default_factory=list)
     log: List[str] = field(default_factory=list)
@@ -93,7 +93,7 @@ def _string_arg(node, errors: List[str]) -> str:
 
 
 def parse_board(path: str, text: str) -> Board:
-    """Parses the text of a board.kdl; raises BoardError for the first violation of the format."""
+    """Parses the text of a board.nfboard; raises BoardError for the first violation of the format."""
     try:
         nodes = parse_kdl(path, text)
     except KdlError as e:
@@ -230,7 +230,7 @@ def check(directory: str) -> List[str]:
 
 
 def main(argv: List[str]) -> int:
-    parser = argparse.ArgumentParser(description="Checks board.kdl of a deployment against its boot.nfll")
+    parser = argparse.ArgumentParser(description="Checks board.nfboard of a deployment against its boot.nfll")
     parser.add_argument("directory", help="deployment directory")
     parser.add_argument("--stamp", help="file to write when the check passes")
     args = parser.parse_args(argv)

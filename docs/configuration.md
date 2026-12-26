@@ -31,7 +31,7 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 | `begin <name> <major>.<minor>`            | Opens a block, see [Blocks](#blocks)                                                                                             |
 | `end <name>`                              | Closes the open block `<name>` and starts it                                                                                     |
 | `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
-| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.kdl`). `-` as `<name>` gives an unnamed instance |
+| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.nfmod`). `-` as `<name>` gives an unnamed instance |
 | `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
 | `var <name> <type> <value> [<min> <max>]` | Defines a parameter, see [Parameters](#parameters)                                                                               |
 | `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
@@ -95,7 +95,7 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 | `usb_vcp`       | `usb_vcp`, `usb_vcp2`                               | none                                      |
 | `host_stdio`    | `host_stdio` (native only)                          | none                                      |
 
-The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.kdl`, see [Hardware descriptions](hardware_descriptions.md)).
+The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
 
 The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line.
 
@@ -201,7 +201,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 
 ## Links
 
-A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (an `output` node of its description `<file>.kdl`). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
+A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (an `output` node of its description `<file>.nfmod`). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
 
 ```
 sch fast 0
@@ -361,7 +361,7 @@ per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
 end defaults
 ```
 
-### `/int/board.kdl`
+### `/int/board.nfboard`
 Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfll` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfll` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
 
 ### `/ext/nf/main.nfll`

@@ -5,5 +5,5 @@ lib.merge [
     lib.lang.c.mod { src = ["${cwd}/sch_decim.c", "${cwd}/sch_timer.c",];
         tests = ["${cwd}/test/sch_test.c",];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["sch_decim.kdl", "sch_timer.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sch_decim.nfmod", "sch_timer.nfmod",]; },
 ]

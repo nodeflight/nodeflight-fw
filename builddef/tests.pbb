@@ -22,7 +22,7 @@ in
     pytest {
         tests = ["${bl}/moddesc/moddesc_tests.py"];
         pythonpath = "${bl}/moddesc";
-        deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py", "${repo}/src/module/units.kdl"];
+        deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py", "${repo}/src/module/units.nfunits"];
     },
     pytest {
         tests = ["${bl}/moddesc/moddoc_tests.py"];

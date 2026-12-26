@@ -1,5 +1,5 @@
 |{ cwd, ... }|
-# The NUCLEO-F746ZG test bed for the host tools. board.kdl is checked against
+# The NUCLEO-F746ZG test bed for the host tools. board.nfboard is checked against
 # boot.nfll by the build.
 {
     target = "stm32f746xg";
@@ -7,6 +7,6 @@
     files = [
         "${cwd}/boot.nfll",
         "${cwd}/defaults.nfll",
-        "${cwd}/board.kdl",
+        "${cwd}/board.nfboard",
     ];
 }

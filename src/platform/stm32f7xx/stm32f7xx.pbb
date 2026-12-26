@@ -7,5 +7,5 @@ lib.merge [
         src = ["${cwd}/platform.c", "${cwd}/systime.c",];
         inc = ["${cwd}",];
     }),
-    (lib.lang.hwdesc.mod { src = "${cwd}/stm32f7xx.kdl"; }),
+    (lib.lang.hwdesc.mod { src = "${cwd}/stm32f7xx.nfchip"; }),
 ]

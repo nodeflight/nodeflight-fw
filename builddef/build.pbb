@@ -81,14 +81,14 @@
                     outdir = pb.lock (repo / "out" / name);
                 },
             ]);
-            # The stamp of the check of board.kdl against boot.nfll and the
+            # The stamp of the check of board.nfboard against boot.nfll and the
             # target, for a deployment with a board file
             checks = switch board {
                 false => [];
                 true => [
                     board_check {
                         dir = dir;
-                        input = dir / "board.kdl";
+                        input = dir / "board.nfboard";
                         output = pb.lock (repo / "out" / name) / "board.stamp";
                         deps = [dir / "boot.nfll", dir / "${name}.pbb",];
                     },

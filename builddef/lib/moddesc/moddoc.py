@@ -17,7 +17,7 @@
 
 """Generates the documentation set of out/docs/, with the module reference built from the module descriptions.
 
-    moddoc.py docs --units <units.kdl> --root <repo> --src <docs> --dir <out/docs>
+    moddoc.py docs --units <units.nfunits> --root <repo> --src <docs> --dir <out/docs>
         --reference <name> --files <name>... --kdl <kdl>...
 
 `--files` names the files of `--src`, relative to it; `docs` copies each to
@@ -337,7 +337,7 @@ def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generates the documentation set with the module reference")
     commands = parser.add_subparsers(dest="command", required=True)
     docs = commands.add_parser("docs", help="the documentation set")
-    docs.add_argument("--units", required=True, help="the quantities, units.kdl")
+    docs.add_argument("--units", required=True, help="the quantities, units.nfunits")
     docs.add_argument("--root", required=True, help="the repository")
     docs.add_argument("--src", required=True, help="the directory of the documentation")
     docs.add_argument("--dir", required=True, help="output directory")

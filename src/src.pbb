@@ -3,8 +3,8 @@
 # what it builds for the target from self.config.arch and
 # self.config.variant, so this module is the same for every target.
 # Headers are included relative to src/, also those that structpack
-# generates from the .toml files and moddesc from the .kdl files beside the
-# sources.
+# generates from the .toml files and moddesc from the .nfmod and .nfperiph files
+# beside the sources.
 lib.merge [
     (include "${cwd}/core/core.pbb" { lib; }),
     (include "${cwd}/integration/integration.pbb" { lib; }),

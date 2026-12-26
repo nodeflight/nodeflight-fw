@@ -2,5 +2,5 @@
 # Sensors: the MPU-6500 motion sensor.
 lib.merge [
     lib.lang.c.mod { src = ["${cwd}/motion_mpu6500.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["motion_mpu6500.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["motion_mpu6500.nfmod",]; },
 ]

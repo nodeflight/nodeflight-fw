@@ -21,22 +21,22 @@ The formats, the generated files and the checks are specified in
 docs/module_description_format.md and docs/peripheral_descriptions.md. The
 KDL files are parsed by ../kdl.py.
 
-    moddesc.py generate --units <units.kdl> --c <file>_md.c --h <file>_md.h <file>.kdl
-    moddesc.py peripheral --c <file>_md.c --h <file>_md.h --inc <dir>... <file>.kdl
-    moddesc.py index --units <units.kdl> --c module_index.c --h module_index.h
+    moddesc.py generate --units <units.nfunits> --c <file>_md.c --h <file>_md.h <file>.nfmod
+    moddesc.py peripheral --c <file>_md.c --h <file>_md.h --inc <dir>... <file>.nfperiph
+    moddesc.py index --units <units.nfunits> --c module_index.c --h module_index.h
         --kdl <kdl>... --headers <_md.h>...
     moddesc.py install --dir <dir> <kdl>...
     moddesc.py stamp <file>
 
 `--units` gives the quantities that the quantity expressions of the module
-descriptions name, src/module/units.kdl. `generate` validates one module
+descriptions name, src/module/units.nfunits. `generate` validates one module
 description and writes its declarations.
 `peripheral` does the same for a peripheral type description; `--inc` gives
 the directories that headers are included relative to, one of which holds
-`<file>.kdl`. `index` validates the module descriptions of a target and
+`<file>.nfperiph`. `index` validates the module descriptions of a target and
 writes the table of their modules, sorted by name; `--headers` gives the
 `_md.h` of each `--kdl`, in the same order. `install` copies the module
-descriptions and units.kdl to `<dir>`, and removes other files there. `stamp` creates an
+descriptions and units.nfunits to `<dir>`, and removes other files there. `stamp` creates an
 empty file if it is missing.
 
 Every command writes a file only when its content changes, so that ninja,
@@ -118,7 +118,7 @@ class Module:
 
 @dataclass
 class Unit:
-    """A quantity of units.kdl: its name in quantity expressions, the symbol of its unit, and its doc."""
+    """A quantity of units.nfunits: its name in quantity expressions, the symbol of its unit, and its doc."""
 
     name: str
     symbol: str
@@ -468,7 +468,7 @@ def _read(path: str) -> str:
 
 
 def parse_units(path: str, text: str) -> List[Unit]:
-    """Parses and validates the quantity file units.kdl; returns its units, in file order."""
+    """Parses and validates the quantity file units.nfunits; returns its units, in file order."""
     return _Validator(path).units_document(_parse(path, text))
 
 
@@ -521,7 +521,7 @@ def c_subtype(kind: str, type_name: str) -> str:
 
 
 def file_stem(path: str) -> str:
-    """Returns the file name without .kdl, the prefix of its C names."""
+    """Returns the file name without its suffix, the prefix of its C names."""
     stem = os.path.splitext(os.path.basename(path))[0]
     if not C_IDENT_RE.match(stem):
         raise ModdescError(path, f"Invalid file name {stem}, expected C identifier")
@@ -530,7 +530,7 @@ def file_stem(path: str) -> str:
 
 @dataclass
 class CNames:
-    """The C names of a module, or of a peripheral type, of the description file `stem`.kdl."""
+    """The C names of a module, or of a peripheral type, of the description file named `stem`."""
 
     stem: str
     module: str
@@ -772,7 +772,7 @@ def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generates module and peripheral type declarations from their descriptions")
     commands = parser.add_subparsers(dest="command", required=True)
     gen = commands.add_parser("generate", help="declarations of one description")
-    gen.add_argument("--units", required=True, help="the quantities, units.kdl")
+    gen.add_argument("--units", required=True, help="the quantities, units.nfunits")
     gen.add_argument("--c", required=True, help="output, the C file")
     gen.add_argument("--h", required=True, help="output, the header")
     gen.add_argument("kdl", help="the description")
@@ -784,7 +784,7 @@ def arguments() -> argparse.ArgumentParser:
     per.add_argument("kdl", help="the description")
     per.set_defaults(run=cmd_peripheral)
     index = commands.add_parser("index", help="table of the modules of a target")
-    index.add_argument("--units", required=True, help="the quantities, units.kdl")
+    index.add_argument("--units", required=True, help="the quantities, units.nfunits")
     index.add_argument("--c", required=True, help="output, the C file")
     index.add_argument("--h", required=True, help="output, the header")
     index.add_argument("--kdl", nargs="*", default=[], help="the descriptions of the target")

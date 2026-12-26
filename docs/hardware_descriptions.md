@@ -1,7 +1,7 @@
 # NodeFlight hardware descriptions
 
-Each family of chips has one hardware description: `stm32f7xx.kdl` describes
-the STM32F7 chips, `native.kdl` the host of the native target. A description
+Each family of chips has one hardware description: `stm32f7xx.nfchip` describes
+the STM32F7 chips, `native.nfchip` the host of the native target. A description
 gives the resources of the family (pins, DMA streams), every peripheral
 instance of every chip of the family with the resources each of its
 arguments accepts, and one node per chip that lists what the chip has and,
@@ -17,9 +17,9 @@ in [Module description format](module_description_format.md).
 
 | Family      | Description                              | Chips                      |
 | ----------- | ---------------------------------------- | -------------------------- |
-| `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.kdl`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
-| `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.kdl`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
-| `native`    | `src/platform/native/native.kdl`         | `native` (targets `native` and `test`) |
+| `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.nfchip`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
+| `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.nfchip`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
+| `native`    | `src/platform/native/native.nfchip`         | `native` (targets `native` and `test`) |
 
 The STM32F7 description covers the lines F72x (`stm32f722xe`), F74x
 (`stm32f745xg`, `stm32f746xg`) and F76x (`stm32f765xi`). An instance that
@@ -187,7 +187,7 @@ Children of `chip`:
 - `pin_none` and `dma_none` mean "no resource" to the drivers. Any number of
   slots take them (`RS_COUNT_INF`); every other resource is taken once.
 - `pin` and `dma` are each at most once, before the instances. A family
-  without them has no resources. `native.kdl` has the pins `pin_a00` .. `pin_a15`, which only the unit tests claim.
+  without them has no resources. `native.nfchip` has the pins `pin_a00` .. `pin_a15`, which only the unit tests claim.
 
 ### Instances
 
@@ -276,10 +276,10 @@ chip stm32f722xe family=stm32f7xx {
 
 - `memory=flash`: from the flash of the chip. Each chip node has one `flash`
   node and `ram` nodes, from which the build generates `memory.ld`, the
-  `MEMORY` block of the link. `stm32f7xx.kdl`.
+  `MEMORY` block of the link. `stm32f7xx.nfchip`.
 - `memory=host`: as a process of the build machine, placed by the default
   linker script of the host. The chip nodes have no `flash` or `ram` nodes.
-  `native.kdl`.
+  `native.nfchip`.
 
 ```kdl
 chip stm32f746xg family=stm32f7xx {
@@ -469,8 +469,8 @@ the same value, so the drivers have one layout in the family. A type without
 integer or below `first` fails:
 
 ```
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:26: Missing unit of uart1, expected integer >= 0 as storage argument 2
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:44: Invalid unit 'ID' of uart1, expected integer >= 0 as storage argument 2
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:26: Missing unit of uart1, expected integer >= 0 as storage argument 2
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:44: Invalid unit 'ID' of uart1, expected integer >= 0 as storage argument 2
 ```
 
 `src/core/peripheral.c` and `src/core/resource.c` read the tables. The NFCP
@@ -498,12 +498,12 @@ The generator checks the whole file, every chip, before it writes anything,
 and fails the build with messages of the form
 
 ```
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:20: Invalid resource dma_1_0 for pin_tx, expected kind pin
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:21: Unknown resource pin_j06 of uart1 on chip stm32f722xe
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:505: Unknown instance uart9 of uart in family stm32f7xx
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:541: Missing variant of uart5, expected uart5=<one of a, b>
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:525: Invalid sectors, total 384K, expected size 512K
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.kdl:556: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:20: Invalid resource dma_1_0 for pin_tx, expected kind pin
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:21: Unknown resource pin_j06 of uart1 on chip stm32f722xe
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:505: Unknown instance uart9 of uart in family stm32f7xx
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:541: Missing variant of uart5, expected uart5=<one of a, b>
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:525: Invalid sectors, total 384K, expected size 512K
+[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:556: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000
 ```
 
 Checked: the format and version; each kind once, before the instances;
@@ -547,7 +547,7 @@ description of the family is that of the target:
 ```
 lib.merge [
     (lib.lang.c.mod { src = ["${cwd}/platform.c", "${cwd}/systime.c",]; ... }),
-    (lib.lang.hwdesc.mod { src = "${cwd}/stm32f7xx.kdl"; }),
+    (lib.lang.hwdesc.mod { src = "${cwd}/stm32f7xx.nfchip"; }),
 ]
 ```
 
@@ -607,10 +607,10 @@ reference manuals, stay the reference; a difference is resolved from those
 documents, not by copying the data.
 
 ```
-python3 -I tools/hwdesc_check.py [--data <dir>] [--chip <name>]... [<family.kdl>...]
+python3 -I tools/hwdesc_check.py [--data <dir>] [--chip <name>]... [<family.nfchip>...]
 ```
 
-- Without arguments it checks every chip of `src/platform/stm32*/*.kdl`.
+- Without arguments it checks every chip of `src/platform/stm32*/*.nfchip`.
   `--chip` limits the check to the named chips.
 - Without `--data` it makes a shallow, sparse checkout of the data into
   `~/.cache/nodeflight/stm32-data-generated`, with only the part files of the
@@ -721,7 +721,7 @@ The check of the `stm32f746xg` node before its fixes (commit ee06921), abridged:
 
 ```
 data stm32-data-generated 51b3a9b (/home/user/.cache/nodeflight/stm32-data-generated)
-chip stm32f746xg (src/platform/stm32f7xx/stm32f7xx.kdl): STM32F746BG STM32F746IG STM32F746NG STM32F746VG STM32F746ZG
+chip stm32f746xg (src/platform/stm32f7xx/stm32f7xx.nfchip): STM32F746BG STM32F746IG STM32F746NG STM32F746VG STM32F746ZG
   ports
     ~ port k: pins 00-07 only
   gpio

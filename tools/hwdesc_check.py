@@ -17,7 +17,7 @@
 
 """Compares the hardware descriptions of the STM32 families with embassy's stm32-data.
 
-    python3 -I tools/hwdesc_check.py [--data <dir>] [--chip <name>]... [<family.kdl>...]
+    python3 -I tools/hwdesc_check.py [--data <dir>] [--chip <name>]... [<family.nfchip>...]
 
 The data is the generated chip data of https://github.com/embassy-rs/stm32-data-generated,
 `data/chips/<part>.json`. Without `--data`, a shallow, sparse checkout of the
@@ -55,8 +55,8 @@ DATA_URL = "https://github.com/embassy-rs/stm32-data-generated.git"
 DATA_BRANCH = "main"
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "nodeflight", "stm32-data-generated")
 CHIPS_DIR = os.path.join("data", "chips")
-DEFAULT_FAMILIES = os.path.join(REPO, "src", "platform", "stm32*", "*.kdl")
-PERIPHERAL_TYPES = os.path.join(REPO, "src", "**", "*.kdl")
+DEFAULT_FAMILIES = os.path.join(REPO, "src", "platform", "stm32*", "*.nfchip")
+PERIPHERAL_TYPES = os.path.join(REPO, "src", "**", "*.nfperiph")
 
 EXIT_CLEAN = 0
 EXIT_DIFFERENT = 1
@@ -839,8 +839,8 @@ def arguments() -> argparse.ArgumentParser:
                     "Exit status 0 without differences, 1 with differences, 2 on errors.",
         epilog="Markers: '-' in the description, not in the data; '+' in the data, not in the description; "
                "'~' information. See docs/hardware_descriptions.md.")
-    parser.add_argument("families", nargs="*", metavar="family.kdl",
-                        help="family descriptions (default: src/platform/stm32*/*.kdl)")
+    parser.add_argument("families", nargs="*", metavar="family.nfchip",
+                        help="family descriptions (default: src/platform/stm32*/*.nfchip)")
     parser.add_argument("--data", metavar="dir",
                         help="a checkout of stm32-data-generated (default: a sparse checkout in "
                              "~/.cache/nodeflight/stm32-data-generated, fetched on each run)")

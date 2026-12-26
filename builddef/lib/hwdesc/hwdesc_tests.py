@@ -60,7 +60,7 @@ TYPES_KDL = {
 def types() -> dict:
     out = {}
     for stem, text in TYPES_KDL.items():
-        pps = moddesc.parse_peripherals(f"{stem}.kdl", "nodeflight-peripherals version=1\n" + textwrap.dedent(text))
+        pps = moddesc.parse_peripherals(f"{stem}.nfperiph", "nodeflight-peripherals version=1\n" + textwrap.dedent(text))
         out[stem] = hwdesc.PpType(pps[0], stem, f"drv/{stem}.h")
     return out
 
@@ -145,7 +145,7 @@ chip cy family=fam {
 
 
 def hardware(text: str, chip: str) -> hwdesc.Hardware:
-    return hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), chip, types())
+    return hwdesc.parse_hardware("t.nfchip", textwrap.dedent(text), chip, types())
 
 
 def tags(hw: hwdesc.Hardware) -> list:
@@ -225,7 +225,7 @@ class Valid(unittest.TestCase):
         nums = {r.name: r.num for r in hw.resources}
         self.assertEqual((nums["pin_0_00"], nums["pin_0_31"], nums["pin_1_00"], nums["pin_1_15"]), (0, 31, 32, 47))
         self.assertEqual(len(hw.resources), 32 + 16 + 1)
-        source, header = hwdesc.generate_resource_index("t.kdl", hw)
+        source, header = hwdesc.generate_resource_index("t.nfchip", hw)
         self.assertIn("static const rs_unit_decl_t resource_index_pin_units[] = {\n"
                       "    { .num_base = 0, .members = 32, .index = 0, .name = '0' },\n"
                       "    { .num_base = 32, .members = 16, .index = 1, .name = '1' },\n};\n", source)
@@ -238,7 +238,7 @@ class Valid(unittest.TestCase):
         hw = hardware(text, "qfn48")
         self.assertEqual([(r.name, r.num) for r in hw.resources][::16], [("pin_1_00", 32), ("pin_none", hwdesc.NUM_NONE)])
         self.assertEqual(len(tags(hw)), 16)
-        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        source, _ = hwdesc.generate_resource_index("t.nfchip", hw)
         self.assertIn("    { .num_base = 32, .members = 16, .index = 1, .name = '1' },\n};\n", source)
 
     def test_single_unit(self):
@@ -261,7 +261,7 @@ class Valid(unittest.TestCase):
         self.assertEqual((nums["pin_00"], nums["pin_29"]), (0, 29))
         self.assertEqual([r.name for r in hw.resources][-1], "pin_none")
         self.assertEqual(len(nums), 31)
-        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        source, _ = hwdesc.generate_resource_index("t.nfchip", hw)
         self.assertIn("    { .num_base = 0, .members = 30, .index = 0, .name = 0 },\n};\n", source)
         self.assertIn('    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, '
                       ".unit_count = 1, .units = resource_index_pin_units, .bit_base = 0 },\n", source)
@@ -347,7 +347,7 @@ class Rejected(unittest.TestCase):
                 with self.assertRaises(hwdesc.HwdescError) as ctx:
                     hardware(text, "big")
                 self.assertIn(message, str(ctx.exception))
-                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.kdl:"))
+                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.nfchip:"))
 
     def test_family(self):
         doc = FAMILY + CHIPS
@@ -442,9 +442,9 @@ class Rejected(unittest.TestCase):
         # units out of the order of their names
         self.check([
             (FAMILY.replace('units "1" "2" members=4', 'units "1" "2" members=12') + CHIPS,
-             "t.kdl:26: Invalid resource order of chip small: dma_1_2 (2) at 2, expected dma_1_10 (10)"),
+             "t.nfchip:26: Invalid resource order of chip small: dma_1_2 (2) at 2, expected dma_1_10 (10)"),
             (FAMILY.replace('units "a" "b" "c" members=16', 'units "a" "c" "b" members=16') + CHIPS,
-             "t.kdl:32: Invalid resource order of chip big: pin_c00 (16) at 25, expected pin_b00 (32)"),
+             "t.nfchip:32: Invalid resource order of chip big: pin_c00 (16) at 25, expected pin_b00 (32)"),
         ])
 
     def test_claim_bits(self):
@@ -485,15 +485,15 @@ class Units(unittest.TestCase):
         # The highest unit in the family, variants and instances of other chips included: uart4 is unit 3
         for chip in ("cx", "cy"):
             with self.subTest(chip=chip):
-                hw = hwdesc.parse_hardware("t.kdl", textwrap.dedent(VARIANTS), chip, numbered_types())
+                hw = hwdesc.parse_hardware("t.nfchip", textwrap.dedent(VARIANTS), chip, numbered_types())
                 self.assertEqual(hw.units, {"uart": 4})
-                _, header = hwdesc.generate_peripheral_index("t.kdl", hw, numbered_types())
+                _, header = hwdesc.generate_peripheral_index("t.nfchip", hw, numbered_types())
                 self.assertIn("\n#define PERIPHERAL_INDEX_UART_UNITS 4\n", header)
 
     def test_unnumbered(self):
         hw = hardware(FAMILY + CHIPS, "big")
         self.assertEqual(hw.units, {})
-        _, header = hwdesc.generate_peripheral_index("t.kdl", hw, types())
+        _, header = hwdesc.generate_peripheral_index("t.nfchip", hw, types())
         self.assertNotIn("UNITS", header)
 
     def test_no_instances(self):
@@ -506,26 +506,26 @@ class Units(unittest.TestCase):
                 with usb_vcp usb_vcp
             }
         """
-        hw = hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), "c", numbered_types())
+        hw = hwdesc.parse_hardware("t.nfchip", textwrap.dedent(text), "c", numbered_types())
         self.assertEqual(hw.units, {"uart": 0})
 
     def test_invalid_unit(self):
         cases = [
             (VARIANTS.replace("uart uart1 USART1 0 {", "uart uart1 USART1 {"),
-             "t.kdl:20: Missing unit of uart1, expected integer >= 0 as storage argument 2"),
+             "t.nfchip:20: Missing unit of uart1, expected integer >= 0 as storage argument 2"),
             (VARIANTS.replace("uart uart4 UART4 3 variant=y {", "uart uart4 UART4 UNIT variant=y {"),
-             "t.kdl:15: Invalid unit 'UNIT' of uart4, expected integer >= 0 as storage argument 2"),
+             "t.nfchip:15: Invalid unit 'UNIT' of uart4, expected integer >= 0 as storage argument 2"),
         ]
         for text, message in cases:
             with self.subTest(message=message):
                 with self.assertRaises(hwdesc.HwdescError) as ctx:
-                    hwdesc.parse_hardware("t.kdl", textwrap.dedent(text), "cx", numbered_types())
+                    hwdesc.parse_hardware("t.nfchip", textwrap.dedent(text), "cx", numbered_types())
                 self.assertIn(message, str(ctx.exception))
 
 
 class Generate(unittest.TestCase):
     def test_peripheral_index(self):
-        source, header = hwdesc.generate_peripheral_index("t.kdl, chip big", hardware(FAMILY + CHIPS, "big"), types())
+        source, header = hwdesc.generate_peripheral_index("t.nfchip, chip big", hardware(FAMILY + CHIPS, "big"), types())
         self.assertIn('#include "drv/gpio.h"\n#include "drv/uart.h"\n#include "drv/usb_vcp.h"\n', source)
         self.assertIn("static const pp_inst_rs_t peripheral_index_uart1_rscs[] = {\n"
                       "    { .attr = 7, .num = 9, .kind = RS_TYPE_PIN, .arg_nr = UART_ARG_PIN_TX }, /* pin_a09 */\n"
@@ -545,7 +545,7 @@ class Generate(unittest.TestCase):
         self.assertNotIn("big", header)
 
     def test_resource_index(self):
-        source, header = hwdesc.generate_resource_index("t.kdl, chip small", hardware(FAMILY + CHIPS, "small"))
+        source, header = hwdesc.generate_resource_index("t.nfchip, chip small", hardware(FAMILY + CHIPS, "small"))
         self.assertIn('#include "resource_index.h"\n\n#include <stddef.h>\n\n'
                       "static const rs_unit_decl_t resource_index_dma_units[] = {\n"
                       "    { .num_base = 0, .members = 4, .index = 0, .name = '1' },\n};\n\n"
@@ -568,7 +568,7 @@ class Generate(unittest.TestCase):
         # with pin and no units: pin_none alone
         hw = hardware(FAMILY + CHIPS.replace("with pin a b\n", "with pin\n").replace("    with gpio a\n", "")
                       .replace("    with uart uart2\n", ""), "small")
-        source, _ = hwdesc.generate_resource_index("t.kdl", hw)
+        source, _ = hwdesc.generate_resource_index("t.nfchip", hw)
         self.assertIn('    { .prefix = "pin", .kind = RS_TYPE_PIN, .member_sep = 0, .member_digits = 2, '
                       ".unit_count = 0, .units = NULL, .bit_base = 8 },\n", source)
         self.assertNotIn("resource_index_pin_units", source)
@@ -583,8 +583,8 @@ class Generate(unittest.TestCase):
             }
         """
         hw = hardware(text, "host")
-        pp, _ = hwdesc.generate_peripheral_index("t.kdl", hw, types())
-        rs, rs_h = hwdesc.generate_resource_index("t.kdl", hw)
+        pp, _ = hwdesc.generate_peripheral_index("t.nfchip", hw, types())
+        rs, rs_h = hwdesc.generate_resource_index("t.nfchip", hw)
         self.assertIn("    { .decl = NULL }\n};\n\nconst int peripheral_index_count = 0;", pp)
         self.assertIn("    { .kind = 0 }\n};\n\nconst int resource_index_kind_count = 0;", rs)
         self.assertIn("\n#define RESOURCE_INDEX_BITS 0\n", rs_h)
@@ -611,7 +611,7 @@ chip two family=fam {
 
 
 def chip(text: str, name: str) -> hwdesc.Chip:
-    return hwdesc.parse_chip("t.kdl", textwrap.dedent(text), name, types())
+    return hwdesc.parse_chip("t.nfchip", textwrap.dedent(text), name, types())
 
 
 def regions(memory: hwdesc.MemoryMap) -> list:
@@ -660,7 +660,7 @@ class Memory(unittest.TestCase):
         self.assertEqual(chip(text, "host").memory, hwdesc.HostImage())
 
     def test_generate(self):
-        files = hwdesc.generate("t.kdl", "two", types(), textwrap.dedent(FLASH_FAMILY), True)
+        files = hwdesc.generate("t.nfchip", "two", types(), textwrap.dedent(FLASH_FAMILY), True)
         self.assertEqual(files["memory.ld"].split("\n")[4:], [
             "MEMORY",
             "{",
@@ -672,15 +672,15 @@ class Memory(unittest.TestCase):
             "}",
             "",
         ])
-        self.assertIn("Source: t.kdl, chip two */", files["memory.ld"])
-        files = hwdesc.generate("t.kdl", "two", types(), textwrap.dedent(FLASH_FAMILY), False)
+        self.assertIn("Source: t.nfchip, chip two */", files["memory.ld"])
+        files = hwdesc.generate("t.nfchip", "two", types(), textwrap.dedent(FLASH_FAMILY), False)
         self.assertNotIn("memory.ld", files)
 
     def test_generate_host(self):
         text = FAMILY + CHIPS
         with self.assertRaises(hwdesc.HwdescError) as ctx:
-            hwdesc.generate("t.kdl", "big", types(), textwrap.dedent(text), True)
-        self.assertEqual(str(ctx.exception), "[hwdesc error]: t.kdl:32: Missing memory map of chip big: "
+            hwdesc.generate("t.nfchip", "big", types(), textwrap.dedent(text), True)
+        self.assertEqual(str(ctx.exception), "[hwdesc error]: t.nfchip:32: Missing memory map of chip big: "
                                              "family has memory=host, the target links it to flash")
 
     def test_rejected(self):
@@ -689,25 +689,25 @@ class Memory(unittest.TestCase):
         one_ram = 'ram ram origin=0x20000000 size="256K"'
         cases = [
             (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*4 64K 128K*2"'),
-             "t.kdl:9: Invalid sectors, total 384K, expected size 512K"),
+             "t.nfchip:9: Invalid sectors, total 384K, expected size 512K"),
             (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*4 64Q 128K*3"'),
-             "t.kdl:9: Invalid size '64Q', expected <n>, <n>K or <n>M, n above 0"),
+             "t.nfchip:9: Invalid size '64Q', expected <n>, <n>K or <n>M, n above 0"),
             (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="16K*0 64K 128K*3"'),
-             "t.kdl:9: Invalid sector count '0' in '16K*0'"),
+             "t.nfchip:9: Invalid sector count '0' in '16K*0'"),
             (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="512K"'), "Invalid sectors '512K', expected at least two"),
-            (doc.replace('size="512K" sectors', 'size=512 sectors'), "t.kdl:9: Expected string for size"),
+            (doc.replace('size="512K" sectors', 'size=512 sectors'), "t.nfchip:9: Expected string for size"),
             (doc.replace('ram ram2 origin=0x2004c000', 'ram ram2 origin=0x2004b000'),
-             "t.kdl:16: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000"),
+             "t.nfchip:16: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000"),
             (doc.replace('ram ram_tcm origin=0x20000000 size="64K"', 'ram ram_tcm origin=0x20000000 size="68K"'),
-             "t.kdl:15: Overlapping regions RAM_TCM 0x20000000-0x20011000 and RAM 0x20010000-0x2004c000"),
+             "t.nfchip:15: Overlapping regions RAM_TCM 0x20000000-0x20011000 and RAM 0x20010000-0x2004c000"),
             (doc.replace(one_ram, 'ram ram origin=0x08070000 size="256K"'),
-             "t.kdl:10: Overlapping regions FLASH_L1CONF 0x08060000-0x08080000 and RAM 0x08070000-0x080b0000"),
+             "t.nfchip:10: Overlapping regions FLASH_L1CONF 0x08060000-0x08080000 and RAM 0x08070000-0x080b0000"),
             (doc.replace(one_ram, one_ram + '\n    ram ram origin=0x30000000 size="1K"'), "Duplicate region RAM, also line 10"),
             (doc.replace(one_ram, one_ram + '\n    ram flash_app origin=0x30000000 size="1K"'),
              "Duplicate region FLASH_APP"),
-            (doc.replace(one_flash, one_flash + "\n    " + one_flash), "t.kdl:10: Duplicate flash node, also line 9"),
-            (doc.replace(one_flash, ""), "t.kdl:7: Missing flash node in chip one, family fam has memory=flash"),
-            (doc.replace(one_ram, 'ram ram1 origin=0x20000000 size="256K"'), "t.kdl:7: Missing ram ram in chip one, region RAM of data and stack"),
+            (doc.replace(one_flash, one_flash + "\n    " + one_flash), "t.nfchip:10: Duplicate flash node, also line 9"),
+            (doc.replace(one_flash, ""), "t.nfchip:7: Missing flash node in chip one, family fam has memory=flash"),
+            (doc.replace(one_ram, 'ram ram1 origin=0x20000000 size="256K"'), "t.nfchip:7: Missing ram ram in chip one, region RAM of data and stack"),
             (doc.replace(one_ram, 'ram Ram origin=0x20000000 size="256K"'), "Invalid ram name 'Ram'"),
             (doc.replace(one_ram, 'ram origin=0x20000000 size="256K"'), "Expected one name after ram"),
             (doc.replace(one_ram, 'ram ram origin="0x20000000" size="256K"'), "Invalid origin 0x20000000"),
@@ -716,10 +716,10 @@ class Memory(unittest.TestCase):
             (doc.replace(one_ram, 'ram ram origin=0x20000000'), "Missing property size of ram"),
             (doc.replace(one_flash, 'flash main origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"'),
              "Unexpected argument of flash"),
-            (doc.replace("memory=flash", "memory=rom"), "t.kdl:4: Invalid memory 'rom', expected one of host, flash"),
-            (doc.replace(" memory=flash", ""), "t.kdl:4: Missing property memory of family"),
+            (doc.replace("memory=flash", "memory=rom"), "t.nfchip:4: Invalid memory 'rom', expected one of host, flash"),
+            (doc.replace(" memory=flash", ""), "t.nfchip:4: Missing property memory of family"),
             # The other chip is checked too
-            (doc.replace('size="1M"', 'size="2M"'), "t.kdl:13: Invalid sectors, total 1M, expected size 2M"),
+            (doc.replace('size="1M"', 'size="2M"'), "t.nfchip:13: Invalid sectors, total 1M, expected size 2M"),
             (FAMILY + CHIPS.replace("    with uart uart2\n", "    with uart uart2\n    " + one_ram + "\n"),
              "Unexpected ram in chip small, family fam has memory=host"),
         ]
@@ -728,7 +728,7 @@ class Memory(unittest.TestCase):
                 with self.assertRaises(hwdesc.HwdescError) as ctx:
                     chip(text, "one" if "memory=host" not in text else "big")
                 self.assertIn(message, str(ctx.exception))
-                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.kdl:"))
+                self.assertTrue(str(ctx.exception).startswith("[hwdesc error]: t.nfchip:"))
 
 
 if __name__ == "__main__":

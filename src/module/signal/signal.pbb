@@ -7,5 +7,5 @@ lib.merge [
             "${cwd}/test/timebase_test.c",
         ];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["monitor.kdl", "timebase.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["monitor.nfmod", "timebase.nfmod",]; },
 ]

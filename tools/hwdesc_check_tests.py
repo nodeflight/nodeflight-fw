@@ -84,7 +84,7 @@ UART_MAP = hc.TypeMap("uart", tag="uart{n}", peripherals=("USART{n}", "UART{n}")
 def types() -> dict:
     out = {}
     for stem, text in TYPES_KDL.items():
-        pps = moddesc.parse_peripherals(f"{stem}.kdl", "nodeflight-peripherals version=1\n" + textwrap.dedent(text))
+        pps = moddesc.parse_peripherals(f"{stem}.nfperiph", "nodeflight-peripherals version=1\n" + textwrap.dedent(text))
         out[stem] = hwdesc.PpType(pps[0], stem, f"drv/{stem}.h")
     return out
 
@@ -137,7 +137,7 @@ chip fam1 family=fam {
 
 
 def chip(family: str = FAMILY, chip_text: str = CHIP) -> hwdesc.Chip:
-    return hwdesc.parse_chip("fam.kdl", textwrap.dedent(family + chip_text), "fam1", types())
+    return hwdesc.parse_chip("fam.nfchip", textwrap.dedent(family + chip_text), "fam1", types())
 
 
 def pins(ports: str, count: int = 16) -> list:
@@ -192,7 +192,7 @@ class TypeMapPatch:
 
 
 def report(parts: dict, c: hwdesc.Chip = None) -> hc.ChipReport:
-    return hc.compare_chip(c or chip(), "fam.kdl", types(), hc.data_chip(parts))
+    return hc.compare_chip(c or chip(), "fam.nfchip", types(), hc.data_chip(parts))
 
 
 def lines(rep: hc.ChipReport) -> list:
@@ -371,7 +371,7 @@ class CompareTests(TypeMapPatch, unittest.TestCase):
             hc.KnownDataError(("fam1",), "uart1", "+ dma_tx dma_2_6 channel=9", "reason"),
             hc.KnownDataError(("other",), "uart1", "+ dma_tx dma_2_5 channel=9", "other chip"),
         )
-        rep = hc.compare_chip(chip(), "fam.kdl", types(), hc.data_chip({"P1": part([usart, TIM1, TIM6] + OTHERS)}),
+        rep = hc.compare_chip(chip(), "fam.nfchip", types(), hc.data_chip({"P1": part([usart, TIM1, TIM6] + OTHERS)}),
                               known)
         got = lines(rep)
         self.assertIn(("uart1 USART1", "~ + dma_tx dma_2_6 channel=9: known data error, reason"), got)
@@ -380,7 +380,7 @@ class CompareTests(TypeMapPatch, unittest.TestCase):
 
     def test_known_data_error_not_in_data(self):
         known = (hc.KnownDataError(("fam1",), "uart1", "+ dma_tx dma_2_6 channel=9", "reason"),)
-        rep = hc.compare_chip(chip(), "fam.kdl", types(), hc.data_chip({"P1": clean_part()}), known)
+        rep = hc.compare_chip(chip(), "fam.nfchip", types(), hc.data_chip({"P1": clean_part()}), known)
         self.assertIn(("", "~ uart1: known data error not in data: + dma_tx dma_2_6 channel=9"), lines(rep))
         self.assertEqual(rep.differences, 1)
 
@@ -391,12 +391,12 @@ class CompareTests(TypeMapPatch, unittest.TestCase):
             self.assertTrue(k.chips and k.reason)
 
     def test_render(self):
-        rep = hc.ChipReport("fam1", "fam.kdl", ("P1", "P2"), (
+        rep = hc.ChipReport("fam1", "fam.nfchip", ("P1", "P2"), (
             hc.Group("uart1 USART1", (hc.Line(Mark.EXTRA, "pin_tx pin_a09 af=7"),)),
             hc.Line(Mark.INFO, "ignored: I2C1"),
         ))
         self.assertEqual(hc.render(rep), [
-            "chip fam1 (fam.kdl): P1 P2",
+            "chip fam1 (fam.nfchip): P1 P2",
             "  uart1 USART1",
             "    - pin_tx pin_a09 af=7",
             "  ~ ignored: I2C1",

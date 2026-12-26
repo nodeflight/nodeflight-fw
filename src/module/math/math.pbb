@@ -4,5 +4,5 @@ lib.merge [
     lib.lang.c.mod { src = ["${cwd}/arithmetic.c", "${cwd}/calculus.c", "${cwd}/trigonometry.c",];
         tests = ["${cwd}/test/arithmetic_test.c", "${cwd}/test/calculus_test.c", "${cwd}/test/trigonometry_test.c",];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.kdl", "calculus.kdl", "trigonometry.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod", "calculus.nfmod", "trigonometry.nfmod",]; },
 ]

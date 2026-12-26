@@ -4,7 +4,7 @@
 # (outfmt, .bin and .hex), the internal disk of a deployment (l1conf), the
 # module and peripheral type descriptions and the declarations generated
 # from them (moddesc, with the KDL parser kdl.py and the quantities of
-# src/module/units.kdl), the hardware description of a family and the tables
+# src/module/units.nfunits), the hardware description of a family and the tables
 # of peripheral instances and resources of a chip generated from it
 # (hwdesc), the git commit as a C string (commit) and the tests in Python of
 # the test report (pytest).
@@ -24,7 +24,7 @@
         l1conf = include "${cwd}/l1conf/l1conf.pbb";
         moddesc = include "${cwd}/moddesc/moddesc.pbb" {
             kdl = "${cwd}/kdl.py";
-            units = "${repo}/src/module/units.kdl";
+            units = "${repo}/src/module/units.nfunits";
         };
         hwdesc = include "${cwd}/hwdesc/hwdesc.pbb" {
             kdl = "${cwd}/kdl.py";

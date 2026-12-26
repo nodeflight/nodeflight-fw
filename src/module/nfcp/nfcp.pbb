@@ -18,7 +18,7 @@ lib.merge [
         ];
         tests = ["${cwd}/test/nfcp_test.c",];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.nfmod",]; },
     # Packet layouts, see the .toml files; in MGMT and CAP, strings at the
     # end of a packet are written by hand after the packed part
     lib.lang.sp.mod {

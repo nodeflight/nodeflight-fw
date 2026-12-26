@@ -38,7 +38,7 @@ HEADER = "nodeflight-modules version=1\n"
 
 UNITS_HEADER = "nodeflight-units version=1\n"
 
-UNITS_KDL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "module", "units.kdl")
+UNITS_KDL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "module", "units.nfunits")
 
 UNITS = [moddesc.Unit("time", "s", "Time.", 1), moddesc.Unit("angle", "rad", "Angle.", 2)]
 
@@ -77,30 +77,30 @@ peripheral uart type=serial {
 
 
 def describe(text: str) -> list:
-    return moddesc.parse_description("t.kdl", HEADER + textwrap.dedent(text), UNITS)
+    return moddesc.parse_description("t.nfmod", HEADER + textwrap.dedent(text), UNITS)
 
 
 def describe_units(text: str) -> list:
-    return moddesc.parse_units("units.kdl", UNITS_HEADER + textwrap.dedent(text))
+    return moddesc.parse_units("units.nfunits", UNITS_HEADER + textwrap.dedent(text))
 
 
 def describe_pp(text: str) -> list:
-    return moddesc.parse_peripherals("t.kdl", PP_HEADER + textwrap.dedent(text))
+    return moddesc.parse_peripherals("t.nfperiph", PP_HEADER + textwrap.dedent(text))
 
 
 class KdlSubset(unittest.TestCase):
     def test_values(self):
-        nodes = kdl.parse_kdl("t.kdl", 'n a "b\\"c" 1 -2.5 1e3 #true k=v; m {\n  c\n}\n')
+        nodes = kdl.parse_kdl("t.nfmod", 'n a "b\\"c" 1 -2.5 1e3 #true k=v; m {\n  c\n}\n')
         self.assertEqual(nodes[0].args, ["a", 'b"c', 1, -2.5, 1000.0, True])
         self.assertEqual(nodes[0].props, {"k": "v"})
         self.assertEqual(nodes[1].children[0].name, "c")
 
     def test_hex(self):
-        nodes = kdl.parse_kdl("t.kdl", "n 0x08060000 -0x10 0xfF\n")
+        nodes = kdl.parse_kdl("t.nfmod", "n 0x08060000 -0x10 0xfF\n")
         self.assertEqual(nodes[0].args, [0x08060000, -16, 255])
 
     def test_comments(self):
-        nodes = kdl.parse_kdl("t.kdl", "// top\nn 1 // tail\n")
+        nodes = kdl.parse_kdl("t.nfmod", "// top\nn 1 // tail\n")
         self.assertEqual([(n.name, n.args) for n in nodes], [("n", [1])])
 
     def test_rejected(self):
@@ -124,7 +124,7 @@ class KdlSubset(unittest.TestCase):
         for text, message in cases.items():
             with self.subTest(text=text):
                 with self.assertRaises(kdl.KdlError) as cm:
-                    kdl.parse_kdl("t.kdl", text)
+                    kdl.parse_kdl("t.nfmod", text)
                 self.assertIn(message, str(cm.exception))
 
 
@@ -161,7 +161,7 @@ class Units(unittest.TestCase):
             'unit "a-b" symbol="s" {\n doc "T."\n}': "Invalid name 'a-b'",
             'unit x symbol="s" {\n doc "T."\n}': "Invalid name 'x', one letter is a quantity variable",
             'unit symbol="s" {\n doc "T."\n}': "Expected one string, the name, after unit",
-            unit + unit: "[moddesc error]: units.kdl:5: Duplicate unit time",
+            unit + unit: "[moddesc error]: units.nfunits:5: Duplicate unit time",
             'quantity time {\n doc "T."\n}': "Unknown node quantity, expected unit",
             "": "Missing unit",
         }
@@ -173,21 +173,21 @@ class Units(unittest.TestCase):
 
     def test_header(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_units("units.kdl", 'unit time symbol="s" {\n doc "T."\n}\n')
-        self.assertIn("[moddesc error]: units.kdl:1: Missing nodeflight-units version=1 first", str(cm.exception))
+            moddesc.parse_units("units.nfunits", 'unit time symbol="s" {\n doc "T."\n}\n')
+        self.assertIn("[moddesc error]: units.nfunits:1: Missing nodeflight-units version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_units("units.kdl", "nodeflight-units version=2\n")
+            moddesc.parse_units("units.nfunits", "nodeflight-units version=2\n")
         self.assertIn("Unsupported version 2", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.read_units("missing/units.kdl")
-        self.assertIn("[moddesc error]: missing/units.kdl: Cannot read", str(cm.exception))
+            moddesc.read_units("missing/units.nfunits")
+        self.assertIn("[moddesc error]: missing/units.nfunits: Cannot read", str(cm.exception))
 
     def test_quantities(self):
         # A module description names the quantities of the units it is validated against
         text = 'module m {\n doc "M."\n arg a kind=link type=float quantity="angle/time" {\n doc "A."\n }\n}'
         describe(text)
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", HEADER + text, UNITS[:1])
+            moddesc.parse_description("t.nfmod", HEADER + text, UNITS[:1])
         self.assertIn("Unknown quantity 'angle' in 'angle/time'", str(cm.exception))
 
 
@@ -264,15 +264,15 @@ class Descriptions(unittest.TestCase):
 
     def test_header(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", ADD_F, UNITS)
+            moddesc.parse_description("t.nfmod", ADD_F, UNITS)
         self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", "nodeflight-modules version=2\n" + ADD_F, UNITS)
+            moddesc.parse_description("t.nfmod", "nodeflight-modules version=2\n" + ADD_F, UNITS)
         self.assertIn("Unsupported version 2", str(cm.exception))
         # Errors of the KDL parser are errors of the description
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", HEADER + "/* c */\n", UNITS)
-        self.assertIn("[moddesc error]: t.kdl:2: Unsupported KDL: block comment", str(cm.exception))
+            moddesc.parse_description("t.nfmod", HEADER + "/* c */\n", UNITS)
+        self.assertIn("[moddesc error]: t.nfmod:2: Unsupported KDL: block comment", str(cm.exception))
 
 
 class Generate(unittest.TestCase):
@@ -285,7 +285,7 @@ class Generate(unittest.TestCase):
                          ("arithmetic_md_add_f", "arithmetic_add_f_init", "ARITHMETIC_ADD_F_ARG_IN_1"))
 
     def test_header(self):
-        text = moddesc.generate_header("src/arithmetic.kdl", describe(ADD_F))
+        text = moddesc.generate_header("src/arithmetic.nfmod", describe(ADD_F))
         self.assertIn("extern const md_decl_t arithmetic_md_add_f;\n", text)
         self.assertIn("md_init_t arithmetic_add_f_init;\n", text)
         self.assertIn("#define ARITHMETIC_ADD_F_ARG_SCHEDULE 0\n"
@@ -293,7 +293,7 @@ class Generate(unittest.TestCase):
                       "#define ARITHMETIC_ADD_F_ARG_IN_2 2\n", text)
 
     def test_source(self):
-        text = moddesc.generate_source("src/arithmetic.kdl", describe(ADD_F), "arithmetic_md.h")
+        text = moddesc.generate_source("src/arithmetic.nfmod", describe(ADD_F), "arithmetic_md.h")
         self.assertIn('#include "arithmetic_md.h"', text)
         self.assertIn('    { .name = "schedule", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_SCHEDULER, '
                       '.subtype = SC_DIR_IN },\n', text)
@@ -320,7 +320,7 @@ class Generate(unittest.TestCase):
                 }
             }
             """)
-        text = moddesc.generate_source("m.kdl", [module], "m_md.h")
+        text = moddesc.generate_source("m.nfmod", [module], "m_md.h")
         self.assertIn(".mode = MD_ARG_MODE_OPTIONAL, .type = MD_ARG_TYPE_PERIPHERAL, .subtype = PP_NONE }", text)
         self.assertIn(".type = MD_ARG_TYPE_PERIPHERAL, .subtype = PP_GPIO }", text)
         self.assertIn(".type = MD_ARG_TYPE_STRING, .subtype = 0 }", text)
@@ -330,8 +330,8 @@ class Generate(unittest.TestCase):
 
     def test_index(self):
         descriptions = [
-            ("src/b/zeta.kdl", describe(ADD_F.replace("add_f", "z_f")), "obj/src/b/zeta_md.h"),
-            ("src/a/alpha.kdl", describe(ADD_F) + describe(ADD_F.replace("add_f", "b_f")), "obj/src/a/alpha_md.h"),
+            ("src/b/zeta.nfmod", describe(ADD_F.replace("add_f", "z_f")), "obj/src/b/zeta_md.h"),
+            ("src/a/alpha.nfmod", describe(ADD_F) + describe(ADD_F.replace("add_f", "b_f")), "obj/src/a/alpha_md.h"),
         ]
         source, header = moddesc.generate_index(descriptions, "obj/moddesc/module_index.c")
         self.assertIn("extern const int module_index_count;\n", header)
@@ -340,12 +340,12 @@ class Generate(unittest.TestCase):
 
     def test_index_rejected(self):
         cases = {
-            "Duplicate module add_f, also src/a.kdl": [
-                ("src/a.kdl", describe(ADD_F), "a_md.h"), ("src/b.kdl", describe(ADD_F), "b_md.h")],
-            "Duplicate file name, also src/x/a.kdl": [
-                ("src/x/a.kdl", describe(ADD_F), "a_md.h"),
-                ("src/y/a.kdl", describe(ADD_F.replace("add_f", "b_f")), "b_md.h")],
-            "Invalid file name a-b": [("src/a-b.kdl", describe(ADD_F), "a_md.h")],
+            "Duplicate module add_f, also src/a.nfmod": [
+                ("src/a.nfmod", describe(ADD_F), "a_md.h"), ("src/b.nfmod", describe(ADD_F), "b_md.h")],
+            "Duplicate file name, also src/x/a.nfmod": [
+                ("src/x/a.nfmod", describe(ADD_F), "a_md.h"),
+                ("src/y/a.nfmod", describe(ADD_F.replace("add_f", "b_f")), "b_md.h")],
+            "Invalid file name a-b": [("src/a-b.nfmod", describe(ADD_F), "a_md.h")],
             "Missing module descriptions": [],
         }
         for message, descriptions in cases.items():
@@ -358,8 +358,8 @@ class Generate(unittest.TestCase):
 class Install(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.install("unused", ["src/module/units.kdl", "src/a/units.kdl"])
-        self.assertIn("[moddesc error]: src/a/units.kdl: Duplicate file name units.kdl, also src/module/units.kdl",
+            moddesc.install("unused", ["src/module/units.nfunits", "src/a/units.nfunits"])
+        self.assertIn("[moddesc error]: src/a/units.nfunits: Duplicate file name units.nfunits, also src/module/units.nfunits",
                       str(cm.exception))
 
 
@@ -415,13 +415,13 @@ class Peripherals(unittest.TestCase):
     def test_header(self):
         # A module description is not a peripheral type description, nor the reverse
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_peripherals("t.kdl", HEADER + ADD_F)
-        self.assertIn("[moddesc error]: t.kdl:1: Missing nodeflight-peripherals version=1 first", str(cm.exception))
+            moddesc.parse_peripherals("t.nfperiph", HEADER + ADD_F)
+        self.assertIn("[moddesc error]: t.nfperiph:1: Missing nodeflight-peripherals version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.kdl", PP_HEADER + UART, UNITS)
+            moddesc.parse_description("t.nfmod", PP_HEADER + UART, UNITS)
         self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_peripherals("t.kdl", "nodeflight-peripherals version=2\n" + UART)
+            moddesc.parse_peripherals("t.nfperiph", "nodeflight-peripherals version=2\n" + UART)
         self.assertIn("Unsupported version 2", str(cm.exception))
 
     def test_names(self):
@@ -434,7 +434,7 @@ class Peripherals(unittest.TestCase):
                           "TIMERS_PWM_OUT_ARG_PIN"))
 
     def test_header_file(self):
-        text = moddesc.generate_pp_header("src/p/uart.kdl", describe_pp(UART))
+        text = moddesc.generate_pp_header("src/p/uart.nfperiph", describe_pp(UART))
         self.assertIn('#include "core/peripheral.h"\n', text)
         self.assertIn("extern const pp_decl_t uart_md_uart;\n", text)
         self.assertIn("pp_init_t uart_init;\n", text)
@@ -442,7 +442,7 @@ class Peripherals(unittest.TestCase):
         self.assertIn("docs/peripheral_descriptions.md", text)
 
     def test_source(self):
-        text = moddesc.generate_pp_source("src/p/uart.kdl", describe_pp(UART), "uart_md.h", "p/uart.h")
+        text = moddesc.generate_pp_source("src/p/uart.nfperiph", describe_pp(UART), "uart_md.h", "p/uart.h")
         self.assertIn('#include "uart_md.h"\n', text)
         self.assertIn('#include "p/uart.h"\n', text)
         self.assertIn("const pp_decl_t uart_md_uart = {\n"
@@ -453,16 +453,16 @@ class Peripherals(unittest.TestCase):
                       "    .storage_size = sizeof(uart_if_t)\n"
                       "};\n", text)
         (pp,) = describe_pp('peripheral host_stdio type=serial {\n doc "S."\n}\n')
-        text = moddesc.generate_pp_source("src/host_stdio.kdl", [pp], "host_stdio_md.h", "host_stdio.h")
+        text = moddesc.generate_pp_source("src/host_stdio.nfperiph", [pp], "host_stdio_md.h", "host_stdio.h")
         self.assertIn("    .num_rscs = 0,\n", text)
 
     def test_include_name(self):
-        self.assertEqual(moddesc.include_name("src/platform/stm32/peripheral/uart.kdl", ["lib", "src"], "uart.h"),
+        self.assertEqual(moddesc.include_name("src/platform/stm32/peripheral/uart.nfperiph", ["lib", "src"], "uart.h"),
                          "platform/stm32/peripheral/uart.h")
-        self.assertEqual(moddesc.include_name("src/uart.kdl", ["src"], "uart.h"), "uart.h")
+        self.assertEqual(moddesc.include_name("src/uart.nfperiph", ["src"], "uart.h"), "uart.h")
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.include_name("other/uart.kdl", ["src"], "uart.h")
-        self.assertIn("Missing include directory of other/uart.kdl, expected one of src", str(cm.exception))
+            moddesc.include_name("other/uart.nfperiph", ["src"], "uart.h")
+        self.assertIn("Missing include directory of other/uart.nfperiph, expected one of src", str(cm.exception))
 
 
 if __name__ == "__main__":

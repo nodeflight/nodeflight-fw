@@ -1,6 +1,6 @@
 |{ cwd, pb, ... } { kdl }|
 # The check of the board metadata of a deployment, tools/board_check.py, as a
-# rule of the build: a stamp that exists once board.kdl matches the target and
+# rule of the build: a stamp that exists once board.nfboard matches the target and
 # the boot.nfll of the deployment. A deployment that fails the check fails the
 # build.
 #
@@ -9,7 +9,7 @@
 # Returns a function of
 #
 #   dir     The directory of the deployment
-#   input   The board.kdl of the deployment
+#   input   The board.nfboard of the deployment
 #   output  The stamp file, written by board_check.py when the check passes
 #   deps    The files that rerun the check when they change: the boot.nfll
 #           and the <name>.pbb of the deployment

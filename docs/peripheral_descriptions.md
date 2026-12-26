@@ -1,6 +1,6 @@
 # NodeFlight peripheral type descriptions
 
-Each peripheral driver C file has a description file beside it: `uart.kdl`
+Each peripheral driver C file has a description file beside it: `uart.nfperiph`
 describes the peripheral type `uart` of `uart.c`. A description gives the
 peripheral type, the interface type it implements, and its resource
 arguments: names, resource kinds and documentation.
@@ -46,7 +46,7 @@ peripheral uart type=serial {
 }
 ```
 
-The file name without `.kdl` is a C identifier, the prefix of the generated
+The file name without `.nfperiph` is a C identifier, the prefix of the generated
 C names, and is the name of the C file and of the driver header `<file>.h`
 beside it.
 
@@ -102,7 +102,7 @@ that every option of an argument is a resource of its kind.
 ## Generated declarations
 
 The language `moddesc` (`builddef/lib/moddesc/`) generates, for each
-peripheral type description `<file>.kdl` of a target, two files in the
+peripheral type description `<file>.nfperiph` of a target, two files in the
 object directory of the target, at the path of `<file>.c` below it
 (`build/<target>/nodeflight/src/platform/stm32/peripheral/uart_md.c`):
 
@@ -115,12 +115,12 @@ object directory of the target, at the path of `<file>.c` below it
   <file>_md_<type>;`, the declaration of its init function, and the index of
   each argument in the resources of the interface (`if_header_t.rscs`).
 
-| Name           | Type named as its file (`uart` in `uart.kdl`) | Other type (`pwm_out` in `timers.kdl`) |
-| -------------- | --------------------- | -------------------------- |
-| Declaration    | `uart_md_uart`        | `timers_md_pwm_out`        |
-| Init function  | `uart_init`           | `timers_pwm_out_init`      |
-| Storage type   | `uart_if_t`           | `timers_pwm_out_if_t`      |
-| Argument index | `UART_ARG_PIN_TX`     | `TIMERS_PWM_OUT_ARG_PIN`   |
+| Name           | Type named as its file (`uart` in `uart.nfperiph`) | Other type (`pwm_out` in `timers.nfperiph`) |
+| -------------- | -------------------------------------------------- | ------------------------------------------- |
+| Declaration    | `uart_md_uart`                                     | `timers_md_pwm_out`                         |
+| Init function  | `uart_init`                                        | `timers_pwm_out_init`                       |
+| Storage type   | `uart_if_t`                                        | `timers_pwm_out_if_t`                       |
+| Argument index | `UART_ARG_PIN_TX`                                  | `TIMERS_PWM_OUT_ARG_PIN`                    |
 
 The init function is declared with the type `pp_init_t` of
 `src/core/peripheral.h`; `<file>.c` defines it, not `static`. The storage
@@ -138,8 +138,8 @@ The generator validates each description before it writes anything, and
 fails the build with messages of the form
 
 ```
-[moddesc error]: src/platform/stm32/peripheral/uart.kdl:6: Invalid kind pins, expected one of pin, dma
-[moddesc error]: src/usb/usb_vcp.kdl:4: Missing property type of peripheral
+[moddesc error]: src/platform/stm32/peripheral/uart.nfperiph:6: Invalid kind pins, expected one of pin, dma
+[moddesc error]: src/usb/usb_vcp.nfperiph:4: Missing property type of peripheral
 ```
 
 A peripheral type without its init function in the C file fails the link;
@@ -158,7 +158,7 @@ driver selects its description too:
 ```
 lib.merge [
     (lib.lang.c.mod { src = ["${cwd}/host_stdio.c", ...]; }),
-    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_stdio.kdl",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_stdio.nfperiph",]; }),
 ]
 ```
 
@@ -175,7 +175,7 @@ python3 builddef/lib/moddesc/moddesc_tests.py
 
 ## Adding a peripheral type
 
-1. Write the description `<file>.kdl`, the C file `<file>.c` and the header
+1. Write the description `<file>.nfperiph`, the C file `<file>.c` and the header
    `<file>.h` beside it. The header includes `<file>_md.h` and defines the
    storage type `<file>_if_t`; the C file includes the header and defines
    the init function, named as in

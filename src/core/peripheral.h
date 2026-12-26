@@ -51,7 +51,7 @@ typedef enum pp_type_s {
  * Initializes an interface of a peripheral type, from a `per` line
  *
  * The init function of each peripheral type is found by name: `<file>_<type>_init`, or `<file>_init` for the type
- * named as its file. `<file>_md.h`, generated from `<file>.kdl`, declares it with this type, so the compiler checks
+ * named as its file. `<file>_md.h`, generated from `<file>.nfperiph`, declares it with this type, so the compiler checks
  * its signature.
  *
  * @param iface the interface, storage_size bytes; its resources (rscs) are claimed, in the order of the description.
@@ -61,7 +61,7 @@ typedef enum pp_type_s {
 typedef int pp_init_t(if_header_t *iface);
 
 /**
- * Declaration of a peripheral type, generated from its description `<file>.kdl` into `<file>_md.c`
+ * Declaration of a peripheral type, generated from its description `<file>.nfperiph` into `<file>_md.c`
  * (docs/peripheral_descriptions.md)
  */
 struct pp_decl_s {

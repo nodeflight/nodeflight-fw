@@ -255,7 +255,7 @@ class KindDecl:
 
 @dataclass(frozen=True)
 class PpType:
-    """A peripheral type of the target, from its description `<stem>.kdl`."""
+    """A peripheral type of the target, from its description `<stem>.nfperiph`."""
 
     decl: moddesc.PeripheralType
     stem: str
@@ -643,7 +643,7 @@ class _Validator:
             self.error(node, f"Invalid instance {tag}, {len(options)} options, expected at most {OPTIONS_MAX}")
         # pp_get_rs_by_tag takes the first option of a resource: a repeat with
         # another attribute never applies. An exact repeat is listed by CAP and
-        # accepted (tim6_ch1 of stm32f7xx.kdl has pin_none twice).
+        # accepted (tim6_ch1 of stm32f7xx.nfchip has pin_none twice).
         seen: Dict[Tuple[str, str], Option] = {}
         for option in options:
             key = (option.arg, option.resource)

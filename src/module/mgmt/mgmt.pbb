@@ -2,5 +2,5 @@
 # Management: the SD card and the log on a serial interface.
 lib.merge [
     lib.lang.c.mod { src = ["${cwd}/sdcard.c", "${cwd}/stdout.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["sdcard.kdl", "stdout.kdl",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sdcard.nfmod", "stdout.nfmod",]; },
 ]

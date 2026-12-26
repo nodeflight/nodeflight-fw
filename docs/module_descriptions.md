@@ -1,7 +1,7 @@
 # NodeFlight modules
 
 The module types of the firmware, and the units of their values. The build
-generates the tables from the module descriptions (`.kdl`) of the source
+generates the tables from the module descriptions (`.nfmod`) of the source
 tree into `out/docs/module_descriptions.md`; in `docs/module_descriptions.md`
 they are markers. The format of the descriptions is in
 [Module description format](module_description_format.md).
@@ -10,7 +10,7 @@ they are markers. The format of the descriptions is in
 
 A value of a module, an argument or an output, has a quantity, named by
 what it is: `time`, not seconds. The firmware stores a float value in the
-unit of its quantity, as given in the table. `src/module/units.kdl` defines
+unit of its quantity, as given in the table. `src/module/units.nfunits` defines
 the quantities.
 
 <!-- moddoc: units -->

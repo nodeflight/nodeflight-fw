@@ -61,7 +61,7 @@ struct md_arg_decl_s {
  * Initializes a module instance from the parsed arguments of a `mod` line
  *
  * The init function of each module is found by name: `<file>_<module>_init`, or `<file>_init` for the module named as its
- * file. `<file>_md.h`, generated from `<file>.kdl`, declares it with this type, so the compiler checks its signature.
+ * file. `<file>_md.h`, generated from `<file>.nfmod`, declares it with this type, so the compiler checks its signature.
  *
  * @param md declaration of the module type
  * @param name instance name, or NULL for an unnamed instance
@@ -75,7 +75,7 @@ typedef int md_init_t(
     md_arg_t *args);
 
 /**
- * Declaration of a module type, generated from its description `<file>.kdl` into `<file>_md.c`
+ * Declaration of a module type, generated from its description `<file>.nfmod` into `<file>_md.c`
  * (docs/module_description_format.md)
  */
 struct md_decl_s {

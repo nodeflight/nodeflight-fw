@@ -1,6 +1,6 @@
 # NodeFlight board metadata
 
-`/int/board.kdl` identifies the board to the GUI and describes how
+`/int/board.nfboard` identifies the board to the GUI and describes how
 `boot.nfll` sets up NFCP, USB and the SD card for chain loading. The firmware
 never parses the file: it serves it as a file of `/int`, over NFCP FILE and
 over USB mass storage. The tool `tools/board_check.py` and the build compare
@@ -67,7 +67,7 @@ outside the table and child blocks are errors.
 python3 -I tools/board_check.py <deployment dir>
 ```
 
-The tool parses `<dir>/board.kdl` and compares it with `<dir>/<name>.pbb` and
+The tool parses `<dir>/board.nfboard` and compares it with `<dir>/<name>.pbb` and
 `<dir>/boot.nfll`, where `<name>` is the name of the directory:
 
 - The first node is `nodeflight-board` with `version=1`.

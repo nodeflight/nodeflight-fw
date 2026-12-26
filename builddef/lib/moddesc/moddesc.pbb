@@ -17,7 +17,7 @@
 #   moddesc.dir          That directory, for the image of the internal disk.
 #
 # `kdl` is the KDL parser, builddef/lib/kdl.py, which moddesc.py imports.
-# `units` is src/module/units.kdl, the quantities that the quantity
+# `units` is src/module/units.nfunits, the quantities that the quantity
 # expressions of the module descriptions name: an input of every rule that
 # reads a module description, so a change of it validates them again. Host
 # tooling reads the quantities beside the descriptions, so it is copied with
@@ -34,7 +34,7 @@
 # path can be the name of a ninja target, as `docs` is. A new file fails the
 # build once another input changes.
 #
-# Each description `<file>.kdl` gives `<file>_md.c` and `<file>_md.h` in the
+# Each description `<file>.nfmod` or `<file>.nfperiph` gives `<file>_md.c` and `<file>_md.h` in the
 # object directory, where `<file>.c` is in the source tree. The `_md.c` of a
 # peripheral type includes `<file>.h` of the source tree, relative to a
 # directory of `moddesc.inc`, for the size of its storage type. The target gets
@@ -108,7 +108,7 @@ let
     tmpl_generate = |self|
     |entry|
     let
-        stem = (src_to_obj self entry.path) - ".kdl";
+        stem = (src_to_obj self entry.path) - ".nfmod";
         out_c = stem + "_md.c";
         out_h = stem + "_md.h";
     in
@@ -124,7 +124,7 @@ let
     tmpl_peripheral = |self|
     |entry|
     let
-        stem = (src_to_obj self entry.path) - ".kdl";
+        stem = (src_to_obj self entry.path) - ".nfperiph";
         out_c = stem + "_md.c";
         out_h = stem + "_md.h";
     in
@@ -186,7 +186,7 @@ in
             # the next build runs the generators again.
             out = rule_install {
                 input = [ |e| e.path for self.moddesc.src ] ++ [units,];
-                output = [ |e| self.moddesc.dir / e.name for self.moddesc.src ] ++ [self.moddesc.dir / "units.kdl",];
+                output = [ |e| self.moddesc.dir / e.name for self.moddesc.src ] ++ [self.moddesc.dir / "units.nfunits",];
                 dir = self.moddesc.dir;
                 deps = deps ++ [self.moddesc.index.c, self.moddesc.index.h,];
             };

@@ -8,5 +8,5 @@ lib.gate (|self| self.config.arch == "stm32") (lib.merge [
         # TinyUSB includes tusb_config.h
         inc = ["${cwd}",];
     }),
-    (lib.lang.moddesc.mod { dir = cwd; src = ["usb_msc.kdl",]; peripherals = ["usb_vcp.kdl",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["usb_msc.nfmod",]; peripherals = ["usb_vcp.nfperiph",]; }),
 ])

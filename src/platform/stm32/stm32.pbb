@@ -25,7 +25,7 @@ lib.merge [
     }),
     (lib.lang.moddesc.mod {
         dir = cwd / "peripheral";
-        peripherals = ["gpio.kdl", "spi.kdl", "timer.kdl", "uart.kdl",];
+        peripherals = ["gpio.nfperiph", "spi.nfperiph", "timer.nfperiph", "uart.nfperiph",];
     }),
     (lib.lang.c.mod {
         src = ["${cwd}/usb/usb_port.c",];

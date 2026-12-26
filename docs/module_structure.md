@@ -1,7 +1,7 @@
 # NodeFlight module structure
 
 The build generates the declarations of the firmware from description files
-(`.kdl`): the module types and their table from the module descriptions, the
+(KDL): the module types and their table from the module descriptions, the
 peripheral types from the peripheral type descriptions, and the tables of
 peripheral instances and resources of the chip from the hardware
 description of its family. The core iterates over the tables while it reads
@@ -11,16 +11,16 @@ access (`src/integration/rtos.h`).
 
 ## 1. Parts
 
-| Part                | Declared by                 | Lives in           |
-| ------------------- | --------------------------- | ------------------ |
-| Resource            | `<family>.kdl`, generated   | table, flash       |
-| Peripheral type     | `<file>.kdl`, generated     | plain const        |
-| Peripheral instance | `<family>.kdl`, generated   | table, flash       |
-| Interface           | created by `if_create()`    | heap               |
-| Module type         | `<file>.kdl`, generated     | table, flash       |
-| Module instance     | created by the module init  | heap               |
-| Schedule            | `sch` config line           | heap, FreeRTOS task|
-| Link source         | `lk_register()`             | heap               |
+| Part                | Declared by                  | Lives in            |
+| ------------------- | ---------------------------- | ------------------- |
+| Resource            | `<family>.nfchip`, generated | table, flash        |
+| Peripheral type     | `<file>.nfperiph`, generated | plain const         |
+| Peripheral instance | `<family>.nfchip`, generated | table, flash        |
+| Interface           | created by `if_create()`     | heap                |
+| Module type         | `<file>.nfmod`, generated    | table, flash        |
+| Module instance     | created by the module init   | heap                |
+| Schedule            | `sch` config line            | heap, FreeRTOS task |
+| Link source         | `lk_register()`              | heap                |
 
 Heap objects come from `rtos_malloc()`: zeroed memory, never NULL (an
 exhausted heap halts the device through an assert), never freed.
@@ -30,9 +30,9 @@ flowchart LR
   subgraph flash["flash: declarations"]
     RS["resource_index: pin_d08"]
     PI["peripheral_index: uart3"]
-    PT["uart_md_uart<br>(from uart.kdl)"]
+    PT["uart_md_uart<br>(from uart.nfperiph)"]
     RL["rscs[]: allowed resources"]
-    MD["stdout_md_stdout<br>(from stdout.kdl)"]
+    MD["stdout_md_stdout<br>(from stdout.nfmod)"]
   end
   subgraph heap["heap: created while loading"]
     IF["interface"]
@@ -70,9 +70,9 @@ lengths `peripheral_index_count` and `resource_index_kind_count`.
 
 ```mermaid
 flowchart LR
-  F["stm32f7xx.kdl<br>family: pin, dma, instances<br>chip stm32f722xe: with ..."] --> RI["resource_index.c, kinds by prefix<br>[ dma: units 1, 2 of 8 | pin: units a-i of 16 ]"]
+  F["stm32f7xx.nfchip<br>family: pin, dma, instances<br>chip stm32f722xe: with ..."] --> RI["resource_index.c, kinds by prefix<br>[ dma: units 1, 2 of 8 | pin: units a-i of 16 ]"]
   F --> PI["peripheral_index.c, by type name<br>[ gpio_a00 | ... | spi1 | ... | tim1_ch1 | ... | uart1 | ... | usb_vcp ]"]
-  T["uart.kdl, timer.kdl, ...<br>peripheral types"] --> PI
+  T["uart.nfperiph, timer.nfperiph, ...<br>peripheral types"] --> PI
   RI --> RD["src/core/resource.c"]
   PI --> PD["src/core/peripheral.c"]
 ```
@@ -96,9 +96,9 @@ the target, sorted by name, and its length `module_index_count`.
 
 ```mermaid
 flowchart LR
-  A["arithmetic.kdl<br>module add_f"] --> SA["arithmetic_md.c<br>arithmetic_md_add_f"]
-  B["servo.kdl<br>module servo"] --> SB["servo_md.c<br>servo_md_servo"]
-  C["stdout.kdl<br>module stdout"] --> SC["stdout_md.c<br>stdout_md_stdout"]
+  A["arithmetic.nfmod<br>module add_f"] --> SA["arithmetic_md.c<br>arithmetic_md_add_f"]
+  B["servo.nfmod<br>module servo"] --> SB["servo_md.c<br>servo_md_servo"]
+  C["stdout.nfmod<br>module stdout"] --> SC["stdout_md.c<br>stdout_md_stdout"]
   A --> IDX["module_index.c, sorted by name<br>[ &arithmetic_md_add_f | ... | &servo_md_servo | &stdout_md_stdout | ... ]"]
   B --> IDX
   C --> IDX
@@ -136,7 +136,7 @@ description declares the resources of a family by kind, unit by unit, and
 a chip selects its units:
 
 ```kdl
-// src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
+// src/platform/stm32f7xx/stm32f7xx.nfchip, trimmed
 family stm32f7xx {
     pin name="pin_{unit}{member:02}" {
         units "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" members=16
@@ -174,7 +174,7 @@ A kind describes the names of its resources and its units on the chip;
 `rs_allocate()` sets the bit of the resource in a static bitmap and fails
 when it is set; `rs_release()` clears it.
 
-### Peripheral type: `<file>.kdl`
+### Peripheral type: `<file>.nfperiph`
 
 The build generates the `pp_decl_t` of each peripheral type from the
 description beside its driver, see
@@ -189,7 +189,7 @@ is the size of the interface struct `<file>_if_t`, which starts with the
 `if_*_t` header and is defined in `<file>.h`.
 
 ```kdl
-// src/platform/stm32/peripheral/uart.kdl, trimmed
+// src/platform/stm32/peripheral/uart.nfperiph, trimmed
 peripheral uart type=serial {
     doc "UART or USART of the STM32, ..."
     arg pin_tx kind=pin {
@@ -231,7 +231,7 @@ function number (`rs->opt->attr & 0x0f` in
 `src/platform/stm32/resource/gpio.c`), and of a DMA stream as the channel.
 
 ```kdl
-// src/platform/stm32f7xx/stm32f7xx.kdl, trimmed
+// src/platform/stm32f7xx/stm32f7xx.nfchip, trimmed
 uart uart4 UART4 3 {
     pin_tx pin_none
     pin_tx pin_a00 af=8
@@ -260,7 +260,7 @@ const pp_inst_decl_t peripheral_index[] = {
 Native build example, no resources:
 
 ```kdl
-// src/platform/native/native.kdl; the type is described in host_stdio.kdl
+// src/platform/native/native.nfchip; the type is described in host_stdio.nfperiph
 family native {
     host_stdio host_stdio
 }
@@ -371,7 +371,7 @@ Resources claimed before the failure are not released (`TODO` in
 
 ### Declaration
 
-A module C file `<file>.c` has its description `<file>.kdl` beside it: the
+A module C file `<file>.c` has its description `<file>.nfmod` beside it: the
 module types of the file, with their arguments and outputs. The build
 generates from it, in the object directory:
 
@@ -492,7 +492,7 @@ or ISR that calls FreeRTOS directly converts a task handle with
 ### Worked example: `src/module/math/arithmetic.c`
 
 ```kdl
-// src/module/math/arithmetic.kdl, without the docs
+// src/module/math/arithmetic.nfmod, without the docs
 module add_f {
     arg schedule kind=scheduler dir=in
     arg in_1 kind=link type=float quantity="x"
@@ -573,7 +573,7 @@ The pure module has no peripheral argument, so it is platform independent.
 link:
 
 ```kdl
-// src/module/rc_io/servo.kdl, without the docs
+// src/module/rc_io/servo.nfmod, without the docs
 module servo {
     arg pwm_out kind=peripheral type=pwm
     arg schedule kind=scheduler dir=in
