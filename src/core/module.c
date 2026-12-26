@@ -28,8 +28,6 @@
 
 #include <stddef.h>
 
-#define MD_MAX_ARGS 16
-
 static if_header_t *md_load_interface(
     const char *tag,
     pp_type_t type)

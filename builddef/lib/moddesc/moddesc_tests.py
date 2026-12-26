@@ -262,6 +262,18 @@ class Descriptions(unittest.TestCase):
                     describe(text)
                 self.assertIn(message, str(cm.exception))
 
+    def test_max_args(self):
+        def module(count):
+            args = "".join(f'arg a{i} kind=string {{\n doc "A."\n }}\n' for i in range(count))
+            return 'module m {\n doc "M."\n' + args + "}"
+
+        self.assertEqual(len(describe(module(16))[0].args), 16)
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            describe(module(17))
+        # At the line of the 17th arg: the header, the module and doc lines, three lines per arg before it
+        self.assertEqual(str(cm.exception),
+                         "[moddesc error]: t.nfmod:52: Too many args in module m, expected at most 16")
+
     def test_header(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_description("t.nfmod", ADD_F, UNITS)

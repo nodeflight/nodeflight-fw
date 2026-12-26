@@ -72,7 +72,7 @@ source tree: the copies in `modules/` are flat.
 - `module` takes the module type name: the second word of a `mod` line.
   Module type names are unique across the source tree.
 - `arg` nodes are in the positional order of the words after the module type
-  on a `mod` line.
+  on a `mod` line. A module has at most 16 `arg` nodes (`MD_MAX_ARGS`).
 - `output` nodes are in the order of the outputs that the init function
   registers with `lk_register()`. A link names an output
   `<instance>.<name>`.
@@ -251,7 +251,8 @@ Per target, `module_index.c` and `module_index.h` in
 `build/<target>/nodeflight/moddesc/` hold
 `const md_decl_t *const module_index[]`, a pointer to the declaration of
 every module of the target, sorted by module name, and its length
-`module_index_count`.
+`module_index_count`. `module_index.h` also defines `MD_MAX_ARGS`, the most
+arguments of a module type.
 `src/core/module.c` looks up the module type of a `mod` line in it, and the
 `CAP` class numbers the module types by their position in it.
 

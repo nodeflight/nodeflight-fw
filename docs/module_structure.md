@@ -389,7 +389,9 @@ argument, in declaration order; a word count other than the argument count
 rejects the line. The configuration does not read `_name`; the NFCP capability class
 (`src/module/nfcp/nfcp_cls_cap.c`) reports it to the host, which maps names
 to positions. `md_init()` passes the arguments to the init function in
-declaration order, in an array of `MD_MAX_ARGS` (16).
+declaration order, in an array of `MD_MAX_ARGS` (16). `moddesc` rejects a
+module description with more arguments, and writes `MD_MAX_ARGS` to
+`module_index.h`.
 
 | Type                     | Word                | `md_arg_t` field | Subtype         |
 | ------------------------ | ------------------- | ---------------- | --------------- |
@@ -811,5 +813,3 @@ frequency from the source.
   claimed before a failure (`TODO`).
 - `src/module/scheduler/sch_decim.c`: `TODO` to determine the output
   frequency from the source.
-- `src/core/module.c`: `md_init_mod()` does not check the argument count of a
-  module type against `MD_MAX_ARGS`.
