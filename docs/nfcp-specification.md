@@ -246,7 +246,7 @@ The device handles `SESSION_ID` by the ID in the request:
 
 | ID in the request             | Device                                                              | Reply                  |
 | ----------------------------- | ------------------------------------------------------------------- | ---------------------- |
-| Equal to the open session     | Restarts the session timeout                                        | Empty                  |
+| Equal to the open session     | Restarts the session timeout                                        | Empty; the stored reply for a repeated request (section 5.7) |
 | Not 0, other than the session | Ends the open session, if any; opens the new one; sends an abort    | Session information    |
 | 0                             | Ends the open session, if any                                       | Empty                  |
 
@@ -258,7 +258,7 @@ The device ends a session when:
 
 When a session ends, the device closes the open file, stops and frees the monitors of the session, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
 
-The host takes the link as lost when 3 consecutive `SESSION_ID` requests get no reply. A non-empty reply to a refresh means that the device has opened the session anew, after a restart or a timeout: the state of the old session is gone. Between other requests, the host keeps sending `SESSION_ID` at least every 1 s.
+The host takes the link as lost when 3 consecutive `SESSION_ID` requests get no reply. A refresh is a new request, with a new sequence number. A non-empty reply to it means that the device has opened the session anew, after a restart or a timeout: the state of the old session is gone. Between other requests, the host keeps sending `SESSION_ID` at least every 1 s.
 
 Session ID 0 lets a host end a session at once when it exits: the log stream stops, and the next host need not wait 5 s. The device replies, so the host knows the close arrived; a repeated close is harmless.
 
@@ -272,8 +272,15 @@ A host waits 1 s for a reply; a write to an SD card can take several hundred mil
 
 A request sent again after a lost reply must not act twice. Two rules cover it:
 
-1. **The device stores its last reply.** A request equal to the previous request, byte for byte from header to the end of the payload, gets the stored reply again, and the device does not execute it again. Opening or ending a session clears the stored reply.
+1. **The device stores its last reply.** A request equal to the previous request, byte for byte from header to the end of the payload, gets the stored reply again, and the device does not execute it again. Opening or ending a session clears the stored reply; the `SESSION_ID` request that does so then stores its own reply.
 2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file, `MONITOR START` leaves a monitor that streams as it is, `SIM RUN_UNTIL` names the time to reach. Executing such a request twice gives the same state as once.
+
+Details of the stored reply:
+
+- The previous request is the last one that arrived, also when the device rejected it. Information packets are no requests: they neither replace nor clear the stored reply. A rejected request has no stored reply, and is rejected again.
+- A request sent anew, with a new sequence number, is executed.
+- A repeated `SESSION_ID` restarts the session timeout. The repeated request that opened the session gets the session information again, without an abort sequence before it; a repeated end gets its empty reply.
+- Without an open session, the device can clear the stored reply at any time. A host that changes files opens a session first.
 
 The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
 
@@ -372,6 +379,8 @@ Response to a request that opens a session, the session information:
 | 0      | 1    | `u8`        | version    | Protocol version: 1                                      |
 | 1      | 2    | `u16`       | max_packet | Maximum packet size of the device, 128 or more (section 5.3) |
 | 3      | 107  | identity    | identity   | The identity block (section 8.5)                         |
+
+The same request repeated, byte for byte, gets the session information again (section 5.7).
 
 Response to a refresh or an end: empty.
 
@@ -1141,7 +1150,7 @@ Request:
 
 Response: as `GET`, with the value after the write.
 
-The device replaces the value in one store; the modules that read it see the old or the new value, never a mix. A set names the value, so a repeated `SET` leaves the same state. Each accepted `SET` adds 1 to `changes` and updates the parameter digest, also when it writes the current value.
+The device replaces the value in one store; the modules that read it see the old or the new value, never a mix. A set names the value, so a repeated `SET` leaves the same state. Each accepted `SET` adds 1 to `changes` and updates the parameter digest, also when it writes the current value; a repeated request that gets the stored reply (section 5.7) adds nothing.
 
 Errors: `NOT_FOUND`, `TYPE`, `RANGE` (outside the range, or a float NaN), `INVALID` (a bool other than 0 or 1).
 
@@ -1200,7 +1209,9 @@ Response: status. `OK` starts the run; its end follows as `REACHED`.
 
 The response precedes every packet of the run. The simulation runs as fast as the device computes and the host reads: a host that does not read the monitor frames makes the simulation wait, so that no frame is lost.
 
-The request names the time to reach, so it is safe to repeat (section 5.7). Repeated during its run, it gets `BUSY` and changes nothing. Repeated after its run, it gets `OK` and a `REACHED` again, and runs nothing, as the time is the current one. A host that gets `BUSY` for a repeated request waits for `REACHED`.
+A repeated request, with the same bytes, gets the stored `OK` (section 5.7), during its run and after it: it runs nothing and gives no second `REACHED`. The request names the time to reach, so it is also safe to send anew, with a new sequence number. During the run, it then gets `BUSY` and changes nothing. After the run, it gets `OK` and a `REACHED` again, and runs nothing, as the time is the current one.
+
+The device does not send a lost `REACHED` again by itself. A host that misses it sends `RUN_UNTIL` with the same time and a new sequence number: after `BUSY` it goes on waiting, after `OK` the `REACHED` follows.
 
 A run belongs to the session that started it. The end of the session stops the run after the current instant, without a `REACHED`. During a run, as at any other time, the host repeats `SESSION_ID` to keep the session open.
 
@@ -1985,7 +1996,7 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | Framing                      | Implemented                                                            |
 | Header, requests, rejections | Implemented                                                            |
 | Maximum packet size          | 128 bytes                                                              |
-| Stored reply (section 5.7)   | Not implemented                                                        |
+| Stored reply (section 5.7)   | Implemented                                                            |
 | `MGMT`                       | All ops                                                                |
 | `CAP`                        | All ops                                                                |
 | `STATE`                      | All ops                                                                |
@@ -1995,8 +2006,8 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `SIM`                        | All ops, on the native target only                                     |
 | `BLOCKED`                    | Implemented: `PARAM SET` and `MGMT RESET` (prohibit-write input)       |
 
-Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
+Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E55 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7, and `tools/sim_tests.py` a client on the socket of a process.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E55 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. It checks the stored reply with whole packets: repeated `MKDIR`, `RENAME`, `REMOVE` and `SESSION_ID` requests, what clears the stored reply, and what does not. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7 and a repeated `RUN_UNTIL`, and `tools/sim_tests.py` a client on the socket of a process.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

@@ -100,6 +100,16 @@ struct nfcp_s {
     uint8_t rx_buffer[NFCP_PACKET_BUFFER_SIZE];
     uint8_t tx_buffer[NFCP_PACKET_BUFFER_SIZE];
 
+    /*
+     * The previous request and its reply, header and payload, for a request that the host repeats (specification
+     * section 5.7). Used by the task of the instance alone. A request length of 0 stands for a request above
+     * NFCP_MAX_PACKET_LENGTH, which none equals; a reply length of 0 for no stored reply.
+     */
+    uint8_t last_request[NFCP_MAX_PACKET_LENGTH];
+    uint8_t last_reply[NFCP_MAX_PACKET_LENGTH];
+    uint8_t last_request_len;
+    uint8_t last_reply_len;
+
     void *class_storage[NFCP_MAX_CLASSES];
 };
 
@@ -118,7 +128,18 @@ struct nfcp_cls_s {
 };
 
 /**
+ * Handle the packet of len bytes in rx_buffer, header and payload as decoded from its frame
+ *
+ * Called by the task of the instance. A call equal to the previous one gets the stored reply and is not executed.
+ */
+void nfcp_handle_packet(
+    nfcp_t *nfcp,
+    int len);
+
+/**
  * Send a packet
+ *
+ * Stores a call response as the reply to the last request; only the task of the instance sends those.
  *
  * @return 0 on success, negative on error
  */
@@ -149,7 +170,7 @@ void nfcp_tx_give(nfcp_t *nfcp);
 /**
  * Reset a NFCP connection
  *
- * Resetting the connection clears all ongoing operations and reset the current session ID
+ * Resetting the connection clears all ongoing operations and the stored reply, and resets the current session ID
  */
 void nfcp_reset(nfcp_t *nfcp);
 

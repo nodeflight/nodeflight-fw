@@ -353,6 +353,7 @@ class InteractiveTest(SimTest):
             [sys.executable, "-I", os.path.join(TOOLS, "nfcp_check.py"), "--port", self.path("nfcp.sock"),
              "--deployment", DEPLOYMENT, "--reset"], capture_output=True, text=True, timeout=TIMEOUT, check=False)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("ok: repeated SESSION_ID\n", res.stdout)
         self.assertIn("ok: SIM: 1000000 us, 1000 samples of control", res.stdout)
 
     def test_equals_batch(self):

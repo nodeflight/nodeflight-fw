@@ -743,8 +743,8 @@ static int nfcp_cls_file_rename_build(
     }
 
     /*
-     * The rename goes first, and to is removed only when it failed on an existing to: a repeated request, after
-     * from was renamed, gets NOT_FOUND and keeps to, also a to that is open for writing. Not atomic, as specified.
+     * The rename goes first, and to is removed only when it failed on an existing to: a request sent anew,
+     * after from was renamed, gets NOT_FOUND and keeps to, also a to that is open for writing. Not atomic, as specified.
      */
     res = disk_file_rename(from, to, (rreq.flags & NFCP_CLS_FILE_RENAME_REPLACE) != 0, &file->check);
     return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));

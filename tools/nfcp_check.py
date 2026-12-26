@@ -28,9 +28,10 @@ socket of a process of the native target (NODEFLIGHT_NFCP).
 `out/<name>/l1conf.img` (read with mtools) are the reference for `/int`, and its
 `var` lines for the parameter digest.
 
-Checks: session and identity, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
+Checks: session and identity, a repeated SESSION_ID, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
 `/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back), MONITOR, SIM.
-`--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again.
+`--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again, and
+repeats MKDIR, RENAME and REMOVE requests there.
 `--reset` ends with MGMT RESET and waits for the port.
 
 `--ext <dir>` maps `/ext/<path>` to `<dir>/<path>` for the files that the
@@ -90,7 +91,8 @@ LOAD_COMPLETE = 1
 LOAD_STOPPED_AT_LINE = 2
 STATUS = ["OK", "INVALID", "NOT_FOUND", "EXISTS", "READ_ONLY", "DENIED", "BUSY", "NOT_OPEN", "RANGE", "TYPE",
           "CHECKSUM", "IO", "FULL", "NO_SESSION", "BLOCKED"]
-INVALID, NOT_FOUND, BUSY, NOT_OPEN, RANGE, NO_SESSION = 1, 2, 6, 7, 8, 13
+INVALID, NOT_FOUND, EXISTS, BUSY, NOT_OPEN, RANGE, NO_SESSION = 1, 2, 3, 6, 7, 8, 13
+F_OPEN, F_CLOSE, F_RENAME, F_REMOVE, F_MKDIR = 2, 5, 6, 7, 8
 VTYPE = {"float": 1, "bool": 2, "int": 3}
 M_LIST, M_OPEN, M_SET_CHANNEL, M_START, M_STOP, M_FRAME = range(6)
 M_FREE, M_RUNNING = 0, 2
@@ -286,6 +288,8 @@ class Link:
         self.last = 0.0
         self.max_packet = 128
         self.info = None
+        # The last request, for repeat()
+        self.sent = b""
         # Takes the MONITOR FRAME packets, which arrive between any request and its response
         self.stream = None
         # Time of the last SIM REACHED packet, which arrives like a FRAME
@@ -324,9 +328,17 @@ class Link:
                 yield pkt
 
     def transact(self, cls, op, payload, retries=TRIES):
-        """Sends a request and returns the payload of its response; the same bytes on each retry."""
-        seq = self.next_seq()
-        req = request_header(cls, op, seq) + payload
+        """Sends a request and returns the payload of its response."""
+        self.sent = request_header(cls, op, self.next_seq()) + payload
+        return self.exchange(self.sent, retries)
+
+    def repeat(self):
+        """Sends the last request again, byte for byte, and returns the payload of its response."""
+        return self.exchange(self.sent)
+
+    def exchange(self, req, retries=TRIES):
+        """Sends the packet of a request and returns the payload of its response; the same bytes on each retry."""
+        cls, op, seq = req[0] >> 2, req[1], req[2]
         for _ in range(retries):
             self.port.write(frame(req))
             for pkt in self.packets(TIMEOUT):
@@ -703,6 +715,17 @@ class Checker:
         commit = ident["commit"].hex()[:7] if ident["flags"] & 1 else "none"
         return f"version {info[0]}, max packet {self.link.max_packet}, commit {commit} {dirty}, {self.outcome_text}"
 
+    def check_repeated_session(self):
+        """The repeated opening gets the session information again (section 5.7), and a refresh none."""
+        link = self.link
+        info = link.open_session()
+        if link.repeat() != info:
+            raise CheckError("Repeated opening: other reply")
+        if link.transact(MGMT, 0, struct.pack(">I", link.session)):
+            raise CheckError("Refresh: session information")
+        if link.repeat():
+            raise CheckError("Repeated refresh: session information")
+
     def check_config_digest(self):
         if self.ident["config"] != hashlib.sha256(self.stream).digest():
             raise CheckError(f"Device {self.ident['config'].hex()[:16]}, deployment "
@@ -1040,6 +1063,38 @@ class Checker:
         link.call(FILE, 7, EXT_DIR.encode())
         return f"{EXT_SIZE} B written, read back, checksummed, removed"
 
+    def repeated(self, op, payload, anew):
+        """Sends a FILE request twice with the same bytes, for OK both times, then anew for the status `anew`."""
+        self.link.call(FILE, op, payload)
+        if (rsp := self.link.repeat()) != b"\0":
+            raise CheckError(f"Repeated {FILE}/{op}: response {rsp.hex()}, expected 00")
+        self.link.call(FILE, op, payload, ok=(anew,))
+
+    def check_ext_repeat(self):
+        """The requests that would fail when executed twice get the stored reply (section 5.7)."""
+        link = self.link
+        sub, old, new, *rest = (f"{EXT_DIR}/{name}".encode()
+                                for name in ("repeat", "repeat.old", "repeat.new", "data.tmp", "data.bin"))
+
+        def clean():
+            link.call(FILE, F_CLOSE)
+            for path in (sub, old, new, *rest, EXT_DIR.encode()):
+                link.call(FILE, F_REMOVE, path, ok=(0, NOT_FOUND))
+
+        # Files of an interrupted check, also of check_ext_write(), would change the statuses
+        clean()
+        try:
+            self.repeated(F_MKDIR, EXT_DIR.encode(), EXISTS)
+            self.repeated(F_MKDIR, sub, EXISTS)
+            link.call(FILE, F_OPEN, b"\x01" + old)
+            link.call(FILE, F_CLOSE)
+            self.repeated(F_RENAME, b"\0" + old + b"\0" + new, NOT_FOUND)
+            self.repeated(F_REMOVE, new, NOT_FOUND)
+            self.repeated(F_REMOVE, sub, NOT_FOUND)
+        finally:
+            clean()
+        return "MKDIR, RENAME, REMOVE"
+
     def check_reset(self):
         link = self.link
         rsp = link.request(MGMT, 4)
@@ -1084,6 +1139,7 @@ class Checker:
         self.link = Link(args.port)
         try:
             self.run("session and identity", self.check_session)
+            self.run("repeated SESSION_ID", self.check_repeated_session)
             self.run("config digest", self.check_config_digest)
             self.run("STATE GET_LOAD", self.check_load)
             self.run("STATE GET_HEALTH", self.check_health)
@@ -1099,6 +1155,7 @@ class Checker:
                 self.run("/ext files", self.check_ext_files)
             if args.ext_write:
                 self.run("/ext write", self.check_ext_write)
+                self.run("/ext repeated requests", self.check_ext_repeat)
             if args.reset:
                 self.run("MGMT RESET", self.check_reset)
         finally:

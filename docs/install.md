@@ -118,7 +118,7 @@ To build a deployment and flash it using st-link, the program and the internal d
 
 ### Board check
 
-`tools/nfcp_check.py` is a host-side smoke test of a flashed board over its NFCP USB CDC port. It compares the identity, the config digest, the files of `/int` and the parameters with the deployment, sets `test_kp` and back, streams from the first monitor, if the deployment has a `monitor` line, and runs the simulation for 1 s, if it has a `sch_sim` line:
+`tools/nfcp_check.py` is a host-side smoke test of a flashed board over its NFCP USB CDC port. It compares the identity, the config digest, the files of `/int` and the parameters with the deployment, sets `test_kp` and back, repeats the request that opens a session, streams from the first monitor, if the deployment has a `monitor` line, and runs the simulation for 1 s, if it has a `sch_sim` line:
 ```
 python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
     --deployment deployments/nucleo-f722ze
@@ -132,7 +132,7 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze --ext <card-dir>
 ```
 
-`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` and `native-sim` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
+`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card, and repeats `MKDIR`, `RENAME` and `REMOVE` requests there; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` and `native-sim` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
 
 `--monitor <schedule>[/<n>] <output>...` streams the outputs from a free monitor for `--seconds` (default 5), instead of the checks, and needs no `--deployment`. `/<n>` samples every n-th run. An output is `<instance>.<output>` or `@<var>`. It reports the rates of frames, samples and bytes, the mean and the largest time between samples, and the samples lost in the device and on the link:
 ```

@@ -18,7 +18,7 @@
 
 /*
  * Checks the handlers of the class SIM on a loaded simulation, with every status of docs/nfcp-specification.md section
- * 7.7: the state, a run with its REACHED, a repeated request, requests during a run, and the end of the session in a
+ * 7.7: the state, a run with its REACHED, a request repeated and sent anew, requests during a run, and the end of the session in a
  * run. The packets go through the real transmission of nfcp.c to a serial port that keeps them. tools/sim_tests.py
  * checks the class on the socket of a process.
  */
@@ -292,7 +292,7 @@ TEST nfcp_sim_test_input(
     PASS();
 }
 
-/* Repeated after its run, RUN_UNTIL gives OK and REACHED again; an earlier time is out of range */
+/* Sent anew after its run, RUN_UNTIL gives OK and REACHED again; an earlier time is out of range */
 TEST nfcp_sim_test_repeat(
     void)
 {
@@ -348,6 +348,58 @@ TEST nfcp_sim_test_busy(
     PASS();
 }
 
+/**
+ * Handles RUN_UNTIL as the task of the instance does, with the sequence number seq_nr; checks that the response is the
+ * first packet, and its status
+ */
+static enum greatest_test_res nfcp_sim_test_deliver_run_until(
+    uint8_t seq_nr,
+    uint64_t time_us,
+    nfcp_status_t status)
+{
+    const uint8_t expected[] = {NFCP_CLS_SIM << 2 | 3, NFCP_CLS_SIM_OP_RUN_UNTIL, seq_nr, (uint8_t) status};
+    uint8_t *req = nfcp_sim_test_nfcp.rx_buffer;
+    int len = nfcp_set_header(req, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_RUN_UNTIL, true, false, seq_nr);
+
+    nfcp_sim_test_put_u64(&req[len], time_us);
+    nfcp_sim_test_count = 0;
+    nfcp_handle_packet(&nfcp_sim_test_nfcp, len + 8);
+    ASSERT_GTE(nfcp_sim_test_count, 1);
+    ASSERT_EQ((int) sizeof(expected), nfcp_sim_test_packets[0].len);
+    ASSERT_MEM_EQ(expected, nfcp_sim_test_packets[0].data, sizeof(expected));
+    nfcp_sim_test_resp_at = 0;
+    PASS();
+}
+
+/* The same bytes get the stored OK, in the run and after it, and no second REACHED */
+TEST nfcp_sim_test_stored_reply(
+    void)
+{
+    const uint64_t until_us = sim_get_time_us() + 10000;
+    int at;
+    int i;
+
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(1, until_us, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(until_us));
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(1, until_us, NFCP_STATUS_OK));
+    rtos_delay(5);
+    ASSERT_EQ(0, nfcp_sim_test_reached_count(until_us, &at));
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(2, until_us, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(until_us));
+
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(3, NFCP_SIM_TEST_DAY, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(3, NFCP_SIM_TEST_DAY, NFCP_STATUS_OK));
+    ASSERT(sim_is_running());
+    CHECK_CALL(nfcp_sim_test_deliver_run_until(4, NFCP_SIM_TEST_DAY, NFCP_STATUS_BUSY));
+    /* The end of the session stops the run */
+    CHECK_CALL(nfcp_sim_test_session(0));
+    for (i = 0; i < 1000 && sim_is_running(); i++) {
+        rtos_delay(1);
+    }
+    ASSERT(!sim_is_running());
+    PASS();
+}
+
 SUITE(nfcp_sim_none)
 {
     RUN_TEST(nfcp_sim_test_loading);
@@ -362,6 +414,7 @@ SUITE(nfcp_sim_loaded)
     RUN_TEST(nfcp_sim_test_input);
     RUN_TEST(nfcp_sim_test_repeat);
     RUN_TEST(nfcp_sim_test_busy);
+    RUN_TEST(nfcp_sim_test_stored_reply);
 }
 
 GREATEST_MAIN_DEFS();

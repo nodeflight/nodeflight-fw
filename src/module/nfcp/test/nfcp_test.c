@@ -25,7 +25,7 @@
  * The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable and exportable to the USB
  * host, as the SD card of the examples, and `int`, write-protected once it holds the boot.nfnet of E21, as the
  * internal disk. EXPORT hands `ext` over; the test stands in for the host, and gives it back with
- * disk_access_reclaim().
+ * disk_access_reclaim(). The stored reply is checked through nfcp_handle_packet(), as the task of an instance calls it.
  *
  * The tests run in a task of the RTOS, as the handlers do on a device: the mutexes of the scheduler and of the
  * transmission need a running scheduler. The schedules are never triggered, so their timing stays 0. The build ID
@@ -2157,7 +2157,7 @@ TEST nfcp_test_file_deploy(
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 00"));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/nf/main.tmp", NFCP_STATUS_NOT_FOUND));
     CHECK_CALL(nfcp_test_file_stat("/ext/nf/main.nfnet", NFCP_CLS_FILE_TYPE_FILE, 0, (uint32_t) len));
-    /* Repeated, without the stored reply: from is gone, and to stays */
+    /* The handler again, which the stored reply does not cover: from is gone, and to stays */
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 02"));
     CHECK_CALL(nfcp_test_file_get("/ext/nf/main.nfnet", (const uint8_t *) expected, (uint32_t) len));
     CHECK_CALL(nfcp_test_file_checksum(
@@ -2548,7 +2548,7 @@ static enum greatest_test_res nfcp_test_file_refused(
     CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, path, "/ext/o.bin", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/o.bin", path, NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_BUSY));
-    /* A target that stays, and a repeated RENAME, whose from is gone */
+    /* A target that stays, and a RENAME sent anew, whose from is gone */
     CHECK_CALL(nfcp_test_file_rename(0, "/ext/o.bin", path, NFCP_STATUS_EXISTS));
     CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/none", path, NFCP_STATUS_NOT_FOUND));
     PASS();
@@ -2662,6 +2662,293 @@ TEST nfcp_test_reset_session(
     /* The end of the session closed the open file, which wrote its data */
     CHECK_CALL(nfcp_test_file_stat("/ext/r.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 3));
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_READ, "\0\0\0\0\0\x0a", 6, "", 0, NFCP_STATUS_NOT_OPEN));
+    PASS();
+}
+
+/*
+ * The stored reply of section 5.7, on the files of /ext, with whole packets as the task of the instance handles them.
+ * A test changes the disk behind the back of the handlers, so a request that executes twice shows.
+ */
+
+/* A frame of nfcp_test_deliver(), to compare the next one with */
+static uint8_t nfcp_test_kept[NFCP_PACKET_BUFFER_SIZE];
+static int nfcp_test_kept_len;
+
+/**
+ * Handles a packet, and leaves what it sends, framed, in nfcp_test_sent
+ */
+static void nfcp_test_deliver(
+    const uint8_t *packet,
+    int len)
+{
+    memcpy(nfcp_test_link->rx_buffer, packet, (size_t) len);
+    nfcp_test_sent_len = 0;
+    nfcp_handle_packet(nfcp_test_link, len);
+}
+
+/**
+ * Handles a request of FILE with sequence number seq_nr, and checks that the response is a status alone
+ */
+static enum greatest_test_res nfcp_test_deliver_file(
+    uint8_t op,
+    uint8_t seq_nr,
+    const void *payload,
+    int payload_len,
+    nfcp_status_t status)
+{
+    const uint8_t expected[] = {NFCP_CLS_FILE << 2 | 3, op, seq_nr, (uint8_t) status};
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+    int len = nfcp_set_header(packet, NFCP_CLS_FILE, op, true, false, seq_nr);
+
+    memcpy(&packet[len], payload, (size_t) payload_len);
+    nfcp_test_deliver(packet, len + payload_len);
+    ASSERT_EQ((int) sizeof(expected), nfcp_frame_decode(nfcp_test_sent, nfcp_test_sent_len));
+    ASSERT_MEM_EQ(expected, nfcp_test_sent, sizeof(expected));
+    PASS();
+}
+
+#define NFCP_TEST_STORED_DIR  "/ext/sr"
+#define NFCP_TEST_STORED_FROM "/ext/sr/a"
+#define NFCP_TEST_STORED_TO   "/ext/sr/b"
+
+/* A text and its length, without the 0x00 at its end */
+#define NFCP_TEST_TEXT(_text) _text, (int) sizeof(_text) - 1
+
+/* Replaces no file */
+#define NFCP_TEST_STORED_RENAME NFCP_TEST_TEXT("\0" NFCP_TEST_STORED_FROM "\0" NFCP_TEST_STORED_TO)
+
+static enum greatest_test_res nfcp_test_stored_mkdir(
+    uint8_t seq_nr,
+    nfcp_status_t status)
+{
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_MKDIR, seq_nr, NFCP_TEST_TEXT(NFCP_TEST_STORED_DIR), status));
+    PASS();
+}
+
+/**
+ * Creates an empty file without NFCP
+ */
+static enum greatest_test_res nfcp_test_stored_create(
+    const char *path)
+{
+    FIL fil;
+
+    ASSERT_EQ(FR_OK, f_open(&fil, path, FA_WRITE | FA_CREATE_NEW));
+    ASSERT_EQ(FR_OK, f_close(&fil));
+    PASS();
+}
+
+/* RENAME, REMOVE and MKDIR act once; with a new sequence number they are executed */
+TEST nfcp_test_stored_file(
+    void)
+{
+    FILINFO info;
+
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+    ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+    ASSERT_EQ(FR_NO_FILE, f_stat(NFCP_TEST_STORED_DIR, &info));
+    CHECK_CALL(nfcp_test_stored_mkdir(2, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_stored_mkdir(3, NFCP_STATUS_EXISTS));
+    /* The stored reply is also that of a failure */
+    ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+    CHECK_CALL(nfcp_test_stored_mkdir(3, NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_stored_mkdir(4, NFCP_STATUS_OK));
+
+    CHECK_CALL(nfcp_test_stored_create(NFCP_TEST_STORED_FROM));
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_RENAME, 5, NFCP_TEST_STORED_RENAME, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_RENAME, 5, NFCP_TEST_STORED_RENAME, NFCP_STATUS_OK));
+    ASSERT_EQ(FR_NO_FILE, f_stat(NFCP_TEST_STORED_FROM, &info));
+    ASSERT_EQ(FR_OK, f_stat(NFCP_TEST_STORED_TO, &info));
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_RENAME, 6, NFCP_TEST_STORED_RENAME, NFCP_STATUS_NOT_FOUND));
+
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_REMOVE, 7, NFCP_TEST_TEXT(NFCP_TEST_STORED_TO), NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_stored_create(NFCP_TEST_STORED_TO));
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_REMOVE, 7, NFCP_TEST_TEXT(NFCP_TEST_STORED_TO), NFCP_STATUS_OK));
+    ASSERT_EQ(FR_OK, f_stat(NFCP_TEST_STORED_TO, &info));
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_REMOVE, 8, NFCP_TEST_TEXT(NFCP_TEST_STORED_TO), NFCP_STATUS_OK));
+    CHECK_CALL(
+        nfcp_test_deliver_file(NFCP_CLS_FILE_OP_REMOVE, 9, NFCP_TEST_TEXT(NFCP_TEST_STORED_TO), NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(
+        nfcp_test_deliver_file(NFCP_CLS_FILE_OP_REMOVE, 10, NFCP_TEST_TEXT(NFCP_TEST_STORED_DIR), NFCP_STATUS_OK));
+    PASS();
+}
+
+/* Only the previous request counts: a call between, also a rejected one or one without a reply, and a reset clear it */
+TEST nfcp_test_stored_cleared(
+    void)
+{
+    static const char *const between[] = {
+        /* STAT of /ext */
+        "0a 00 40 2f 65 78 74",
+        /* An unknown class, and an unknown operation */
+        "fe 00 41",
+        "0a 3f 42",
+        /* SESSION_ID of 1 byte, which gets no reply */
+        "02 00 43 01",
+    };
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+    uint8_t seq_nr = 1;
+    size_t i;
+
+    CHECK_CALL(nfcp_test_stored_mkdir(seq_nr, NFCP_STATUS_OK));
+    for (i = 0; i < sizeof(between) / sizeof(between[0]); i++) {
+        nfcp_test_deliver(packet, nfcp_test_hex(packet, between[i]));
+        CHECK_CALL(nfcp_test_stored_mkdir(seq_nr, NFCP_STATUS_EXISTS));
+        ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+        CHECK_CALL(nfcp_test_stored_mkdir(++seq_nr, NFCP_STATUS_OK));
+    }
+    /* As the task does when the session times out */
+    nfcp_reset(nfcp_test_link);
+    CHECK_CALL(nfcp_test_stored_mkdir(seq_nr, NFCP_STATUS_EXISTS));
+
+    /* A rejected call is rejected again, and a call without a reply gets none again */
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "fe 00 41"));
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "fe 00 41"));
+    ASSERT_EQ(5, nfcp_frame_decode(nfcp_test_sent, nfcp_test_sent_len));
+    ASSERT_MEM_EQ("\x00\x02\xfe\x00\x41", nfcp_test_sent, 5);
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "02 00 43 01"));
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "02 00 43 01"));
+    ASSERT_EQ(0, nfcp_test_sent_len);
+
+    ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+    PASS();
+}
+
+/* Information packets, of the host and of the device, are no requests */
+TEST nfcp_test_stored_information(
+    void)
+{
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+    int i;
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+
+    /* LOG_MESSAGE, which the device ignores, and GET_INFO of CAP, which it rejects */
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "00 01 00"));
+    ASSERT_EQ(0, nfcp_test_sent_len);
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+    nfcp_test_deliver(packet, nfcp_test_hex(packet, "04 00"));
+    ASSERT(nfcp_test_sent_len > 0);
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+
+    /* A log message that the log task sends through the same buffer */
+    nfcp_test_sent_len = 0;
+    log_println("stored");
+    for (i = 0; i < 1000 && nfcp_test_sent_len == 0; i++) {
+        rtos_delay(1);
+    }
+    rtos_delay(5);
+    ASSERT(nfcp_frame_decode(nfcp_test_sent, nfcp_test_sent_len) > 0);
+    ASSERT_MEM_EQ("\x00\x01\x00", nfcp_test_sent, 3);
+    CHECK_CALL(nfcp_test_stored_mkdir(1, NFCP_STATUS_OK));
+
+    ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+    CHECK_CALL(nfcp_test_session(0));
+    PASS();
+}
+
+/**
+ * Handles SESSION_ID; checks for the abort sequence before the response, and the length of the session information
+ */
+static enum greatest_test_res nfcp_test_stored_session(
+    uint8_t seq_nr,
+    uint32_t id,
+    bool aborted,
+    int info_len)
+{
+    const uint8_t expected[] = {NFCP_CLS_MGMT << 2 | 3, NFCP_CLS_MGMT_OP_SESSION_ID, seq_nr};
+    const int start = aborted ? 2 : 0;
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+
+    nfcp_test_deliver(packet, nfcp_test_session_req(packet, seq_nr, id));
+    ASSERT_GT(nfcp_test_sent_len, start);
+    ASSERT_MEM_EQ("\x7d\x7e", nfcp_test_sent, (size_t) start);
+    nfcp_test_kept_len = nfcp_test_sent_len - start;
+    memcpy(nfcp_test_kept, &nfcp_test_sent[start], (size_t) nfcp_test_kept_len);
+    ASSERT_EQ((int) sizeof(expected) + info_len, nfcp_frame_decode(&nfcp_test_sent[start], nfcp_test_kept_len));
+    ASSERT_MEM_EQ(expected, &nfcp_test_sent[start], sizeof(expected));
+    ASSERT_EQ(id != 0, nfcp_cls_mgmt_has_session(nfcp_test_link));
+    PASS();
+}
+
+#define NFCP_TEST_SESSION_INFO_LEN (NFCP_CLS_MGMT_PKT_SESSION_INFO_LEN + NFCP_IDENTITY_LEN)
+
+TEST nfcp_test_stored_session_id(
+    void)
+{
+    uint8_t opened[NFCP_PACKET_BUFFER_SIZE];
+    int opened_len;
+    rtos_tick_t left;
+
+    CHECK_CALL(nfcp_test_stored_session(1, 0x1234abcd, true, NFCP_TEST_SESSION_INFO_LEN));
+    memcpy(opened, nfcp_test_kept, (size_t) nfcp_test_kept_len);
+    opened_len = nfcp_test_kept_len;
+
+    /* The repeated opening gets the same bytes and restarts the timeout, which has run out here, without an abort */
+    nfcp_test_link->session_end_time = rtos_tick_count();
+    CHECK_CALL(nfcp_test_stored_session(1, 0x1234abcd, false, NFCP_TEST_SESSION_INFO_LEN));
+    ASSERT_EQ(opened_len, nfcp_test_kept_len);
+    ASSERT_MEM_EQ(opened, nfcp_test_kept, (size_t) opened_len);
+    left = nfcp_test_link->session_end_time - rtos_tick_count();
+    ASSERT(left > rtos_ms_to_ticks(4000) && left <= rtos_ms_to_ticks(5000));
+
+    /* A refresh, repeated too; after it, the bytes of the opening are a refresh */
+    CHECK_CALL(nfcp_test_stored_session(2, 0x1234abcd, false, 0));
+    nfcp_test_link->session_end_time = rtos_tick_count();
+    CHECK_CALL(nfcp_test_stored_session(2, 0x1234abcd, false, 0));
+    left = nfcp_test_link->session_end_time - rtos_tick_count();
+    ASSERT(left > rtos_ms_to_ticks(4000) && left <= rtos_ms_to_ticks(5000));
+    CHECK_CALL(nfcp_test_stored_session(1, 0x1234abcd, false, 0));
+
+    /* A new session and the end of a session clear the reply of the one before */
+    CHECK_CALL(nfcp_test_stored_mkdir(3, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_stored_session(4, 0x5678abcd, true, NFCP_TEST_SESSION_INFO_LEN));
+    CHECK_CALL(nfcp_test_stored_mkdir(3, NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_stored_session(5, 0, true, 0));
+    CHECK_CALL(nfcp_test_stored_session(5, 0, false, 0));
+    CHECK_CALL(nfcp_test_stored_mkdir(3, NFCP_STATUS_EXISTS));
+    ASSERT_EQ(FR_OK, f_unlink(NFCP_TEST_STORED_DIR));
+    PASS();
+}
+
+/**
+ * Handles a WRITE of len bytes at offset 0
+ */
+static enum greatest_test_res nfcp_test_stored_write(
+    uint8_t seq_nr,
+    int len,
+    nfcp_status_t status)
+{
+    uint8_t payload[NFCP_PACKET_BUFFER_SIZE];
+
+    nfcp_test_u32(payload, 0);
+    nfcp_test_u32(&payload[4], nfcp_test_crc32(nfcp_test_big, (size_t) len));
+    memcpy(&payload[8], nfcp_test_big, (size_t) len);
+    CHECK_CALL(nfcp_test_deliver_file(NFCP_CLS_FILE_OP_WRITE, seq_nr, payload, 8 + len, status));
+    PASS();
+}
+
+/* A request of the maximum packet size is stored, one above it is not. A WRITE that executes gets BUSY in a load */
+TEST nfcp_test_stored_size(
+    void)
+{
+    const int chunk = NFCP_MAX_PACKET_LENGTH - 11;
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/sr.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_stored_write(1, chunk, NFCP_STATUS_OK));
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_stored_write(1, chunk, NFCP_STATUS_OK));
+    identity_load_complete();
+    CHECK_CALL(nfcp_test_stored_write(2, chunk + 1, NFCP_STATUS_OK));
+    nfcp_test_load();
+    CHECK_CALL(nfcp_test_stored_write(2, chunk + 1, NFCP_STATUS_BUSY));
+    identity_load_complete();
+    CHECK_CALL(nfcp_test_session(0));
+    ASSERT_EQ(FR_OK, f_unlink("/ext/sr.bin"));
     PASS();
 }
 
@@ -3215,6 +3502,15 @@ SUITE(nfcp_file)
     RUN_TEST(nfcp_test_file_open_elsewhere);
 }
 
+SUITE(nfcp_stored_reply)
+{
+    RUN_TEST(nfcp_test_stored_file);
+    RUN_TEST(nfcp_test_stored_cleared);
+    RUN_TEST(nfcp_test_stored_information);
+    RUN_TEST(nfcp_test_stored_session_id);
+    RUN_TEST(nfcp_test_stored_size);
+}
+
 SUITE(nfcp_cap)
 {
     RUN_TEST(nfcp_test_get_resource);
@@ -3323,6 +3619,7 @@ static void nfcp_test_task(
     RUN_SUITE(nfcp_state);
     RUN_SUITE(nfcp_cap);
     RUN_SUITE(nfcp_file);
+    RUN_SUITE(nfcp_stored_reply);
     RUN_SUITE(nfcp_param);
     RUN_SUITE(nfcp_mgmt_reset);
 

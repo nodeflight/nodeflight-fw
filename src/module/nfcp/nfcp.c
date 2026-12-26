@@ -47,6 +47,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 
 #define NFCP_IF_BUFFER_SIZE 128
 
@@ -124,6 +125,14 @@ int nfcp_tx_packet(
     uint8_t *buf,
     int len)
 {
+    nfcp_pkt_hdr_info_t hdr;
+
+    /* Before the encoding, which works in place */
+    if (nfcp_pkt_hdr_info_unpack(&hdr, buf, len) >= 0 && hdr.is_call && hdr.is_resp && len <= NFCP_MAX_PACKET_LENGTH) {
+        memcpy(nfcp->last_reply, buf, (size_t) len);
+        nfcp->last_reply_len = (uint8_t) len;
+    }
+
     len = nfcp_frame_encode(buf, len);
 
     if (0 == nfcp_tx_take(nfcp)) {
@@ -184,15 +193,133 @@ int nfcp_rx_packet(
     return nfcp_frame_decode(buf, len);
 }
 
+/**
+ * Sends the stored reply if the call of len bytes in rx_buffer equals the previous one
+ *
+ * @return false if the call is another one, or has no stored reply
+ */
+static bool nfcp_send_stored(
+    nfcp_t *nfcp,
+    int len)
+{
+    if (nfcp->last_reply_len == 0 || len != nfcp->last_request_len ||
+        memcmp(nfcp->rx_buffer, nfcp->last_request, (size_t) len) != 0) {
+        return false;
+    }
+    if (0 == nfcp_tx_take(nfcp)) {
+        memcpy(nfcp->tx_buffer, nfcp->last_reply, nfcp->last_reply_len);
+        nfcp_tx_packet(nfcp, nfcp->tx_buffer, nfcp->last_reply_len);
+        nfcp_tx_give(nfcp);
+    }
+    return true;
+}
+
+/**
+ * Stores the call of len bytes in rx_buffer as the last request, without a reply until one is sent
+ */
+static void nfcp_store_request(
+    nfcp_t *nfcp,
+    int len)
+{
+    nfcp->last_reply_len = 0;
+    nfcp->last_request_len = 0;
+    if (len <= NFCP_MAX_PACKET_LENGTH) {
+        memcpy(nfcp->last_request, nfcp->rx_buffer, (size_t) len);
+        nfcp->last_request_len = (uint8_t) len;
+    }
+}
+
+void nfcp_handle_packet(
+    nfcp_t *nfcp,
+    int len)
+{
+    nfcp_pkt_hdr_info_t hdr_info;
+    /* Read only for a call; cleared, as compilers cannot see that */
+    nfcp_pkt_hdr_call_t hdr_call = {0};
+
+    if (nfcp_pkt_hdr_info_unpack(&hdr_info, nfcp->rx_buffer, len) < 0 ||
+        (hdr_info.is_call && nfcp_pkt_hdr_call_unpack(&hdr_call, nfcp->rx_buffer, len) < 0)) {
+        D_PRINTLN("No header");
+        return;
+    }
+
+    uint8_t class = hdr_info.cls;
+    uint8_t operation = hdr_info.op;
+    bool is_call = hdr_info.is_call != 0;
+    bool is_resp = hdr_info.is_resp != 0;
+    uint8_t seq_nr = is_call ? hdr_call.seq_nr : 0;
+    int header_len = is_call ? NFCP_PKT_HDR_CALL_LEN : NFCP_PKT_HDR_INFO_LEN;
+
+    uint8_t *payload = nfcp->rx_buffer + header_len;
+    int payload_len = len - header_len;
+
+    if (is_call) {
+        if (nfcp_send_stored(nfcp, len)) {
+            if (class == NFCP_CLS_MGMT && operation == NFCP_CLS_MGMT_OP_SESSION_ID) {
+                /* The session of the stored reply is still open, as its end clears the reply */
+                nfcp_refresh_session(nfcp);
+            }
+            return;
+        }
+        nfcp_store_request(nfcp, len);
+    }
+
+    if (class >= NFCP_MAX_CLASSES || nfcp_class[class] == NULL) {
+        D_PRINTLN("Unknown class");
+        if (0 == nfcp_tx_take(nfcp)) {
+            /* Payload: the header of the rejected packet, in call layout */
+            int resp_len = nfcp_set_header(
+                nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_CLASS, false, false, 0);
+            resp_len += nfcp_pkt_hdr_call_pack(
+                &nfcp->tx_buffer[resp_len],
+                NFCP_PACKET_BUFFER_SIZE - resp_len,
+                &(const nfcp_pkt_hdr_call_t) {
+                    .cls = class,
+                    .is_call = is_call,
+                    .is_resp = is_resp,
+                    .op = operation,
+                    .seq_nr = seq_nr,
+                });
+            nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
+            nfcp_tx_give(nfcp);
+        }
+    } else if (
+        operation >= nfcp_class[class]->num_ops || nfcp_class[class]->ops[operation].handler == NULL ||
+        (is_call && !nfcp_class[class]->ops[operation].handle_call) ||
+        (!is_call && !nfcp_class[class]->ops[operation].handle_info)) {
+        D_PRINTLN("Unknown operation");
+        if (0 == nfcp_tx_take(nfcp)) {
+            /* Payload: the header of the rejected packet, in call layout */
+            int resp_len = nfcp_set_header(
+                nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_OPERATION, false, false, 0);
+            resp_len += nfcp_pkt_hdr_call_pack(
+                &nfcp->tx_buffer[resp_len],
+                NFCP_PACKET_BUFFER_SIZE - resp_len,
+                &(const nfcp_pkt_hdr_call_t) {
+                    .cls = class,
+                    .is_call = is_call,
+                    .is_resp = is_resp,
+                    .op = operation,
+                    .seq_nr = seq_nr,
+                });
+            nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
+            nfcp_tx_give(nfcp);
+        }
+    } else {
+        /* Valid request */
+        D_PRINTLN(
+            "Valid packet class=%u op=%u call=%d resp=%d len=%d", class, operation, is_call, is_resp, payload_len);
+
+        nfcp_class[class]->ops[operation].handler(
+            nfcp, nfcp->class_storage[class], is_call, seq_nr, payload, payload_len);
+    }
+}
+
 void nfcp_task(
     void *storage)
 {
     nfcp_t *nfcp = storage;
     int len;
-    nfcp_pkt_hdr_info_t hdr_info;
-    /* Read only for a call; cleared, as compilers cannot see that */
-    nfcp_pkt_hdr_call_t hdr_call = {0};
-
     int i;
 
     /* Initialize classes */
@@ -217,75 +344,8 @@ void nfcp_task(
         /* Check incoming packet */
         if (len < 0) {
             D_PRINTLN("Unknown packet");
-        } else if (
-            nfcp_pkt_hdr_info_unpack(&hdr_info, nfcp->rx_buffer, len) < 0 ||
-            (hdr_info.is_call && nfcp_pkt_hdr_call_unpack(&hdr_call, nfcp->rx_buffer, len) < 0)) {
-            D_PRINTLN("No header");
         } else {
-            uint8_t class = hdr_info.cls;
-            uint8_t operation = hdr_info.op;
-            bool is_call = hdr_info.is_call != 0;
-            bool is_resp = hdr_info.is_resp != 0;
-            uint8_t seq_nr = is_call ? hdr_call.seq_nr : 0;
-            int header_len = is_call ? NFCP_PKT_HDR_CALL_LEN : NFCP_PKT_HDR_INFO_LEN;
-
-            uint8_t *payload = nfcp->rx_buffer + header_len;
-            int payload_len = len - header_len;
-
-            if (class >= NFCP_MAX_CLASSES || nfcp_class[class] == NULL) {
-                D_PRINTLN("Unknown class");
-                if (0 == nfcp_tx_take(nfcp)) {
-                    /* Payload: the header of the rejected packet, in call layout */
-                    int resp_len = nfcp_set_header(
-                        nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_CLASS, false, false, 0);
-                    resp_len += nfcp_pkt_hdr_call_pack(
-                        &nfcp->tx_buffer[resp_len],
-                        NFCP_PACKET_BUFFER_SIZE - resp_len,
-                        &(const nfcp_pkt_hdr_call_t) {
-                            .cls = class,
-                            .is_call = is_call,
-                            .is_resp = is_resp,
-                            .op = operation,
-                            .seq_nr = seq_nr,
-                        });
-                    nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
-                    nfcp_tx_give(nfcp);
-                }
-            } else if (
-                operation >= nfcp_class[class]->num_ops || nfcp_class[class]->ops[operation].handler == NULL ||
-                (is_call && !nfcp_class[class]->ops[operation].handle_call) ||
-                (!is_call && !nfcp_class[class]->ops[operation].handle_info)) {
-                D_PRINTLN("Unknown operation");
-                if (0 == nfcp_tx_take(nfcp)) {
-                    /* Payload: the header of the rejected packet, in call layout */
-                    int resp_len = nfcp_set_header(
-                        nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_OPERATION, false, false, 0);
-                    resp_len += nfcp_pkt_hdr_call_pack(
-                        &nfcp->tx_buffer[resp_len],
-                        NFCP_PACKET_BUFFER_SIZE - resp_len,
-                        &(const nfcp_pkt_hdr_call_t) {
-                            .cls = class,
-                            .is_call = is_call,
-                            .is_resp = is_resp,
-                            .op = operation,
-                            .seq_nr = seq_nr,
-                        });
-                    nfcp_tx_packet(nfcp, nfcp->tx_buffer, resp_len);
-                    nfcp_tx_give(nfcp);
-                }
-            } else {
-                /* Valid request */
-                D_PRINTLN(
-                    "Valid packet class=%u op=%u call=%d resp=%d len=%d",
-                    class,
-                    operation,
-                    is_call,
-                    is_resp,
-                    payload_len);
-
-                nfcp_class[class]->ops[operation].handler(
-                    nfcp, nfcp->class_storage[class], is_call, seq_nr, payload, payload_len);
-            }
+            nfcp_handle_packet(nfcp, len);
         }
     }
 }
@@ -295,6 +355,7 @@ void nfcp_reset(
 {
     int i;
     nfcp_refresh_session(nfcp);
+    nfcp->last_reply_len = 0;
     for (i = 0; i < NFCP_MAX_CLASSES; i++) {
         if (nfcp_class[i] != NULL) {
             nfcp_class[i]->reset(nfcp, nfcp->class_storage[i]);

@@ -789,7 +789,7 @@ TEST nfcp_monitor_test_gap(
     PASS();
 }
 
-/* A START repeated after a lost reply leaves the stream as it is; OPEN and START begin a new one */
+/* A START sent anew, with a new sequence number, leaves the stream as it is; OPEN and START begin a new one */
 TEST nfcp_monitor_test_repeated_start(
     void)
 {
