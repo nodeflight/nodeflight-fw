@@ -2931,23 +2931,35 @@ static enum greatest_test_res nfcp_test_stored_write(
     PASS();
 }
 
-/* A request of the maximum packet size is stored, one above it is not. A WRITE that executes gets BUSY in a load */
+/*
+ * A request of the maximum packet size is executed and stored; one above it is dropped, and leaves the stored reply.
+ * A WRITE that executes gets BUSY in a load.
+ */
 TEST nfcp_test_stored_size(
     void)
 {
     const int chunk = NFCP_MAX_PACKET_LENGTH - 11;
+    uint8_t packet[NFCP_PACKET_BUFFER_SIZE];
+    FILINFO info;
+    int len;
 
     CHECK_CALL(nfcp_test_session(0x1234abcd));
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/sr.bin", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_stored_write(1, chunk, NFCP_STATUS_OK));
+
+    len = nfcp_set_header(packet, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_WRITE, true, false, 2);
+    nfcp_test_u32(&packet[len], 0);
+    nfcp_test_u32(&packet[len + 4], nfcp_test_crc32(nfcp_test_big, (size_t) chunk + 1));
+    memcpy(&packet[len + 8], nfcp_test_big, (size_t) chunk + 1);
+    nfcp_test_deliver(packet, NFCP_MAX_PACKET_LENGTH + 1);
+    ASSERT_EQ(0, nfcp_test_sent_len);
+
     nfcp_test_load();
     CHECK_CALL(nfcp_test_stored_write(1, chunk, NFCP_STATUS_OK));
     identity_load_complete();
-    CHECK_CALL(nfcp_test_stored_write(2, chunk + 1, NFCP_STATUS_OK));
-    nfcp_test_load();
-    CHECK_CALL(nfcp_test_stored_write(2, chunk + 1, NFCP_STATUS_BUSY));
-    identity_load_complete();
     CHECK_CALL(nfcp_test_session(0));
+    ASSERT_EQ(FR_OK, f_stat("/ext/sr.bin", &info));
+    ASSERT_EQ((FSIZE_t) chunk, info.fsize);
     ASSERT_EQ(FR_OK, f_unlink("/ext/sr.bin"));
     PASS();
 }

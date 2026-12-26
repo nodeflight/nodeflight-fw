@@ -102,8 +102,7 @@ struct nfcp_s {
 
     /*
      * The previous request and its reply, header and payload, for a request that the host repeats (specification
-     * section 5.7). Used by the task of the instance alone. A request length of 0 stands for a request above
-     * NFCP_MAX_PACKET_LENGTH, which none equals; a reply length of 0 for no stored reply.
+     * section 5.7). Used by the task of the instance alone. A reply length of 0 stands for no stored reply.
      */
     uint8_t last_request[NFCP_MAX_PACKET_LENGTH];
     uint8_t last_reply[NFCP_MAX_PACKET_LENGTH];
@@ -130,7 +129,8 @@ struct nfcp_cls_s {
 /**
  * Handle the packet of len bytes in rx_buffer, header and payload as decoded from its frame
  *
- * Called by the task of the instance. A call equal to the previous one gets the stored reply and is not executed.
+ * Called by the task of the instance. Drops a packet above NFCP_MAX_PACKET_LENGTH. A call equal to the previous one
+ * gets the stored reply and is not executed.
  */
 void nfcp_handle_packet(
     nfcp_t *nfcp,

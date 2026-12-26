@@ -222,11 +222,8 @@ static void nfcp_store_request(
     int len)
 {
     nfcp->last_reply_len = 0;
-    nfcp->last_request_len = 0;
-    if (len <= NFCP_MAX_PACKET_LENGTH) {
-        memcpy(nfcp->last_request, nfcp->rx_buffer, (size_t) len);
-        nfcp->last_request_len = (uint8_t) len;
-    }
+    memcpy(nfcp->last_request, nfcp->rx_buffer, (size_t) len);
+    nfcp->last_request_len = (uint8_t) len;
 }
 
 void nfcp_handle_packet(
@@ -236,6 +233,12 @@ void nfcp_handle_packet(
     nfcp_pkt_hdr_info_t hdr_info;
     /* Read only for a call; cleared, as compilers cannot see that */
     nfcp_pkt_hdr_call_t hdr_call = {0};
+
+    /* The buffer also holds the escapes of a frame, so a packet above the maximum can arrive whole */
+    if (len > NFCP_MAX_PACKET_LENGTH) {
+        D_PRINTLN("Oversize packet");
+        return;
+    }
 
     if (nfcp_pkt_hdr_info_unpack(&hdr_info, nfcp->rx_buffer, len) < 0 ||
         (hdr_info.is_call && nfcp_pkt_hdr_call_unpack(&hdr_call, nfcp->rx_buffer, len) < 0)) {

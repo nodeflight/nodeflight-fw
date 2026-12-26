@@ -216,7 +216,7 @@ The maximum packet size counts header and payload, without CRC and framing.
 
 - Every device and every link carries packets of at least 128 bytes. A transport whose own frames are smaller fragments and reassembles in its driver.
 - The device reports its maximum in the first `SESSION_ID` reply (section 7.1). Before that, a host assumes 128.
-- A host sends no packet larger than the maximum of the device; the device drops larger packets.
+- A host sends no packet larger than the maximum of the device; the device drops larger packets without a reply, as if they had not arrived.
 - The device sends no packet larger than its maximum. A host accepts packets up to 65535 bytes.
 - File chunks (`FILE READ`, `FILE WRITE`) and monitor frames take their size from the maximum.
 
