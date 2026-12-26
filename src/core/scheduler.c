@@ -125,6 +125,12 @@ const char *sc_get_name(
     return sched->name;
 }
 
+int sc_get_priority(
+    const sc_t *sched)
+{
+    return (int) rtos_task_priority(sched->task) - SYS_ALLOCATION_SC_PRIORITY_BASE;
+}
+
 void sc_get_timing(
     const sc_t *sched,
     sc_timing_t *timing)

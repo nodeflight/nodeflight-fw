@@ -469,7 +469,7 @@ be NULL.
 
 | Macro                                                          | Entry                     | Task name               |
 | -------------------------------------------------------------- | ------------------------- | ----------------------- |
-| `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`) | from the entry (`main`, `sys log`, `sys usb`) |
+| `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
 | `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
 | `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
@@ -602,6 +602,7 @@ Schedule sources:
 | -------------------------------------- | ------------------------------------ |
 | `motion_mpu6500` (`src/module/sensor/`) | own task, after each IMU sample      |
 | `fport` (`src/module/rc_io/`)           | own task, after each received frame  |
+| `sch_sim` (`src/module/sim/`, native only) | driver task of the simulation, in simulated time |
 
 ## 6. Load sequence
 

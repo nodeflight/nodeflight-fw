@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests of the simulation on the process of the native target: the batch mode
+with its records and errors, and the interactive mode on the Unix socket.
+Uses the program out/native/nodeflight and the image of the deployment
+native-sim, as built, and makes images of other netlists with mtools.
+
+Run from the root of the repository, after a build, with:
+    python3 -I tools/sim_tests.py
+"""
+
+import hashlib
+import math
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+import config_digest  # noqa: E402
+import nfcp_check  # noqa: E402
+import nfrec  # noqa: E402
+
+PROGRAM = os.path.join(ROOT, "out", "native", "nodeflight")
+DEPLOYMENT = os.path.join(ROOT, "deployments", "native-sim")
+IMAGE = os.path.join(ROOT, "out", "native-sim", "l1conf.img")
+IMAGE_LOG_ONLY = os.path.join(ROOT, "out", "native", "l1conf.img")
+MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
+
+# Seconds before a process that hangs fails its test
+TIMEOUT = 30
+
+SIM, MONITOR = nfcp_check.SIM, nfcp_check.MONITOR
+
+
+class SimTest(unittest.TestCase):
+    """A directory per test, and the processes and links of the test, which end with it."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="nfsim-")
+        self.addCleanup(directory.cleanup)
+        self.dir = directory.name
+
+    def path(self, *names):
+        return os.path.join(self.dir, *names)
+
+    def image(self, netlist, name="custom"):
+        """Makes the image of a netlist and returns its path."""
+        os.mkdir(self.path(name))
+        with open(self.path(name, "boot.nfnet"), "w", encoding="ascii") as file:
+            file.write(netlist)
+        image = self.path(name + ".img")
+        subprocess.run([MAKE_IMAGE, "image", "readelf", image, PROGRAM, self.path(name, "boot.nfnet")], check=True)
+        return image
+
+    def record(self, name, channels, samples):
+        """Writes an input record; samples are (time since the last one in us, value...)."""
+        record = nfrec.Record([nfrec.Channel(*channel) for channel in channels],
+                              [nfrec.Sample(i, sample[0], sample[1:]) for i, sample in enumerate(samples)])
+        nfrec.write(self.path(name), record)
+        return self.path(name)
+
+    def step_input(self):
+        """An input for the deployment: a step to 1 at 0.1 s, and to -1 at 1.5 s."""
+        return self.record("in.nfrec", [("setpoint",)], [(0, 0.0), (100000, 1.0), (1400000, -1.0)])
+
+    @staticmethod
+    def environment(**settings):
+        env = {name: value for name, value in os.environ.items() if not name.startswith("NODEFLIGHT_")}
+        env.update({"NODEFLIGHT_" + name: str(value) for name, value in settings.items() if value is not None})
+        return env
+
+
+class BatchTest(SimTest):
+    def batch(self, image=IMAGE, duration=2000000, prefix=(), **settings):
+        return subprocess.run(
+            [*prefix, PROGRAM], env=self.environment(L1CONF=image, SIM_DURATION_US=duration, **settings),
+            capture_output=True, text=True, timeout=TIMEOUT, check=False)
+
+    def assert_done(self, res):
+        self.assertEqual((res.returncode, res.stderr), (0, ""))
+
+    def assert_failed(self, res, error):
+        self.assertEqual((res.returncode, res.stderr), (1, error + "\n"))
+
+    def test_records(self):
+        self.assert_done(self.batch(SIM_IN=self.step_input(), SIM_OUT=self.path("out")))
+        self.assertEqual(sorted(os.listdir(self.path("out"))), ["control.nfrec", "slow.nfrec"])
+        control = nfrec.read(self.path("out", "control.nfrec"))
+        slow = nfrec.read(self.path("out", "slow.nfrec"))
+
+        self.assertEqual((control.schedule, control.decimation), ("control", 1))
+        self.assertEqual(control.period, struct.unpack(">f", struct.pack(">f", 0.001))[0])
+        self.assertEqual([channel.name for channel in control.channels], ["setpoint", "position"])
+        stream = config_digest.canonical_stream(DEPLOYMENT)
+        self.assertEqual(control.config_digest, hashlib.sha256(stream).digest())
+        self.assertEqual(control.param_digest, nfcp_check.param_digest(nfcp_check.expected_params(stream)))
+        self.assertEqual(len(control.build_id), 20)
+
+        self.assertEqual([sample.number for sample in control.samples], list(range(2000)))
+        self.assertEqual([sample.time_us for sample in control.samples], [0] + [1000] * 1999)
+        self.assertEqual([sample.time_us for sample in slow.samples], [0] + [20000] * 99)
+
+        # The input holds from the time of its sample on; the loop follows with y += kp * T * (r - y)
+        position = 0.0
+        for number, sample in enumerate(control.samples):
+            setpoint = 0.0 if number < 100 else 1.0 if number < 1500 else -1.0
+            position += 0.5 * 0.001 * (setpoint - position)
+            self.assertEqual(sample.values[0], setpoint, number)
+            self.assertTrue(math.isclose(sample.values[1], position, abs_tol=1e-5), number)
+        # The slow schedule runs after the control schedule of the same instant
+        for number, sample in enumerate(slow.samples):
+            setpoint, position = control.samples[20 * number].values
+            self.assertEqual(sample.values[0], struct.unpack(">f", struct.pack(">f", setpoint - position))[0])
+
+    def test_deterministic(self):
+        """The same bytes from every run, also on one CPU that other processes keep busy."""
+        inputs = self.step_input()
+        cpu = str(min(os.sched_getaffinity(0)))
+        self.assert_done(self.batch(SIM_IN=inputs, SIM_OUT=self.path("out0"), duration=5000000))
+        self.assert_done(self.batch(SIM_IN=inputs, SIM_OUT=self.path("out1"), duration=5000000))
+        load = [subprocess.Popen(["taskset", "-c", cpu, sys.executable, "-c", "while True: pass"]) for _ in range(3)]
+        try:
+            for i in (2, 3):
+                self.assert_done(self.batch(SIM_IN=inputs, SIM_OUT=self.path(f"out{i}"), duration=5000000,
+                                            prefix=("taskset", "-c", cpu)))
+        finally:
+            for process in load:
+                process.kill()
+                process.wait()
+        for name in ("control.nfrec", "slow.nfrec"):
+            files = []
+            for i in range(4):
+                with open(self.path(f"out{i}", name), "rb") as file:
+                    files.append(file.read())
+            self.assertGreater(len(files[0]), 1000)
+            self.assertTrue(all(data == files[0] for data in files), name)
+
+    def test_log_apart(self):
+        """The log goes to the standard output only."""
+        res = self.batch(SIM_IN=self.step_input(), SIM_OUT=self.path("out"))
+        self.assert_done(res)
+        self.assertIn("load: complete", res.stdout)
+        for name in os.listdir(self.path("out")):
+            with open(self.path("out", name), "rb") as file:
+                self.assertNotIn(b"load: complete", file.read())
+
+    def test_inputs_of_directory(self):
+        """Channels from two records with other times, one with a channel of no input, one cut in its last sample."""
+        image = self.image("begin t 0.1\nper console host_stdio\nmod - stdout console\n"
+                           "sch a/b 1\nmod - sch_sim a/b 3000\n"
+                           "mod x sim_in a/b x\nmod y sim_in a/b y\n"
+                           "mod dt time_diff_f a/b\n"
+                           "mod - sim_out a/b x x.out\nmod - sim_out a/b y y.out\nmod - sim_out a/b dt dt.out\n"
+                           "end t\n")
+        os.mkdir(self.path("in"))
+        self.record("in/1.nfrec", [("other", "bool"), ("y",)], [(0, 1, 5.0), (400, 0, 6.0)])
+        self.record("in/2.nfrec", [("x",)], [(0, 1.0), (1000, 2.0), (1, 3.0), (1, 4.0)])
+        with open(self.path("in", "2.nfrec"), "r+b") as file:
+            file.truncate(os.path.getsize(self.path("in", "2.nfrec")) - 1)
+        with open(self.path("in", "notes.txt"), "w", encoding="ascii") as file:
+            file.write("not a record\n")
+        self.assert_done(self.batch(image, 2000, SIM_IN=self.path("in"), SIM_OUT=self.path("out")))
+        self.assertEqual(os.listdir(self.path("out")), ["a%2fb.nfrec"])
+        record = nfrec.read(self.path("out", "a%2fb.nfrec"))
+        self.assertEqual([sample.time_us for sample in record.samples], [0, 333, 333, 334, 333, 333])
+        self.assertEqual([sample.values[0] for sample in record.samples], [1.0, 1.0, 1.0, 2.0, 3.0, 3.0])
+        self.assertEqual([sample.values[1] for sample in record.samples], [5.0, 5.0, 6.0, 6.0, 6.0, 6.0])
+        self.assertEqual([round(sample.values[2] * 1e6) for sample in record.samples[1:]], [333, 333, 334, 333, 333])
+
+    def test_duration_edges(self):
+        """A run that is due at the end does not run; a duration of 0 gives records without samples."""
+        for duration, count in ((0, 0), (1, 1), (1000, 1), (1001, 2)):
+            out = self.path(f"out{duration}")
+            self.assert_done(self.batch(SIM_IN=self.step_input(), SIM_OUT=out, duration=duration))
+            self.assertEqual(len(nfrec.read(os.path.join(out, "control.nfrec")).samples), count)
+
+    def test_settings(self):
+        inputs = self.step_input()
+        for duration in ("", "1s", "-1", " 1", "18446744073709551616"):
+            self.assert_failed(
+                self.batch(SIM_IN=inputs, SIM_OUT=self.path("out"), duration=duration),
+                f"[config error]: Invalid NODEFLIGHT_SIM_DURATION_US {duration}, expected microseconds")
+        self.assert_failed(self.batch(SIM_IN=inputs, SIM_OUT=self.path("out"), duration=None),
+                           "[config error]: Missing environment variable NODEFLIGHT_SIM_DURATION_US")
+        self.assert_failed(self.batch(SIM_IN=inputs), "[config error]: Missing environment variable NODEFLIGHT_SIM_OUT")
+        self.assert_failed(self.batch(SIM_OUT=self.path("out")),
+                           "[config error]: Missing channel setpoint in NODEFLIGHT_SIM_IN")
+
+    def test_malformed_input(self):
+        with open(self.step_input(), "rb") as file:
+            good = file.read()
+        header = int.from_bytes(good[10:12], "big")
+        path = self.path("bad.nfrec")
+        for data, error in (
+                (b"", f"Truncated header in {path}"),
+                (good[:header - 1], f"Truncated header in {path}"),
+                (b"time_us,setpoint\n0,1\n", f"Invalid magic in {path}"),
+                (good[:9] + b"\2" + good[10:], f"Unsupported version in {path}"),
+                (good[:105] + b"\2" + good[106:], f"Invalid header in {path}"),
+                (good[:header], f"Missing sample in {path}"),
+                (good[:header + 11], f"Missing sample in {path}"),
+                (good[:header + 7] + b"\1" + good[header + 8:], f"Invalid time of first sample in {path}"),
+                (good[:header + 15] + b"\0" + good[header + 16:], f"Invalid sample number 0 in {path}")):
+            with self.subTest(error=error):
+                with open(path, "wb") as file:
+                    file.write(data)
+                self.assert_failed(self.batch(SIM_IN=path, SIM_OUT=self.path("out")), f"[format error]: {error}")
+
+    def test_input_channels(self):
+        bad = self.record("bool.nfrec", [("setpoint", "bool")], [(0, 1)])
+        self.assert_failed(self.batch(SIM_IN=bad, SIM_OUT=self.path("out")),
+                           f"[config error]: Invalid type of channel setpoint in {bad}, expected float")
+        other = self.record("other.nfrec", [("setpoint2",)], [(0, 1.0)])
+        self.assert_failed(self.batch(SIM_IN=other, SIM_OUT=self.path("out")),
+                           "[config error]: Missing channel setpoint in NODEFLIGHT_SIM_IN")
+        os.mkdir(self.path("in"))
+        self.record("in/1.nfrec", [("setpoint",)], [(0, 1.0)])
+        self.record("in/2.nfrec", [("setpoint",)], [(0, 1.0)])
+        self.assert_failed(self.batch(SIM_IN=self.path("in"), SIM_OUT=self.path("out")),
+                           "[config error]: Duplicate channel setpoint in NODEFLIGHT_SIM_IN")
+
+    def test_files(self):
+        missing = self.path("missing.nfrec")
+        self.assert_failed(self.batch(SIM_IN=missing, SIM_OUT=self.path("out")),
+                           f"[io error]: Cannot open {missing}: No such file or directory")
+        self.assert_failed(self.batch(SIM_IN=self.step_input(), SIM_OUT=self.path("no", "out")),
+                           f"[io error]: Cannot create {self.path('no', 'out')}: No such file or directory")
+        # Every write fails as on a full disk
+        os.mkdir(self.path("full"))
+        os.symlink("/dev/full", self.path("full", "slow.nfrec"))
+        self.assert_failed(self.batch(SIM_IN=self.step_input(), SIM_OUT=self.path("full")),
+                           f"[io error]: Cannot write {self.path('full', 'slow.nfrec')}: No space left on device")
+
+    def test_output_over_input(self):
+        os.mkdir(self.path("io"))
+        inputs = self.record("io/control.nfrec", [("setpoint",)], [(0, 1.0)])
+        with open(inputs, "rb") as file:
+            before = file.read()
+        self.assert_failed(self.batch(SIM_IN=inputs, SIM_OUT=self.path("io")),
+                           f"[config error]: Input and output {inputs}")
+        with open(inputs, "rb") as file:
+            self.assertEqual(file.read(), before)
+
+    def test_failed_load(self):
+        """A load that stops ends the process, before the first sch_sim, after it, and in a later stage."""
+        log = "per console host_stdio\nmod - stdout console\n"
+        sim = "sch a 1\nmod - sch_sim a 100\n"
+        for name, netlist, error in (
+                ("line", f"begin t 0.1\n{log}mod - no_such_type\n{sim}end t\n", "Stop at /int/boot.nfnet:4: "),
+                ("after", f"begin t 0.1\n{log}{sim}mod - no_such_type\nend t\n", "Stop at /int/boot.nfnet:6: "),
+                ("link", f"begin t 0.1\n{log}{sim}mod - sim_out a x no.out\nend t\n", "Stop at end of stage t: "),
+                ("source", f"begin t 0.1\n{log}{sim}sch b 1\nend t\n", "Stop at end of stage t: "),
+                ("degraded", f"begin t 0.1\n{log}{sim}end t\nbegin u 0.1\nmod - no_such_type\nend u\n",
+                 "Stop at /int/boot.nfnet:8: ")):
+            with self.subTest(name=name):
+                res = self.batch(self.image(netlist, name), SIM_OUT=self.path("out"))
+                self.assertEqual(res.returncode, 1)
+                self.assertRegex(res.stderr, rf"\A\[load error\]: {error}[^\n]+\n\Z")
+        self.assert_failed(self.batch(IMAGE_LOG_ONLY), "[config error]: Missing module sch_sim")
+
+    def test_no_image(self):
+        res = self.batch(None)
+        self.assertEqual(res.returncode, 1)
+        self.assertRegex(res.stderr, r"\[load error\]: Stop at [^\n]+\n\Z")
+
+
+class InteractiveTest(SimTest):
+    def start(self, sock=None, image=IMAGE):
+        """Starts a process on a socket and waits until its load has ended."""
+        sock = sock or self.path("nfcp.sock")
+        with open(self.path("log"), "wb") as log:
+            process = subprocess.Popen([PROGRAM], env=self.environment(L1CONF=image, NFCP=sock), stdout=log,
+                                       stderr=subprocess.STDOUT)
+        self.addCleanup(self.stop, process)
+        limit = time.monotonic() + TIMEOUT
+        while b"load: " not in (log := self.read_log()):
+            self.assertIsNone(process.poll(), log)
+            self.assertLess(time.monotonic(), limit, log)
+            time.sleep(0.01)
+        return process
+
+    def read_log(self):
+        with open(self.path("log"), "rb") as file:
+            return file.read()
+
+    @staticmethod
+    def stop(process):
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+
+    def link(self, sock=None):
+        link = nfcp_check.Link(sock or self.path("nfcp.sock"))
+        self.addCleanup(link.port.close)
+        link.open_session()
+        return link
+
+    def run_until(self, link, time_us):
+        """Runs the simulation and waits for the end."""
+        link.reached = None
+        link.call(SIM, nfcp_check.S_RUN_UNTIL, struct.pack(">Q", time_us))
+        limit = time.monotonic() + TIMEOUT
+        while link.reached is None:
+            self.assertLess(time.monotonic(), limit)
+            link.receive(0.01)
+        self.assertEqual(link.reached, time_us)
+
+    @staticmethod
+    def state(link):
+        return struct.unpack(">QB", link.call(SIM, nfcp_check.S_GET_STATE)[1])
+
+    def monitor(self, link, schedule, outputs):
+        """Starts a stream and returns it."""
+        monitors = nfcp_check.Monitors(link)
+        monitors.open(0, 1, schedule)
+        for channel, output in enumerate(outputs):
+            monitors.set_channel(0, channel, output)
+        return monitors.start(0, len(outputs))
+
+    def test_nfcp_check(self):
+        """The checks of a device, with a restart of the process at the end."""
+        self.start()
+        res = subprocess.run(
+            [sys.executable, "-I", os.path.join(TOOLS, "nfcp_check.py"), "--port", self.path("nfcp.sock"),
+             "--deployment", DEPLOYMENT, "--reset"], capture_output=True, text=True, timeout=TIMEOUT, check=False)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("ok: SIM: 1000000 us, 1000 samples of control", res.stdout)
+
+    def test_equals_batch(self):
+        """The frames of a stream have the values and times of the record of the batch mode."""
+        self.start()
+        link = self.link()
+        values = []
+
+        class Recorder(nfcp_check.Stream):
+            def add(self, payload, size):
+                super().add(payload, size)
+                for at in range(nfcp_check.M_FRAME_HEAD, len(payload), self.sample_size):
+                    values.append(struct.unpack(">Iff", payload[at:at + self.sample_size]))
+
+        self.monitor(link, "control", ["in_setpoint.out", "position.out"])
+        link.stream = Recorder(0, 2)
+        for time_us, setpoint in ((100000, 0.0), (1500000, 1.0), (2000000, -1.0)):
+            link.call(SIM, nfcp_check.S_SET_INPUT, struct.pack(">f", setpoint) + b"setpoint")
+            self.run_until(link, time_us)
+        link.receive(0.2)
+        self.assertEqual((link.stream.errors, link.stream.gaps), ([], []))
+
+        res = subprocess.run([PROGRAM], env=self.environment(
+            L1CONF=IMAGE, SIM_IN=self.step_input(), SIM_OUT=self.path("out"), SIM_DURATION_US=2000000),
+            capture_output=True, timeout=TIMEOUT, check=False)
+        self.assertEqual((res.returncode, res.stderr), (0, b""))
+        record = nfrec.read(self.path("out", "control.nfrec"))
+        self.assertEqual(values, [(sample.time_us, *sample.values) for sample in record.samples])
+
+    def test_slow_host(self):
+        """A host that stops reading makes the simulation wait: no frame is lost."""
+        self.start()
+        link = self.link()
+        stream = self.monitor(link, "control", ["position.out"])
+        link.reached = None
+        link.call(SIM, nfcp_check.S_RUN_UNTIL, struct.pack(">Q", 40000000))
+        time.sleep(0.5)
+        limit = time.monotonic() + TIMEOUT
+        while link.reached is None:
+            self.assertLess(time.monotonic(), limit)
+            link.receive(0.05)
+        link.receive(0.2)
+        self.assertEqual((stream.samples, stream.gaps, stream.errors), (40000, [], []))
+
+    def test_disconnect_in_run(self):
+        """A host that goes away in a run, with frames it did not read, stops the run; the next host continues."""
+        process = self.start()
+        link = self.link()
+        self.monitor(link, "control", ["position.out"])
+        link.call(SIM, nfcp_check.S_RUN_UNTIL, struct.pack(">Q", 10**15))
+        # Long enough to fill the socket, which blocks the process
+        time.sleep(0.5)
+        link.port.close()
+
+        link = self.link()
+        self.assertIsNone(process.poll())
+        limit = time.monotonic() + TIMEOUT
+        while (state := self.state(link))[1]:
+            self.assertLess(time.monotonic(), limit)
+        self.assertLess(state[0], 10**15)
+        self.assertGreater(state[0], 0)
+        time.sleep(0.05)
+        self.assertEqual(self.state(link), state)
+        self.run_until(link, state[0] + 1000000)
+
+    def test_incomplete_frame(self):
+        """The rest of a frame does not spoil the first one of the next host."""
+        self.start()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.connect(self.path("nfcp.sock"))
+            sock.sendall(b"\x02\x00\x01\x12")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.connect(self.path("nfcp.sock"))
+            sock.settimeout(5)
+            # E1 of the specification, without an abort sequence before it
+            sock.sendall(bytes.fromhex("0200011234abcdec7d5d7e"))
+            # An abort sequence can arrive before the response, and follows every 5 s if the request was lost
+            data = b""
+            limit = time.monotonic() + 4
+            while bytes.fromhex("03000101008001") not in data:
+                self.assertLess(time.monotonic(), limit, data)
+                data += sock.recv(4096)
+
+    def test_second_host_waits(self):
+        self.start()
+        first = self.link()
+        second = nfcp_check.Link(self.path("nfcp.sock"))
+        self.addCleanup(second.port.close)
+        second.port.write(b"\x7d\x7e")
+        self.assertEqual(second.port.read(0.2), b"")
+        self.assertEqual(self.state(first), (0, 0))
+        first.port.close()
+        second.open_session()
+        self.assertEqual(self.state(second), (0, 0))
+
+    def test_socket_file(self):
+        """The file of an ended process is replaced; that of a running one and a file of another kind are not."""
+        first = self.start()
+        first.kill()
+        first.wait()
+        self.assertTrue(os.path.exists(self.path("nfcp.sock")))
+        self.start()
+        self.link().close()
+
+        self.start_refused(self.path("nfcp.sock"), b"Socket path in use")
+        self.link().close()
+        with open(self.path("file"), "w", encoding="ascii") as file:
+            file.write("keep\n")
+        self.start_refused(self.path("file"), b"Socket path in use")
+        with open(self.path("file"), encoding="ascii") as file:
+            self.assertEqual(file.read(), "keep\n")
+        self.start_refused(self.path("n" * 108), b"Socket path >107B")
+        self.start_refused(self.path("no", "nfcp.sock"), b"Socket error 2")
+
+    def start_refused(self, sock, reason):
+        self.start(sock)
+        self.assertIn(b"load: stop", self.read_log())
+        self.assertIn(reason, self.read_log())
+
+    def test_terminate_while_blocked(self):
+        """The process ends on SIGTERM also while it waits for the host to read."""
+        process = self.start()
+        link = self.link()
+        self.monitor(link, "control", ["position.out"])
+        link.call(SIM, nfcp_check.S_RUN_UNTIL, struct.pack(">Q", 10**15))
+        time.sleep(0.5)
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(5), -signal.SIGTERM)
+
+    def test_without_socket(self):
+        """Without NODEFLIGHT_NFCP the same netlist loads, with the port closed."""
+        process = subprocess.Popen([PROGRAM], env=self.environment(L1CONF=IMAGE), stdout=subprocess.PIPE)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(self.stop, process)
+        log = b""
+        while b"load: " not in log:
+            data = os.read(process.stdout.fileno(), 4096)
+            self.assertNotEqual(data, b"")
+            log += data
+        self.assertIn(b"host_socket: closed, no NODEFLIGHT_NFCP", log)
+        self.assertIn(b"load: complete", log)
+
+
+if __name__ == "__main__":
+    unittest.main()

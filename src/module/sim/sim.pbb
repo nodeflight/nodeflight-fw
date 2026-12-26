@@ -1,0 +1,22 @@
+|{ cwd, include, ... } { lib, ... }|
+# The simulation, for the native target: the source of a schedule in
+# simulated time (sch_sim), the inputs and recorded values (sim_in,
+# sim_out), the driver task with its interactive mode (sim), and the batch
+# mode with its input and output records (sim_batch, sim_file_in,
+# sim_file_out). The unit test runs loaded configurations in simulated time;
+# tools/sim_tests.py tests the modes on the process.
+lib.merge [
+    lib.lang.c.mod {
+        src = [
+            "${cwd}/sch_sim.c",
+            "${cwd}/sim.c",
+            "${cwd}/sim_batch.c",
+            "${cwd}/sim_file_in.c",
+            "${cwd}/sim_file_out.c",
+            "${cwd}/sim_in.c",
+            "${cwd}/sim_out.c",
+        ];
+        tests = ["${cwd}/test/sim_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sch_sim.nfmod", "sim_in.nfmod", "sim_out.nfmod",]; },
+]

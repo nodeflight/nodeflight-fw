@@ -22,13 +22,14 @@
     python3 -I tools/nfcp_check.py --selftest
 
 `--port` is the USB CDC port of the device, such as
-`/dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00`.
+`/dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00`, or the Unix
+socket of a process of the native target (NODEFLIGHT_NFCP).
 `--deployment` is `deployments/<name>`: its sources and the image
 `out/<name>/l1conf.img` (read with mtools) are the reference for `/int`, and its
 `var` lines for the parameter digest.
 
 Checks: session and identity, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
-`/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back), MONITOR.
+`/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back), MONITOR, SIM.
 `--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again.
 `--reset` ends with MGMT RESET and waits for the port.
 
@@ -47,6 +48,11 @@ streams parameters, whose values it knows, on the fastest schedule that runs. Wi
 no schedule running, as on a card without its `/ext/nf/main.nfnet`, only the
 statuses are checked.
 
+The check of SIM needs `mod` lines of `sch_sim` in the deployment and is skipped
+without one. It takes the error statuses, runs the simulation for 1 s and, with a
+free monitor, compares the samples of the first simulated schedule with its rate:
+none is lost, and their times add to the simulated time.
+
 `--monitor` streams from a free monitor instead of the checks, and reports the
 rates and the lost samples. `/<n>` samples every n-th run of the schedule. An output
 is `<instance>.<output>` or `@<var>`.
@@ -64,6 +70,8 @@ import os
 import random
 import re
 import select
+import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -73,7 +81,7 @@ import zlib
 
 FLAG, ESC = 0x7E, 0x7D
 STUFFED = (0x7E, 0x7D, 0x17, 0x19)
-MGMT, CAP, FILE, MONITOR, STATE, PARAM = 0, 1, 2, 3, 4, 5
+MGMT, CAP, FILE, MONITOR, STATE, PARAM, SIM = range(7)
 INVALID_CLASS, INVALID_OPERATION = 2, 3
 TIMEOUT, TRIES = 1.0, 3
 REFRESH = 1.0
@@ -86,6 +94,7 @@ INVALID, NOT_FOUND, BUSY, NOT_OPEN, RANGE, NO_SESSION = 1, 2, 6, 7, 8, 13
 VTYPE = {"float": 1, "bool": 2, "int": 3}
 M_LIST, M_OPEN, M_SET_CHANNEL, M_START, M_STOP, M_FRAME = range(6)
 M_FREE, M_RUNNING = 0, 2
+S_GET_STATE, S_RUN_UNTIL, S_SET_INPUT, S_REACHED = range(4)
 M_FRAME_HEAD = 5
 EXT_DIR = "/ext/nfcheck"
 EXT_SIZE = 20000
@@ -202,13 +211,75 @@ class Port:
             return b""
         return os.read(self.fd, 4096)
 
+    def close_restart(self):
+        """Closes the port of a device that restarts, once it has left the USB bus."""
+        self.close()
+        if not wait_port(self.path, True, 5):
+            raise CheckError("Port stayed after reset")
+
+
+class SocketPort:
+    """The Unix stream socket of a process of the native target."""
+
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            self.sock.connect(path)
+        except OSError:
+            self.sock.close()
+            raise
+
+    def close(self):
+        self.sock.close()
+
+    def write(self, data):
+        self.sock.sendall(data)
+
+    def read(self, timeout):
+        if not select.select([self.sock], [], [], timeout)[0]:
+            return b""
+        data = self.sock.recv(65536)
+        if not data:
+            raise CheckError("Socket closed by device")
+        return data
+
+    def close_restart(self):
+        """Closes the socket of a process that restarts, once the process has closed its end."""
+        self.sock.settimeout(5)
+        try:
+            while self.sock.recv(65536):
+                pass
+        except TimeoutError as err:
+            raise CheckError("Socket stayed open after reset") from err
+        except ConnectionError:
+            pass
+        finally:
+            self.close()
+
+
+def open_port(path):
+    return SocketPort(path) if stat.S_ISSOCK(os.stat(path).st_mode) else Port(path)
+
+
+def reopen_link(path, timeout):
+    """Opens the link of a restarted device, whose port or socket appears again within `timeout` seconds."""
+    end = time.monotonic() + timeout
+    while True:
+        if not wait_port(path, False, max(end - time.monotonic(), 0)):
+            raise CheckError("Port did not return")
+        try:
+            return Link(path)
+        except (ConnectionError, FileNotFoundError):
+            # The socket file of the ended process stays until the new one listens
+            time.sleep(0.05)
+
 
 class Link:
     """Sessions and requests of section 5 over a Port."""
 
     def __init__(self, path):
         self.path = path
-        self.port = Port(path)
+        self.port = open_port(path)
         self.buf = bytearray()
         self.seq = random.randrange(256)
         self.session = 0
@@ -217,6 +288,8 @@ class Link:
         self.info = None
         # Takes the MONITOR FRAME packets, which arrive between any request and its response
         self.stream = None
+        # Time of the last SIM REACHED packet, which arrives like a FRAME
+        self.reached = None
 
     def close(self):
         self.port.write(frame(request_header(MGMT, 0, self.next_seq()) + struct.pack(">I", 0)))
@@ -244,6 +317,9 @@ class Link:
                 if pkt[0] == MONITOR << 2 and pkt[1:2] == bytes([M_FRAME]):
                     if self.stream is not None:
                         self.stream.add(pkt[2:], at + 1)
+                    continue
+                if pkt[0] == SIM << 2 and pkt[1:2] == bytes([S_REACHED]) and len(pkt) == 10:
+                    self.reached = struct.unpack(">Q", pkt[2:])[0]
                     continue
                 yield pkt
 
@@ -656,7 +732,8 @@ class Checker:
     def check_cap(self):
         rsp = self.link.request(CAP, 0)
         rs, pp, md, mhz = struct.unpack(">HHHH", rsp[:8])
-        if not (rs and pp and md and mhz):
+        # A process has no clock of its own to report
+        if not (rs and pp and md and (mhz or isinstance(self.link.port, SocketPort))):
             raise CheckError(f"Counts {rs} {pp} {md} {mhz}")
         return f"{rs} resources, {pp} peripherals, {md} modules, {mhz} MHz, {rsp[8:].decode()}"
 
@@ -874,6 +951,67 @@ class Checker:
         if stream.frames != frames:
             raise CheckError(f"{stream.frames - frames} frames after {what}")
 
+    def expected_schedules(self):
+        """Returns [(schedule, frequency)] of the `sch_sim` lines of the deployment."""
+        lines = [line.split(" ") for line in self.stream.decode().splitlines()]
+        return [(w[3], int(w[4])) for w in lines if w[0] == "mod" and w[2] == "sch_sim"]
+
+    def sim_expect(self, op, payload, status, what):
+        got = self.link.call(SIM, op, payload, ok=range(256))[0]
+        if got != status:
+            raise CheckError(f"{what}: status {status_name(got)}, expected {status_name(status)}")
+
+    def sim_state(self):
+        """Returns (time in us, running)."""
+        _, rsp = self.link.call(SIM, S_GET_STATE)
+        return struct.unpack(">QB", rsp)
+
+    def check_sim(self):
+        want = self.expected_schedules()
+        if not want:
+            return "skipped, no sch_sim line"
+        link = self.link
+        now, running = self.sim_state()
+        if running:
+            raise CheckError("Simulation runs before RUN_UNTIL")
+        end = now + 1000000
+        self.sim_expect(S_GET_STATE, b"x", INVALID, "GET_STATE of 1 byte")
+        self.sim_expect(S_RUN_UNTIL, b"\0" * 7, INVALID, "RUN_UNTIL of 7 bytes")
+        self.sim_expect(S_SET_INPUT, b"\0\0\0\0no such input", NOT_FOUND, "SET_INPUT of unknown name")
+        if now:
+            self.sim_expect(S_RUN_UNTIL, struct.pack(">Q", now - 1), RANGE, "RUN_UNTIL of passed time")
+        mon = Monitors(link)
+        schedule, frequency = want[0]
+        streams = bool(self.params) and any(e[3] == M_FREE for e in mon.entries()[:1])
+        if streams:
+            mon.open(0, 1, schedule)
+            mon.set_channel(0, 0, "@" + self.params[0][0])
+            stream = mon.start(0, 1)
+        try:
+            link.reached = None
+            self.sim_expect(S_RUN_UNTIL, struct.pack(">Q", end), 0, "RUN_UNTIL")
+            limit = time.monotonic() + 30
+            while link.reached is None:
+                if time.monotonic() > limit:
+                    raise CheckError("No REACHED within 30 s")
+                link.receive(0.02)
+            if link.reached != end or self.sim_state() != (end, 0):
+                raise CheckError(f"Reached {link.reached}, state {self.sim_state()}, expected {end}")
+            if not streams:
+                return f"{end - now} us"
+            # A frame that is not full follows after about 50 ms
+            link.receive(0.3)
+        finally:
+            if streams:
+                link.stream = None
+                mon.stop(0)
+        # The runs due from now on and before the end
+        count = -(-end * frequency // 1000000) - -(-now * frequency // 1000000)
+        if stream.errors or stream.gaps or stream.samples != count:
+            raise CheckError(f"{stream.samples} samples, {len(stream.gaps)} gaps, {len(stream.errors)} errors, "
+                             f"expected {count}")
+        return f"{end - now} us, {count} samples of {schedule}"
+
     def check_ext_write(self):
         link = self.link
         data = random.randbytes(EXT_SIZE)
@@ -907,13 +1045,10 @@ class Checker:
         rsp = link.request(MGMT, 4)
         if rsp[:1] != b"\x00":
             raise CheckError(f"Result {rsp[0] if rsp else 'none'}")
-        link.port.close()
-        if not wait_port(link.path, True, 5):
-            raise CheckError("Port stayed after reset")
-        if not wait_port(link.path, False, 20):
-            raise CheckError("Port did not return")
-        time.sleep(0.5)
-        self.link = Link(link.path)
+        link.port.close_restart()
+        if isinstance(link.port, Port) and wait_port(link.path, False, 20):
+            time.sleep(0.5)
+        self.link = reopen_link(link.path, 20)
         info = self.link.open_session()
         ident = parse_identity(info[3:110])
         # The load takes a moment; the session information is from the first reply of the new session
@@ -959,6 +1094,7 @@ class Checker:
             self.run("PARAM GET_DIGEST", self.check_param_digest)
             self.run("PARAM SET test_kp", self.check_param_set)
             self.run("MONITOR", self.check_monitor)
+            self.run("SIM", self.check_sim)
             if args.ext is not None:
                 self.run("/ext files", self.check_ext_files)
             if args.ext_write:

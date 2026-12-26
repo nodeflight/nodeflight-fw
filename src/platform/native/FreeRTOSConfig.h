@@ -76,16 +76,17 @@
 #define configGENERATE_RUN_TIME_STATS        1
 #define configUSE_TRACE_FACILITY             1
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
-/* The type of systime_get_runtime() */
+/* The type of systime_get_host() */
 #define configRUN_TIME_COUNTER_TYPE uint32_t
 
 /*
- * The run time counter is systime_get_runtime(), as on the STM32 chips.
+ * The run time counter is the time of the host, also while the system time is
+ * simulated: the simulated time stands still during the runs of the tasks.
  * portmacro.h of the POSIX port defines portGET_RUN_TIME_COUNTER_VALUE() and
  * portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() itself, so the counter is given as
  * the alternative, which FreeRTOS uses first.
  */
-#define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = systime_get_runtime())
+#define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = systime_get_host())
 
 /* Co-routine related definitions. */
 #define configUSE_CO_ROUTINES           0

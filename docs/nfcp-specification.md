@@ -21,7 +21,7 @@ Every implementation follows this specification alone. All byte layouts are give
    4. [MONITOR, class 3](#74-monitor-class-3)
    5. [STATE, class 4](#75-state-class-4)
    6. [PARAM, class 5](#76-param-class-5)
-   7. [SIM, class 6 (later)](#77-sim-class-6-later)
+   7. [SIM, class 6](#77-sim-class-6)
 8. [Common tables](#8-common-tables)
 9. [Implementing a part of the protocol](#9-implementing-a-part-of-the-protocol)
 10. [Example packets](#10-example-packets)
@@ -67,6 +67,7 @@ Every packet is addressed to a class, the functional area it belongs to. Packets
 | `u8`        | 1    | Unsigned integer                                               |
 | `u16`       | 2    | Unsigned integer                                               |
 | `u32`       | 4    | Unsigned integer                                               |
+| `u64`       | 8    | Unsigned integer                                               |
 | `i32`       | 4    | Signed integer, two's complement                               |
 | `f32`       | 4    | IEEE 754 binary32, bit pattern as `u32`                        |
 | `bytes[n]`  | n    | Byte array                                                     |
@@ -82,8 +83,9 @@ The device knows structural types only (float, integer, bool). Quantities and un
 | ------------ | ---------------------------------------------------------------------------------------------- |
 | UART         | 230400 baud, 8 data bits, no parity, 1 stop bit, no flow control, full duplex, not inverted     |
 | USB CDC ACM  | Baud rate and line settings have no effect                                                     |
+| Unix socket  | Stream socket, native target only: the device listens, for one host at a time                  |
 
-Both are byte streams and use the framing of section 4. The CRC of the framing replaces parity. The bytes 0x17 and 0x19 (XON, XOFF) never appear unescaped in a frame, so a link with software flow control can carry NFCP.
+All are byte streams and use the framing of section 4. The CRC of the framing replaces parity. The bytes 0x17 and 0x19 (XON, XOFF) never appear unescaped in a frame, so a link with software flow control can carry NFCP.
 
 A USB CDC port of the device may hold bytes sent before the host opened it. The host discards bytes up to the first frame boundary or abort sequence (section 4.3).
 
@@ -220,11 +222,11 @@ The maximum packet size counts header and payload, without CRC and framing.
 
 ### 5.4 Requests without a session
 
-The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, and every operation of `MONITOR` except `LIST`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames) only within a session.
+The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, every operation of `MONITOR` except `LIST`, and `SIM RUN_UNTIL`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames, `SIM REACHED`) only within a session.
 
 ### 5.5 Sessions
 
-A session ties device state to one host: the open file of `FILE`, the monitors it opened with `MONITOR OPEN`, the stored reply of section 5.7, and the stream of log messages. One host at a time uses a link.
+A session ties device state to one host: the open file of `FILE`, the monitors it opened with `MONITOR OPEN`, the run it started with `SIM RUN_UNTIL`, the stored reply of section 5.7, and the stream of log messages. One host at a time uses a link.
 
 The host opens a session:
 
@@ -271,7 +273,7 @@ A host waits 1 s for a reply; a write to an SD card can take several hundred mil
 A request sent again after a lost reply must not act twice. Two rules cover it:
 
 1. **The device stores its last reply.** A request equal to the previous request, byte for byte from header to the end of the payload, gets the stored reply again, and the device does not execute it again. Opening or ending a session clears the stored reply.
-2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file, `MONITOR START` leaves a monitor that streams as it is. Executing such a request twice gives the same state as once.
+2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file, `MONITOR START` leaves a monitor that streams as it is, `SIM RUN_UNTIL` names the time to reach. Executing such a request twice gives the same state as once.
 
 The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
 
@@ -300,13 +302,13 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | ---- | ------------ | --------------------------------------------------------------------------------------------- |
 | 0    | `OK`         | Done                                                                                          |
 | 1    | `INVALID`    | Malformed request: payload too short or too long, a field value out of its defined set        |
-| 2    | `NOT_FOUND`  | No such file, directory, parameter, schedule, module output or index                          |
+| 2    | `NOT_FOUND`  | No such file, directory, parameter, schedule, module output, simulation input or index; no simulation |
 | 3    | `EXISTS`     | The target exists                                                                             |
 | 4    | `READ_ONLY`  | The volume or file cannot be written: `/int`, a read-only file                                |
 | 5    | `DENIED`     | Not allowed for this object: a directory where a file is needed, a non-empty directory, two volumes |
-| 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume, another link has the monitor, the monitor streams |
+| 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume, another link has the monitor, the monitor streams, the simulation runs |
 | 7    | `NOT_OPEN`   | No file is open; the monitor is not open                                                      |
-| 8    | `RANGE`      | Offset, value, channel or count outside its range                                             |
+| 8    | `RANGE`      | Offset, value, channel, count or time outside its range                                       |
 | 9    | `TYPE`       | Value type differs from the parameter's                                                       |
 | 10   | `CHECKSUM`   | The CRC-32 of a chunk does not match its data                                                 |
 | 11   | `IO`         | Storage error                                                                                 |
@@ -337,7 +339,7 @@ No other request is blocked, and the set is fixed: a configuration cannot change
 | 3     | `MONITOR` | Streams of module outputs and parameters               | Specified     |
 | 4     | `STATE`   | Identity, load status, health, schedule timing         | Specified     |
 | 5     | `PARAM`   | `var` parameters                                       | Specified     |
-| 6     | `SIM`     | Simulation control, native target only                 | Later         |
+| 6     | `SIM`     | Simulation control, native target only                 | Specified     |
 
 Classes 7 to 63 are reserved.
 
@@ -1144,9 +1146,93 @@ Errors: `NOT_FOUND`, `TYPE`, `RANGE` (outside the range, or a float NaN), `INVAL
 
 Examples: E27 to E30.
 
-### 7.7 SIM, class 6 (later)
+### 7.7 SIM, class 6
 
-Simulation control, on the native target only. An outline, not for implementation: `STEP` advances the simulated time by a number of ticks; `INJECT` sets the value of a simulation input by name. A device that does not simulate rejects the class with `INVALID_CLASS`.
+`SIM` controls a configuration in simulated time: the host sets the inputs of the simulation, lets it run to a time, and reads the results as a stream (`MONITOR`). The class exists on the native target only, where the firmware is a process on the build machine; every other device rejects it with `INVALID_CLASS`. A simulation has schedules of the module `sch_sim`; its time starts at 0 and passes only during a run.
+
+| Op | Name        | Meaning                                                      |
+| -- | ----------- | ------------------------------------------------------------ |
+| 0  | `GET_STATE` | Simulated time, and whether the simulation runs              |
+| 1  | `RUN_UNTIL` | Run to a simulated time                                      |
+| 2  | `SET_INPUT` | Set the value of an input, by name                           |
+| 3  | `REACHED`   | Information, device to host: the end of a run                |
+
+At time T of the simulation, every run of a schedule that is due before T is done, and none that is due at T or later. The first run of each schedule is due at time 0. An input that is set at time T applies to the runs from T on.
+
+The first of these conditions that holds gives the status:
+
+| Status       | Condition                                                                   | Operations               |
+| ------------ | --------------------------------------------------------------------------- | ------------------------ |
+| `BUSY`       | The configuration loads (load state 0, section 8.4)                         | All                      |
+| `INVALID`    | The payload has another length than the operation defines                   | All                      |
+| `NO_SESSION` | No session is open                                                          | `RUN_UNTIL`              |
+| `NOT_FOUND`  | The configuration has no simulated schedule                                 | `GET_STATE`, `RUN_UNTIL` |
+| `NOT_FOUND`  | No input has the name                                                       | `SET_INPUT`              |
+| `BUSY`       | The simulation runs                                                         | `RUN_UNTIL`, `SET_INPUT` |
+| `RANGE`      | The time is before the current one                                          | `RUN_UNTIL`              |
+
+#### GET_STATE
+
+Request: empty.
+
+Response:
+
+| Offset | Size | Type  | Field   | Meaning                                      |
+| ------ | ---- | ----- | ------- | -------------------------------------------- |
+| 0      | 1    | `u8`  | status  | Section 6                                    |
+| 1      | 8    | `u64` | time    | Simulated time, µs                           |
+| 9      | 1    | `u8`  | running | 1 while the simulation runs, 0 otherwise     |
+
+During a run, `time` is that of the current run of a schedule, rounded down to 1 µs.
+
+Examples: E54, E55.
+
+#### RUN_UNTIL
+
+Request:
+
+| Offset | Size | Type  | Field | Meaning                                       |
+| ------ | ---- | ----- | ----- | --------------------------------------------- |
+| 0      | 8    | `u64` | time  | Simulated time to run to, µs                  |
+
+Response: status. `OK` starts the run; its end follows as `REACHED`.
+
+The response precedes every packet of the run. The simulation runs as fast as the device computes and the host reads: a host that does not read the monitor frames makes the simulation wait, so that no frame is lost.
+
+The request names the time to reach, so it is safe to repeat (section 5.7). Repeated during its run, it gets `BUSY` and changes nothing. Repeated after its run, it gets `OK` and a `REACHED` again, and runs nothing, as the time is the current one. A host that gets `BUSY` for a repeated request waits for `REACHED`.
+
+A run belongs to the session that started it. The end of the session stops the run after the current instant, without a `REACHED`. During a run, as at any other time, the host repeats `SESSION_ID` to keep the session open.
+
+Examples: E51, E52.
+
+#### SET_INPUT
+
+Request:
+
+| Offset | Size | Type  | Field | Meaning                                       |
+| ------ | ---- | ----- | ----- | --------------------------------------------- |
+| 0      | 4    | `f32` | value | New value                                     |
+| 4      | tail | `str` | name  | Name of a `sim_in` line                       |
+
+Response: status.
+
+The input holds the value until the next `SET_INPUT`, also after the end of the session. The value is 0 at the start.
+
+Examples: E49, E50.
+
+#### REACHED
+
+Information, device to host.
+
+| Offset | Size | Type  | Field | Meaning                                       |
+| ------ | ---- | ----- | ----- | --------------------------------------------- |
+| 0      | 8    | `u64` | time  | Simulated time, µs: that of the `RUN_UNTIL`   |
+
+The simulation stands still when the packet arrives, and accepts the next `RUN_UNTIL` and `SET_INPUT`. The device sends a monitor frame that is not full about 50 ms after the last one, in wall-clock time (section 7.4), so the last samples of a run can follow `REACHED`.
+
+A `REACHED` that a host sends gets `INVALID_OPERATION` (section 5.8).
+
+Example: E53.
 
 ## 8. Common tables
 
@@ -1231,6 +1317,7 @@ A client implements the framing (byte streams only), the header, and the classes
 | Log viewer                    | Framing, header, `MGMT SESSION_ID` and `LOG_MESSAGE`           |
 | Monitor                       | Framing, header, `MGMT SESSION_ID`, `MONITOR`; `STATE GET_SCHEDULE` and `PARAM LIST` for names |
 | Deployment tool               | Framing, header, `MGMT`, `STATE`, `FILE`, `PARAM`              |
+| Simulation                    | Framing, header, `MGMT SESSION_ID`, `SIM`; `MONITOR` for the results, `PARAM` for tuning |
 
 A client handles the information packets it does not use by dropping them, and treats `INVALID_CLASS` and `INVALID_OPERATION` as the reply to its outstanding request when they name it.
 
@@ -1816,13 +1903,84 @@ Frame:
 0f 04 18 00 82 f4 7e
 ```
 
+#### E49. SIM SET_INPUT request, seq 25, `setpoint` 1.0
+
+```
+Packet:
+1a 02 19 3f 80 00 00 73 65 74 70 6f 69 6e 74
+CRC: 3b 6f
+Frame:
+1a 02 7d 39 3f 80 00 00 73 65 74 70 6f 69 6e 74
+3b 6f 7e
+```
+
+#### E50. SIM SET_INPUT response
+
+```
+Packet:
+1b 02 19 00
+CRC: d2 33
+Frame:
+1b 02 7d 39 00 d2 33 7e
+```
+
+#### E51. SIM RUN_UNTIL request, seq 26, to 2.5 s
+
+```
+Packet:
+1a 01 1a 00 00 00 00 00 26 25 a0
+CRC: fc bc
+Frame:
+1a 01 1a 00 00 00 00 00 26 25 a0 fc bc 7e
+```
+
+#### E52. SIM RUN_UNTIL response: the simulation runs
+
+```
+Packet:
+1b 01 1a 00
+CRC: de 30
+Frame:
+1b 01 1a 00 de 30 7e
+```
+
+#### E53. SIM REACHED information packet: 2.5 s
+
+```
+Packet:
+18 03 00 00 00 00 00 26 25 a0
+CRC: 8b 06
+Frame:
+18 03 00 00 00 00 00 26 25 a0 8b 06 7e
+```
+
+#### E54. SIM GET_STATE request, seq 27
+
+```
+Packet:
+1a 00 1b
+CRC: 27 f8
+Frame:
+1a 00 1b 27 f8 7e
+```
+
+#### E55. SIM GET_STATE response: 2.5 s, not running
+
+```
+Packet:
+1b 00 1b 00 00 00 00 00 00 26 25 a0 00
+CRC: 3d 9d
+Frame:
+1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
 
 | Part                         | Status                                                                 |
 | ---------------------------- | ---------------------------------------------------------------------- |
-| Physical layer               | UART at 230400 baud; USB CDC ACM (`usb_vcp`)                           |
+| Physical layer               | UART at 230400 baud; USB CDC ACM (`usb_vcp`); Unix stream socket on the native target (`host_socket`) |
 | Framing                      | Implemented                                                            |
 | Header, requests, rejections | Implemented                                                            |
 | Maximum packet size          | 128 bytes                                                              |
@@ -1833,11 +1991,11 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`); `EXPORT` on the disks of `usb_msc` lines |
 | `PARAM`                      | All ops                                                                |
 | `MONITOR`                    | All ops, on the `monitor` lines of the configuration                   |
-| `SIM`                        | Not implemented (later)                                                |
+| `SIM`                        | All ops, on the native target only                                     |
 | `BLOCKED`                    | Implemented: `PARAM SET` and `MGMT RESET` (prohibit-write input)       |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E48 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E55 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7, and `tools/sim_tests.py` a client on the socket of a process.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

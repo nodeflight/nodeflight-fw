@@ -94,6 +94,7 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 | `timer`         | `tim1_ch1`, `tim1_ch2`, ...                         | `pin`, `dma`                              |
 | `usb_vcp`       | `usb_vcp`, `usb_vcp2`                               | none                                      |
 | `host_stdio`    | `host_stdio` (native only)                          | none                                      |
+| `host_socket`   | `host_socket` (native only)                         | none                                      |
 
 The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
 
@@ -186,6 +187,13 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
 | `Buffer <n>, min <m>`    | `monitor`: buffer smaller than 32 samples of all channels, `<m>` bytes         |
 | `Monitors >255`          | `monitor`: 255 monitors defined before                                         |
+| `Freq <n>, 1<=x<=1000000` | `sch_sim`: frequency out of range                                             |
+| `Bad channel name`       | `sim_in`, `sim_out`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)  |
+| `Dup input <name>`       | `sim_in`: input `<name>` defined before                                        |
+| `Dup record <name>`      | `sim_out`: recorded value `<name>` defined before                              |
+| `Socket path in use`     | `host_socket`: a process listens on the path, or the file is not a socket      |
+| `Socket path >107B`      | `host_socket`: path longer than 107 bytes                                      |
+| `Socket error <n>`       | `host_socket`: the system refused the socket; `<n>` is `errno`                 |
 | `Bad var name`           | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)                |
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |
@@ -275,7 +283,7 @@ fast                500     2124     2165        0        1
 | `exec`   | Last execution time, in microseconds         |
 | `max`    | Maximum of the column before it, since start |
 
-The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are differences of a 32-bit microsecond counter, valid below 2^32 us (about 71 minutes).
+The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are differences of a 32-bit microsecond counter, valid below 2^32 us (about 71 minutes). In a [simulation](simulation.md) the periods are in simulated time and the execution times read 0.
 
 ## Monitors
 

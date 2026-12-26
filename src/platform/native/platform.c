@@ -29,6 +29,8 @@
 
 #include "platform/platform.h"
 
+#include "module/sim/sim_batch.h"
+
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -59,6 +61,7 @@ void platform_init(
     void)
 {
     platform_l1conf_load();
+    sim_batch_init();
 }
 
 /**

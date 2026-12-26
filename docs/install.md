@@ -118,11 +118,13 @@ To build a deployment and flash it using st-link, the program and the internal d
 
 ### Board check
 
-`tools/nfcp_check.py` is a host-side smoke test of a flashed board over its NFCP USB CDC port. It compares the identity, the config digest, the files of `/int` and the parameters with the deployment, sets `test_kp` and back, and streams from the first monitor, if the deployment has a `monitor` line:
+`tools/nfcp_check.py` is a host-side smoke test of a flashed board over its NFCP USB CDC port. It compares the identity, the config digest, the files of `/int` and the parameters with the deployment, sets `test_kp` and back, streams from the first monitor, if the deployment has a `monitor` line, and runs the simulation for 1 s, if it has a `sch_sim` line:
 ```
 python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
     --deployment deployments/nucleo-f722ze
 ```
+
+`--port` also takes the Unix socket of a process of the [native target](#native-target).
 
 `--ext <dir>` maps `/ext/<path>` to `<dir>/<path>`, as `config_digest.py --ext` does, and compares each file below `<dir>` with the card by CRC-32. Without it, or with a file missing in `<dir>`, a deployment that includes `/ext/nf/main.nfnet` is expected to stop outside a stage at that file, line 0 (load state 2): the state of a card without its configuration. With every file present the expected state is complete. `<dir>` is a local copy of the files of the card, kept outside the repository:
 ```
@@ -130,7 +132,7 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze --ext <card-dir>
 ```
 
-`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
+`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*` and `native-sim` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
 
 `--monitor <schedule>[/<n>] <output>...` streams the outputs from a free monitor for `--seconds` (default 5), instead of the checks, and needs no `--deployment`. `/<n>` samples every n-th run. An output is `<instance>.<output>` or `@<var>`. It reports the rates of frames, samples and bytes, the mean and the largest time between samples, and the samples lost in the device and on the link:
 ```
@@ -155,4 +157,6 @@ To build and run it, with the internal disk of the deployment `deployments/nativ
 ./tools/run_native.sh
 ```
 
-The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`.
+The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`, or with `-d <name>` the image of another deployment of the target.
+
+`deployments/native-sim` is a simulation: see [Simulation](simulation.md) for its batch mode, and for the interactive mode on the Unix socket that the serial port `host_socket` provides.

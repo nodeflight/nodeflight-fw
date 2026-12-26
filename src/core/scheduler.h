@@ -103,6 +103,11 @@ sc_t *sc_get_by_index(uint16_t index);
 const char *sc_get_name(const sc_t *sched);
 
 /**
+ * Returns the priority of a schedule, as given to sc_define()
+ */
+int sc_get_priority(const sc_t *sched);
+
+/**
  * Copies the timing of a schedule, consistent within one run
  */
 void sc_get_timing(

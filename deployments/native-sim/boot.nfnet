@@ -1,0 +1,38 @@
+# A closed loop in simulated time: the output of an integrator follows the
+# input `setpoint` with the time constant 1 / test_kp. Batch mode records
+# control.nfrec and slow.nfrec
+
+begin boot 0.1
+
+# Log on the standard output of the process
+
+per console host_stdio
+mod - stdout console
+
+# NFCP on the Unix socket of NODEFLIGHT_NFCP; closed without it
+
+per ser_nfcp host_socket
+var nfcp_lock bool false
+var test_kp float 0.5 0 2
+mod - nfcp ser_nfcp @nfcp_lock
+mod mon monitor 8 4096
+
+# The control loop at 1 kHz, and a slower observer whose runs meet it
+
+sch control 2
+sch slow 1
+mod - sch_sim control 1000
+mod - sch_sim slow 50
+
+mod in_setpoint sim_in control setpoint
+mod error sub_f control in_setpoint.out position.out
+mod speed mul_f control error.out @test_kp
+mod position int_f control speed.out
+
+mod - sim_out control setpoint in_setpoint.out
+mod - sim_out control position position.out
+
+mod slow_error sub_f slow in_setpoint.out position.out
+mod - sim_out slow error slow_error.out
+
+end boot

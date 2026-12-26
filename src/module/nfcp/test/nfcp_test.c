@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks the example packets of classes MGMT, CAP, MONITOR, FILE, STATE and PARAM in docs/nfcp-specification.md section 10 against
+ * Checks the example packets of classes MGMT, CAP, MONITOR, FILE, STATE, PARAM and SIM in docs/nfcp-specification.md section 10 against
  * the packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
  * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
@@ -46,6 +46,8 @@
 #include "module/nfcp/nfcp_monitor.h"
 #include "module/nfcp/nfcp_cls_param.h"
 #include "module/nfcp/nfcp_cls_param_pkt.h"
+#include "module/nfcp/nfcp_cls_sim.h"
+#include "module/nfcp/nfcp_cls_sim_pkt.h"
 #include "module/nfcp/nfcp_cls_state.h"
 #include "module/nfcp/nfcp_cls_state_pkt.h"
 #include "module/nfcp/nfcp_identity.h"
@@ -765,6 +767,88 @@ static int nfcp_test_e48(
                      });
 }
 
+static int nfcp_test_e49(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_SET_INPUT, true, false, 25);
+    return len + nfcp_cls_sim_pkt_input_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_input_req_t) {
+                         .value = 1.0f,
+                         .name = "setpoint",
+                         .name_len = 8,
+                     });
+}
+
+static int nfcp_test_e50(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_SET_INPUT, true, true, 25);
+    return len + nfcp_cls_sim_pkt_status_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_status_t) {
+                         .status = NFCP_STATUS_OK,
+                     });
+}
+
+static int nfcp_test_e51(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_RUN_UNTIL, true, false, 26);
+    return len + nfcp_cls_sim_pkt_time_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_time_t) {
+                         .time = 2500000,
+                     });
+}
+
+static int nfcp_test_e52(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_RUN_UNTIL, true, true, 26);
+    return len + nfcp_cls_sim_pkt_status_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_status_t) {
+                         .status = NFCP_STATUS_OK,
+                     });
+}
+
+static int nfcp_test_e53(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_REACHED, false, false, 0);
+    return len + nfcp_cls_sim_pkt_time_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_time_t) {
+                         .time = 2500000,
+                     });
+}
+
+static int nfcp_test_e54(
+    uint8_t *buf)
+{
+    return nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_GET_STATE, true, false, 27);
+}
+
+static int nfcp_test_e55(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_GET_STATE, true, true, 27);
+    return len + nfcp_cls_sim_pkt_state_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_state_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .time = 2500000,
+                         .running = 0,
+                     });
+}
+
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
@@ -916,6 +1000,17 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      nfcp_test_e46},
     {"E47", "0e 04 18 00", "0e 04 18 00 f4 40 7e", nfcp_test_e47},
     {"E48", "0f 04 18 00", "0f 04 18 00 82 f4 7e", nfcp_test_e48},
+    {"E49",
+     "1a 02 19 3f 80 00 00 73 65 74 70 6f 69 6e 74",
+     "1a 02 7d 39 3f 80 00 00 73 65 74 70 6f 69 6e 74\n"
+     "3b 6f 7e",
+     nfcp_test_e49},
+    {"E50", "1b 02 19 00", "1b 02 7d 39 00 d2 33 7e", nfcp_test_e50},
+    {"E51", "1a 01 1a 00 00 00 00 00 26 25 a0", "1a 01 1a 00 00 00 00 00 26 25 a0 fc bc 7e", nfcp_test_e51},
+    {"E52", "1b 01 1a 00", "1b 01 1a 00 de 30 7e", nfcp_test_e52},
+    {"E53", "18 03 00 00 00 00 00 26 25 a0", "18 03 00 00 00 00 00 26 25 a0 8b 06 7e", nfcp_test_e53},
+    {"E54", "1a 00 1b", "1a 00 1b 27 f8 7e", nfcp_test_e54},
+    {"E55", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e", nfcp_test_e55},
 };
 
 /**
@@ -1585,10 +1680,10 @@ TEST nfcp_test_get_peripheral(
     CHECK_CALL(nfcp_test_handle_hex("06 02 45 00 00 01 00 06", "07 02 45 00 00 01 00 06"));
     /* host_stdio: type serial, no slots and no options */
     CHECK_CALL(nfcp_test_handle_hex(
-        "06 02 46 00 01 00 00 00", "07 02 46 00 01 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
-    CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 01 01 00 00", "07 02 47 00 01 01 00 00"));
+        "06 02 46 00 02 00 00 00", "07 02 46 00 02 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 02 01 00 00", "07 02 47 00 02 01 00 00"));
     /* Beyond the last peripheral */
-    CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 02 00 00 00", "07 02 48 00 02 00 00 00"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 03 00 00 00", "07 02 48 00 03 00 00 00"));
     PASS();
 }
 
@@ -3113,6 +3208,7 @@ static void nfcp_test_task(
     nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
     nfcp_test_nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp);
     nfcp_test_nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp);
+    nfcp_test_nfcp.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&nfcp_test_nfcp);
 
     RUN_SUITE(nfcp_crc);
     RUN_SUITE(nfcp_examples);

@@ -29,6 +29,7 @@
 #include "module/nfcp/nfcp_cls_file.h"
 #include "module/nfcp/nfcp_cls_mgmt.h"
 #include "module/nfcp/nfcp_cls_monitor.h"
+#include "module/nfcp/nfcp_cls_sim.h"
 #include "module/nfcp/nfcp_frame.h"
 #include "module/nfcp/nfcp_monitor.h"
 #include "core/identity.h"
@@ -1028,6 +1029,7 @@ static void nfcp_monitor_test_link_init(
     link->nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&link->nfcp);
     link->nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&link->nfcp);
     link->nfcp.class_storage[NFCP_CLS_MONITOR] = nfcp_cls_monitor.init(&link->nfcp);
+    link->nfcp.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&link->nfcp);
 }
 
 static void nfcp_monitor_test_task(

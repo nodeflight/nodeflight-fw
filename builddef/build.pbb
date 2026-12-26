@@ -34,8 +34,6 @@
 
         board_check = include "${repo}/tools/board_check.pbb" { kdl = "${cwd}/lib/kdl.py"; };
 
-        py_tests = include "${cwd}/tests.pbb" { repo; lib; };
-
         # The modules of the firmware of a target
         firmware_mods = |target| [
             lib.lang.c.app_build "nodeflight",
@@ -108,6 +106,13 @@
         checks ++ app.catalog.out ++ switch (target == "native") {
             true => app.l1conf.img;
             false => app.l1conf.img ++ app.l1conf.hex;
+        };
+
+        # The tests in Python; those of the simulation run the native program
+        py_tests = include "${cwd}/tests.pbb" {
+            repo;
+            lib;
+            sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
         };
 
         # The targets that are built: every target of targets.pbb but test,

@@ -1,0 +1,38 @@
+# Payloads of the class SIM, see docs/nfcp-specification.md, section 7.7.
+# Every response starts with the status byte; a response other than OK is
+# the status byte alone. Times are simulated, in microseconds.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# A response of the status byte alone
+[struct.status]
+name = "nfcp_cls_sim_pkt_status"
+field = [
+    # nfcp_status_t
+    { name = "status", bytes = 1, type = "uint" },
+]
+
+# The response of GET_STATE
+[struct.state_resp]
+name = "nfcp_cls_sim_pkt_state_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "time", bytes = 8, type = "uint" },
+    # 1 while the simulation runs
+    { name = "running", bytes = 1, type = "uint" },
+]
+
+# The request of RUN_UNTIL, and REACHED, an information packet without a status
+[struct.time]
+name = "nfcp_cls_sim_pkt_time"
+field = [
+    { name = "time", bytes = 8, type = "uint" },
+]
+
+# The request of SET_INPUT
+[struct.input_req]
+name = "nfcp_cls_sim_pkt_input_req"
+field = [
+    { name = "value", bytes = 4, type = "float" },
+    { name = "name", type = "str" },
+]

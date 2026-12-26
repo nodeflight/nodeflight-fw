@@ -1,0 +1,9 @@
+|{ cwd, ... }|
+# A simulation on the native target: a closed loop on simulated schedules,
+# for the batch mode, and with an NFCP port on a Unix socket for the
+# interactive mode. Run by tools/run_native.sh -d native-sim
+# (docs/simulation.md).
+{
+    target = "native";
+    files = ["${cwd}/boot.nfnet",];
+}

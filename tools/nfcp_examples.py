@@ -89,6 +89,7 @@ def param_digest(params):
 u8 = lambda v: struct.pack(">B", v)
 u16 = lambda v: struct.pack(">H", v)
 u32 = lambda v: struct.pack(">I", v)
+u64 = lambda v: struct.pack(">Q", v)
 i32 = lambda v: struct.pack(">i", v)
 f32 = lambda v: struct.pack(">f", v)
 
@@ -191,6 +192,20 @@ EXAMPLES = [
      hdr(MONITOR, 4, 24) + u8(0)),
     ("monitor_stop_resp", "MONITOR STOP response",
      hdr(MONITOR, 4, 24, True) + u8(0)),
+    ("sim_input_req", "SIM SET_INPUT request, seq 25, `setpoint` 1.0",
+     hdr(SIM, 2, 25) + f32(1.0) + b"setpoint"),
+    ("sim_input_resp", "SIM SET_INPUT response",
+     hdr(SIM, 2, 25, True) + u8(0)),
+    ("sim_run_req", "SIM RUN_UNTIL request, seq 26, to 2.5 s",
+     hdr(SIM, 1, 26) + u64(2500000)),
+    ("sim_run_resp", "SIM RUN_UNTIL response: the simulation runs",
+     hdr(SIM, 1, 26, True) + u8(0)),
+    ("sim_reached", "SIM REACHED information packet: 2.5 s",
+     hdr(SIM, 3) + u64(2500000)),
+    ("sim_state_req", "SIM GET_STATE request, seq 27",
+     hdr(SIM, 0, 27)),
+    ("sim_state_resp", "SIM GET_STATE response: 2.5 s, not running",
+     hdr(SIM, 0, 27, True) + u8(0) + u64(2500000) + u8(0)),
 ]
 
 

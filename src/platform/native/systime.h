@@ -23,20 +23,46 @@
 /**
  * System time of the native target
  *
- * The time of the host's monotonic clock, from the start of the program.
+ * The time of the host's monotonic clock, from the start of the program, or
+ * the simulated time once systime_simulate() is called.
  */
 
 /**
- * Start the system time
+ * Start the time of the host's clock
  *
  * The time is counted from this call.
  */
 void systime_init(void);
 
 /**
- * Get the time since systime_init in microseconds
+ * Get the system time in microseconds
  *
- * Wraps around after about 71 minutes. Also used as the run time counter of
- * FreeRTOS.
+ * Wraps around after about 71 minutes.
  */
 uint32_t systime_get_runtime(void);
+
+/**
+ * Get the time of the host's clock since systime_init in microseconds, also
+ * while the system time is simulated
+ *
+ * The run time counter of FreeRTOS: the load of the tasks is in time of the
+ * host, as a run takes no simulated time.
+ */
+uint32_t systime_get_host(void);
+
+/**
+ * Make the system time simulated, from 0 on
+ *
+ * It stands still between calls of systime_set_simulated().
+ */
+void systime_simulate(void);
+
+/**
+ * Get the simulated time in microseconds; valid after systime_simulate()
+ */
+uint64_t systime_get_simulated(void);
+
+/**
+ * Set the simulated time in microseconds; valid after systime_simulate()
+ */
+void systime_set_simulated(uint64_t time_us);

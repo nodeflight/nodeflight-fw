@@ -217,6 +217,19 @@ static inline const char *rtos_task_name(
 }
 
 /**
+ * Returns the priority that a task was created with
+ */
+static inline unsigned int rtos_task_priority(
+    rtos_task_t *task)
+{
+    TaskStatus_t status;
+
+    /* Any state but eInvalid skips the search for the state of the task */
+    vTaskGetInfo(rtos_freertos_task(task), &status, pdFALSE, eReady);
+    return (unsigned int) status.uxBasePriority;
+}
+
+/**
  * Suspends the calling task with no way to resume it
  */
 static inline void rtos_task_suspend_self(

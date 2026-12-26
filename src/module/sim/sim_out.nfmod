@@ -1,0 +1,15 @@
+// Module descriptions of sim_out.c, see docs/module_description_format.md
+nodeflight-modules version=1
+
+module sim_out {
+    doc "A recorded value of a simulation, on the native target only. In batch mode each run of the schedule gives one sample in the record of the schedule, taken after its last module. In interactive mode the module does nothing: the host reads values with NFCP MONITOR. See docs/simulation.md."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that is sampled."
+    }
+    arg name kind=string {
+        doc "Name of the channel, 1 to 64 bytes of printable ASCII without spaces, unique among the recorded values."
+    }
+    arg value kind=link type=float quantity="x" {
+        doc "Value to record."
+    }
+}

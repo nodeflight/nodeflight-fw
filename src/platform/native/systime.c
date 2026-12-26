@@ -18,9 +18,26 @@
 
 #include "systime.h"
 
+#include "FreeRTOS.h"
+#include "task.h"
+
 #include <time.h>
 
+typedef enum {
+    SYSTIME_HOST,
+    SYSTIME_SIMULATED,
+} systime_source_t;
+
 static struct timespec systime_start;
+
+/* The source of systime_get_runtime(); the member in use follows from source */
+static struct {
+    volatile systime_source_t source;
+    union {
+        /* SYSTIME_SIMULATED */
+        volatile uint64_t simulated_us;
+    } u;
+} systime_time;
 
 void systime_init(
     void)
@@ -28,7 +45,7 @@ void systime_init(
     clock_gettime(CLOCK_MONOTONIC, &systime_start);
 }
 
-uint32_t systime_get_runtime(
+uint32_t systime_get_host(
     void)
 {
     struct timespec now;
@@ -38,4 +55,32 @@ uint32_t systime_get_runtime(
     us = (int64_t) (now.tv_sec - systime_start.tv_sec) * 1000000 + (now.tv_nsec - systime_start.tv_nsec) / 1000;
 
     return (uint32_t) us;
+}
+
+uint32_t systime_get_runtime(
+    void)
+{
+    return (systime_time.source == SYSTIME_SIMULATED) ? (uint32_t) systime_time.u.simulated_us : systime_get_host();
+}
+
+void systime_simulate(
+    void)
+{
+    taskENTER_CRITICAL();
+    systime_time.u.simulated_us = 0;
+    systime_time.source = SYSTIME_SIMULATED;
+    taskEXIT_CRITICAL();
+}
+
+uint64_t systime_get_simulated(
+    void)
+{
+    return systime_time.u.simulated_us;
+}
+
+void systime_set_simulated(
+    uint64_t time_us)
+{
+    /* One store on a 64-bit host */
+    systime_time.u.simulated_us = time_us;
 }

@@ -8,4 +8,5 @@ lib.merge [
     (include "${cwd}/scheduler/scheduler.pbb" { lib; }),
     (include "${cwd}/sensor/sensor.pbb" { lib; }),
     (include "${cwd}/signal/signal.pbb" { lib; }),
+    (lib.gate (|self| self.config.arch == "native") (include "${cwd}/sim/sim.pbb" { lib; })),
 ]

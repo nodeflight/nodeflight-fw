@@ -35,6 +35,8 @@
 #define SYS_ALLOCATION_TASK_LOG  "sys log", 128, 2
 /* Above the log, below the tasks of the control loop */
 #define SYS_ALLOCATION_TASK_USB "sys usb", 256, 4
+/* The driver of a simulation (native only), below every other task but main: it runs once they all wait */
+#define SYS_ALLOCATION_TASK_SIM "sys sim", 256, 1
 
 /*
  * Module-instance tasks, created by RTOS_TASK_MODULE(<id>, ...), named

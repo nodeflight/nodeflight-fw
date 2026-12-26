@@ -50,6 +50,10 @@ The configuration contains all mappings of the system. For information about con
 
 The device reports the build ID of its firmware, the digest of the loaded configuration and the load status: see [Device identity and load status](identity.md).
 
+## Simulation
+
+A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md).
+
 # To be designed
 
 The system is in early stage. Functionality still intended to be added:

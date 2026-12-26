@@ -1,0 +1,6 @@
+// Peripheral type of host_socket.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_socket type=serial {
+    doc "Serial port on a Unix stream socket, for a host such as an NFCP client. The process listens on the path in the environment variable NODEFLIGHT_NFCP, for one host at a time. Without the variable the port is closed: nothing is received, and writes are discarded. A write blocks the process until the host has read it."
+}
