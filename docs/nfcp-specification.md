@@ -567,6 +567,7 @@ It covers the data bytes only. The CRC-32 of 0 bytes is 0.
 
 - `OPEN` for writing, `RENAME`, `REMOVE` and `MKDIR` on `/int`, or on another read-only volume, get `READ_ONLY`. A file of such a volume opens in mode 0 only, so a `WRITE` to it gets `DENIED`.
 - While the device loads its configuration (load state 0, section 8.4), `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE`, `MKDIR` and `EXPORT` get `BUSY`: the loader may have the files open.
+- A file open for writing, in any session or by a `recorder` module, gets `BUSY` for `OPEN` for writing, `RENAME` (as `from`, or as a `to` that bit 0 would replace) and `REMOVE`, and stays as it is. `OPEN` closes the open file of its own session first, so a session can open its own file again. The rule holds for every name of the file: in another case, and its 8.3 short name. `OPEN` for reading, `STAT`, `LIST`, `READ` and `CHECKSUM` stay allowed. A file open only for reading is not protected from other sessions.
 - While the USB host has a volume (`EXPORT`), every operation on a path of the volume gets `BUSY`. `LIST` of `/` still gives the volume.
 - A storage error gets `IO`.
 
@@ -626,7 +627,7 @@ Response:
 | 0      | 1    | `u8`  | status | Section 6                               |
 | 1      | 4    | `u32` | size   | Size of the file; 0 in mode 1           |
 
-Errors: `NO_SESSION`, `NOT_FOUND` (no such file in mode 0, no such directory in mode 1), `DENIED` (a directory), `READ_ONLY`, `BUSY`, `FULL`, `INVALID` (another mode).
+Errors: `NO_SESSION`, `NOT_FOUND` (no such file in mode 0, no such directory in mode 1), `DENIED` (a directory), `READ_ONLY`, `BUSY` (mode 1: the file is open for writing elsewhere), `FULL`, `INVALID` (another mode).
 
 Mode 1 can be repeated safely: the host sends no `WRITE` before the reply to `OPEN`, so the file is still empty. Mode 1 allows `READ`, so a host can read the written data back before `CLOSE`.
 
@@ -694,7 +695,7 @@ Response: status.
 
 `from` and `to` are on the same volume. Without bit 0, an existing `to` gets `EXISTS`. With bit 0, the device removes the file `to` and then renames: not atomic. A reset between the two steps leaves `from` and no `to`. The device then finds no file under the name it loads, stops loading and stays reachable for a new deployment. Replacement is not atomic because FAT and exFAT have no atomic replace.
 
-Errors: `NOT_FOUND` (no `from`, or no directory of `to`), `EXISTS` (`to` exists without bit 0, or is a directory), `DENIED` (two volumes), `BUSY` (a file is open), `READ_ONLY`, `INVALID`.
+Errors: `NOT_FOUND` (no `from`, or no directory of `to`), `EXISTS` (`to` exists without bit 0, or is a directory), `DENIED` (two volumes), `BUSY` (the session has a file open, or `from` or the `to` to replace is open for writing elsewhere), `READ_ONLY`, `INVALID`.
 
 Example: E24.
 
@@ -702,7 +703,7 @@ Example: E24.
 
 Request: path, tail `str`. Response: status. Removes a file or an empty directory.
 
-Errors: `NOT_FOUND`, `DENIED` (a directory that is not empty), `BUSY` (a file is open), `READ_ONLY`.
+Errors: `NOT_FOUND`, `DENIED` (a directory that is not empty), `BUSY` (the session has a file open, or the file is open for writing elsewhere), `READ_ONLY`.
 
 #### MKDIR
 

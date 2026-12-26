@@ -53,6 +53,7 @@
 #include "module/nfcp/nfcp_identity.h"
 #include "core/config.h"
 #include "core/disk_access.h"
+#include "core/disk_file.h"
 #include "core/identity.h"
 #include "core/log.h"
 #include "core/param.h"
@@ -1170,6 +1171,15 @@ static nfcp_t nfcp_test_nfcp = {
     .prohibit_write = &nfcp_test_prohibit_write,
 };
 
+/* The NFCP of another link, with a session and an open file of its own */
+static nfcp_t nfcp_test_nfcp_other = {
+    .if_ser = &nfcp_test_serial,
+    .prohibit_write = &nfcp_test_prohibit_write,
+};
+
+/* Takes the requests of the tests */
+static nfcp_t *nfcp_test_link = &nfcp_test_nfcp;
+
 /**
  * Returns the class of the handlers under test of number cls, or NULL
  */
@@ -1193,7 +1203,7 @@ static const nfcp_cls_t *nfcp_test_class(
 }
 
 /**
- * Runs the handler of a request packet, with the storage of its class in nfcp_test_nfcp, and leaves what it sends,
+ * Runs the handler of a request packet, with the storage of its class in nfcp_test_link, and leaves what it sends,
  * framed, in nfcp_test_sent
  */
 static enum greatest_test_res nfcp_test_call(
@@ -1215,8 +1225,8 @@ static enum greatest_test_res nfcp_test_call(
     ASSERT_EQ(
         NFCP_OP_STATUS_SUCCESS,
         cls->ops[hdr.op].handler(
-            &nfcp_test_nfcp,
-            nfcp_test_nfcp.class_storage[hdr.cls],
+            nfcp_test_link,
+            nfcp_test_link->class_storage[hdr.cls],
             true,
             hdr.seq_nr,
             &req[NFCP_PKT_HDR_CALL_LEN],
@@ -2068,7 +2078,7 @@ static enum greatest_test_res nfcp_test_session(
     uint8_t req[NFCP_PACKET_BUFFER_SIZE];
 
     CHECK_CALL(nfcp_test_call(req, nfcp_test_session_req(req, ++nfcp_test_seq, id)));
-    ASSERT_EQ(id != 0, nfcp_cls_mgmt_has_session(&nfcp_test_nfcp));
+    ASSERT_EQ(id != 0, nfcp_cls_mgmt_has_session(nfcp_test_link));
     PASS();
 }
 
@@ -2088,6 +2098,7 @@ TEST nfcp_test_file_format(
     uint32_t i;
 
     disk_access_init();
+    disk_file_init();
     ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_ext));
     ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_int));
     /* `ext` has a USB disk, `int` none */
@@ -2524,6 +2535,96 @@ TEST nfcp_test_file_export(
     CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
     CHECK_CALL(nfcp_test_session(0));
     PASS();
+}
+
+/**
+ * Checks that the file path, open for writing on the other link, cannot be changed
+ */
+static enum greatest_test_res nfcp_test_file_refused(
+    const char *path)
+{
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, path, NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_rename(0, path, "/ext/new.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, path, "/ext/o.bin", NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/o.bin", path, NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_BUSY));
+    /* A target that stays, and a repeated RENAME, whose from is gone */
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/o.bin", path, NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/none", path, NFCP_STATUS_NOT_FOUND));
+    PASS();
+}
+
+/* A file open for writing in one session is BUSY for the changes of another, under each of its names */
+static enum greatest_test_res nfcp_test_file_open_elsewhere_run(
+    void)
+{
+    static const char path[] = "/ext/longer name.bin";
+    char short_path[8 + FF_SFN_BUF];
+    FILINFO fno;
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "hello", 5, NFCP_STATUS_OK));
+    ASSERT_EQ(FR_OK, f_stat(path, &fno));
+    ASSERT(strchr(fno.altname, '~') != NULL);
+    snprintf(short_path, sizeof(short_path), "/ext/%s", fno.altname);
+
+    nfcp_test_link = &nfcp_test_nfcp_other;
+    CHECK_CALL(nfcp_test_session(0x5678abcd));
+    CHECK_CALL(nfcp_test_file_put("/ext/o.bin", (const uint8_t *) "other", 5));
+    CHECK_CALL(nfcp_test_file_refused(path));
+    CHECK_CALL(nfcp_test_file_refused("/ext/LONGER Name.BIN"));
+    CHECK_CALL(nfcp_test_file_refused(short_path));
+    CHECK_CALL(nfcp_test_file_get("/ext/o.bin", (const uint8_t *) "other", 5));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/new.bin", NFCP_STATUS_NOT_FOUND));
+
+    /* The operations that change nothing; the size on the disk is 0 until the close */
+    CHECK_CALL(nfcp_test_file_stat(path, NFCP_CLS_FILE_TYPE_FILE, 0, 0));
+    CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
+    CHECK_CALL(nfcp_test_file_checksum(path, 0, 100, NULL, 0));
+    CHECK_CALL(nfcp_test_file_get(path, NULL, 0));
+    /* Other files, and a file of the refused session */
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/p.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_BUSY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/p.bin", NFCP_STATUS_OK));
+
+    /* The writer goes on, reopens its file, and ends with CLOSE */
+    nfcp_test_link = &nfcp_test_nfcp;
+    CHECK_CALL(nfcp_test_file_write(5, " world", 6, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_close());
+    CHECK_CALL(nfcp_test_file_get(path, (const uint8_t *) "hello world", 11));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_close());
+    nfcp_test_link = &nfcp_test_nfcp_other;
+    CHECK_CALL(nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/ext/o.bin", path, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_get(path, (const uint8_t *) "other", 5));
+
+    /* The end of the session of the writer frees the file; a file open for reading is not protected */
+    nfcp_test_link = &nfcp_test_nfcp;
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_OK));
+    nfcp_test_link = &nfcp_test_nfcp_other;
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, path, NFCP_STATUS_BUSY));
+    nfcp_test_link = &nfcp_test_nfcp;
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, path, NFCP_STATUS_OK));
+    nfcp_test_link = &nfcp_test_nfcp_other;
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, path, NFCP_STATUS_OK));
+    PASS();
+}
+
+/* Ends both sessions after a failure too: the later tests take no open file */
+TEST nfcp_test_file_open_elsewhere(
+    void)
+{
+    enum greatest_test_res res = nfcp_test_file_open_elsewhere_run();
+
+    nfcp_test_link = &nfcp_test_nfcp_other;
+    nfcp_test_session(0);
+    nfcp_test_link = &nfcp_test_nfcp;
+    nfcp_test_session(0);
+    return res;
 }
 
 TEST nfcp_test_reset_no_session(
@@ -3111,6 +3212,7 @@ SUITE(nfcp_file)
     RUN_TEST(nfcp_test_file_busy);
     RUN_TEST(nfcp_test_file_session);
     RUN_TEST(nfcp_test_file_export);
+    RUN_TEST(nfcp_test_file_open_elsewhere);
 }
 
 SUITE(nfcp_cap)
@@ -3208,6 +3310,10 @@ static void nfcp_test_task(
     nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
     nfcp_test_nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp);
     nfcp_test_nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp);
+    nfcp_test_nfcp_other.tx_mutex = rtos_recursive_mutex_create();
+    nfcp_test_nfcp_other.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp_other);
+    nfcp_test_nfcp_other.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp_other);
+    nfcp_test_nfcp_other.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&nfcp_test_nfcp_other);
     nfcp_test_nfcp.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&nfcp_test_nfcp);
 
     RUN_SUITE(nfcp_crc);

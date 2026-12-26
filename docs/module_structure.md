@@ -734,6 +734,16 @@ sends the samples over NFCP, from a task at the priority of `nfcp`. The module
 client of the schedule, at the run that sees its `run` link change, and writes
 the samples to a file from a task above `nfcp`.
 
+A file on a disk is written only between `disk_file_open()` and
+`disk_file_close()` (`src/core/disk_file.c`), which keep it in a list of the
+files open for writing. `disk_file_open()`, `disk_file_remove()` and
+`disk_file_rename()` refuse a file of the list with `FR_LOCKED`; NFCP `FILE`
+answers `BUSY`. FatFs without `FF_FS_LOCK` does not check this itself. The list
+compares directory entries, as a file has several names (letter case, 8.3 name).
+The owner of the file provides the list node, so opening allocates nothing. One
+mutex covers the check and the FatFs calls that depend on it. It is taken before
+the mutex of a volume, and never in a task of a schedule or above.
+
 `sc_task()` reads `systime_get_runtime()` (32-bit, microseconds on every
 target) before the clients and after the taps of a run. Each `sc_t` holds `runs`
 (saturating), and last and maximum of the execution time (from the first

@@ -23,8 +23,12 @@
  * The response is built in a buffer on the stack before the transmission is taken: a file operation can take
  * hundreds of milliseconds on an SD card, and the log waits for the transmission meanwhile.
  *
- * The storage holds one FIL for the open file of the session, one FIL for CHECKSUM, so that it never moves or
- * closes the open file, and one DIR for LIST, all allocated once at init: the heap never frees.
+ * The storage holds one file for the open file of the session, one FIL for CHECKSUM and the checks of REMOVE and
+ * RENAME, so that they never move or close the open file, and one DIR for LIST, all allocated once at init: the heap
+ * never frees.
+ *
+ * A file open for writing, also of another session or a recorder, is protected by core/disk_file.h: its FR_LOCKED is
+ * BUSY.
  *
  * The open file holds its volume (disk_access_hold()), so EXPORT of the volume gets BUSY in every session meanwhile.
  * The DIR of LIST does not: EXPORT unmounts the volume, and LIST then opens the directory again.
@@ -36,6 +40,7 @@
 #include "module/nfcp/nfcp_cls_mgmt.h"
 
 #include "core/disk_access.h"
+#include "core/disk_file.h"
 #include "core/identity.h"
 #include "integration/rtos.h"
 #include "lib/crc32.h"
@@ -59,8 +64,8 @@ _Static_assert(
 typedef char nfcp_cls_file_path_t[NFCP_CLS_FILE_PATH_MAX + 1];
 
 /*
- * The open file of the session. The FIL `file` of the storage holds an open file in the states OPEN only, on the
- * volume `dacc`, which it holds
+ * The open file of the session. The `file` of the storage holds an open file in the states OPEN only, on the volume
+ * `dacc`, which it holds; in OPEN_WRITE, it is registered in core/disk_file.h
  */
 typedef enum nfcp_cls_file_open_state_s {
     NFCP_CLS_FILE_CLOSED = 0,
@@ -96,7 +101,7 @@ typedef struct nfcp_cls_file_list_s {
 typedef struct nfcp_cls_file_s {
     nfcp_cls_file_open_t open;
     nfcp_cls_file_list_t list;
-    FIL file;
+    disk_file_t file;
     FIL check;
     DIR dir;
 } nfcp_cls_file_t;
@@ -313,7 +318,7 @@ static FRESULT nfcp_cls_file_close_file(
     FRESULT res = FR_OK;
 
     if (file->open.state != NFCP_CLS_FILE_CLOSED) {
-        res = f_close(&file->file);
+        res = (file->open.state == NFCP_CLS_FILE_OPEN_WRITE) ? disk_file_close(&file->file) : f_close(&file->file.fil);
         disk_access_release(file->open.u.open.dacc);
         file->open.state = NFCP_CLS_FILE_CLOSED;
     }
@@ -574,8 +579,11 @@ static int nfcp_cls_file_open_build(
     if (!disk_access_hold(dacc)) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_BUSY);
     }
-    res = f_open(
-        &file->file, path, (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? FA_READ : (FA_READ | FA_WRITE | FA_CREATE_ALWAYS));
+    if (oreq.mode == NFCP_CLS_FILE_MODE_READ) {
+        res = f_open(&file->file.fil, path, FA_READ);
+    } else {
+        res = disk_file_open(&file->file, path, FA_READ | FA_WRITE | FA_CREATE_ALWAYS);
+    }
     if (res != FR_OK) {
         disk_access_release(dacc);
         return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_FULL));
@@ -590,7 +598,7 @@ static int nfcp_cls_file_open_build(
         NFCP_CLS_FILE_PAYLOAD_SIZE,
         &(const nfcp_cls_file_pkt_open_resp_t) {
             .status = NFCP_STATUS_OK,
-            .size = nfcp_cls_file_size(f_size(&file->file)),
+            .size = nfcp_cls_file_size(f_size(&file->file.fil)),
         });
 }
 
@@ -616,7 +624,7 @@ static int nfcp_cls_file_read_build(
     nfcp_cls_file_pkt_read_req_unpack(&rreq, req, req_len);
 
     /* No seek at or after the end: f_lseek() there extends a file open for writing */
-    size = f_size(&file->file);
+    size = f_size(&file->file.fil);
     len = (rreq.length < NFCP_CLS_FILE_CHUNK_MAX) ? rreq.length : NFCP_CLS_FILE_CHUNK_MAX;
     if (rreq.offset >= size) {
         len = 0;
@@ -624,9 +632,9 @@ static int nfcp_cls_file_read_build(
         len = (UINT) (size - rreq.offset);
     }
     if (len > 0) {
-        res = f_lseek(&file->file, rreq.offset);
+        res = f_lseek(&file->file.fil, rreq.offset);
         if (res == FR_OK) {
-            res = f_read(&file->file, data, len, &len);
+            res = f_read(&file->file.fil, data, len, &len);
         }
     }
     if (res != FR_OK) {
@@ -666,13 +674,13 @@ static int nfcp_cls_file_write_build(
         status = NFCP_STATUS_DENIED;
     } else if (identity_get_load_state() == IDENTITY_LOAD_RUNNING) {
         status = NFCP_STATUS_BUSY;
-    } else if (wreq.offset > f_size(&file->file)) {
+    } else if (wreq.offset > f_size(&file->file.fil)) {
         /* A write never leaves a gap */
         status = NFCP_STATUS_RANGE;
     } else {
-        res = f_lseek(&file->file, wreq.offset);
+        res = f_lseek(&file->file.fil, wreq.offset);
         if (res == FR_OK) {
-            res = f_write(&file->file, wreq.data, wreq.data_len, &written);
+            res = f_write(&file->file.fil, wreq.data, wreq.data_len, &written);
         }
         if (res != FR_OK) {
             status = nfcp_cls_file_fr(res, NFCP_STATUS_FULL);
@@ -708,7 +716,6 @@ static int nfcp_cls_file_rename_build(
     nfcp_cls_file_path_t to;
     const disk_access_t *dacc_from;
     const disk_access_t *dacc_to;
-    nfcp_cls_file_entry_t entry;
     const char *sep;
     uint16_t from_len;
     nfcp_status_t status;
@@ -737,19 +744,9 @@ static int nfcp_cls_file_rename_build(
 
     /*
      * The rename goes first, and to is removed only when it failed on an existing to: a repeated request, after
-     * from was renamed, gets NOT_FOUND and keeps to. Renaming a file onto itself never gives FR_EXIST. Not atomic,
-     * as specified.
+     * from was renamed, gets NOT_FOUND and keeps to, also a to that is open for writing. Not atomic, as specified.
      */
-    res = f_rename(from, to);
-    if (res == FR_EXIST && (rreq.flags & NFCP_CLS_FILE_RENAME_REPLACE) != 0) {
-        if (nfcp_cls_file_stat(to, dacc_to, &entry) == FR_OK && entry.type == NFCP_CLS_FILE_TYPE_DIR) {
-            return nfcp_cls_file_status(dst, NFCP_STATUS_EXISTS);
-        }
-        res = f_unlink(to);
-        if (res == FR_OK) {
-            res = f_rename(from, to);
-        }
-    }
+    res = disk_file_rename(from, to, (rreq.flags & NFCP_CLS_FILE_RENAME_REPLACE) != 0, &file->check);
     return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
 }
 
@@ -789,7 +786,7 @@ static int nfcp_cls_file_remove_build(
     if (status == NFCP_STATUS_OK && file->open.state != NFCP_CLS_FILE_CLOSED) {
         status = NFCP_STATUS_BUSY;
     } else if (status == NFCP_STATUS_OK) {
-        status = nfcp_cls_file_fr(f_unlink(path), NFCP_STATUS_DENIED);
+        status = nfcp_cls_file_fr(disk_file_remove(path, &file->check), NFCP_STATUS_DENIED);
     }
     return nfcp_cls_file_status(dst, status);
 }

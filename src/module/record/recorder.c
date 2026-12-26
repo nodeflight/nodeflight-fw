@@ -23,8 +23,9 @@
  * run that sees the change. The task of the recorder writes the file: it opens it after the start, while the ring takes
  * the samples.
  *
- * The task meets the conditions of sc_remove_tap(). It has no mutex of its own, and the lock that FatFs has on a volume
- * is free between the calls of FatFs.
+ * The task meets the conditions of sc_remove_tap(). It has no mutex of its own; the lock that FatFs has on a volume is
+ * free between the calls of FatFs, and that of core/disk_file.h, which protects the file from the other writers,
+ * between the calls that open, close and remove it.
  */
 
 #include "module/record/recorder_md.h"
@@ -32,6 +33,7 @@
 #include "core/capture.h"
 #include "core/config.h"
 #include "core/disk_access.h"
+#include "core/disk_file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -117,7 +119,7 @@ struct recorder_s {
 
 /* The open file of a recording */
 struct recorder_file_s {
-    FIL fil;
+    disk_file_t file;
     /* Bytes in the chunk, and those of them that are written */
     uint32_t len;
     uint32_t done;
@@ -394,7 +396,7 @@ void recorder_sch_run(
 
 /*
  * Functions below run in the task of the recorder. A FatFs result reports an error of a recording: FR_DENIED a full
- * disk, also from f_open(), FR_EXIST that every number is in use, and FR_LOCKED a disk that the USB host owns.
+ * disk, also from disk_file_open(), FR_EXIST that every number is in use, and FR_LOCKED a disk that the USB host owns.
  */
 
 /**
@@ -407,7 +409,7 @@ static FRESULT recorder_write(
 {
     UINT len = end - file->done;
     UINT written;
-    FRESULT res = f_write(&file->fil, &rec->chunk[file->done], len, &written);
+    FRESULT res = f_write(&file->file.fil, &rec->chunk[file->done], len, &written);
 
     file->done = end;
     return (res == FR_OK && written != len) ? FR_DENIED : res;
@@ -417,7 +419,7 @@ static FRESULT recorder_sync(
     recorder_file_t *file)
 {
     file->synced = rtos_tick_count();
-    return f_sync(&file->fil);
+    return f_sync(&file->file.fil);
 }
 
 /**
@@ -564,14 +566,14 @@ static __attribute__((noinline)) FRESULT recorder_next_number(
 static FRESULT recorder_create(
     recorder_t *rec,
     uint32_t number,
-    FIL *fil)
+    disk_file_t *file)
 {
     FRESULT res;
 
     /* Another recorder on the disk can take the number after the search */
     for (; number <= RECORDER_NUMBER_MAX; number++) {
         tfp_snprintf(&rec->path[rec->dir_len], RECORDER_NAME_SIZE, "/%05lu" RECORDER_SUFFIX, (unsigned long) number);
-        res = f_open(fil, rec->path, FA_WRITE | FA_CREATE_NEW);
+        res = disk_file_open(file, rec->path, FA_WRITE | FA_CREATE_NEW);
         if (res != FR_EXIST) {
             return res;
         }
@@ -635,7 +637,7 @@ static __attribute__((noinline)) FRESULT recorder_write_file(
 {
     recorder_file_t file;
     FRESULT close_res;
-    FRESULT res = recorder_create(rec, number, &file.fil);
+    FRESULT res = recorder_create(rec, number, &file.file);
     bool empty;
 
     if (res != FR_OK) {
@@ -646,11 +648,11 @@ static __attribute__((noinline)) FRESULT recorder_write_file(
     file.samples = 0;
     file.synced = rtos_tick_count();
     res = recorder_write_samples(rec, &file);
-    empty = f_size(&file.fil) == 0;
-    close_res = f_close(&file.fil);
+    empty = f_size(&file.file.fil) == 0;
+    close_res = disk_file_close(&file.file);
     if (empty) {
         /* A full disk would collect a file without a header at each start */
-        f_unlink(rec->path);
+        disk_file_remove(rec->path, &file.file.fil);
     }
     *samples = file.samples;
     return (res == FR_OK) ? close_res : res;

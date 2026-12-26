@@ -396,7 +396,7 @@ The task completes the file on the disk every 1 s. After a loss of power, an NFC
 
 ### USB export and other access
 
-A recording holds the disk: NFCP `FILE EXPORT` gets `BUSY` until the file is closed, always with `-`. NFCP `FILE` keeps working on the disk meanwhile. Do not remove, rename or overwrite the file that is being recorded: the firmware does not prevent it, and it damages the file system.
+A recording holds the disk: NFCP `FILE EXPORT` gets `BUSY` until the file is closed, always with `-`. NFCP `FILE` keeps working on the disk meanwhile. `REMOVE`, `RENAME` and `OPEN` for writing of the file that is being recorded get `BUSY` until it is closed. The file can be read, and holds the samples up to the last sync.
 
 ### Errors
 

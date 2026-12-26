@@ -19,7 +19,7 @@
 /*
  * Checks the module `recorder` on loaded configurations and a disk in RAM: the files against the values of the
  * schedule, through the decoder of core/nfrec.h, their numbers, a slow, full and failing disk, the hold of the disk,
- * and the rejected lines.
+ * the protection of the open file, and the rejected lines.
  *
  * The tests run in a task below the recorders, as the loader on a device: a trigger returns after the run of the
  * schedule, and after the recorder has written what it can. A test that delays the disk waits for it.
@@ -29,6 +29,7 @@
 
 #include "core/capture.h"
 #include "core/disk_access.h"
+#include "core/disk_file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -554,6 +555,8 @@ static enum greatest_test_res recorder_test_not_held(
 TEST recorder_test_write_error(
     void)
 {
+    disk_file_t file;
+
     *recorder_test_run = true;
     recorder_test_trigger(10);
     recorder_test_write_mode = RECORDER_TEST_WRITE_FAIL;
@@ -563,6 +566,10 @@ TEST recorder_test_write_error(
     recorder_test_trigger(500);
     CHECK_CALL(recorder_test_expect_log("", 0));
     CHECK_CALL(recorder_test_not_held());
+    /* The empty file is gone, and a new one in its directory entry is not taken for it */
+    ASSERT_EQ(FR_OK, disk_file_open(&file, "/int/rec/00001.nfrec", FA_WRITE | FA_CREATE_ALWAYS));
+    ASSERT_EQ(FR_OK, disk_file_close(&file));
+    ASSERT_EQ(FR_OK, disk_file_remove("/int/rec/00001.nfrec", &file.fil));
 
     *recorder_test_run = false;
     recorder_test_trigger(1);
@@ -636,6 +643,30 @@ TEST recorder_test_export(
     recorder_test_trigger(1);
     recorder_test_one();
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00002.nfrec: 1 samples, 0 dropped\n", 1));
+    PASS();
+}
+
+/* The file of a recording cannot be removed, renamed or overwritten until its end */
+TEST recorder_test_protected(
+    void)
+{
+    static const char path[] = "/int/rec/00001.nfrec";
+    int32_t first = *recorder_test_n + 1;
+    disk_file_t file;
+
+    *recorder_test_run = true;
+    recorder_test_trigger(300);
+    ASSERT_EQ(FR_LOCKED, disk_file_remove(path, &file.fil));
+    ASSERT_EQ(FR_LOCKED, disk_file_remove("/int/REC/00001.NFREC", &file.fil));
+    ASSERT_EQ(FR_LOCKED, disk_file_rename(path, "/int/rec/a.nfrec", false, &file.fil));
+    ASSERT_EQ(FR_LOCKED, disk_file_rename("/int/boot.nfnet", path, true, &file.fil));
+    ASSERT_EQ(FR_LOCKED, disk_file_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS));
+    recorder_test_trigger(300);
+    *recorder_test_run = false;
+    recorder_test_trigger(1);
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 600 samples, 0 dropped\n", 1));
+    CHECK_CALL(recorder_test_samples(path, 600, first));
+    ASSERT_EQ(FR_OK, disk_file_remove(path, &file.fil));
     PASS();
 }
 
@@ -878,6 +909,7 @@ SUITE(recorder_test_suite)
     RUN_TEST(recorder_test_write_error);
     RUN_TEST(recorder_test_full);
     RUN_TEST(recorder_test_export);
+    RUN_TEST(recorder_test_protected);
     RUN_TEST(recorder_test_host_file);
     /* These load configurations of their own */
     RUN_TEST(recorder_test_always);
