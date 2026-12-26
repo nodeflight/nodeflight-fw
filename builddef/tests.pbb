@@ -39,6 +39,11 @@ in
         ];
     },
     pytest {
+        tests = ["${bl}/catalog/catalog_tests.py"];
+        pythonpath = "${bl}/catalog";
+        deps = ["${bl}/catalog/catalog.py", "${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];
+    },
+    pytest {
         tests = ["${repo}/tools/config_digest_tests.py"];
         pythonpath = "${repo}/tools";
         deps = ["${repo}/tools/config_digest.py"];

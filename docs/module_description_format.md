@@ -16,7 +16,7 @@ contains the names, kinds, structural types and modes; quantities, ranges,
 defaults and documentation stay in the descriptions. The build copies the
 descriptions of the modules a target contains, and `units.nfunits`, the
 quantities they name, to `out/<target>/modules/` and to `/int/modules/` of
-each deployment of that target. The NFCP capability
+each deployment of that target, and to its [catalog](catalog.md). The NFCP capability
 class (`CAP`) reports what the firmware contains; `/int/modules/` is a
 separate copy and can differ from it.
 

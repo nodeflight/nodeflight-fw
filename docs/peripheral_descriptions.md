@@ -10,8 +10,9 @@ firmware: the build generates the `pp_decl_t` of each type from them (see
 [Generated declarations](#generated-declarations)). The firmware contains
 the name, the interface type and the number of arguments; the argument names
 become constants of the generated header, and the kinds and documentation
-stay in the descriptions. The build does not copy the descriptions to
-`out/<target>/` or to the internal disk.
+stay in the descriptions. The build copies the descriptions of
+the types a target contains to the [catalog](catalog.md) of each deployment
+of that target, not to `out/<target>/` or to the internal disk.
 
 The peripheral instances of a chip (`uart3` and the resources each argument
 accepts) are not described here: they are declared in the hardware

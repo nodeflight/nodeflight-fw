@@ -21,6 +21,8 @@ readelf -n out/native/nodeflight
 llvm-readelf -n out/stm32f746xg/nodeflight.elf
 ```
 
+The `build-id` of `catalog.nfcat` is read from the same file: see [Deployment catalog](catalog.md).
+
 ## Git commit
 
 The build writes the commit of the work tree into the firmware as a string: the 40 hex digits of `HEAD`, followed by `-dirty` when a tracked file differs from `HEAD` (staged or not; untracked files do not count), or `unknown` outside a git work tree.

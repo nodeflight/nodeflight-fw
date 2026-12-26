@@ -1,0 +1,108 @@
+|{ cwd, pb, ... } { kdl, moddesc, units, version, commit }|
+# The language `catalog`: the description files of a deployment and of its
+# target in one directory, which host tooling imports, see docs/catalog.md.
+#
+#   catalog.name   The name of the deployment.
+#   catalog.dir    The directory of the catalog. catalog.py removes every
+#                  other file from it.
+#   catalog.board  The board.nfboard of the deployment, a list of one or none.
+#   catalog.deps   Builds that the catalog waits for, as the check of
+#                  board.nfboard.
+#   catalog.out    The files of the catalog, for each file of `common.out`.
+#
+# The other files are those that the target and the deployment register for
+# the other languages: `moddesc.src`, `moddesc.peripherals`, `hwdesc.src`, and
+# the .nfnet files of `l1conf.files`. The target of catalog.nfcat is
+# `config.variant`, the build ID comes from the program, read by
+# `l1conf.cmd_readelf`.
+#
+# `kdl` is builddef/lib/kdl.py and `moddesc` builddef/lib/moddesc/moddesc.py,
+# which catalog.py imports. `units` is src/module/units.nfunits, `version`
+# src/core/version.h, and `commit` the text of the git commit, an argument of
+# pb (see commit/commit.pbb).
+#
+# The descriptions are copied from the source tree. The program is an input,
+# and its build validates them first: an invalid description stops the build
+# before the catalog.
+let
+    script = "${cwd}/catalog.py";
+
+    is_netlist = pb.matches "*.nfnet";
+
+    # pb has no basename
+    file_name = |path| pb.rebase {
+        path = path;
+        base = path / "..";
+    };
+
+    rule_export = pb.rule (|{ input, output, dir, name, target, readelf, elf, root, int, modules, hw, ... }| {
+        command = [
+            "python3", script, "--dir", dir, "--deployment", name, "--target", target, "--commit", commit,
+            "--version-header", version, "--readelf", readelf, "--elf", elf,
+            "--root", root, "--int", int, "--modules", modules, "--hw", hw,
+        ];
+        description = "CATALOG ${dir}";
+        restat = "1";
+    });
+
+    tmpl_export = |self|
+    let
+        { name, dir, board, deps, ... } = self.catalog;
+        root = board ++ [units,];
+        int = [ |f| f for self.l1conf.files if is_netlist ];
+        modules = [ |e| e.path for self.moddesc.src ];
+        hw = [ |e| e.path for self.moddesc.peripherals ] ++ [ |e| e.path for self.hwdesc.src ];
+        copies = |subdir files| [ |f| subdir / file_name f for files ];
+    in
+    |elf| rule_export {
+        input = [elf,] ++ root ++ int ++ modules ++ hw;
+        output = [dir / "catalog.nfcat",]
+            ++ copies dir root
+            ++ copies (dir / "int") int
+            ++ copies (dir / "modules") modules
+            ++ copies (dir / "hw") hw;
+        dir = dir;
+        name = name;
+        target = self.config.variant;
+        readelf = self.l1conf.cmd_readelf;
+        elf = elf;
+        root = root;
+        int = int;
+        modules = modules;
+        hw = hw;
+        deps = [script, kdl, moddesc, version,] ++ deps;
+    };
+in
+{
+    merge = {
+        name = |a b| b;
+        dir = |a b| b;
+        board = |a b| a ++ b;
+        deps = |a b| a ++ b;
+        out = |a b| a ++ b;
+    };
+
+    base = |self| {
+        catalog = {
+            board = [];
+            deps = [];
+            out =
+            let
+                to_catalog = tmpl_export self;
+            in
+            [ |elf| to_catalog elf for (self.common.out) ];
+        };
+    };
+
+    export = {
+        # The catalog of the deployment `name`, in `outdir`/catalog/
+        mod = |{ name, outdir, board ? [], deps ? [], ... } _| {
+            catalog = {
+                name = name;
+                dir = outdir / "catalog";
+                board = board;
+                deps = deps;
+            };
+        };
+    };
+}

@@ -13,7 +13,9 @@ and the memory map of the firmware: the build generates the tables and the
 [Generated files](#generated-files)). The peripheral types of the
 instances are described beside their drivers, see
 [Peripheral type descriptions](peripheral_descriptions.md); the module types
-in [Module description format](module_description_format.md).
+in [Module description format](module_description_format.md). The
+[catalog](catalog.md) of a deployment holds a copy of the description of its
+family.
 
 | Family      | Description                              | Chips                      |
 | ----------- | ---------------------------------------- | -------------------------- |

@@ -6,15 +6,16 @@
 # from them (moddesc, with the KDL parser kdl.py and the quantities of
 # src/module/units.nfunits), the hardware description of a family and the tables
 # of peripheral instances and resources of a chip generated from it
-# (hwdesc), the git commit as a C string (commit) and the tests in Python of
-# the test report (pytest).
+# (hwdesc), the git commit as a C string (commit), the description files of a
+# deployment for host tooling (catalog) and the tests in Python of the test
+# report (pytest).
 # The unit tests use the test support of lead-lib (lang.tests).
 #
 #   repo    The repository, which has lead-lib in vendor/lead-lib
 #   commit  The git commit of the build, a string, see commit/commit.pbb
 #
 # Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`,
-# `lang.moddesc`, `lang.hwdesc` and `lang.commit` added, and
+# `lang.moddesc`, `lang.hwdesc`, `lang.commit` and `lang.catalog` added, and
 # `pytest { tests; pythonpath; ... }`, a module of tests in Python for a test
 # report, see pytest/pytest.pbb.
 (include "${repo}/vendor/lead-lib/lead-lib.pbb" {
@@ -31,6 +32,13 @@
             moddesc = "${cwd}/moddesc/moddesc.py";
         };
         commit = include "${cwd}/commit/commit.pbb" { commit; };
+        catalog = include "${cwd}/catalog/catalog.pbb" {
+            kdl = "${cwd}/kdl.py";
+            moddesc = "${cwd}/moddesc/moddesc.py";
+            units = "${repo}/src/module/units.nfunits";
+            version = "${repo}/src/core/version.h";
+            commit;
+        };
     };
 }) // {
     pytest = include "${cwd}/pytest/pytest.pbb";

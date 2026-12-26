@@ -60,6 +60,8 @@ _KEYWORDS = {"#true": True, "#false": False}
 _ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t"}
 # Bare words that KDL v2 reserves; never identifiers
 _RESERVED = {"true", "false", "null", "inf", "-inf", "nan"}
+# Strings that are written without quotes, fewer than KDL v2 allows
+_BARE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 
 class _Lexer:
@@ -234,6 +236,19 @@ class _Parser:
                 node.args.append(value)
             else:
                 self.error(tline, f"Unexpected {kind!r} in node {node.name}")
+
+
+def quote_string(value: str) -> str:
+    """Returns the quoted KDL string of a value."""
+    escapes = {char: f"\\{esc}" for esc, char in _ESCAPES.items()}
+    return '"' + "".join(escapes.get(c, c) for c in value) + '"'
+
+
+def format_string(value: str) -> str:
+    """Returns the KDL string of a value, without quotes when it is a valid identifier."""
+    if _BARE_RE.fullmatch(value) and value not in _RESERVED:
+        return value
+    return quote_string(value)
 
 
 def parse_kdl(path: str, text: str) -> List[Node]:

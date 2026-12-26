@@ -50,6 +50,7 @@ A deployment is a directory `deployments/<name>/` with the configuration of one 
 The default build writes to `out/<name>/`:
 - `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on an STM32 chip the region `FLASH_L1CONF`, the last flash sector of the chip, generated from its hardware description into `hwdesc/memory.ld`.
 - `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
+- `catalog/`: the description files of the deployment and its target, for host tooling: see [Deployment catalog](catalog.md).
 
 The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file or a module description rebuilds them.
 

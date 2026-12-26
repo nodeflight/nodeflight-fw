@@ -5,7 +5,7 @@
 never parses the file: it serves it as a file of `/int`, over NFCP FILE and
 over USB mass storage. The tool `tools/board_check.py` and the build compare
 it with `boot.nfnet` and the target of the deployment, see
-[Checking](#checking).
+[Checking](#checking). The [catalog](catalog.md) of the deployment holds a copy.
 
 The file is KDL v2, in the subset that `builddef/lib/kdl.py` parses (see
 [KDL subset](module_description_format.md#kdl-subset)). The first node names the

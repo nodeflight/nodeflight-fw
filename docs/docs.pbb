@@ -8,6 +8,7 @@
     dir = cwd;
     files = [
         "board_metadata.md",
+        "catalog.md",
         "configuration.md",
         "hardware_descriptions.md",
         "identity.md",
