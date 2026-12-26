@@ -39,13 +39,19 @@
 
 #include "tinyprintf.h"
 
-#define STDOUT_LINE_LENGTH 128
+/* The longest line with its terminator: the longest time of a 32-bit tick, a full task name and a full log text */
+#define STDOUT_LINE_SIZE (sizeof("1193:02:47.295  : \n") + configMAX_TASK_NAME_LEN - 1 + LOG_MAX_LEN)
+
+/* The format pads a shorter name to 16 characters */
+_Static_assert(
+    configMAX_TASK_NAME_LEN > 16,
+    "Task name shorter than its column");
 
 typedef struct stdout_s stdout_t;
 
 struct stdout_s {
     if_serial_t *iface;
-    char buffer[STDOUT_LINE_LENGTH];
+    char buffer[STDOUT_LINE_SIZE];
 };
 
 static void stdout_log_handler(
@@ -69,7 +75,7 @@ int stdout_init(
         out_if->iface,
         &(const if_serial_cf_t) {
             .baudrate = 1000000,
-            .tx_buf_size = STDOUT_LINE_LENGTH,
+            .tx_buf_size = STDOUT_LINE_SIZE,
             .rx_buf_size = 0,
             .flags = 0,
         });
@@ -92,7 +98,7 @@ static void stdout_log_handler(
 
     len = tfp_snprintf(
         out_if->buffer,
-        STDOUT_LINE_LENGTH,
+        STDOUT_LINE_SIZE,
         "%3lu:%02lu:%02lu.%03lu  %-16s: %s\n",
         (unsigned long) (tick / (60 * 60 * 1000)),
         (unsigned long) ((tick / (60 * 1000)) % 60),
@@ -100,8 +106,5 @@ static void stdout_log_handler(
         (unsigned long) (tick % 1000),
         rtos_task_name(task),
         message);
-    if (len >= STDOUT_LINE_LENGTH - 1) {
-        len = STDOUT_LINE_LENGTH - 1;
-    }
     out_if->iface->tx_write(out_if->iface, out_if->buffer, len);
 }

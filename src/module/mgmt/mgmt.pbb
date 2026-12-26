@@ -1,6 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
-# Management: the SD card and the log on a serial interface.
+# Management: the SD card and the log on a serial interface. The unit test
+# checks the longest line of the log.
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/sdcard.c", "${cwd}/stdout.c",]; },
+    lib.lang.c.mod { src = ["${cwd}/sdcard.c", "${cwd}/stdout.c",]; tests = ["${cwd}/test/stdout_test.c",]; },
     lib.lang.moddesc.mod { dir = cwd; src = ["sdcard.nfmod", "stdout.nfmod",]; },
 ]
