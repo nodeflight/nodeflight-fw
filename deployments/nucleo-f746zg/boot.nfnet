@@ -34,7 +34,7 @@ mod - stdout usb_log
 # miso = d12      pa6
 
 per sdcard_cs gpio_d14 pin_d14
-per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_none dma_none
+per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_2_3 dma_2_0
 
 mod ext sdcard sdcard_spi sdcard_cs
 
