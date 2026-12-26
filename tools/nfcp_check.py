@@ -34,11 +34,11 @@ Checks: session and identity, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
 `--ext <dir>` maps `/ext/<path>` to `<dir>/<path>` for the files that the
 configuration loads from `/ext` (see config_digest.py), and compares each file
 below `<dir>` with the card by CRC-32. Without a file that resolves, the
-expected load is a stop outside a block at that path, line 0: load state 2 in
+expected load is a stop outside a stage at that path, line 0: load state 2 in
 the identity block and in STATE GET_LOAD, with that path. A load that stops so
 is the expected state of a card without its `/ext/nf/main.nfll`. NFCP does not
-report the count of started blocks; the boot block that starts the NFCP module
-and defines the parameters is the evidence that blocks started.
+report the count of started stages; the boot stage that starts the NFCP module
+and defines the parameters is the evidence that stages started.
 
 Prints one line per check and exits with 1 when a check fails. Standard library
 only; the port is driven with termios, as pyserial is not required.

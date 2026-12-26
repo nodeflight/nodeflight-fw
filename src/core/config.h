@@ -21,12 +21,12 @@
 #include "core/link.h"
 
 /**
- * Loads a configuration file and the files it includes, and starts each configuration block at its end line
+ * Loads a configuration file and the files it includes, and starts each configuration stage at its end line
  *
- * The end of a block connects its links (lk_connect()) and starts its schedules (sc_start()); a started block keeps
+ * The end of a stage connects its links (lk_connect()) and starts its schedules (sc_start()); a started stage keeps
  * running when a later line stops the load. Each executed line is added to the config digest (identity_config_line()).
  * Loading stops at the first rejected line, which is logged with file, line and reason, and recorded as the load
- * status (identity_load_stop_config()), or at a block that fails to start (identity_load_stop_link(),
+ * status (identity_load_stop_config()), or at a stage that fails to start (identity_load_stop_link(),
  * identity_load_stop_clients()). Fixes the set of parameters (param_fix()) at the end, or at the stop before its load
  * status, then ends the load as complete (identity_load_complete()) after the last file.
  *

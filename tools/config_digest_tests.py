@@ -100,7 +100,7 @@ class ExtTest(unittest.TestCase):
         result = cd.load(self.dep)
         self.assertEqual(result.stream, b"inc /ext/x.nfll\ninc /int/y.nfll\n")
         self.assertEqual(result.outcome, cd.StoppedAt("/ext/x.nfll"))
-        self.assertEqual(cd.describe(result.outcome), "load: stopped outside a block at /ext/x.nfll, line 0")
+        self.assertEqual(cd.describe(result.outcome), "load: stopped outside a stage at /ext/x.nfll, line 0")
 
     def test_int_file_missing_is_error(self):
         self.write(os.path.join(self.dep, "boot.nfll"), "inc /int/none.nfll\n")

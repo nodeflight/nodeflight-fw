@@ -45,13 +45,13 @@ static sc_t *trigonometry_test_sched;
 static uint32_t trigonometry_test_runs;
 
 /**
- * Loads a block with the schedule `<block>_s`, the parameter `v` as input and the line `mod s sin_f <block>_s @v`;
+ * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input and the line `mod s sin_f <stage>_s @v`;
  * returns the result of the load
  *
  * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
  */
 static int trigonometry_test_load(
-    const char *block)
+    const char *stage)
 {
     char cfg[256];
     char name[32];
@@ -67,19 +67,19 @@ static int trigonometry_test_load(
         "var v float 0\n"
         "mod s sin_f %s_s @v\n"
         "end %s\n",
-        block,
-        block,
-        block,
-        block,
-        block,
-        block);
+        stage,
+        stage,
+        stage,
+        stage,
+        stage,
+        stage);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
     if (lk_request("s.out", LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
         return -1;
     }
-    snprintf(name, sizeof(name), "%s_s", block);
+    snprintf(name, sizeof(name), "%s_s", stage);
     trigonometry_test_sched = sc_get(name);
     trigonometry_test_out = out;
     trigonometry_test_runs = 0;

@@ -59,7 +59,7 @@ static void print_boot_message(
 }
 
 /**
- * Logs the identity with the stop of the load, and halts the load; a stop without a started block runs nothing
+ * Logs the identity with the stop of the load, and halts the load; a stop without a started stage runs nothing
  */
 static void main_stop(
     void)
@@ -85,9 +85,9 @@ void main_task(
 
     task_trace_init();
 
-    /* The loader starts each block at its end and records a stop in the load status; the identity log shows it */
+    /* The loader starts each stage at its end and records a stop in the load status; the identity log shows it */
     identity_init();
-    if (0 != cf_init("/int/boot.nfll") && identity_get_blocks_started() == 0) {
+    if (0 != cf_init("/int/boot.nfll") && identity_get_stages_started() == 0) {
         main_stop();
     }
 

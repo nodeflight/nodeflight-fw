@@ -111,7 +111,7 @@ int lk_connect(
     char text[LOG_MAX_LEN + 1];
     int status = 0;
 
-    /* Every request is resolved, so the log names every broken link of the block */
+    /* Every request is resolved, so the log names every broken link of the stage */
     for (req = *lk_requests_unresolved; req != NULL; req = req->next) {
         what = lk_resolve(req);
         if (what != NULL) {

@@ -348,7 +348,7 @@ void sc_task(
             start = systime_get_runtime();
             /*
              * Clients are never removed, and sc_start() raises the count only after a client is initialized: every
-             * client within the count is complete. A later block may append a pool meanwhile; the walk ends at the
+             * client within the count is complete. A later stage may append a pool meanwhile; the walk ends at the
              * count, before it enters a pool beyond.
              */
             clients_left = sched->clients_initialized;

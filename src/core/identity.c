@@ -36,8 +36,8 @@ extern const uint8_t __nf_build_id_end[];
 
 typedef struct {
     char reason[IDENTITY_REASON_SIZE];
-    /* Empty for a stop outside of a block; a block name is never empty */
-    char block[IDENTITY_BLOCK_SIZE];
+    /* Empty for a stop outside of a stage; a stage name is never empty */
+    char stage[IDENTITY_STAGE_SIZE];
 } identity_stop_t;
 
 typedef struct {
@@ -48,8 +48,8 @@ typedef struct {
 
 static identity_load_state_t identity_state;
 
-/* Valid in every state: the blocks started so far, which a stop or the end of the load leaves */
-static uint16_t identity_blocks_started;
+/* Valid in every state: the stages started so far, which a stop or the end of the load leaves */
+static uint16_t identity_stages_started;
 
 /* The member in use follows from identity_state */
 static union {
@@ -62,7 +62,7 @@ static union {
             /* IDENTITY_LOAD_STOP_CONFIG */
             identity_stop_config_t config;
             /* IDENTITY_LOAD_STOP_LINK, IDENTITY_LOAD_STOP_CLIENTS */
-            identity_stop_t stage;
+            identity_stop_t start;
         } u;
     } done;
 } identity_load;
@@ -71,7 +71,7 @@ void identity_init(
     void)
 {
     identity_state = IDENTITY_LOAD_RUNNING;
-    identity_blocks_started = 0;
+    identity_stages_started = 0;
     sha256_init(&identity_load.ctx);
 }
 
@@ -107,10 +107,10 @@ static bool identity_load_end(
 static void identity_stop_set(
     identity_stop_t *stop,
     const char *reason,
-    const char *block)
+    const char *stage)
 {
     tfp_snprintf(stop->reason, IDENTITY_REASON_SIZE, "%s", reason);
-    tfp_snprintf(stop->block, IDENTITY_BLOCK_SIZE, "%s", (block != NULL) ? block : "");
+    tfp_snprintf(stop->stage, IDENTITY_STAGE_SIZE, "%s", (stage != NULL) ? stage : "");
 }
 
 /**
@@ -124,11 +124,11 @@ static void identity_load_publish(
     identity_state = state;
 }
 
-void identity_block_started(
+void identity_stage_started(
     void)
 {
-    if (identity_state == IDENTITY_LOAD_RUNNING && identity_blocks_started < UINT16_MAX) {
-        identity_blocks_started++;
+    if (identity_state == IDENTITY_LOAD_RUNNING && identity_stages_started < UINT16_MAX) {
+        identity_stages_started++;
     }
 }
 
@@ -144,10 +144,10 @@ void identity_load_stop_config(
     const char *path,
     uint32_t line,
     const char *reason,
-    const char *block)
+    const char *stage)
 {
     if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.config.stop, reason, block);
+        identity_stop_set(&identity_load.done.u.config.stop, reason, stage);
         identity_load.done.u.config.path = path;
         identity_load.done.u.config.line = line;
         identity_load_publish(IDENTITY_LOAD_STOP_CONFIG);
@@ -156,20 +156,20 @@ void identity_load_stop_config(
 
 void identity_load_stop_link(
     const char *reason,
-    const char *block)
+    const char *stage)
 {
     if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.stage, reason, block);
+        identity_stop_set(&identity_load.done.u.start, reason, stage);
         identity_load_publish(IDENTITY_LOAD_STOP_LINK);
     }
 }
 
 void identity_load_stop_clients(
     const char *reason,
-    const char *block)
+    const char *stage)
 {
     if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.stage, reason, block);
+        identity_stop_set(&identity_load.done.u.start, reason, stage);
         identity_load_publish(IDENTITY_LOAD_STOP_CLIENTS);
     }
 }
@@ -180,10 +180,10 @@ identity_load_state_t identity_get_load_state(
     return identity_state;
 }
 
-uint16_t identity_get_blocks_started(
+uint16_t identity_get_stages_started(
     void)
 {
-    return identity_blocks_started;
+    return identity_stages_started;
 }
 
 const char *identity_get_load_reason(
@@ -194,21 +194,21 @@ const char *identity_get_load_reason(
         return identity_load.done.u.config.stop.reason;
     case IDENTITY_LOAD_STOP_LINK:
     case IDENTITY_LOAD_STOP_CLIENTS:
-        return identity_load.done.u.stage.reason;
+        return identity_load.done.u.start.reason;
     default:
         return NULL;
     }
 }
 
-const char *identity_get_load_block(
+const char *identity_get_load_stage(
     void)
 {
     switch (identity_state) {
     case IDENTITY_LOAD_STOP_CONFIG:
-        return identity_load.done.u.config.stop.block;
+        return identity_load.done.u.config.stop.stage;
     case IDENTITY_LOAD_STOP_LINK:
     case IDENTITY_LOAD_STOP_CLIENTS:
-        return identity_load.done.u.stage.block;
+        return identity_load.done.u.start.stage;
     default:
         return NULL;
     }
@@ -303,8 +303,8 @@ void identity_log(
         log_println("load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
         return;
     }
-    /* The started blocks keep running after a stop */
-    degraded = (identity_blocks_started > 0) ? "degraded, " : "";
+    /* The started stages keep running after a stop */
+    degraded = (identity_stages_started > 0) ? "degraded, " : "";
     if (path != NULL) {
         log_println("load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
     } else {
@@ -316,14 +316,14 @@ void identity_log(
 void identity_log_degraded(
     void)
 {
-    const char *block = identity_get_load_block();
+    const char *stage = identity_get_load_stage();
 
-    if (block == NULL || identity_blocks_started == 0) {
+    if (stage == NULL || identity_stages_started == 0) {
         return;
     }
-    if (block[0] != '\0') {
-        log_println("WARNING: DEGRADED, block %s not started", block);
+    if (stage[0] != '\0') {
+        log_println("WARNING: DEGRADED, stage %s not started", stage);
     } else {
-        log_println("WARNING: DEGRADED, stop outside a block");
+        log_println("WARNING: DEGRADED, stop outside a stage");
     }
 }

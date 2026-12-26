@@ -68,13 +68,13 @@ static void monitor_test_log_handler(
 }
 
 /**
- * Loads a block with the schedule `<block>_s`, the parameter `v` as input and the line `mod <inst> print_f <block>_s @v
+ * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input and the line `mod <inst> print_f <stage>_s @v
  * <every>`; returns the result of the load
  *
  * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
  */
 static int monitor_test_load(
-    const char *block,
+    const char *stage,
     const char *inst,
     const char *every)
 {
@@ -91,18 +91,18 @@ static int monitor_test_load(
         "var v float 0\n"
         "mod %s print_f %s_s @v %s\n"
         "end %s\n",
-        block,
-        block,
-        block,
-        block,
+        stage,
+        stage,
+        stage,
+        stage,
         inst,
-        block,
+        stage,
         every,
-        block);
+        stage);
     if (test_disk_load(cfg, strlen(cfg)) < 0 || lk_connect(reason) < 0) {
         return -1;
     }
-    snprintf(name, sizeof(name), "%s_s", block);
+    snprintf(name, sizeof(name), "%s_s", stage);
     monitor_test_sched = sc_get(name);
     monitor_test_runs = 0;
     rtos_delay(MONITOR_TEST_WAIT_TICKS);

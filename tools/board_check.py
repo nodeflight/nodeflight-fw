@@ -141,22 +141,22 @@ def parse_board(path: str, text: str) -> Board:
 
 
 def parse_boot(text: str) -> Boot:
-    """Reads the lines of a boot.nfll: the `mod` lines of the boot block and the `inc` lines after it."""
+    """Reads the lines of a boot.nfll: the `mod` lines of the boot stage and the `inc` lines after it."""
     boot = Boot()
-    in_block = False
-    after_block = False
+    in_stage = False
+    after_stage = False
     for line in text.splitlines():
         words = line.split()
         if not words or words[0].startswith("#"):
             continue
         if words[0] == "begin":
-            in_block = True
+            in_stage = True
         elif words[0] == "end":
-            in_block = False
-            after_block = True
-        elif words[0] == "inc" and after_block and not in_block and len(words) == 2:
+            in_stage = False
+            after_stage = True
+        elif words[0] == "inc" and after_stage and not in_stage and len(words) == 2:
             boot.chain.append(words[1])
-        elif words[0] == "mod" and in_block and len(words) >= 4:
+        elif words[0] == "mod" and in_stage and len(words) >= 4:
             name, mtype, first = words[1], words[2], words[3]
             if mtype == "nfcp":
                 boot.nfcp.append(first)

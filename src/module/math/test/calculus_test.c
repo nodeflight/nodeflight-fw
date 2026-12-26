@@ -46,13 +46,13 @@ static sc_t *calculus_test_sched;
 static uint32_t calculus_test_runs;
 
 /**
- * Loads a block with the schedule `<block>_s`, the parameter `v` as input and the line
- * `mod w int_wrap_f <block>_s @v <args>`; returns the result of the load
+ * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input and the line
+ * `mod w int_wrap_f <stage>_s @v <args>`; returns the result of the load
  *
  * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
  */
 static int calculus_test_load(
-    const char *block,
+    const char *stage,
     const char *args)
 {
     char cfg[256];
@@ -69,20 +69,20 @@ static int calculus_test_load(
         "var v float 0\n"
         "mod w int_wrap_f %s_s @v %s\n"
         "end %s\n",
-        block,
-        block,
-        block,
-        block,
-        block,
+        stage,
+        stage,
+        stage,
+        stage,
+        stage,
         args,
-        block);
+        stage);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
     if (lk_request("w.out", LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
         return -1;
     }
-    snprintf(name, sizeof(name), "%s_s", block);
+    snprintf(name, sizeof(name), "%s_s", stage);
     calculus_test_sched = sc_get(name);
     calculus_test_out = out;
     calculus_test_runs = 0;

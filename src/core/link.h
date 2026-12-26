@@ -44,8 +44,8 @@ void lk_init(void);
  * Resolves the links requested since the last call to pointers into the
  * storage of their sources
  *
- * Runs at the end of each configuration block, so a link resolves to a source
- * of its own block or of an earlier one. Logs each link that has no registered
+ * Runs at the end of each configuration stage, so a link resolves to a source
+ * of its own stage or of an earlier one. Logs each link that has no registered
  * source, or whose type differs from the request.
  *
  * @param reason receives the error of the first link that fails,

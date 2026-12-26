@@ -2325,7 +2325,7 @@ static nfcp_test_param_t nfcp_test_params[] = {
 #define NFCP_TEST_PARAM_COUNT ((uint16_t) (sizeof(nfcp_test_params) / sizeof(nfcp_test_params[0])))
 
 /**
- * Writes text, as the lines of a block from line 2 on, to NFCP_TEST_VAR_PATH and loads it as the configuration, from
+ * Writes text, as the lines of a stage from line 2 on, to NFCP_TEST_VAR_PATH and loads it as the configuration, from
  * a new set of parameters
  */
 static enum greatest_test_res nfcp_test_var_load(
@@ -2334,13 +2334,13 @@ static enum greatest_test_res nfcp_test_var_load(
 {
     FIL fil;
     UINT written;
-    char block[256];
+    char stage[256];
     int len;
 
-    len = snprintf(block, sizeof(block), "begin var 0.1\n%send var\n", text);
-    ASSERT(len > 0 && len < (int) sizeof(block));
+    len = snprintf(stage, sizeof(stage), "begin var 0.1\n%send var\n", text);
+    ASSERT(len > 0 && len < (int) sizeof(stage));
     ASSERT_EQ(FR_OK, f_open(&fil, NFCP_TEST_VAR_PATH, FA_WRITE | FA_CREATE_ALWAYS));
-    ASSERT_EQ(FR_OK, f_write(&fil, block, (UINT) len, &written));
+    ASSERT_EQ(FR_OK, f_write(&fil, stage, (UINT) len, &written));
     ASSERT_EQ(FR_OK, f_close(&fil));
     lk_init();
     param_init();
@@ -2899,7 +2899,7 @@ SUITE(nfcp_state)
     RUN_TEST(nfcp_test_get_health_payload);
 
     RUN_TEST(nfcp_test_get_schedule_none);
-    /* A period source: the end of a block in the tests of PARAM starts every schedule without one */
+    /* A period source: the end of a stage in the tests of PARAM starts every schedule without one */
     sc_configure_source(sc_define("ctrl", 0), 0.001f);
     RUN_TEST(nfcp_test_get_schedule_e16);
     for (i = 0; i < sizeof(nfcp_test_schedule_status) / sizeof(nfcp_test_schedule_status[0]); i++) {

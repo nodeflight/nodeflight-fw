@@ -59,7 +59,7 @@ outside the table and child blocks are errors.
 - `usb-msc` names a disk of a `mod - usb_msc <disk>` line. The disk has a
   `disk` node.
 - `chain` is the file that `boot.nfll` includes with an `inc` line after its
-  block, the entry point of the application configuration.
+  stage, the entry point of the application configuration.
 
 ## Checking
 
@@ -74,7 +74,7 @@ The tool parses `<dir>/board.nfboard` and compares it with `<dir>/<name>.pbb` an
 - `target` equals the `target = "...";` line of the `.pbb`.
 - Each `nfcp`, `log`, `disk` of kind `sdcard`, `usb-msc` and `chain` node has
   its line in `boot.nfll`, and each such line has its node: the `mod` lines of
-  the type `nfcp`, `stdout`, `sdcard` and `usb_msc` inside the block, and the
+  the type `nfcp`, `stdout`, `sdcard` and `usb_msc` inside the stage, and the
   `inc` lines after it.
 - The disk `int` is present with `kind="int"`.
 

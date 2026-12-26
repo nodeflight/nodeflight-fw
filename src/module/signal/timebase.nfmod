@@ -7,6 +7,6 @@ module time_diff_f {
         doc "Schedule whose runs are measured."
     }
     output out type=float quantity="time" min=0 {
-        doc "Time from the start of the previous run of the module to the start of its last run. 0 until the block of the module starts, then the nominal period of the schedule until the second run. Valid below 2^32 us, about 71 minutes; the resolution is 1 us."
+        doc "Time from the start of the previous run of the module to the start of its last run. 0 until the stage of the module starts, then the nominal period of the schedule until the second run. Valid below 2^32 us, about 71 minutes; the resolution is 1 us."
     }
 }

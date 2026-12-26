@@ -43,11 +43,11 @@ static const float *arithmetic_test_out;
 static uint32_t arithmetic_test_runs;
 
 /**
- * Loads a block with the schedule `ms`, the parameter `v` as input and the line `mod m map_f ms @v <args>`; returns
+ * Loads a stage with the schedule `ms`, the parameter `v` as input and the line `mod m map_f ms @v <args>`; returns
  * the result of the load
  */
 static int arithmetic_test_load(
-    const char *block,
+    const char *stage,
     const char *args)
 {
     char cfg[256];
@@ -63,13 +63,13 @@ static int arithmetic_test_load(
         "var v float 0\n"
         "mod m map_f %s_s @v %s\n"
         "end %s\n",
-        block,
-        block,
-        block,
-        block,
-        block,
+        stage,
+        stage,
+        stage,
+        stage,
+        stage,
         args,
-        block);
+        stage);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
@@ -85,7 +85,7 @@ static int arithmetic_test_load(
  * Writes the input parameter, runs the schedule once and waits for the run
  */
 static bool arithmetic_test_run(
-    const char *block,
+    const char *stage,
     float in)
 {
     char name[32];
@@ -93,7 +93,7 @@ static bool arithmetic_test_run(
     sc_timing_t timing;
     param_value_t value = {.f = in};
 
-    snprintf(name, sizeof(name), "%s_s", block);
+    snprintf(name, sizeof(name), "%s_s", stage);
     sched = sc_get(name);
     if (sched == NULL || param_set_value(param_get("v"), LK_TYPE_FLOAT, value) < 0) {
         return false;

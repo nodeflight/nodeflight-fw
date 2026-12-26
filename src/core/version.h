@@ -20,7 +20,7 @@
 
 /*
  * The version of nodeflight-fw: major and minor of semver. A patch never changes the configuration syntax, so a
- * configuration block names major and minor only (`begin <name> <major>.<minor>`, docs/configuration.md). Static until
+ * configuration stage names major and minor only (`begin <name> <major>.<minor>`, docs/configuration.md). Static until
  * the first release.
  */
 

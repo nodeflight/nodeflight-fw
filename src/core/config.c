@@ -54,26 +54,26 @@
 #define LINEBUF_MAX      (LINEBUF_SIZE - 3)
 #define LINEBUF_NUM_ARGS 32
 
-/* Bytes of a block name, with the terminator */
-#define CF_BLOCK_NAME_SIZE 32
+/* Bytes of a stage name, with the terminator */
+#define CF_STAGE_NAME_SIZE 32
 
 typedef enum {
-    CF_BLOCK_OUTSIDE,
-    CF_BLOCK_OPEN,
-} cf_block_tag_t;
+    CF_STAGE_OUTSIDE,
+    CF_STAGE_OPEN,
+} cf_stage_tag_t;
 
-/* The position of the loader relative to the blocks; the member in use follows from tag */
+/* The position of the loader relative to the stages; the member in use follows from tag */
 typedef struct {
-    cf_block_tag_t tag;
+    cf_stage_tag_t tag;
     union {
-        /* CF_BLOCK_OPEN */
+        /* CF_STAGE_OPEN */
         struct {
-            char name[CF_BLOCK_NAME_SIZE];
-            /* Of the begin line: the location of the error when the file ends inside the block */
+            char name[CF_STAGE_NAME_SIZE];
+            /* Of the begin line: the location of the error when the file ends inside the stage */
             int line;
         } open;
     } u;
-} cf_block_t;
+} cf_stage_t;
 
 static const char *cf_path_queue[CONFIG_PATH_QUEUE_LENGTH];
 static int cf_queue_head;
@@ -86,9 +86,9 @@ static int cf_cur_line;
 static char cf_linebuf[LINEBUF_SIZE];
 static map_t *cf_peripherals;
 
-static cf_block_t cf_block;
-/* Names of the blocks begun in the load: a name is unique over the whole load */
-static map_t *cf_block_names;
+static cf_stage_t cf_stage;
+/* Names of the stages begun in the load: a name is unique over the whole load */
+static map_t *cf_stage_names;
 
 void cf_error(
     const char *fmt,
@@ -105,7 +105,7 @@ void cf_error(
     /* The rejected line ends the load: the parameters are final before the load state shows the stop */
     param_fix();
     identity_load_stop_config(
-        cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_block.tag == CF_BLOCK_OPEN) ? cf_block.u.open.name : NULL);
+        cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
 }
 
 int cf_parse_value(
@@ -246,13 +246,13 @@ static int cf_process_inc(
 }
 
 /**
- * Rejects an instruction of a block outside of a block
+ * Rejects an instruction of a stage outside of a stage
  */
-static bool cf_in_block(
+static bool cf_in_stage(
     void)
 {
-    if (cf_block.tag != CF_BLOCK_OPEN) {
-        cf_error("Not in block");
+    if (cf_stage.tag != CF_STAGE_OPEN) {
+        cf_error("Not in stage");
         return false;
     }
     return true;
@@ -296,59 +296,59 @@ static int cf_process_begin(
     int len;
 
     /* Nesting is not supported */
-    if (cf_block.tag == CF_BLOCK_OPEN) {
-        cf_error("Begin in block");
+    if (cf_stage.tag == CF_STAGE_OPEN) {
+        cf_error("Begin in stage");
         return -1;
     }
     if (cf_check_argc(argc, 3) < 0) {
         return -1;
     }
     for (len = 0; argv[1][len] != '\0'; len++) {
-        if ((uint8_t) argv[1][len] < 0x21 || (uint8_t) argv[1][len] > 0x7e || len >= CF_BLOCK_NAME_SIZE - 1) {
+        if ((uint8_t) argv[1][len] < 0x21 || (uint8_t) argv[1][len] > 0x7e || len >= CF_STAGE_NAME_SIZE - 1) {
             break;
         }
     }
     if (len == 0 || argv[1][len] != '\0') {
-        cf_error("Bad block name");
+        cf_error("Bad stage name");
         return -1;
     }
     if (cf_check_version(argv[2]) < 0) {
         return -1;
     }
-    if (map_get(cf_block_names, argv[1]) != NULL) {
-        cf_error("Dup block %s", argv[1]);
+    if (map_get(cf_stage_names, argv[1]) != NULL) {
+        cf_error("Dup stage %s", argv[1]);
         return -1;
     }
 
     /* Any value other than NULL marks the name */
-    map_set(cf_block_names, argv[1], &cf_block);
-    cf_block.tag = CF_BLOCK_OPEN;
-    memcpy(cf_block.u.open.name, argv[1], (size_t) len + 1);
-    cf_block.u.open.line = cf_cur_line;
+    map_set(cf_stage_names, argv[1], &cf_stage);
+    cf_stage.tag = CF_STAGE_OPEN;
+    memcpy(cf_stage.u.open.name, argv[1], (size_t) len + 1);
+    cf_stage.u.open.line = cf_cur_line;
     return 0;
 }
 
 /**
- * Checks the end of the open block; cf_start_block() closes and starts it once the line is in the digest
+ * Checks the end of the open stage; cf_start_stage() closes and starts it once the line is in the digest
  */
 static int cf_process_end(
     int argc,
     char **argv)
 {
-    if (!cf_in_block() || cf_check_argc(argc, 2) < 0) {
+    if (!cf_in_stage() || cf_check_argc(argc, 2) < 0) {
         return -1;
     }
-    if (strops_cmp(argv[1], cf_block.u.open.name) != 0) {
-        cf_error("End %s, open %s", argv[1], cf_block.u.open.name);
+    if (strops_cmp(argv[1], cf_stage.u.open.name) != 0) {
+        cf_error("End %s, open %s", argv[1], cf_stage.u.open.name);
         return -1;
     }
     return 0;
 }
 
 /**
- * Starts the block that an end line closed: connects the links requested in it, then starts its schedules
+ * Starts the stage that an end line closed: connects the links requested in it, then starts its schedules
  */
-static int cf_start_block(
+static int cf_start_stage(
     void)
 {
     char reason[IDENTITY_REASON_SIZE];
@@ -356,17 +356,17 @@ static int cf_start_block(
     /* The failure ends the load: the parameters are final before the load state shows the stop, as in cf_error() */
     if (lk_connect(reason) < 0) {
         param_fix();
-        identity_load_stop_link(reason, cf_block.u.open.name);
+        identity_load_stop_link(reason, cf_stage.u.open.name);
         return -1;
     }
     if (sc_start(reason) < 0) {
         param_fix();
-        identity_load_stop_clients(reason, cf_block.u.open.name);
+        identity_load_stop_clients(reason, cf_stage.u.open.name);
         return -1;
     }
-    identity_block_started();
-    log_println("loaded block: %s", cf_block.u.open.name);
-    cf_block.tag = CF_BLOCK_OUTSIDE;
+    identity_stage_started();
+    log_println("loaded stage: %s", cf_stage.u.open.name);
+    cf_stage.tag = CF_STAGE_OUTSIDE;
     return 0;
 }
 
@@ -379,20 +379,20 @@ static int cf_exec_line(
     } else if (0 == strops_cmp("end", argv[0])) {
         return cf_process_end(argc, argv);
     } else if (0 == strops_cmp("inc", argv[0])) {
-        /* The queued file loads after the current one, so it cannot belong to the block */
-        if (cf_block.tag == CF_BLOCK_OPEN) {
-            cf_error("Inc in block");
+        /* The queued file loads after the current one, so it cannot belong to the stage */
+        if (cf_stage.tag == CF_STAGE_OPEN) {
+            cf_error("Inc in stage");
             return -1;
         }
         return cf_process_inc(argc, argv);
     } else if (0 == strops_cmp("per", argv[0])) {
-        return cf_in_block() ? cf_process_per(argc, argv) : -1;
+        return cf_in_stage() ? cf_process_per(argc, argv) : -1;
     } else if (0 == strops_cmp("sch", argv[0])) {
-        return cf_in_block() ? cf_process_sch(argc, argv) : -1;
+        return cf_in_stage() ? cf_process_sch(argc, argv) : -1;
     } else if (0 == strops_cmp("mod", argv[0])) {
-        return cf_in_block() ? cf_process_mod(argc, argv) : -1;
+        return cf_in_stage() ? cf_process_mod(argc, argv) : -1;
     } else if (0 == strops_cmp("var", argv[0])) {
-        return cf_in_block() ? param_define(argc - 1, &argv[1]) : -1;
+        return cf_in_stage() ? param_define(argc - 1, &argv[1]) : -1;
     }
 
     cf_error("Unknown instr %s", argv[0]);
@@ -432,9 +432,9 @@ static int cf_process_line(
         return -1;
     }
     identity_config_line(argc, argv);
-    /* A block that fails to start stops the load at its links or schedules, after all of its lines: its end too */
+    /* A stage that fails to start stops the load at its links or schedules, after all of its lines: its end too */
     if (0 == strops_cmp("end", argv[0])) {
-        return cf_start_block();
+        return cf_start_stage();
     }
     return 0;
 }
@@ -482,7 +482,7 @@ static int cf_load_file(
         return -1;
     }
 
-    /* A file cut short inside a block leaves the block without its end; the block does not start */
+    /* A file cut short inside a stage leaves the stage without its end; the stage does not start */
     while (status == 0) {
         cf_cur_line++;
         if (f_gets(cf_linebuf, sizeof(cf_linebuf), &f) == NULL) {
@@ -507,9 +507,9 @@ static int cf_load_file(
     }
     f_close(&f);
 
-    if (status == 0 && cf_block.tag == CF_BLOCK_OPEN) {
-        cf_cur_line = cf_block.u.open.line;
-        cf_error("No end %s", cf_block.u.open.name);
+    if (status == 0 && cf_stage.tag == CF_STAGE_OPEN) {
+        cf_cur_line = cf_stage.u.open.line;
+        cf_error("No end %s", cf_stage.u.open.name);
         status = -1;
     }
 
@@ -522,8 +522,8 @@ int cf_init(
     const char *cur;
 
     cf_peripherals = map_create();
-    cf_block_names = map_create();
-    cf_block.tag = CF_BLOCK_OUTSIDE;
+    cf_stage_names = map_create();
+    cf_stage.tag = CF_STAGE_OUTSIDE;
 
     /* Initialize queue and load initial path */
     cf_queue_head = 0;

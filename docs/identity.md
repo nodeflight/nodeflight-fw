@@ -40,7 +40,7 @@ The config digest is SHA-256 over the canonical stream of the executed configura
 - Comments (a line whose first word starts with `#`) and lines without words are left out.
 - A rejected line is left out. Loading stops at it, so the digest covers the lines executed before it.
 - `begin` and `end` lines are ordinary lines of the stream.
-- After a stop at the link resolution or at the schedules of a block, the digest covers the lines up to the `end` line of the block, that line included.
+- After a stop at the link resolution or at the schedules of a stage, the digest covers the lines up to the `end` line of the stage, that line included.
 
 The words are split as `strops_split_argv()` in `src/lib/strops.c` does:
 
@@ -66,7 +66,7 @@ tools/config_digest.py --stream deployments/native
 tools/config_digest.py --outcome --ext <card-dir> deployments/nucleo-f722ze
 ```
 
-The script maps `/int/<path>` to `<deployment>/<path>`, and with `--ext <directory>` `/ext/<path>` to `<directory>/<path>`. A missing `/int` file is an error. A file on `/ext` that does not resolve, because `--ext` is absent or the file is missing, ends the load as a file that the device cannot open does: the `inc` line that queued it stays in the stream, the file and every file queued after it do not load, and the expected outcome is a stop outside a block at that path, line 0. `--outcome` prints the outcome after the digest: `load: complete` or `load: stopped outside a block at <path>, line 0`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files. It rejects bytes outside ASCII, which the FatFs line reader converts by the code page, and drops NUL bytes as the line reader does.
+The script maps `/int/<path>` to `<deployment>/<path>`, and with `--ext <directory>` `/ext/<path>` to `<directory>/<path>`. A missing `/int` file is an error. A file on `/ext` that does not resolve, because `--ext` is absent or the file is missing, ends the load as a file that the device cannot open does: the `inc` line that queued it stays in the stream, the file and every file queued after it do not load, and the expected outcome is a stop outside a stage at that path, line 0. `--outcome` prints the outcome after the digest: `load: complete` or `load: stopped outside a stage at <path>, line 0`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files. It rejects bytes outside ASCII, which the FatFs line reader converts by the code page, and drops NUL bytes as the line reader does.
 
 ## Load status
 
@@ -76,13 +76,13 @@ The load status is one of:
 | -------------- | -------------------------- | ------------------------------------------------------------ |
 | running        | none                       | `identity_init()`, before the first file                           |
 | complete       | none                       | `cf_init()`, after the last file                             |
-| stop at line   | file, line, reason, block  | `cf_error()`: a rejected line of a configuration file        |
-| stop at link   | reason, block              | `cf_init()` at an `end` line: the first link of the block that does not resolve (`lk_connect()`) |
-| stop at sched  | reason, block              | `cf_init()` at an `end` line: a schedule of the block without a period source (`sc_start()`) |
+| stop at line   | file, line, reason, stage  | `cf_error()`: a rejected line of a configuration file        |
+| stop at link   | reason, stage              | `cf_init()` at an `end` line: the first link of the stage that does not resolve (`lk_connect()`) |
+| stop at sched  | reason, stage              | `cf_init()` at an `end` line: a schedule of the stage without a period source (`sc_start()`) |
 
-Beside the state, the status counts the started blocks (`identity_get_blocks_started()`): the blocks started so far while running, the blocks started before the end of the load in every other state. A stop after at least one started block is a degraded run: the started blocks keep running, with their schedules ([Blocks](configuration.md#blocks)).
+Beside the state, the status counts the started stages (`identity_get_stages_started()`): the stages started so far while running, the stages started before the end of the load in every other state. A stop after at least one started stage is a degraded run: the started stages keep running, with their schedules ([Stages](configuration.md#stages)).
 
-The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the block that it leaves unstarted (`identity_get_load_block()`), empty for a stop outside of a block, such as a file that cannot be opened. The name is stored in the stop states only.
+The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the stage that it leaves unstarted (`identity_get_load_stage()`), empty for a stop outside of a stage, such as a file that cannot be opened. The name is stored in the stop states only.
 
 `src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` returns NULL unless the load stopped, `identity_get_load_path()` returns NULL unless it stopped at a line, and `identity_get_config_digest()` returns NULL while loading.
 
@@ -100,13 +100,13 @@ load: complete
 | ------------------------------------- | ------------------------------------------------------------ |
 | `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
 | `config: <64 hex>`                    | Config digest                                                |
-| `load: complete`                      | Load complete; every block started                           |
+| `load: complete`                      | Load complete; every stage started                           |
 | `load: stop <file>:<line>: <reason>`  | Stopped at a rejected line                                   |
 | `load: stop link: <reason>`           | Stopped at the link resolution, e.g. `Unknown nosuch.out`    |
 | `load: stop sch: <reason>`            | Stopped at the schedules: `No period <schedule>`             |
-| `load: degraded, stop ...`            | A stop as above, after at least one started block            |
-| `loaded block: <name>`                | At the `end` of a block, after its links and schedules started |
-| `WARNING: DEGRADED, block <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a block or at its `end` |
-| `WARNING: DEGRADED, stop outside a block` | After `NodeFlight loaded`, after a degraded stop outside any block |
+| `load: degraded, stop ...`            | A stop as above, after at least one started stage            |
+| `loaded stage: <name>`                | At the `end` of a stage, after its links and schedules started |
+| `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |
+| `WARNING: DEGRADED, stop outside a stage` | After `NodeFlight loaded`, after a degraded stop outside any stage |
 
-A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started block, only the identity lines are logged and no schedule runs.
+A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the identity lines are logged and no schedule runs.

@@ -5,7 +5,7 @@
 # build (identity_commit, generated). main() (main_entry.c) is left out of the
 # target `test`, whose tests each have a main() of their own; the load
 # sequence (main.c) stays in every build. The unit tests check the line reader and the
-# configuration blocks, the handover of a disk between FatFs and the USB host, the order of
+# configuration stages, the handover of a disk between FatFs and the USB host, the order of
 # the table of module types and that a failed interface gives back its resources.
 lib.merge [
     (lib.lang.c.mod {

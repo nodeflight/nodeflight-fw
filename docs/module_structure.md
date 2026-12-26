@@ -649,17 +649,17 @@ sequenceDiagram
     else inc line
       CF->>CF: queue file, read after this one
     else begin line
-      CF->>CF: check name and version, open block
+      CF->>CF: check name and version, open stage
     else end line
-      CF->>CF: close block
+      CF->>CF: close stage
     end
     CF->>ID: identity_config_line (executed lines only)
     opt end line
       CF->>SV: lk_connect()
-      Note over SV: requests of the block resolved to source pointers
+      Note over SV: requests of the stage resolved to source pointers
       CF->>SV: sc_start()
       Note over SV: new scheds have a period, call client init(period), tasks run the clients
-      CF->>ID: identity_block_started
+      CF->>ID: identity_stage_started
     end
   end
   CF->>ID: identity_load_complete
@@ -668,8 +668,8 @@ sequenceDiagram
 ```
 
 `cf_process_line()` accepts these lines: `#` comment, `begin`, `end`, `inc`
-outside of a block, `per`, `sch`, `mod`, `var` inside. The loader keeps its
-position as a tagged union: outside of a block, or in a block with its name
+outside of a stage, `per`, `sch`, `mod`, `var` inside. The loader keeps its
+position as a tagged union: outside of a stage, or in a stage with its name
 and the line of its `begin`. The line buffer is a static 512 bytes; a line of more than 509 bytes
 or more than 32 words is rejected. `sch <name> <n>` creates a schedule task
 through `RTOS_TASK_SCHEDULE` at priority `8 + n` (`n` from 0 to 7); a
@@ -684,14 +684,14 @@ Any failure in the load path calls `cf_error()` once, which logs
 `[config error]: <file>:<line>: <reason>` and records the stop as the load
 status (`identity_load_stop_config()`; the first call counts). `cf_init()` stops at
 the first rejected line; `main_task()` logs the identity and the load status
-(`identity_log()`) and suspends itself; the schedules of the blocks started
+(`identity_log()`) and suspends itself; the schedules of the stages started
 before keep running.
 
 `lk_request()` stores a request. `lk_register()` stores the outputs of the
-instance by name. `lk_connect()` runs at the `end` of each block and resolves
+instance by name. `lk_connect()` runs at the `end` of each stage and resolves
 each request made since its last call to a pointer into the storage of its
-source, so the order of `mod` lines within a block does not matter for links,
-and a link reaches the outputs of earlier blocks. It logs every unknown link
+source, so the order of `mod` lines within a stage does not matter for links,
+and a link reaches the outputs of earlier stages. It logs every unknown link
 and type mismatch as `[link error]: ...`, writes the first as the reason, and
 returns negative if any request fails; `cf_init()` records the reason as the
 load status (`identity_load_stop_link()`), after the parameters are fixed.
@@ -699,10 +699,10 @@ load status (`identity_load_stop_link()`), after the parameters are fixed.
 `sc_start()` fails, before any client initializes, when a schedule defined
 since the last start has no source (`period_sec < 0`); `cf_init()` records
 `identity_load_stop_clients("No period <name>")`. Otherwise it initializes
-every client not initialized before, also those of a later block in a running
+every client not initialized before, also those of a later stage in a running
 schedule, and marks the new schedules started. A schedule task runs only when
 its schedule is started, and only the first `clients_initialized` clients: the
-count rises after a client is initialized, so a client of a block that fails
+count rises after a client is initialized, so a client of a stage that fails
 never runs. A new client pool is complete (zeroed by `rtos_malloc()`, its
 first client written) before it is linked in, behind a compiler barrier, as
 the task walks the pools without the mutex.
@@ -755,7 +755,7 @@ flowchart TB
 Solid arrows show control flow. Dotted arrows show pointer links.
 
 A link is a `float *` in the consumer, set once by `lk_connect()`, at the
-`end` of its block, to the
+`end` of its stage, to the
 address of the producer's output. A read is one
 pointer dereference. No copy, lock or queue is involved. A consumer in the
 same schedule reads the value its producer wrote earlier in the same cycle

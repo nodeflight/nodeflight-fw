@@ -131,7 +131,7 @@ class CheckTest(unittest.TestCase):
         self.assert_error("Unknown chain /ext/nf/main.nfll", boot=BOOT.replace("inc /ext/nf/main.nfll\n", ""))
         self.assert_error("Missing chain /ext/nf/other.nfll", boot=BOOT + "inc /ext/nf/other.nfll\n")
 
-    def test_inc_in_block_is_not_chain(self):
+    def test_inc_in_stage_is_not_chain(self):
         boot = BOOT.replace("end boot", "inc /x\nend boot")
         self.assertEqual(self.run_check(boot=boot), [])
 

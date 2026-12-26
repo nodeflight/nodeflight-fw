@@ -104,7 +104,7 @@ void sc_trigger_from_isr(sc_t *scheduler);
 void sc_trigger(sc_t *scheduler);
 
 /**
- * Starts the schedules defined since the last start, at the end of a configuration block
+ * Starts the schedules defined since the last start, at the end of a configuration stage
  *
  * Fails, before any client initializes, if one of these schedules has no period source. Otherwise initializes every
  * client not yet initialized, also the clients that joined a schedule started before, and starts the new schedules.

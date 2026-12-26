@@ -123,7 +123,7 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze
 ```
 
-`--ext <dir>` maps `/ext/<path>` to `<dir>/<path>`, as `config_digest.py --ext` does, and compares each file below `<dir>` with the card by CRC-32. Without it, or with a file missing in `<dir>`, a deployment that includes `/ext/nf/main.nfll` is expected to stop outside a block at that file, line 0 (load state 2): the state of a card without its configuration. With every file present the expected state is complete. `<dir>` is a local copy of the files of the card, kept outside the repository:
+`--ext <dir>` maps `/ext/<path>` to `<dir>/<path>`, as `config_digest.py --ext` does, and compares each file below `<dir>` with the card by CRC-32. Without it, or with a file missing in `<dir>`, a deployment that includes `/ext/nf/main.nfll` is expected to stop outside a stage at that file, line 0 (load state 2): the state of a card without its configuration. With every file present the expected state is complete. `<dir>` is a local copy of the files of the card, kept outside the repository:
 ```
 python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00 \
     --deployment deployments/nucleo-f722ze --ext <card-dir>

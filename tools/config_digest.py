@@ -36,7 +36,7 @@ the digest equals that of the device when the device loads the same files.
 
 Prints the digest in hex, with `--stream` the canonical stream itself, with
 `--outcome` the expected load outcome after the digest: `load: complete` or
-`load: stopped outside a block at <path>, line 0`. Exits with 1 and an error
+`load: stopped outside a stage at <path>, line 0`. Exits with 1 and an error
 on stderr when a file cannot be read or loaded.
 """
 
@@ -68,7 +68,7 @@ class Complete:
 
 @dataclass(frozen=True)
 class StoppedAt:
-    """The file at `path` could not be opened: the load stops outside a block, at line 0."""
+    """The file at `path` could not be opened: the load stops outside a stage, at line 0."""
     path: str
 
 
@@ -193,7 +193,7 @@ def canonical_stream(deployment, ext=None):
 def describe(outcome):
     """Returns the text of an expected load outcome."""
     if isinstance(outcome, StoppedAt):
-        return f"load: stopped outside a block at {outcome.path}, line 0"
+        return f"load: stopped outside a stage at {outcome.path}, line 0"
     return "load: complete"
 
 

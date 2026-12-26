@@ -18,7 +18,7 @@
 
 /*
  * Checks the loader of core/config.c through cf_init(): NUL bytes in a line, the limit of the length of a line, and the
- * configuration blocks: their syntax, their version, and the start of each block at its end, with the blocks before a
+ * configuration stages: their syntax, their version, and the start of each stage at its end, with the stages before a
  * stop left running. The schedules of the tests run in their own tasks; a test triggers a schedule and waits for its
  * run. Each schedule gets a period from a sch_decim on itself, which never triggers within a test.
  */
@@ -85,7 +85,7 @@ static enum greatest_test_res config_test_stop_at(
 }
 
 /**
- * Returns the output of a module of the last load, resolved the way a block resolves its links
+ * Returns the output of a module of the last load, resolved the way a stage resolves its links
  */
 static const float *config_test_output(
     const char *name)
@@ -101,7 +101,7 @@ static const float *config_test_output(
 
 /**
  * Gives a schedule of a load stopped at `No period` a period source: the schedules stay from load to load, and the end
- * of a block of a later load starts every schedule not started before
+ * of a stage of a later load starts every schedule not started before
  */
 static void config_test_give_period(
     const char *name)
@@ -155,8 +155,8 @@ TEST config_test_line_limit(
     PASS();
 }
 
-/* The end line connects the links of the block, initializes its clients and starts its schedules */
-TEST config_test_block_starts(
+/* The end line connects the links of the stage, initializes its clients and starts its schedules */
+TEST config_test_stage_starts(
     void)
 {
     const float *x;
@@ -165,7 +165,7 @@ TEST config_test_block_starts(
     ASSERT_EQ(
         0,
         config_test_load(
-            "# Outside a block: comments, empty lines\n"
+            "# Outside a stage: comments, empty lines\n"
             "\n"
             "begin st 0.1\n"
             "sch st_a 0\n"
@@ -175,7 +175,7 @@ TEST config_test_block_starts(
             "mod y add_f st_a x.out x.out\n"
             "end st\n"));
     ASSERT_EQ(IDENTITY_LOAD_COMPLETE, identity_get_load_state());
-    ASSERT_EQ(1, identity_get_blocks_started());
+    ASSERT_EQ(1, identity_get_stages_started());
     x = config_test_output("x.out");
     y = config_test_output("y.out");
     ASSERT(x != NULL && y != NULL);
@@ -191,7 +191,7 @@ TEST config_test_no_end(
 {
     ASSERT_EQ(-1, config_test_load("begin ne 0.1\nvar k float 1\n"));
     CHECK_CALL(config_test_stop_at(1, "No end ne"));
-    ASSERT_EQ(0, identity_get_blocks_started());
+    ASSERT_EQ(0, identity_get_stages_started());
     PASS();
 }
 
@@ -207,8 +207,8 @@ TEST config_test_dup_name(
     void)
 {
     ASSERT_EQ(-1, config_test_load("begin dn 0.1\nend dn\nbegin dn 0.1\nend dn\n"));
-    CHECK_CALL(config_test_stop_at(3, "Dup block dn"));
-    ASSERT_EQ(1, identity_get_blocks_started());
+    CHECK_CALL(config_test_stop_at(3, "Dup stage dn"));
+    ASSERT_EQ(1, identity_get_stages_started());
     PASS();
 }
 
@@ -220,16 +220,16 @@ typedef struct {
 } config_test_reject_t;
 
 static const config_test_reject_t config_test_rejects[] = {
-    {"inc", "begin ib 0.1\ninc /int/x.nfll\nend ib\n", 2, "Inc in block"},
-    {"mod", "mod - sch_decim a a 1 1\n", 1, "Not in block"},
-    {"var", "begin ob 0.1\nend ob\nvar k float 1\n", 3, "Not in block"},
-    {"end", "end x\n", 1, "Not in block"},
-    {"nested", "begin nb 0.1\nbegin nc 0.1\n", 2, "Begin in block"},
+    {"inc", "begin ib 0.1\ninc /int/x.nfll\nend ib\n", 2, "Inc in stage"},
+    {"mod", "mod - sch_decim a a 1 1\n", 1, "Not in stage"},
+    {"var", "begin ob 0.1\nend ob\nvar k float 1\n", 3, "Not in stage"},
+    {"end", "end x\n", 1, "Not in stage"},
+    {"nested", "begin nb 0.1\nbegin nc 0.1\n", 2, "Begin in stage"},
     {"args", "begin ab\n", 1, "Args 1, need 2"},
     {"unknown", "foo\n", 1, "Unknown instr foo"},
-    {"empty name", "begin \"\" 0.1\n", 1, "Bad block name"},
-    {"space name", "begin \"a b\" 0.1\n", 1, "Bad block name"},
-    {"name 32", "begin aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0.1\n", 1, "Bad block name"},
+    {"empty name", "begin \"\" 0.1\n", 1, "Bad stage name"},
+    {"space name", "begin \"a b\" 0.1\n", 1, "Bad stage name"},
+    {"name 32", "begin aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0.1\n", 1, "Bad stage name"},
     {"version 0.2", "begin vb 0.2\n", 1, "Version 0.2, need 0.1"},
     {"version 1.0", "begin vb 1.0\n", 1, "Version 1.0, need 0.1"},
     {"version 0", "begin vb 0\n", 1, "Bad version 0"},
@@ -252,7 +252,7 @@ TEST config_test_versions(
     void)
 {
     ASSERT_EQ(0, config_test_load("begin v0 0.0\nend v0\nbegin v1 0.1\nend v1\n"));
-    ASSERT_EQ(2, identity_get_blocks_started());
+    ASSERT_EQ(2, identity_get_stages_started());
     PASS();
 }
 
@@ -264,7 +264,7 @@ TEST config_test_name_31(
     PASS();
 }
 
-/* A link resolves at the end of its block: an output of a later block is unknown there */
+/* A link resolves at the end of its stage: an output of a later stage is unknown there */
 TEST config_test_link_later(
     void)
 {
@@ -282,19 +282,19 @@ TEST config_test_link_later(
             "end l2\n"));
     ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
     ASSERT_STR_EQ("Unknown z.out", identity_get_load_reason());
-    ASSERT_EQ(0, identity_get_blocks_started());
+    ASSERT_EQ(0, identity_get_stages_started());
     PASS();
 }
 
-/* A later block joins a running schedule of an earlier one, and links to its outputs; across files */
+/* A later stage joins a running schedule of an earlier one, and links to its outputs; across files */
 TEST config_test_join(
     void)
 {
-    static const char block_2[] = "begin j2 0.1\nmod y add_f jn_a x.out x.out\nend j2\n";
+    static const char stage_2[] = "begin j2 0.1\nmod y add_f jn_a x.out x.out\nend j2\n";
     const float *x;
     const float *y;
 
-    ASSERT_EQ(0, test_disk_file("/int/j2.nfll", block_2, sizeof(block_2) - 1));
+    ASSERT_EQ(0, test_disk_file("/int/j2.nfll", stage_2, sizeof(stage_2) - 1));
     ASSERT_EQ(
         0,
         config_test_load(
@@ -305,7 +305,7 @@ TEST config_test_join(
             "mod x add_f jn_a @k @k\n"
             "end j1\n"
             "inc /int/j2.nfll\n"));
-    ASSERT_EQ(2, identity_get_blocks_started());
+    ASSERT_EQ(2, identity_get_stages_started());
     x = config_test_output("x.out");
     y = config_test_output("y.out");
     ASSERT(x != NULL && y != NULL);
@@ -317,8 +317,8 @@ TEST config_test_join(
 
 typedef struct {
     const char *name;
-    /* Lines of block 2 after its first, which joins fs_a with y */
-    const char *block_2;
+    /* Lines of stage 2 after its first, which joins fs_a with y */
+    const char *stage_2;
     identity_load_state_t state;
     const char *reason;
 } config_test_fail_t;
@@ -331,8 +331,8 @@ static const config_test_fail_t config_test_fails[] = {
 };
 
 /*
- * Block 1 starts and keeps running when block 2 fails: its links are connected, its clients initialized, its
- * schedule runs. The client of block 2 in the schedule of block 1 never runs.
+ * Stage 1 starts and keeps running when stage 2 fails: its links are connected, its clients initialized, its
+ * schedule runs. The client of stage 2 in the schedule of stage 1 never runs.
  */
 TEST config_test_fail(
     const config_test_fail_t *test)
@@ -366,7 +366,7 @@ TEST config_test_fail(
         sched,
         sched,
         sched,
-        test->block_2);
+        test->stage_2);
     /* The schedule of the test case stands in for fs_a */
     for (at = strstr(text, "fs_a"); at != NULL; at = strstr(at, "fs_a")) {
         memcpy(at, sched, 4);
@@ -377,7 +377,7 @@ TEST config_test_fail(
     }
     ASSERT_EQ(test->state, identity_get_load_state());
     ASSERT_STR_EQ(test->reason, identity_get_load_reason());
-    ASSERT_EQ(1, identity_get_blocks_started());
+    ASSERT_EQ(1, identity_get_stages_started());
     x = config_test_output("x.out");
     y = config_test_output("y.out");
     z = config_test_output("z.out");
@@ -428,26 +428,26 @@ static enum greatest_test_res config_test_log_has(
     FAILm(line);
 }
 
-/* A stop after a started block warns with the block that did not start; a stop before the first does not */
+/* A stop after a started stage warns with the stage that did not start; a stop before the first does not */
 TEST config_test_degraded_log(
     void)
 {
     config_test_log_count = 0;
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nmod - foo\n"));
-    CHECK_CALL(config_test_log_has("loaded block: d1"));
+    CHECK_CALL(config_test_log_has("loaded stage: d1"));
     CHECK_CALL(config_test_log_end(
-        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop /int/boot.nfll:4: Unknown type foo"));
+        "WARNING: DEGRADED, stage d2 not started", "load: degraded, stop /int/boot.nfll:4: Unknown type foo"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nsch dg_a 0\nend d2\n"));
     config_test_give_period("dg_a");
     CHECK_CALL(
-        config_test_log_end("WARNING: DEGRADED, block d2 not started", "load: degraded, stop sch: No period dg_a"));
+        config_test_log_end("WARNING: DEGRADED, stage d2 not started", "load: degraded, stop sch: No period dg_a"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\n"));
     CHECK_CALL(config_test_log_end(
-        "WARNING: DEGRADED, block d2 not started", "load: degraded, stop /int/boot.nfll:3: No end d2"));
+        "WARNING: DEGRADED, stage d2 not started", "load: degraded, stop /int/boot.nfll:3: No end d2"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nend d2\nmod - foo\n"));
-    CHECK_CALL(config_test_log_has("loaded block: d2"));
+    CHECK_CALL(config_test_log_has("loaded stage: d2"));
     CHECK_CALL(config_test_log_end(
-        "WARNING: DEGRADED, stop outside a block", "load: degraded, stop /int/boot.nfll:5: Not in block"));
+        "WARNING: DEGRADED, stop outside a stage", "load: degraded, stop /int/boot.nfll:5: Not in stage"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nmod - foo\n"));
     CHECK_CALL(config_test_log_end(NULL, "load: stop /int/boot.nfll:2: Unknown type foo"));
     PASS();
@@ -459,7 +459,7 @@ SUITE(config_suite)
 
     RUN_TEST(config_test_nul_dropped);
     RUN_TEST(config_test_line_limit);
-    RUN_TEST(config_test_block_starts);
+    RUN_TEST(config_test_stage_starts);
     RUN_TEST(config_test_no_end);
     RUN_TEST(config_test_end_name);
     RUN_TEST(config_test_dup_name);

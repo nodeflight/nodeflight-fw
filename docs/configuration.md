@@ -28,8 +28,8 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 
 | Instruction                               | Description                                                                                                                      |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `begin <name> <major>.<minor>`            | Opens a block, see [Blocks](#blocks)                                                                                             |
-| `end <name>`                              | Closes the open block `<name>` and starts it                                                                                     |
+| `begin <name> <major>.<minor>`            | Opens a stage, see [Stages](#stages)                                                                                             |
+| `end <name>`                              | Closes the open stage `<name>` and starts it                                                                                     |
 | `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
 | `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.nfmod`). `-` as `<name>` gives an unnamed instance |
 | `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
@@ -37,7 +37,7 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 | `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
 | `# ...`                                   | Comment                                                                                                                          |
 
-`per`, `mod`, `sch` and `var` lines belong to a block; `inc` lines, comments and empty lines are outside of blocks.
+`per`, `mod`, `sch` and `var` lines belong to a stage; `inc` lines, comments and empty lines are outside of stages.
 
 A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out.
 
@@ -54,19 +54,19 @@ The example registers a configuration for an _interface_ in the first line, and 
 
 Note that the `per` line just creates the template for the interface, but doesn't create the interface. This is important for building multiple `per`-lines using the same resource, even though only one of the interfaces is created. It makes it possible to add a template configuration for hardware, followed by application configuration for functionality afterwards, for separation. A later `per` line with the same tag replaces the template.
 
-### Blocks
+### Stages
 
-A block is a part of the configuration that starts as a whole: `begin <name> <major>.<minor>`, its lines, `end <name>`. Each line takes effect at once: a `mod` line creates its module and starts its tasks, such as the log, USB or the SD card. At `end`, the block starts: the links requested in the block resolve ([Links](#links)), the schedule clients of its modules initialize, and its schedules start. A schedule runs only the clients of started blocks.
+A stage is a part of the configuration that starts as a whole: `begin <name> <major>.<minor>`, its lines, `end <name>`. Each line takes effect at once: a `mod` line creates its module and starts its tasks, such as the log, USB or the SD card. At `end`, the stage starts: the links requested in the stage resolve ([Links](#links)), the schedule clients of its modules initialize, and its schedules start. A schedule runs only the clients of started stages.
 
-The blocks start in order. A block that fails stops the load; the blocks started before keep running, and later blocks are not loaded. Blocks of different criticality follow each other: basic flight first, navigation or maps later. Nothing of a failed block is undone: its modules stay created and their tasks keep running, its links stay unconnected and its schedules never start.
+The stages start in order. A stage that fails stops the load; the stages started before keep running, and later stages are not loaded. Stages of different criticality follow each other: basic flight first, navigation or maps later. Nothing of a failed stage is undone: its modules stay created and their tasks keep running, its links stay unconnected and its schedules never start.
 
-- `<name>` is 1 to 31 bytes of printable ASCII (0x21 to 0x7e), unique within the load. `end` names the open block.
-- `<major>.<minor>` is the version of nodeflight-fw the block is written for: two decimal integers. The major equals the major of the firmware, and the minor is at most the minor of the firmware. The firmware is version 0.1 (`src/core/version.h`). Until the first release the syntax may change in any version.
-- A block lives in one file: a file that ends inside a block stops the load at the `begin` line, and `inc` is rejected inside a block, since the queued file loads after the current one.
-- Blocks do not nest.
-- A module of a block may join a schedule of an earlier, running block, such as navigation nodes in a loop of low criticality. Its clients run from the `end` of its block on. A schedule needs its period source by the `end` of the block that defines it.
+- `<name>` is 1 to 31 bytes of printable ASCII (0x21 to 0x7e), unique within the load. `end` names the open stage.
+- `<major>.<minor>` is the version of nodeflight-fw the stage is written for: two decimal integers. The major equals the major of the firmware, and the minor is at most the minor of the firmware. The firmware is version 0.1 (`src/core/version.h`). Until the first release the syntax may change in any version.
+- A stage lives in one file: a file that ends inside a stage stops the load at the `begin` line, and `inc` is rejected inside a stage, since the queued file loads after the current one.
+- Stages do not nest.
+- A module of a stage may join a schedule of an earlier, running stage, such as navigation nodes in a loop of low criticality. Its clients run from the `end` of its stage on. A schedule needs its period source by the `end` of the stage that defines it.
 
-A file cut short inside a block lacks the `end`, so the block does not start. A file cut between two blocks, or before an `inc` line, loads as complete.
+A file cut short inside a stage lacks the `end`, so the stage does not start. A file cut between two stages, or before an `inc` line, loads as complete.
 
 ```
 begin boot 0.1
@@ -80,7 +80,7 @@ end boot
 inc /ext/nf/main.nfll
 ```
 
-The log and the SD card of the `boot` block run also when the configuration on the SD card fails.
+The log and the SD card of the `boot` stage run also when the configuration on the SD card fails.
 
 ### Resource slots
 
@@ -103,7 +103,7 @@ An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interr
 
 ### Errors
 
-Loading stops at the first rejected line. The block of the line does not start; the blocks started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
+Loading stops at the first rejected line. The stage of the line does not start; the stages started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
 
 ```
 [config error]: /int/boot.nfll:5: Args 3, need 4
@@ -112,22 +112,22 @@ config: 0f3c...
 load: stop /int/boot.nfll:5: Args 3, need 4
 ```
 
-A stop after a started block is a degraded run. The log shows `loaded block: <name>` at the `end` of each block that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the block that did not start (`stop outside a block` for a stop outside any block, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
+A stop after a started stage is a degraded run. The log shows `loaded stage: <name>` at the `end` of each stage that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the stage that did not start (`stop outside a stage` for a stop outside any stage, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
 
 ```
-loaded block: boot
+loaded stage: boot
 [config error]: /ext/nav.nfll:3: Unknown type foo
 
 
 NodeFlight loaded
-WARNING: DEGRADED, block nav not started
+WARNING: DEGRADED, stage nav not started
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 9a41...
 load: degraded, stop /ext/nav.nfll:3: Unknown type foo
 memory usage: ...
 ```
 
-The log reaches the user only if a started block set up its output; otherwise the lines go nowhere. A stop before the first started block prints the identity lines only and nothing runs.
+The log reaches the user only if a started stage set up its output; otherwise the lines go nowhere. A stop before the first started stage prints the identity lines only and nothing runs.
 
 A module whose initialization fails may log a line of its own before:
 
@@ -146,15 +146,15 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Words >32`              | Line of more than 32 words                                                     |
 | `Unknown instr <word>`   | First word is not an instruction                                               |
 | `Args <n>, need <m>`     | `<n>` words after the instruction, `<m>` required                              |
-| `Not in block`           | `per`, `mod`, `sch`, `var` or `end` outside of a block                         |
-| `Inc in block`           | `inc` inside a block                                                           |
-| `Begin in block`         | `begin` inside a block; blocks do not nest                                     |
-| `Bad block name`         | `begin`: name not 1 to 31 bytes of printable ASCII (0x21 to 0x7e)              |
+| `Not in stage`           | `per`, `mod`, `sch`, `var` or `end` outside of a stage                         |
+| `Inc in stage`           | `inc` inside a stage                                                           |
+| `Begin in stage`         | `begin` inside a stage; stages do not nest                                     |
+| `Bad stage name`         | `begin`: name not 1 to 31 bytes of printable ASCII (0x21 to 0x7e)              |
 | `Bad version <v>`        | `begin`: version not of the form `<major>.<minor>`, two decimal integers       |
 | `Version <v>, need <f>`  | `begin`: version `<v>` not supported by the firmware of version `<f>`          |
-| `Dup block <name>`       | `begin`: block `<name>` begun before in the load                               |
-| `End <name>, open <b>`   | `end`: the open block is `<b>`                                                 |
-| `No end <name>`          | The file ends inside block `<name>`. Reported at its `begin` line              |
+| `Dup stage <name>`       | `begin`: stage `<name>` begun before in the load                               |
+| `End <name>, open <b>`   | `end`: the open stage is `<b>`                                                 |
+| `No end <name>`          | The file ends inside stage `<name>`. Reported at its `begin` line              |
 | `Unknown peripheral <p>` | `per`: no peripheral `<p>` on this chip                                        |
 | `Bad resource <r>`       | `per`: resource `<r>` cannot fill its slot of the peripheral                   |
 | `Bad int <word>`         | Not a decimal integer in the range of `int32_t`                                |
@@ -188,7 +188,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |
 | `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
-`[link error]` lines come from links: during a `mod` line for a source or a link name, at the `end` of a block for the resolution of its links. The resolution logs every link of the block that fails; the first is the reason of the load status, `load: stop link: <reason>`, and the block does not start. A schedule of the block that no module drives stops the load after the links, as `load: stop sch: No period <name>`. After a started block, both read `load: degraded, stop ...`.
+`[link error]` lines come from links: during a `mod` line for a source or a link name, at the `end` of a stage for the resolution of its links. The resolution logs every link of the stage that fails; the first is the reason of the load status, `load: stop link: <reason>`, and the stage does not start. A schedule of the stage that no module drives stops the load after the links, as `load: stop sch: No period <name>`. After a started stage, both read `load: degraded, stop ...`.
 
 | Message                      | Meaning                                               |
 | ---------------------------- | ----------------------------------------------------- |
@@ -210,7 +210,7 @@ mod sum add_f fast rx.ch1 rx.ch2
 mod acc int_f fast sum.out
 ```
 
-Links are resolved at the `end` of their block, so a `mod` line may refer to an instance defined further down in the block, or in an earlier block. A link to an instance of a later block is unknown. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
+Links are resolved at the `end` of their stage, so a `mod` line may refer to an instance defined further down in the stage, or in an earlier stage. A link to an instance of a later stage is unknown. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
 
 ## Parameters
 
@@ -233,11 +233,11 @@ var roll_kp float 0.42 0 2
 mod roll_p mul_f fast roll_err.out @roll_kp
 ```
 
-`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started blocks read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
+`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
 ## Schedule timing
 
-Every schedule measures, from the start of its block, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+Every schedule measures, from the start of its stage, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
@@ -305,8 +305,8 @@ A line with an unknown disk, a disk exported before, or a third disk stops the l
 
 1. NodeFlight mounts internal flash storage as `/int`
 2. The configuration `/int/boot.nfll` is loaded
-3. A block of `/int/boot.nfll` configures and mounts an external storage, preferably as `/ext`, and starts
-4. `/int/boot.nfll` adds an external configuration file as config source, preferrably `/ext/nf/main.nfll` (the layout of the NodeFlight compiler), after its block
+3. A stage of `/int/boot.nfll` configures and mounts an external storage, preferably as `/ext`, and starts
+4. `/int/boot.nfll` adds an external configuration file as config source, preferrably `/ext/nf/main.nfll` (the layout of the NodeFlight compiler), after its stage
 5. `/ext/nf/main.nfll` includes application specific configration files needed
 
 ## Best practice
@@ -339,7 +339,7 @@ inc /ext/nf/main.nfll
 ### `/int/defaults.nfll`
 Include `per` lines mapping peripherals to pins, without instancing. Should be possible to include to simplify loading of modules, without significant overhead, and without occupying resources, even though multiple `per` lines may use the same. No `mod` lines is allowed.
 
-Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfll` redefines a default by repeating its tag. A block of only comments and no lines loads.
+Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfll` redefines a default by repeating its tag. A stage of only comments and no lines loads.
 
 `defaults.nfll` holds only hardware that is soldered onto the board or is on the chip, such as an on-chip temperature sensor. Hardware that the user wires to the board, such as sensors on a breadboard, is application configuration on the card (`/ext/nf/sensors.nfll`). The repository holds no card files: a lab setup changes, and its files stay with the lab.
 
@@ -365,7 +365,7 @@ end defaults
 Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfll` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfll` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
 
 ### `/ext/nf/main.nfll`
-Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its blocks, in the order of their criticality: a block that fails leaves the blocks of the files before running.
+Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its stages, in the order of their criticality: a stage that fails leaves the stages of the files before running.
 
 Example:
 ```
