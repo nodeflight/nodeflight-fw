@@ -18,6 +18,7 @@
 
 #include "disk_access.h"
 
+#include "core/config.h"
 #include "ff.h"
 #include "integration/rtos.h"
 #include "lib/strops.h"
@@ -104,10 +105,38 @@ static void disk_access_drive_id(
     id[2] = '\0';
 }
 
+/* ASCII case folding, as FatFs matches a volume name */
+static bool disk_access_name_equal(
+    const char *a,
+    const char *b)
+{
+    char ca;
+    char cb;
+
+    do {
+        ca = *a++;
+        cb = *b++;
+        if (ca >= 'a' && ca <= 'z') {
+            ca -= 'a' - 'A';
+        }
+        if (cb >= 'a' && cb <= 'z') {
+            cb -= 'a' - 'A';
+        }
+    } while (ca == cb && ca != '\0');
+    return ca == cb;
+}
+
 int disk_access_register(
     disk_access_t *dacc)
 {
     char id[3];
+    int i;
+    for (i = 0; i < disks_mounted; i++) {
+        if (disk_access_name_equal(dacc->name, disk_access_vols[i].dacc->name)) {
+            cf_error("Dup disk %s", dacc->name);
+            return -1;
+        }
+    }
     if (disks_mounted >= FF_VOLUMES) {
         return -1;
     }

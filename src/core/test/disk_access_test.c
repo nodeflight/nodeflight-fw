@@ -20,7 +20,7 @@
  * Checks the owner of a disk in core/disk_access.c, on the disk `int` of test_disk.h in RAM, volume 0: the target
  * owns it at start; a hold blocks the export; while the host owns it, the diskio functions of FatFs refuse every
  * access and FatFs keeps nothing of the volume; after the reclaim, FatFs mounts the volume again and sees what the
- * host wrote.
+ * host wrote. A disk whose name equals a registered one without regard to case is rejected.
  */
 
 #include "core/disk_access.h"
@@ -132,12 +132,35 @@ TEST disk_access_test_refused(
     PASS();
 }
 
+/* FatFs matches a volume name without regard to case, so a second disk of such a name is out of reach */
+TEST disk_access_test_dup_name(
+    void)
+{
+    static disk_access_t same = {.name = "int"};
+    static disk_access_t other_case = {.name = "InT"};
+    static disk_access_t prefix = {.name = "in", .status = test_disk_status};
+    static disk_access_t longer = {.name = "int2", .status = test_disk_status};
+
+    /* cf_error() reports the line of a load */
+    ASSERT_EQ(0, test_disk_load("", 0));
+    ASSERT_EQ(-1, disk_access_register(&same));
+    ASSERT_EQ(-1, disk_access_register(&other_case));
+    ASSERT_EQ(NULL, disk_access_get_by_index(1));
+    ASSERT_EQ(0, disk_access_register(&prefix));
+    ASSERT_EQ(0, disk_access_register(&longer));
+    ASSERT_EQ(&prefix, disk_access_get_by_index(1));
+    ASSERT_EQ(&longer, disk_access_get_by_index(2));
+    PASS();
+}
+
 SUITE(disk_access_suite)
 {
     RUN_TEST(disk_access_test_start);
     RUN_TEST(disk_access_test_hold);
     RUN_TEST(disk_access_test_handover);
     RUN_TEST(disk_access_test_refused);
+    /* Last: its disks stay registered */
+    RUN_TEST(disk_access_test_dup_name);
 }
 
 GREATEST_MAIN_DEFS();
