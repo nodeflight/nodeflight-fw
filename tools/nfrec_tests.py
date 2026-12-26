@@ -206,6 +206,20 @@ class CommandTest(unittest.TestCase):
             self.assertIn("schedule:   ctrl\nperiod:     0.001 s\ndecimation: 1\n", res.stdout)
             self.assertIn("samples:    2 over 500000 us, 0 missing in 0 gaps\n", res.stdout)
 
+    def test_step(self):
+        with tempfile.TemporaryDirectory() as directory:
+            record = os.path.join(directory, "step.nfrec")
+            for args, table in (
+                    (("--at", "0.1"), "0,0,0\n1,100000,1\n"),
+                    (("--from", "-0.5", "--to", "2", "--at", "0.25"), "0,0,-0.5\n1,250000,2\n"),
+                    (("--at", "0"), "0,0,1\n")):
+                res = self.run_tool("step", *args, "setpoint", record)
+                self.assertEqual((res.returncode, res.stderr), (0, ""))
+                self.assertEqual(self.run_tool("to-csv", record).stdout, "number,time_us,setpoint\n" + table)
+            for at in ("-1", "x", "5000"):
+                res = self.run_tool("step", "--at=" + at, "setpoint", record)
+                self.assertEqual((res.returncode, res.stderr.count("error]: ")), (1, 1))
+
     def test_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = os.path.join(directory, "missing")

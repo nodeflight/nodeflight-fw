@@ -21,6 +21,7 @@
     nfrec.py to-csv <record> [<csv>]
     nfrec.py from-csv [--type <channel>=<type>]... [--schedule <name>] [--period <seconds>]
                       [--decimation <runs>] <csv> <record>
+    nfrec.py step [--from <value>] [--to <value>] --at <seconds> <channel> <record>
 
 `info` prints the head, the channels, and the count, gaps and duration of the
 samples.
@@ -33,6 +34,9 @@ float has the fewest digits that give the same value back.
 `time_us`, an integer, or `time`, in seconds, and a column per channel. The
 first sample is at time 0. A channel has the type `float` unless `--type`
 gives `bool` or `int`. Without build and configuration, the digests are 0.
+
+`step` writes the stimulus of a step response: a float channel that goes from
+`--from` (0) to `--to` (1) at the time `--at`.
 
 As a module: Record, read(), write(). Exits with 1 and an error on stderr for
 a file that cannot be read, or that is malformed.
@@ -290,6 +294,16 @@ def read_csv(file, types):
     return record
 
 
+def step_record(channel, at, before, after):
+    """Returns a record of a float channel that goes from before to after at a time in seconds, given as text."""
+    at_us = parse_time(at, "time")
+    if at_us < 0:
+        raise format_error(f"Invalid time {at}, expected 0 or later")
+    samples = [Sample(0, 0, (before,)), Sample(1, at_us, (after,))]
+    # The first sample of a record is at time 0, so a step at 0 is one sample
+    return Record([Channel(channel)], samples if at_us else [Sample(0, 0, (after,))])
+
+
 def info_lines(record):
     """Yields the lines of `info`."""
     yield f"schedule:   {record.schedule or '-'}"
@@ -329,6 +343,12 @@ def parse_args(argv):
     from_csv.add_argument("--decimation", type=int, default=1)
     from_csv.add_argument("csv")
     from_csv.add_argument("record")
+    step = commands.add_parser("step", help="write a step stimulus")
+    step.add_argument("--from", type=float, default=0.0, dest="before", metavar="VALUE")
+    step.add_argument("--to", type=float, default=1.0, dest="after", metavar="VALUE")
+    step.add_argument("--at", required=True, metavar="SECONDS")
+    step.add_argument("channel")
+    step.add_argument("record")
     return parser.parse_args(argv)
 
 
@@ -343,6 +363,8 @@ def run(args):
         else:
             with open(args.csv, "w", newline="", encoding="utf-8") as file:
                 write_csv(record, file)
+    elif args.command == "step":
+        write(args.record, step_record(args.channel, args.at, args.before, args.after))
     else:
         with open(args.csv, newline="", encoding="utf-8") as file:
             record = read_csv(file, dict(args.type))

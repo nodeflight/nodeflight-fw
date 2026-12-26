@@ -47,11 +47,10 @@ Batch mode runs from time 0 to a given time, as fast as the machine computes, an
 | `NODEFLIGHT_SIM_IN`          | Input: a record, or a directory whose files `*.nfrec` are the inputs         |
 | `NODEFLIGHT_SIM_OUT`         | Output: a directory, created if missing; its parent exists                   |
 
-The first two commands make an input with a step at 0.1 s; the third simulates 10 s, and the last one shows the result:
+The first command writes an input with a step from 0 to 1 at 0.1 s, the second simulates 10 s, and the last one shows the step response:
 
 ```sh
-printf 'time,setpoint\n0,0\n0.1,1\n' > input.csv
-tools/nfrec.py from-csv input.csv input.nfrec
+tools/nfrec.py step --at 0.1 setpoint input.nfrec
 NODEFLIGHT_SIM_IN=input.nfrec NODEFLIGHT_SIM_OUT=result NODEFLIGHT_SIM_DURATION_US=10000000 \
     tools/run_native.sh -d native-sim
 tools/nfrec.py to-csv result/control.nfrec
@@ -63,7 +62,9 @@ tools/nfrec.py to-csv result/control.nfrec
 
 Each `sim_in` takes the `float` channel of its name, from any of the input files; exactly one file has it. Other channels are ignored. The files have times of their own, and each starts at time 0 of the simulation. After its last sample, a channel holds the last value. A sample that the end of the file cuts is ignored, as after a recording that ended with a loss of power.
 
-A step, a chirp or noise is an input file that the host writes. The firmware has no signal generators.
+A stimulus is an input file that the host writes: `nfrec.py step` for a step, `nfrec.py from-csv` for any other signal. The firmware has no signal generators.
+
+A record of a device or of an earlier simulation is an input too. A `sim_in` whose `<input>` is the name of a channel of the record, such as `motion.gyro_x`, plays it back at the recorded times, counted from the first sample.
 
 ### Output
 
