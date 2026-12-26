@@ -470,7 +470,7 @@ be NULL.
 | Macro                                                          | Entry                     | Task name               |
 | -------------------------------------------------------------- | ------------------------- | ----------------------- |
 | `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`) | from the entry (`main`, `sys log`, `sys usb`) |
-| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
+| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
 | `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
 A schedule runs at priority `SYS_ALLOCATION_SC_PRIORITY_BASE` (8) plus its
@@ -695,6 +695,8 @@ and a link reaches the outputs of earlier stages. It logs every unknown link
 and type mismatch as `[link error]: ...`, writes the first as the reason, and
 returns negative if any request fails; `cf_init()` records the reason as the
 load status (`identity_load_stop_link()`), after the parameters are fixed.
+`lk_find()` looks up an output or a parameter by name for links chosen at run
+time, once the load has ended.
 
 `sc_start()` fails, before any client initializes, when a schedule defined
 since the last start has no source (`period_sec < 0`); `cf_init()` records
@@ -715,10 +717,20 @@ A schedule task blocks in `rtos_task_notify_wait()` with a 1 s timeout. A trigge
 (`sc_trigger()` or `sc_trigger_from_isr()`, over `rtos_task_notify()`) sets
 the execute bit. The task
 then calls `run(storage)` of each registered client, in registration order.
-Registration order is the order of the `mod` lines.
+Registration order is the order of the `mod` lines. The taps of the schedule
+run after the last client.
+
+A tap (`sc_tap_t`, `sc_add_tap()`, `sc_remove_tap()`) observes the runs of a
+schedule from outside the configuration. The caller owns the tap, and adds,
+removes and moves it to another schedule at run time without an allocation.
+The schedule task walks the taps without a lock, so a tap never blocks, and
+the task that adds or removes one runs below the priority of every schedule:
+it does not run during a walk. `src/core/capture.c` samples values
+into a ring from a tap. The module `monitor` (`src/module/nfcp/nfcp_monitor.c`)
+sends the samples over NFCP, from a task at the priority of `nfcp`.
 
 `sc_task()` reads `systime_get_runtime()` (32-bit, microseconds on every
-target) before and after the clients of a run. Each `sc_t` holds `runs`
+target) before the clients and after the taps of a run. Each `sc_t` holds `runs`
 (saturating), and last and maximum of the execution time (from the first
 run) and of the period between the starts of two runs (from the second run).
 Unsigned 32-bit differences stay correct across the counter wrap for
@@ -730,7 +742,7 @@ after the task table.
 ```mermaid
 flowchart TB
   IRQ["IMU interrupt"] --> T1["mpu6500 task:<br>read sample, write outputs"]
-  T1 -->|"sc_trigger(fast)"| T2["sc_task fast:<br>for each client, in mod line order"]
+  T1 -->|"sc_trigger(fast)"| T2["sc_task fast:<br>for each client, in mod line order,<br>then each tap"]
   T2 --> RA["run(arith storage):<br>out = *in[0] + *in[1]"]
   T2 --> RS["run(servo storage):<br>raw = f(*value)"]
   subgraph mpu["mpu6500 storage"]

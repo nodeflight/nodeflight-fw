@@ -31,6 +31,7 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <string.h>
 
 typedef struct lk_source_s lk_source_t;
 typedef struct lk_request_s lk_request_t;
@@ -42,8 +43,7 @@ struct lk_source_s {
 
 struct lk_request_s {
     lk_request_t *next;
-    char *module; /**< Module part of the link name */
-    char *output; /**< Output part of the link name */
+    char *name; /**< Link name, <module>.<output> */
     lk_type_t type;
     void **target;
 };
@@ -68,30 +68,78 @@ static int lk_output_count(
 }
 
 /**
+ * Returns the length of the module part of a link name <module>.<output>, or 0 for a name of another form
+ */
+static size_t lk_module_len(
+    const char *name)
+{
+    size_t dot = 0;
+
+    while (name[dot] != '\0' && name[dot] != '.') {
+        dot++;
+    }
+    return (name[dot] == '\0' || name[dot + 1] == '\0') ? 0 : dot;
+}
+
+void *lk_find(
+    const char *name,
+    lk_type_t *type)
+{
+    map_iter_t iter;
+    const char *module;
+    void *value;
+    size_t len;
+    int i;
+
+    if (name[0] == '@') {
+        param_t *param = param_get(&name[1]);
+
+        if (param == NULL) {
+            return NULL;
+        }
+        *type = param_get_type(param);
+        return param_get_value_ptr(param);
+    }
+
+    len = lk_module_len(name);
+    if (len == 0) {
+        return NULL;
+    }
+    /* Not map_get(), which needs a terminated copy of the module part */
+    map_iter_start(&iter, lk_sources);
+    while (map_iter_next(&iter, &module, &value)) {
+        if (strncmp(module, name, len) == 0 && module[len] == '\0') {
+            const lk_source_t *src = value;
+
+            for (i = 0; i < lk_output_count(src->outputs); i++) {
+                if (strops_cmp(src->outputs[i].name, &name[len + 1]) == 0) {
+                    *type = src->outputs[i].type;
+                    return src->storage[i];
+                }
+            }
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+/**
  * Resolves a request; returns NULL, or the first word of the error
  */
 static const char *lk_resolve(
     const lk_request_t *req)
 {
-    const lk_source_t *src;
-    int i;
+    lk_type_t type;
+    void *storage = lk_find(req->name, &type);
 
-    src = map_get(lk_sources, req->module);
-    if (src == NULL) {
+    if (storage == NULL) {
         return "Unknown";
     }
-
-    for (i = 0; i < lk_output_count(src->outputs); i++) {
-        if (strops_cmp(src->outputs[i].name, req->output) == 0) {
-            if (src->outputs[i].type != req->type) {
-                return "Bad type";
-            }
-            *req->target = src->storage[i];
-            return NULL;
-        }
+    if (type != req->type) {
+        return "Bad type";
     }
-
-    return "Unknown";
+    *req->target = storage;
+    return NULL;
 }
 
 void lk_init(
@@ -115,7 +163,7 @@ int lk_connect(
     for (req = *lk_requests_unresolved; req != NULL; req = req->next) {
         what = lk_resolve(req);
         if (what != NULL) {
-            tfp_snprintf(text, sizeof(text), "%s %s.%s", what, req->module, req->output);
+            tfp_snprintf(text, sizeof(text), "%s %s", what, req->name);
             log_println("[link error]: %s", text);
             if (status == 0) {
                 tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s", text);
@@ -168,36 +216,31 @@ int lk_request(
     void **target)
 {
     lk_request_t *req;
-    param_t *param;
-    int dot;
+    lk_type_t found;
+    void *value;
 
     if (name[0] == '@') {
         /* A var line comes before its first use, so a parameter resolves at once */
-        param = param_get(&name[1]);
-        if (param == NULL) {
+        value = lk_find(name, &found);
+        if (value == NULL) {
             log_println("[link error]: Unknown %s", name);
             return -1;
         }
-        if (param_get_type(param) != type) {
+        if (found != type) {
             log_println("[link error]: Bad type %s", name);
             return -1;
         }
-        *target = param_get_value_ptr(param);
+        *target = value;
         return 0;
     }
 
-    for (dot = 0; name[dot] != '\0' && name[dot] != '.'; dot++) {
-    }
-    if (name[dot] == '\0' || dot == 0 || name[dot + 1] == '\0') {
+    if (lk_module_len(name) == 0) {
         log_println("[link error]: Bad name %s", name);
         return -1;
     }
 
     req = rtos_malloc(sizeof(lk_request_t));
-    /* One copy holds both parts: the dot becomes the terminator of the module part */
-    req->module = strops_dup(name);
-    req->module[dot] = '\0';
-    req->output = &req->module[dot + 1];
+    req->name = strops_dup(name);
     req->type = type;
     req->target = target;
 

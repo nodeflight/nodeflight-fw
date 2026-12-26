@@ -51,6 +51,8 @@ struct sc_client_pool_s {
 struct sc_s {
     sc_t *next;
     sc_client_pool_t *clients;
+    /* Changed in a critical section, read by sc_task without one, see sc_remove_tap() */
+    sc_tap_t *volatile taps;
     char *name;
     rtos_task_t *task;
     volatile int clients_initialized;
@@ -273,6 +275,47 @@ int sc_configure_source(
     return 0;
 }
 
+float sc_get_period(
+    const sc_t *sched)
+{
+    return (sched->period_sec >= 0.0f) ? sched->period_sec : 0.0f;
+}
+
+/*
+ * The tasks of several nfcp instances add and remove taps, of equal priority, so the list needs protection between
+ * them as well. A critical section instead of sc_mutex: sc_log_timing() holds the mutex while it waits for the log,
+ * which can wait for the transmission of NFCP.
+ */
+void sc_add_tap(
+    sc_t *sched,
+    sc_tap_t *tap)
+{
+    rtos_critical_enter();
+    tap->next = sched->taps;
+    sched->taps = tap;
+    rtos_critical_exit();
+}
+
+void sc_remove_tap(
+    sc_t *sched,
+    sc_tap_t *tap)
+{
+    sc_tap_t *cur;
+
+    rtos_critical_enter();
+    if (sched->taps == tap) {
+        sched->taps = tap->next;
+    } else {
+        for (cur = sched->taps; cur != NULL; cur = cur->next) {
+            if (cur->next == tap) {
+                cur->next = tap->next;
+                break;
+            }
+        }
+    }
+    rtos_critical_exit();
+}
+
 void sc_trigger_from_isr(
     sc_t *sched)
 {
@@ -333,6 +376,7 @@ void sc_task(
     sc_t *sched = (sc_t *) storage;
 
     sc_client_pool_t *pool;
+    const sc_tap_t *tap;
     int i;
     int clients_left;
 
@@ -359,6 +403,11 @@ void sc_task(
                     }
                     clients_left--;
                 }
+            }
+
+            /* Read after the clients: a client can block, and the taps can change meanwhile */
+            for (tap = sched->taps; tap != NULL; tap = tap->next) {
+                tap->run(start, tap->storage);
             }
 
             /* Unsigned 32-bit differences stay correct across the wrap of the counter */

@@ -359,6 +359,15 @@ static inline void rtos_delay(
     vTaskDelay(ticks);
 }
 
+/**
+ * Lets the other ready tasks of the priority of the calling task run first
+ */
+static inline void rtos_yield(
+    void)
+{
+    taskYIELD();
+}
+
 /*
  * Critical sections
  */

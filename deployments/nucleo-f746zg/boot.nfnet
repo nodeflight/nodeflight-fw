@@ -44,6 +44,12 @@ mod ext sdcard sdcard_spi sdcard_cs
 mod - usb_msc int
 mod - usb_msc ext
 
+# Monitors for NFCP: up to 16 channels in 8 KiB for a fast schedule, up to 4
+# in 1 KiB for a slow one
+
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+
 end boot
 
 # Load external configuration

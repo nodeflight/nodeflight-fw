@@ -1,6 +1,6 @@
 # NFCP specification
 
-NodeFlight Control Protocol (NFCP) connects a host, such as a configuration tool or a monitor, to a NodeFlight device. The host reads what the device is built with, transfers files, reads and writes parameters, and receives the log. Protocol version 1.
+NodeFlight Control Protocol (NFCP) connects a host, such as a configuration tool or a monitor, to a NodeFlight device. The host reads what the device is built with, transfers files, reads and writes parameters, receives the log, and streams values of the running configuration. Protocol version 1.
 
 > Draft: version 1 may change before the first stable release of NodeFlight. Sections marked *later* are outlines, not yet specified for implementation.
 
@@ -18,7 +18,7 @@ Every implementation follows this specification alone. All byte layouts are give
    1. [MGMT, class 0](#71-mgmt-class-0)
    2. [CAP, class 1](#72-cap-class-1)
    3. [FILE, class 2](#73-file-class-2)
-   4. [MONITOR, class 3 (later)](#74-monitor-class-3-later)
+   4. [MONITOR, class 3](#74-monitor-class-3)
    5. [STATE, class 4](#75-state-class-4)
    6. [PARAM, class 5](#76-param-class-5)
    7. [SIM, class 6 (later)](#77-sim-class-6-later)
@@ -220,11 +220,11 @@ The maximum packet size counts header and payload, without CRC and framing.
 
 ### 5.4 Requests without a session
 
-The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN` and `MONITOR SUBSCRIBE`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames) only within a session.
+The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, and every operation of `MONITOR` except `LIST`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames) only within a session.
 
 ### 5.5 Sessions
 
-A session ties device state to one host: the open file of `FILE`, the subscription of `MONITOR`, the stored reply of section 5.7, and the stream of log messages. One host at a time uses a link.
+A session ties device state to one host: the open file of `FILE`, the monitors it opened with `MONITOR OPEN`, the stored reply of section 5.7, and the stream of log messages. One host at a time uses a link.
 
 The host opens a session:
 
@@ -254,7 +254,7 @@ The device ends a session when:
 - a `SESSION_ID` with another ID arrives, 0 included;
 - the device restarts, also after `MGMT RESET`.
 
-When a session ends, the device closes the open file, ends the subscription, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
+When a session ends, the device closes the open file, stops and frees the monitors of the session, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
 
 The host takes the link as lost when 3 consecutive `SESSION_ID` requests get no reply. A non-empty reply to a refresh means that the device has opened the session anew, after a restart or a timeout: the state of the old session is gone. Between other requests, the host keeps sending `SESSION_ID` at least every 1 s.
 
@@ -271,7 +271,7 @@ A host waits 1 s for a reply; a write to an SD card can take several hundred mil
 A request sent again after a lost reply must not act twice. Two rules cover it:
 
 1. **The device stores its last reply.** A request equal to the previous request, byte for byte from header to the end of the payload, gets the stored reply again, and the device does not execute it again. Opening or ending a session clears the stored reply.
-2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file. Executing such a request twice gives the same state as once.
+2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file, `MONITOR START` leaves a monitor that streams as it is. Executing such a request twice gives the same state as once.
 
 The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
 
@@ -289,7 +289,7 @@ Radio and network links lose, duplicate and reorder packets. Their transport dri
 
 - Retries (section 5.6) and the stored reply (section 5.7) make every request safe to repeat.
 - File chunks and monitor frames take their size from the link (section 5.3).
-- Monitor frames carry a sequence number and the time since the previous frame, and are not retried (section 7.4).
+- Monitor frames carry the number of their first sample and the time of each sample, and are not retried (section 7.4).
 - Requests that write (`FILE`, `PARAM`, `SIM`) over a radio or network link need authentication, which version 1 does not specify. Until it is specified, a device serves those classes on wired links only.
 
 ## 6. Status codes
@@ -300,13 +300,13 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | ---- | ------------ | --------------------------------------------------------------------------------------------- |
 | 0    | `OK`         | Done                                                                                          |
 | 1    | `INVALID`    | Malformed request: payload too short or too long, a field value out of its defined set        |
-| 2    | `NOT_FOUND`  | No such file, directory, parameter or index                                                   |
+| 2    | `NOT_FOUND`  | No such file, directory, parameter, schedule, module output or index                          |
 | 3    | `EXISTS`     | The target exists                                                                             |
 | 4    | `READ_ONLY`  | The volume or file cannot be written: `/int`, a read-only file                                |
 | 5    | `DENIED`     | Not allowed for this object: a directory where a file is needed, a non-empty directory, two volumes |
-| 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume             |
-| 7    | `NOT_OPEN`   | No file is open                                                                               |
-| 8    | `RANGE`      | Offset or value outside its range                                                             |
+| 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume, another link has the monitor, the monitor streams |
+| 7    | `NOT_OPEN`   | No file is open; the monitor is not open                                                      |
+| 8    | `RANGE`      | Offset, value, channel or count outside its range                                             |
 | 9    | `TYPE`       | Value type differs from the parameter's                                                       |
 | 10   | `CHECKSUM`   | The CRC-32 of a chunk does not match its data                                                 |
 | 11   | `IO`         | Storage error                                                                                 |
@@ -334,7 +334,7 @@ No other request is blocked, and the set is fixed: a configuration cannot change
 | 0     | `MGMT`    | Sessions, log messages, rejected packets               | Specified     |
 | 1     | `CAP`     | What the firmware is built with                        | Specified     |
 | 2     | `FILE`    | Files on the volumes of the device                     | Specified     |
-| 3     | `MONITOR` | Streams of values                                      | Later         |
+| 3     | `MONITOR` | Streams of module outputs and parameters               | Specified     |
 | 4     | `STATE`   | Identity, load status, health, schedule timing         | Specified     |
 | 5     | `PARAM`   | `var` parameters                                       | Specified     |
 | 6     | `SIM`     | Simulation control, native target only                 | Later         |
@@ -772,13 +772,184 @@ A host deploys `/ext/nf/main.nfnet`:
 6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.nfnet`.
 7. Optionally `CHECKSUM` `/ext/nf/main.nfnet` and compare with the local file.
 
-### 7.4 MONITOR, class 3 (later)
+### 7.4 MONITOR, class 3
 
-Phase P6 of the NodeFlight roadmap. An outline, not for implementation:
+`MONITOR` streams the values of module outputs and `var` parameters, sampled in the task of a schedule. A *monitor* is a `mod <name> monitor <channels> <buffer>` line of the configuration: the line reserves the memory, and the host chooses the schedule and the values at run time. The host samples several schedules at a time with one monitor each.
 
-- `SUBSCRIBE` (request, needs a session): a list of module outputs and a decimation factor. The reply gives a subscription ID and the layout of a frame: the value types of the outputs, in order.
-- `UNSUBSCRIBE` (request).
-- `FRAME` (information, device to host): a `u16` frame sequence number, a `u32` time since the previous frame in µs, then the values of the outputs as `value` fields (section 8.1). Frames are not retried; the host detects a lost frame by a gap in the sequence numbers. A frame is at most the maximum packet size; a subscription whose frame does not fit is refused.
+| Op | Name          | Packet type                 | Meaning                                                  |
+| -- | ------------- | --------------------------- | -------------------------------------------------------- |
+| 0  | `LIST`        | Request                     | One monitor with size and state, by index                |
+| 1  | `OPEN`        | Request                     | Take a monitor, set its schedule and decimation          |
+| 2  | `SET_CHANNEL` | Request                     | Set the source of one channel                            |
+| 3  | `START`       | Request                     | Start the stream                                         |
+| 4  | `STOP`        | Request                     | Stop the stream and free the monitor                     |
+| 5  | `FRAME`       | Information, device to host | Consecutive samples                                      |
+
+A host streams in this order:
+
+1. `OPEN` names the monitor, the schedule and the decimation.
+2. `SET_CHANNEL`, once per value, for the channels from 0 on without a gap, in any order.
+3. `START` with the number of channels. The device sends `FRAME` packets.
+4. `STOP`.
+
+Each monitor is in one of three states:
+
+| State | Name      | Meaning                                                  | Entered by                              |
+| ----- | --------- | -------------------------------------------------------- | --------------------------------------- |
+| 0     | free      | No link has the monitor                                  | Start of the device, `STOP`, end of the session |
+| 1     | open      | A link has the monitor, and sets its channels            | `OPEN`                                  |
+| 2     | streaming | The device samples, and sends `FRAME` packets to the link | `START`                                |
+
+A monitor belongs to the session that opened it. The end of the session (section 5.5) stops and frees it.
+
+The device checks a request in this order and answers with the first status that applies. A request with a status other than `OK` changes nothing.
+
+| Status       | Operations                       | Condition                                                                             |
+| ------------ | -------------------------------- | ------------------------------------------------------------------------------------- |
+| `BUSY`       | All                              | The configuration is loading                                                          |
+| `INVALID`    | All                              | A payload shorter or longer than the operation defines                                |
+| `NO_SESSION` | All except `LIST`                | No session is open                                                                    |
+| `NOT_FOUND`  | All                              | No monitor with the index                                                             |
+| `NOT_FOUND`  | `OPEN`, `SET_CHANNEL`            | No schedule, or no output or parameter, with the name                                 |
+| `BUSY`       | All except `LIST`                | Another link has the monitor                                                          |
+| `NOT_OPEN`   | `SET_CHANNEL`, `START`           | The monitor is free                                                                   |
+| `BUSY`       | `SET_CHANNEL`                    | The monitor streams                                                                   |
+| `BUSY`       | `START`                          | The monitor streams another number of channels                                        |
+| `RANGE`      | `OPEN`, `SET_CHANNEL`, `START`   | Decimation 0; channel at or after the channels of the monitor; number of channels 0, or a channel below it not set |
+
+#### LIST
+
+Needs no session. The host asks for index 0, 1, 2, ... up to `count`.
+
+Request:
+
+| Offset | Size | Type | Field | Meaning                                                           |
+| ------ | ---- | ---- | ----- | ----------------------------------------------------------------- |
+| 0      | 1    | `u8` | index | Monitor number, from 0, in the order of the `mod` lines           |
+
+Response:
+
+| Offset | Size | Type  | Field    | Meaning                                     |
+| ------ | ---- | ----- | -------- | ------------------------------------------- |
+| 0      | 1    | `u8`  | status   | Section 6                                   |
+| 1      | 1    | `u8`  | count    | Number of monitors                          |
+| 2      | 1    | `u8`  | channels | Most channels of a stream, 1 to 29          |
+| 3      | 4    | `u32` | buffer   | Bytes of the buffer                         |
+| 7      | 1    | `u8`  | state    | State of the monitor, 0 to 2                |
+| 8      | tail | `str` | name     | Instance name; empty for an unnamed instance |
+
+The device cuts a name that does not fit the packet at its end. An index at or after `count` gets `NOT_FOUND`; without monitors, index 0 does too.
+
+A buffer holds `buffer` / (8 + 4 × number of channels of the stream) samples, rounded down, minus 1.
+
+Examples: E38, E39.
+
+#### OPEN
+
+Request:
+
+| Offset | Size | Type  | Field      | Meaning                                              |
+| ------ | ---- | ----- | ---------- | ---------------------------------------------------- |
+| 0      | 1    | `u8`  | index      | Monitor number                                       |
+| 1      | 2    | `u16` | decimation | Sample every n-th run of the schedule, 1 to 65535    |
+| 3      | tail | `str` | schedule   | Schedule name                                        |
+
+Response:
+
+| Offset | Size | Type  | Field  | Meaning                                                                       |
+| ------ | ---- | ----- | ------ | ----------------------------------------------------------------------------- |
+| 0      | 1    | `u8`  | status | Section 6                                                                     |
+| 1      | 4    | `f32` | period | Nominal period of the schedule in s, before decimation; 0 for a schedule without a period source |
+
+`OPEN` leaves the monitor open and stopped, without channels, also when the session already has it: a stream ends, and samples not sent yet are dropped.
+
+The period is what the module that drives the schedule states. The times in the frames are measured.
+
+A schedule of a stage that did not start never runs: a monitor on it streams nothing. A host that gets no frame reads the runs with `STATE GET_SCHEDULE`.
+
+Examples: E40, E41.
+
+#### SET_CHANNEL
+
+Request:
+
+| Offset | Size | Type  | Field   | Meaning                                                                |
+| ------ | ---- | ----- | ------- | ---------------------------------------------------------------------- |
+| 0      | 1    | `u8`  | index   | Monitor number                                                         |
+| 1      | 1    | `u8`  | channel | Channel, from 0                                                        |
+| 2      | tail | `str` | output  | `<instance>.<output>` of a module output, or `@<name>` of a parameter  |
+
+Response:
+
+| Offset | Size | Type | Field  | Meaning                                |
+| ------ | ---- | ---- | ------ | -------------------------------------- |
+| 0      | 1    | `u8` | status | Section 6                              |
+| 1      | 1    | `u8` | type   | Value type of the channel (section 8.1) |
+
+A channel set again takes the new source. One source can serve several channels.
+
+Examples: E42, E43.
+
+#### START
+
+Request:
+
+| Offset | Size | Type | Field    | Meaning                                       |
+| ------ | ---- | ---- | -------- | --------------------------------------------- |
+| 0      | 1    | `u8` | index    | Monitor number                                |
+| 1      | 1    | `u8` | channels | Number of channels: 0 to channels − 1 stream  |
+
+Response: status.
+
+The sample numbers start at 0. `START` on a monitor that streams the same number of channels gives `OK` and changes nothing: the stream and its numbers go on, so a repeated request is safe (section 5.7). To start anew, the host sends `OPEN` or `STOP` first.
+
+The first `FRAME` can arrive before the response to `START`.
+
+Examples: E44, E45.
+
+#### STOP
+
+Request:
+
+| Offset | Size | Type | Field | Meaning        |
+| ------ | ---- | ---- | ----- | -------------- |
+| 0      | 1    | `u8` | index | Monitor number |
+
+Response: status.
+
+Stops the stream, drops the samples not sent yet, and frees the monitor. No `FRAME` of the monitor follows the response. `STOP` on a free monitor gives `OK`.
+
+Examples: E47, E48.
+
+#### FRAME
+
+Information, device to host.
+
+| Offset | Size | Type   | Field   | Meaning                                         |
+| ------ | ---- | ------ | ------- | ----------------------------------------------- |
+| 0      | 1    | `u8`   | index   | Monitor number                                  |
+| 1      | 4    | `u32`  | number  | Number of the first sample; wraps after 2^32 − 1 |
+| 5      | tail | `data` | samples | Consecutive samples, at least one               |
+
+Each sample, with n channels:
+
+| Offset | Size  | Type       | Field   | Meaning                                                           |
+| ------ | ----- | ---------- | ------- | ----------------------------------------------------------------- |
+| 0      | 4     | `u32`      | time_us | Time since the previous sample that the device stored, µs; 0 for the first |
+| 4      | 4 × n | `value[n]` | values  | The channels 0 to n − 1, each encoded by its type (section 8.1)   |
+
+The host computes the number of samples from the length of the packet: (length of the payload − 5) / (4 + 4 × n). With a maximum packet size of 128 bytes, a frame holds up to 15 samples of 1 channel, 10 of 2, 6 of 4, and 1 of 15 or more channels. 29 channels are the most that fit.
+
+- The device samples after the last module of the schedule has run, so the values of one sample belong to one run. A value that another task writes is the one current at that time.
+- The time is measured between the starts of the sampled runs. It wraps for a distance of 2^32 µs (about 71 minutes) or more.
+- The number counts every sample due, also one that found the buffer full and was dropped. The samples of a frame have consecutive numbers: a gap starts a new frame. The time of the first sample after a gap in the buffer covers the dropped samples.
+- Frames are not retried. A frame lost on the link leaves a gap too, and its times are lost with it. The host tells the two causes apart by the time: after a full buffer, the first time covers the gap.
+- The device sends a frame once it is full. A frame that does not fill is sent about 50 ms after the last one, so a slow schedule reaches the host with little delay.
+- The frames of several monitors interleave on the link, each with its own numbers.
+
+A `FRAME` that a host sends gets `INVALID_OPERATION` (section 5.8).
+
+Example: E46.
 
 ### 7.5 STATE, class 4
 
@@ -850,7 +1021,7 @@ Response:
 | 3      | 4    | `u32` | runs           | Runs since the stage of the schedule started             |
 | 7      | 4    | `u32` | period_last_us | Time between the starts of the last two runs, µs         |
 | 11     | 4    | `u32` | period_max_us  | Largest such time, µs                                    |
-| 15     | 4    | `u32` | exec_last_us   | Execution time of the last run, all clients, µs          |
+| 15     | 4    | `u32` | exec_last_us   | Execution time of the last run, all clients and monitors, µs |
 | 19     | 4    | `u32` | exec_max_us    | Largest execution time, µs                               |
 | 23     | tail | `str` | name           | Schedule name                                            |
 
@@ -1058,7 +1229,7 @@ A client implements the framing (byte streams only), the header, and the classes
 | ----------------------------- | -------------------------------------------------------------- |
 | Reads what a device is built with | Framing, header, requests: `CAP`                           |
 | Log viewer                    | Framing, header, `MGMT SESSION_ID` and `LOG_MESSAGE`           |
-| Monitor                       | Framing, header, `MGMT SESSION_ID`, `MONITOR`                  |
+| Monitor                       | Framing, header, `MGMT SESSION_ID`, `MONITOR`; `STATE GET_SCHEDULE` and `PARAM LIST` for names |
 | Deployment tool               | Framing, header, `MGMT`, `STATE`, `FILE`, `PARAM`              |
 
 A client handles the information packets it does not use by dropping them, and treats `INVALID_CLASS` and `INVALID_OPERATION` as the reply to its outstanding request when they name it.
@@ -1523,6 +1694,128 @@ Frame:
 0b 0a 12 00 bc cf 7e
 ```
 
+#### E38. MONITOR LIST request, seq 19, index 0
+
+```
+Packet:
+0e 00 13 00
+CRC: f4 7a
+Frame:
+0e 00 13 00 f4 7a 7e
+```
+
+#### E39. MONITOR LIST response: `mon_fast`, free
+
+Monitor 0 of 2: 16 channels, 8192 bytes.
+
+```
+Packet:
+0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66
+61 73 74
+CRC: 58 04
+Frame:
+0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66
+61 73 74 58 04 7e
+```
+
+#### E40. MONITOR OPEN request, seq 20, monitor 0, every 2nd run of `fast`
+
+```
+Packet:
+0e 01 14 00 00 02 66 61 73 74
+CRC: 15 84
+Frame:
+0e 01 14 00 00 02 66 61 73 74 15 84 7e
+```
+
+#### E41. MONITOR OPEN response: 8 kHz
+
+The nominal period is 0.000125 s, before the decimation of 2.
+
+```
+Packet:
+0f 01 14 00 39 03 12 6f
+CRC: 03 10
+Frame:
+0f 01 14 00 39 03 12 6f 03 10 7e
+```
+
+#### E42. MONITOR SET_CHANNEL request, seq 21, monitor 0, channel 0, `gyro.gyro_x`
+
+```
+Packet:
+0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78
+CRC: 5f 0b
+Frame:
+0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78
+5f 0b 7e
+```
+
+#### E43. MONITOR SET_CHANNEL response: float
+
+```
+Packet:
+0f 02 15 00 01
+CRC: 30 23
+Frame:
+0f 02 15 00 01 30 23 7e
+```
+
+#### E44. MONITOR START request, seq 23, monitor 0, 2 channels
+
+```
+Packet:
+0e 03 17 00 02
+CRC: b2 c5
+Frame:
+0e 03 7d 37 00 02 b2 c5 7e
+```
+
+#### E45. MONITOR START response
+
+```
+Packet:
+0f 03 17 00
+CRC: 17 5a
+Frame:
+0f 03 7d 37 00 7d 37 5a 7e
+```
+
+#### E46. MONITOR FRAME information packet: samples 1000 and 1001 of monitor 0
+
+Two channels, a float and a bool. Sample 1000: 250 µs after the one before, 1.5 and true. Sample 1001: 251 µs, −0.5 and false.
+
+```
+Packet:
+0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00
+00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00
+CRC: 5d 00
+Frame:
+0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00
+00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 5d
+00 7e
+```
+
+#### E47. MONITOR STOP request, seq 24, monitor 0
+
+```
+Packet:
+0e 04 18 00
+CRC: f4 40
+Frame:
+0e 04 18 00 f4 40 7e
+```
+
+#### E48. MONITOR STOP response
+
+```
+Packet:
+0f 04 18 00
+CRC: 82 f4
+Frame:
+0f 04 18 00 82 f4 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
@@ -1539,11 +1832,12 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `STATE`                      | All ops                                                                |
 | `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`); `EXPORT` on the disks of `usb_msc` lines |
 | `PARAM`                      | All ops                                                                |
-| `MONITOR`, `SIM`             | Not implemented (later)                                                |
+| `MONITOR`                    | All ops, on the `monitor` lines of the configuration                   |
+| `SIM`                        | Not implemented (later)                                                |
 | `BLOCKED`                    | Implemented: `PARAM SET` and `MGMT RESET` (prohibit-write input)       |
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E37 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E48 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, and `MGMT RESET` on E31 with and without a session, up to the restart. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

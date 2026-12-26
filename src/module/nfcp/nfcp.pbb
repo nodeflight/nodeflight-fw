@@ -1,9 +1,10 @@
 |{ cwd, include, ... } { lib, ... }|
 # NFCP, the protocol to a host: the transport and its classes for
-# management, capabilities, files, state and parameters. The unit test
-# (test/nfcp_test.c) checks the example packets of
-# docs/nfcp-specification.md, the handlers of the classes STATE and PARAM,
-# and those of FILE on a disk in RAM.
+# management, capabilities, files, streams of values, state and parameters,
+# and the module `monitor`, the buffer of a stream. The unit test
+# test/nfcp_test.c checks the example packets of docs/nfcp-specification.md,
+# the handlers of the classes STATE and PARAM, and those of FILE on a disk in
+# RAM; test/nfcp_monitor_test.c the class MONITOR and its streams.
 lib.merge [
     lib.lang.c.mod {
         src = [
@@ -11,14 +12,19 @@ lib.merge [
             "${cwd}/nfcp_cls_cap.c",
             "${cwd}/nfcp_cls_file.c",
             "${cwd}/nfcp_cls_mgmt.c",
+            "${cwd}/nfcp_cls_monitor.c",
             "${cwd}/nfcp_cls_param.c",
             "${cwd}/nfcp_cls_state.c",
             "${cwd}/nfcp_frame.c",
             "${cwd}/nfcp_identity.c",
+            "${cwd}/nfcp_monitor.c",
         ];
-        tests = ["${cwd}/test/nfcp_test.c",];
+        tests = [
+            "${cwd}/test/nfcp_monitor_test.c",
+            "${cwd}/test/nfcp_test.c",
+        ];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.nfmod",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.nfmod", "nfcp_monitor.nfmod",]; },
     # Packet layouts, see the .toml files; in MGMT and CAP, strings at the
     # end of a packet are written by hand after the packed part
     lib.lang.sp.mod {
@@ -27,6 +33,7 @@ lib.merge [
             "${cwd}/nfcp_cls_cap_pkt.toml",
             "${cwd}/nfcp_cls_file_pkt.toml",
             "${cwd}/nfcp_cls_mgmt_pkt.toml",
+            "${cwd}/nfcp_cls_monitor_pkt.toml",
             "${cwd}/nfcp_cls_param_pkt.toml",
             "${cwd}/nfcp_cls_state_pkt.toml",
         ];

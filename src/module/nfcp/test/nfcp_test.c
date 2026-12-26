@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks the example packets of classes MGMT, CAP, FILE and STATE in docs/nfcp-specification.md section 10 against
+ * Checks the example packets of classes MGMT, CAP, MONITOR, FILE, STATE and PARAM in docs/nfcp-specification.md section 10 against
  * the packet codecs and the framing of the firmware: each packet is built with the codecs and compared, framed and
  * compared, and unframed again. The handlers of STATE run on the example requests and on further cases, on the real
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
@@ -41,6 +41,9 @@
 #include "module/nfcp/nfcp_cls_cap_pkt.h"
 #include "module/nfcp/nfcp_cls_file.h"
 #include "module/nfcp/nfcp_cls_file_pkt.h"
+#include "module/nfcp/nfcp_cls_monitor.h"
+#include "module/nfcp/nfcp_cls_monitor_pkt.h"
+#include "module/nfcp/nfcp_monitor.h"
 #include "module/nfcp/nfcp_cls_param.h"
 #include "module/nfcp/nfcp_cls_param_pkt.h"
 #include "module/nfcp/nfcp_cls_state.h"
@@ -609,6 +612,159 @@ static int nfcp_test_e30(
                      });
 }
 
+static int nfcp_test_e38(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_LIST, true, false, 19);
+    return len + nfcp_cls_monitor_pkt_index_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_index_req_t) {
+                         .index = 0,
+                     });
+}
+
+static int nfcp_test_e39(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_LIST, true, true, 19);
+    return len + nfcp_cls_monitor_pkt_list_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_list_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .count = 2,
+                         .channels = 16,
+                         .buffer = 8192,
+                         .state = NFCP_MONITOR_FREE,
+                         .name = "mon_fast",
+                         .name_len = 8,
+                     });
+}
+
+static int nfcp_test_e40(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_OPEN, true, false, 20);
+    return len + nfcp_cls_monitor_pkt_open_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_open_req_t) {
+                         .index = 0,
+                         .decimation = 2,
+                         .schedule = "fast",
+                         .schedule_len = 4,
+                     });
+}
+
+static int nfcp_test_e41(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_OPEN, true, true, 20);
+    return len + nfcp_cls_monitor_pkt_open_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_open_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .period = 0.000125f,
+                     });
+}
+
+static int nfcp_test_e42(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_SET_CHANNEL, true, false, 21);
+    return len + nfcp_cls_monitor_pkt_channel_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_channel_req_t) {
+                         .index = 0,
+                         .channel = 0,
+                         .output = "gyro.gyro_x",
+                         .output_len = 11,
+                     });
+}
+
+static int nfcp_test_e43(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_SET_CHANNEL, true, true, 21);
+    return len + nfcp_cls_monitor_pkt_channel_resp_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_channel_resp_t) {
+                         .status = NFCP_STATUS_OK,
+                         .type = LK_TYPE_FLOAT,
+                     });
+}
+
+static int nfcp_test_e44(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_START, true, false, 23);
+    return len + nfcp_cls_monitor_pkt_start_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_start_req_t) {
+                         .index = 0,
+                         .channels = 2,
+                     });
+}
+
+static int nfcp_test_e45(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_START, true, true, 23);
+    return len + nfcp_cls_monitor_pkt_status_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_status_t) {
+                         .status = NFCP_STATUS_OK,
+                     });
+}
+
+static int nfcp_test_e46(
+    uint8_t *buf)
+{
+    /* Per sample the time, a float and a bool: 1.5 and true, -0.5 and false */
+    static const uint8_t samples[] = {0x00, 0x00, 0x00, 0xfa, 0x3f, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+                                      0x00, 0x00, 0x00, 0xfb, 0xbf, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_FRAME, false, false, 0);
+    return len + nfcp_cls_monitor_pkt_frame_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_frame_t) {
+                         .index = 0,
+                         .number = 1000,
+                         .samples = samples,
+                         .samples_len = sizeof(samples),
+                     });
+}
+
+static int nfcp_test_e47(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_STOP, true, false, 24);
+    return len + nfcp_cls_monitor_pkt_index_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_index_req_t) {
+                         .index = 0,
+                     });
+}
+
+static int nfcp_test_e48(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_STOP, true, true, 24);
+    return len + nfcp_cls_monitor_pkt_status_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_monitor_pkt_status_t) {
+                         .status = NFCP_STATUS_OK,
+                     });
+}
+
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
@@ -734,6 +890,32 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e", nfcp_test_e35},
     {"E36", "0a 0a 12 65 78 74", "0a 0a 12 65 78 74 f9 1b 7e", nfcp_test_e36},
     {"E37", "0b 0a 12 00", "0b 0a 12 00 bc cf 7e", nfcp_test_e37},
+    {"E38", "0e 00 13 00", "0e 00 13 00 f4 7a 7e", nfcp_test_e38},
+    {"E39",
+     "0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66\n"
+     "61 73 74",
+     "0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66\n"
+     "61 73 74 58 04 7e",
+     nfcp_test_e39},
+    {"E40", "0e 01 14 00 00 02 66 61 73 74", "0e 01 14 00 00 02 66 61 73 74 15 84 7e", nfcp_test_e40},
+    {"E41", "0f 01 14 00 39 03 12 6f", "0f 01 14 00 39 03 12 6f 03 10 7e", nfcp_test_e41},
+    {"E42",
+     "0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78",
+     "0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78\n"
+     "5f 0b 7e",
+     nfcp_test_e42},
+    {"E43", "0f 02 15 00 01", "0f 02 15 00 01 30 23 7e", nfcp_test_e43},
+    {"E44", "0e 03 17 00 02", "0e 03 7d 37 00 02 b2 c5 7e", nfcp_test_e44},
+    {"E45", "0f 03 17 00", "0f 03 7d 37 00 7d 37 5a 7e", nfcp_test_e45},
+    {"E46",
+     "0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00\n"
+     "00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00",
+     "0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00\n"
+     "00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 5d\n"
+     "00 7e",
+     nfcp_test_e46},
+    {"E47", "0e 04 18 00", "0e 04 18 00 f4 40 7e", nfcp_test_e47},
+    {"E48", "0f 04 18 00", "0f 04 18 00 82 f4 7e", nfcp_test_e48},
 };
 
 /**

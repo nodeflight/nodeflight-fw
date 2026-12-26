@@ -183,6 +183,9 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
+| `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
+| `Buffer <n>, min <m>`    | `monitor`: buffer smaller than 32 samples of all channels, `<m>` bytes         |
+| `Monitors >255`          | `monitor`: 255 monitors defined before                                         |
 | `Bad var name`           | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)                |
 | `Dup var <name>`         | `var`: parameter `<name>` defined before                                       |
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |
@@ -258,7 +261,7 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 
 ## Schedule timing
 
-Every schedule measures, from the start of its stage, the execution time of each run (all its modules) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors that stream it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
@@ -273,6 +276,29 @@ fast                500     2124     2165        0        1
 | `max`    | Maximum of the column before it, since start |
 
 The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are differences of a 32-bit microsecond counter, valid below 2^32 us (about 71 minutes).
+
+## Monitors
+
+A `monitor` line reserves memory for streaming values to a host over NFCP:
+
+```
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+```
+
+The arguments are the most channels of a stream, 1 to 29, and the size of the buffer in bytes. The line names no schedule and no values: the host picks both at run time, among all schedules, module outputs and `var` parameters of the loaded configuration ([NFCP specification](nfcp-specification.md), section 7.4). One monitor streams one schedule at a time, so sampling two schedules at once takes two lines. The line needs no order relative to the `nfcp` line, and serves every `nfcp` instance, one at a time.
+
+Each line takes its memory from the heap at load, for good:
+
+| Part                              | Bytes          |
+| --------------------------------- | -------------- |
+| Buffer                            | `<buffer>`     |
+| Channels                          | 8 per channel  |
+| Task with its stack, bookkeeping  | About 1400     |
+
+A sample of n values takes 8 + 4 × n bytes of the buffer. The buffer holds the samples while the link is busy: 8192 bytes hold 340 samples of 4 values, 42 ms at 8 kHz. A sample that finds the buffer full is dropped, and the host sees the gap. The smallest buffer is 32 samples of all channels, 32 × (8 + 4 × `<channels>`) bytes: 384 for 1 channel, 768 for 4, 2304 for 16 and 3968 for 29.
+
+A monitor that does not stream takes no execution time. A streaming one adds its sampling to each run of its schedule, and sends at a priority below every schedule.
 
 ## Log over USB
 

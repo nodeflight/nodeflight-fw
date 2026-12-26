@@ -43,9 +43,11 @@
  * Each entry expands to: module type in the task name, stack words, priority.
  */
 /* FILE calls FatFs, which takes about 1.2 KB of stack for a long name with exFAT */
-#define SYS_ALLOCATION_MD_NFCP   "nfcp", 768, 2
-#define SYS_ALLOCATION_MD_SDCARD "sdcard", 256, 2
-#define SYS_ALLOCATION_MD_FPORT  "fport", 256, 7
+#define SYS_ALLOCATION_MD_NFCP "nfcp", 768, 2
+/* The priority of NFCP, below every schedule; its stack holds a frame of 261 bytes */
+#define SYS_ALLOCATION_MD_MONITOR "monitor", 256, 2
+#define SYS_ALLOCATION_MD_SDCARD  "sdcard", 256, 2
+#define SYS_ALLOCATION_MD_FPORT   "fport", 256, 7
 /* At the top of the schedule band, the priority of schedule offset 7 */
 #define SYS_ALLOCATION_MD_MPU6500 "mpu6500", 256, 15
 

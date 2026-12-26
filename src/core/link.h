@@ -84,3 +84,18 @@ int lk_request(
     const char *name,
     lk_type_t type,
     void **target);
+
+/**
+ * Looks up a module output, as <module>.<output>, or a parameter, as @<param>
+ *
+ * For links chosen at run time. Other tasks than the loader call it once the load has ended, complete or stopped
+ * (identity_get_load_state()): the loader registers sources and parameters without a lock until then. The outputs of a
+ * stage that did not start are found too.
+ *
+ * @param type receives the type of the value; unchanged for an unknown name
+ * @return the storage of the value, float *, bool * or int32_t * by the type, valid for the life time of the firmware;
+ *         NULL for an unknown name
+ */
+void *lk_find(
+    const char *name,
+    lk_type_t *type);

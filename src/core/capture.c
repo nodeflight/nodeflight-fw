@@ -1,0 +1,225 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/capture.h"
+
+#include <stddef.h>
+
+/**
+ * Returns the position after the sample at pos: a sample is contiguous, and one that does not fit before the end of the
+ * ring starts at 0
+ */
+static uint32_t capture_next(
+    const capture_run_t *run,
+    uint32_t pos)
+{
+    uint32_t words = capture_sample_words(run->config.channel_count);
+
+    pos += words;
+    return (pos + words > run->buffer->ring_words) ? 0 : pos;
+}
+
+/**
+ * Returns the words of the samples from tail up to head
+ */
+static uint32_t capture_waiting_words(
+    const capture_run_t *run,
+    uint32_t head,
+    uint32_t tail)
+{
+    uint32_t words = run->buffer->ring_words;
+
+    if (head >= tail) {
+        return head - tail;
+    }
+    /* The end of the ring that holds no whole sample is unused */
+    return head + words - words % capture_sample_words(run->config.channel_count) - tail;
+}
+
+static uint32_t capture_batch_words(
+    const capture_run_t *run)
+{
+    return run->config.batch * capture_sample_words(run->config.channel_count);
+}
+
+static uint32_t capture_channel_word(
+    const capture_channel_t *channel)
+{
+    /* A float and an int are read as their 32-bit pattern, in one load */
+    return (channel->type == LK_TYPE_BOOL) ? *(const bool *) channel->value : *(const uint32_t *) channel->value;
+}
+
+/**
+ * Stores a sample in the ring, or drops it if the ring is full
+ */
+static void capture_store(
+    capture_run_t *run,
+    uint32_t number,
+    uint32_t start_us)
+{
+    const capture_channel_t *channels = run->buffer->channels;
+    uint32_t head = run->head;
+    uint32_t next = capture_next(run, head);
+    uint32_t tail = run->tail;
+    capture_sample_t *sample;
+    uint8_t i;
+
+    if (next == tail) {
+        return;
+    }
+    /* The reader has left the sample before it moved tail, and reads this one after head has moved */
+    rtos_compiler_barrier();
+    sample = (capture_sample_t *) &run->buffer->ring[head];
+    sample->number = number;
+    sample->time_us = start_us - run->last_us;
+    for (i = 0; i < run->config.channel_count; i++) {
+        sample->values[i] = capture_channel_word(&channels[i]);
+    }
+    run->last_us = start_us;
+    rtos_compiler_barrier();
+    run->head = next;
+
+    /*
+     * Once per batch, not per sample: each store adds one sample, so the count passes the batch at this value. A reader
+     * that sees less before this store finds the notification pending when it waits.
+     */
+    if (capture_waiting_words(run, next, tail) == capture_batch_words(run)) {
+        rtos_task_notify(run->config.reader, RTOS_NOTIFY_EVENT, 1);
+    }
+}
+
+static void capture_tap(
+    uint32_t start_us,
+    void *storage)
+{
+    capture_run_t *run = storage;
+
+    if (--run->left == 0) {
+        run->left = run->config.decimation;
+        capture_store(run, run->number++, start_us);
+    }
+}
+
+/* The first run of the schedule, which has no stored sample before it */
+static void capture_tap_first(
+    uint32_t start_us,
+    void *storage)
+{
+    capture_run_t *run = storage;
+
+    run->last_us = start_us;
+    run->tap.run = capture_tap;
+    capture_tap(start_us, storage);
+}
+
+void capture_buffer_init(
+    capture_buffer_t *buffer,
+    uint8_t channel_max,
+    uint32_t bytes)
+{
+    buffer->ring_words = bytes / sizeof(uint32_t);
+    buffer->ring = rtos_malloc(buffer->ring_words * sizeof(uint32_t));
+    /* Zeroed: every channel is LK_TYPE_NULL */
+    buffer->channels = rtos_malloc(channel_max * sizeof(capture_channel_t));
+    buffer->channel_max = channel_max;
+}
+
+void capture_buffer_clear(
+    capture_buffer_t *buffer)
+{
+    uint8_t i;
+
+    for (i = 0; i < buffer->channel_max; i++) {
+        buffer->channels[i].type = LK_TYPE_NULL;
+    }
+}
+
+void capture_set_channel(
+    capture_buffer_t *buffer,
+    uint8_t channel,
+    lk_type_t type,
+    const void *value)
+{
+    buffer->channels[channel] = (capture_channel_t) {
+        .type = type,
+        .value = value,
+    };
+}
+
+uint8_t capture_get_channel_count(
+    const capture_buffer_t *buffer)
+{
+    uint8_t count = 0;
+
+    while (count < buffer->channel_max && buffer->channels[count].type != LK_TYPE_NULL) {
+        count++;
+    }
+    return count;
+}
+
+void capture_start(
+    capture_run_t *run,
+    const capture_buffer_t *buffer,
+    const capture_config_t *config)
+{
+    *run = (capture_run_t) {
+        .buffer = buffer,
+        .config = *config,
+        .tap =
+            {
+                .run = capture_tap_first,
+                .storage = run,
+            },
+        .left = 1,
+    };
+    sc_add_tap(config->sched, &run->tap);
+}
+
+void capture_stop(
+    capture_run_t *run)
+{
+    sc_remove_tap(run->config.sched, &run->tap);
+}
+
+bool capture_has_batch(
+    const capture_run_t *run)
+{
+    return capture_waiting_words(run, run->head, run->tail) >= capture_batch_words(run);
+}
+
+const capture_sample_t *capture_peek(
+    const capture_run_t *run)
+{
+    uint32_t tail = run->tail;
+
+    if (run->head == tail) {
+        return NULL;
+    }
+    rtos_compiler_barrier();
+    return (const capture_sample_t *) &run->buffer->ring[tail];
+}
+
+void capture_release(
+    capture_run_t *run)
+{
+    uint32_t next = capture_next(run, run->tail);
+
+    /* The schedule task overwrites the sample once tail has moved */
+    rtos_compiler_barrier();
+    run->tail = next;
+}

@@ -1,0 +1,88 @@
+# Payloads of the class MONITOR, see docs/nfcp-specification.md, section
+# 7.4. Every response starts with the status byte; a response other than OK
+# is the status byte alone. Names are tails without a terminator.
+
+generate = ["struct", "pack", "unpack", "length"]
+
+# A response of the status byte alone: an error, or the response of START
+# and STOP
+[struct.status]
+name = "nfcp_cls_monitor_pkt_status"
+field = [
+    # nfcp_status_t
+    { name = "status", bytes = 1, type = "uint" },
+]
+
+# The request of LIST and STOP
+[struct.index_req]
+name = "nfcp_cls_monitor_pkt_index_req"
+field = [
+    { name = "index", bytes = 1, type = "uint" },
+]
+
+# The response of LIST
+[struct.list_resp]
+name = "nfcp_cls_monitor_pkt_list_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    { name = "count", bytes = 1, type = "uint" },
+    { name = "channels", bytes = 1, type = "uint" },
+    { name = "buffer", bytes = 4, type = "uint" },
+    # nfcp_monitor_state_t
+    { name = "state", bytes = 1, type = "uint" },
+    { name = "name", type = "str" },
+]
+
+# The request of OPEN
+[struct.open_req]
+name = "nfcp_cls_monitor_pkt_open_req"
+field = [
+    { name = "index", bytes = 1, type = "uint" },
+    { name = "decimation", bytes = 2, type = "uint" },
+    { name = "schedule", type = "str" },
+]
+
+# The response of OPEN
+[struct.open_resp]
+name = "nfcp_cls_monitor_pkt_open_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # Nominal, in seconds; 0 without a source
+    { name = "period", bytes = 4, type = "float" },
+]
+
+# The request of SET_CHANNEL
+[struct.channel_req]
+name = "nfcp_cls_monitor_pkt_channel_req"
+field = [
+    { name = "index", bytes = 1, type = "uint" },
+    { name = "channel", bytes = 1, type = "uint" },
+    { name = "output", type = "str" },
+]
+
+# The response of SET_CHANNEL
+[struct.channel_resp]
+name = "nfcp_cls_monitor_pkt_channel_resp"
+field = [
+    { name = "status", bytes = 1, type = "uint" },
+    # lk_type_t
+    { name = "type", bytes = 1, type = "uint" },
+]
+
+# The request of START
+[struct.start_req]
+name = "nfcp_cls_monitor_pkt_start_req"
+field = [
+    { name = "index", bytes = 1, type = "uint" },
+    { name = "channels", bytes = 1, type = "uint" },
+]
+
+# FRAME, an information packet without a status. The samples follow: per
+# sample the time and the values, 4 bytes each
+[struct.frame]
+name = "nfcp_cls_monitor_pkt_frame"
+field = [
+    { name = "index", bytes = 1, type = "uint" },
+    { name = "number", bytes = 4, type = "uint" },
+    { name = "samples", type = "data" },
+]

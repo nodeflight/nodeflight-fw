@@ -18,6 +18,7 @@
 """Smoke test of a NodeFlight device over NFCP, run from the host.
 
     python3 -I tools/nfcp_check.py --port <dev> --deployment <dir> [--ext <dir>] [--ext-write] [--reset]
+    python3 -I tools/nfcp_check.py --port <dev> --monitor <schedule>[/<n>] <output>... [--seconds <s>]
     python3 -I tools/nfcp_check.py --selftest
 
 `--port` is the USB CDC port of the device, such as
@@ -27,7 +28,7 @@
 `var` lines for the parameter digest.
 
 Checks: session and identity, STATE, CAP, LIST of `/` and `/int`, CRC-32 of each
-`/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back).
+`/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back), MONITOR.
 `--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again.
 `--reset` ends with MGMT RESET and waits for the port.
 
@@ -40,16 +41,28 @@ is the expected state of a card without its `/ext/nf/main.nfnet`. NFCP does not
 report the count of started stages; the boot stage that starts the NFCP module
 and defines the parameters is the evidence that stages started.
 
+The check of MONITOR compares LIST with the `monitor` lines of the deployment and
+is skipped without one. It takes each error status that one link can cause, then
+streams parameters, whose values it knows, on the fastest schedule that runs. With
+no schedule running, as on a card without its `/ext/nf/main.nfnet`, only the
+statuses are checked.
+
+`--monitor` streams from a free monitor instead of the checks, and reports the
+rates and the lost samples. `/<n>` samples every n-th run of the schedule. An output
+is `<instance>.<output>` or `@<var>`.
+
 Prints one line per check and exits with 1 when a check fails. Standard library
 only; the port is driven with termios, as pyserial is not required.
 """
 
 import argparse
+import binascii
 import fractions
 import hashlib
 import importlib.util
 import os
 import random
+import re
 import select
 import struct
 import subprocess
@@ -60,7 +73,7 @@ import zlib
 
 FLAG, ESC = 0x7E, 0x7D
 STUFFED = (0x7E, 0x7D, 0x17, 0x19)
-MGMT, CAP, FILE, STATE, PARAM = 0, 1, 2, 4, 5
+MGMT, CAP, FILE, MONITOR, STATE, PARAM = 0, 1, 2, 3, 4, 5
 INVALID_CLASS, INVALID_OPERATION = 2, 3
 TIMEOUT, TRIES = 1.0, 3
 REFRESH = 1.0
@@ -69,7 +82,11 @@ LOAD_COMPLETE = 1
 LOAD_STOPPED_AT_LINE = 2
 STATUS = ["OK", "INVALID", "NOT_FOUND", "EXISTS", "READ_ONLY", "DENIED", "BUSY", "NOT_OPEN", "RANGE", "TYPE",
           "CHECKSUM", "IO", "FULL", "NO_SESSION", "BLOCKED"]
+INVALID, NOT_FOUND, BUSY, NOT_OPEN, RANGE, NO_SESSION = 1, 2, 6, 7, 8, 13
 VTYPE = {"float": 1, "bool": 2, "int": 3}
+M_LIST, M_OPEN, M_SET_CHANNEL, M_START, M_STOP, M_FRAME = range(6)
+M_FREE, M_RUNNING = 0, 2
+M_FRAME_HEAD = 5
 EXT_DIR = "/ext/nfcheck"
 EXT_SIZE = 20000
 
@@ -79,13 +96,8 @@ class CheckError(Exception):
 
 
 def crc16(data):
-    crc = 0
-    for b in data:
-        crc ^= b << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
-            crc &= 0xFFFF
-    return crc
+    """CRC-16/XMODEM of section 4.1."""
+    return binascii.crc_hqx(data, 0)
 
 
 def frame(pkt):
@@ -100,19 +112,10 @@ def unframe(body):
     """Returns the packet of a frame without its boundary, or None when it is dropped (section 4.4)."""
     if body.endswith(bytes([ESC])) or FLAG in body:
         return None
-    out = bytearray()
-    esc = False
-    for b in body:
-        if esc:
-            out.append(b ^ 0x20)
-            esc = False
-        elif b == ESC:
-            esc = True
-        else:
-            out.append(b)
-    if esc or len(out) < 2 or crc16(bytes(out[:-2])) != (out[-2] << 8 | out[-1]):
+    out = re.sub(rb"\x7d(.)", lambda m: bytes([m[1][0] ^ 0x20]), body, flags=re.DOTALL)
+    if len(out) < 2 or crc16(out[:-2]) != (out[-2] << 8 | out[-1]):
         return None
-    return bytes(out[:-2])
+    return out[:-2]
 
 
 def request_header(cls, op, seq):
@@ -147,6 +150,19 @@ def float32_bits(text):
     if mant < 1 << 23:
         return sign | mant
     return sign | ((e + 127) << 23) | (mant - (1 << 23))
+
+
+def status_name(status):
+    return STATUS[status] if status < len(STATUS) else str(status)
+
+
+def value_text(typ, raw):
+    """Formats a `value` field (section 8.1)."""
+    if typ == VTYPE["float"]:
+        return f"{struct.unpack('>f', raw)[0]:.6g}"
+    if typ == VTYPE["bool"]:
+        return "true" if raw[3] else "false"
+    return str(struct.unpack(">i", raw)[0])
 
 
 def value_bytes(typ, text):
@@ -199,6 +215,8 @@ class Link:
         self.last = 0.0
         self.max_packet = 128
         self.info = None
+        # Takes the MONITOR FRAME packets, which arrive between any request and its response
+        self.stream = None
 
     def close(self):
         self.port.write(frame(request_header(MGMT, 0, self.next_seq()) + struct.pack(">I", 0)))
@@ -221,8 +239,13 @@ class Link:
                 body = bytes(self.buf[:at])
                 del self.buf[:at + 1]
                 pkt = unframe(body)
-                if pkt:
-                    yield pkt
+                if not pkt:
+                    continue
+                if pkt[0] == MONITOR << 2 and pkt[1:2] == bytes([M_FRAME]):
+                    if self.stream is not None:
+                        self.stream.add(pkt[2:], at + 1)
+                    continue
+                yield pkt
 
     def transact(self, cls, op, payload, retries=TRIES):
         """Sends a request and returns the payload of its response; the same bytes on each retry."""
@@ -232,7 +255,9 @@ class Link:
             self.port.write(frame(req))
             for pkt in self.packets(TIMEOUT):
                 if len(pkt) >= 3 and pkt[0] == (cls << 2 | 3) and pkt[1] == op and pkt[2] == seq:
-                    self.last = time.monotonic()
+                    if cls == MGMT and op == 0:
+                        # Other requests do not keep the session open (section 5.5)
+                        self.last = time.monotonic()
                     return pkt[3:]
                 if len(pkt) >= 5 and pkt[0] == 0 and pkt[1] in (INVALID_CLASS, INVALID_OPERATION) \
                         and pkt[2:5] == req[:3]:
@@ -251,11 +276,23 @@ class Link:
         self.info = info
         return info
 
-    def request(self, cls, op, payload=b"", retries=TRIES):
-        """A request of a session; refreshes the session when it is idle for 1 s."""
+    def refresh(self):
+        """Refreshes the session 1 s after its last SESSION_ID."""
         if time.monotonic() - self.last > REFRESH:
             if self.transact(MGMT, 0, struct.pack(">I", self.session)):
                 raise CheckError("Session restarted")
+
+    def receive(self, timeout):
+        """Takes the packets that arrive within `timeout` seconds, and keeps the session."""
+        end = time.monotonic() + timeout
+        while (left := end - time.monotonic()) > 0:
+            self.refresh()
+            for _ in self.packets(min(left, REFRESH / 4)):
+                pass
+
+    def request(self, cls, op, payload=b"", retries=TRIES):
+        """A request of a session; refreshes the session 1 s after its last SESSION_ID."""
+        self.refresh()
         return self.transact(cls, op, payload, retries)
 
     def call(self, cls, op, payload=b"", ok=(0,)):
@@ -264,9 +301,183 @@ class Link:
         if not rsp:
             raise CheckError("Empty response")
         if rsp[0] not in ok:
-            name = STATUS[rsp[0]] if rsp[0] < len(STATUS) else str(rsp[0])
-            raise CheckError(f"Status {name} at {cls}/{op}")
+            raise CheckError(f"Status {status_name(rsp[0])} at {cls}/{op}")
         return rsp[0], rsp[1:]
+
+
+class Stream:
+    """The samples of one monitor from its START on, from the FRAME packets."""
+
+    def __init__(self, index, channels):
+        self.index = index
+        self.channels = channels
+        self.sample_size = 4 + 4 * channels
+        self.frames = 0
+        self.samples = 0
+        self.bytes = 0
+        # Number after the last sample received
+        self.next = 0
+        # Host time of the first and the last frame
+        self.start = self.end = 0.0
+        # Sum and largest of the times of samples without a gap before them, and their count
+        self.time_sum = self.time_max = self.times = 0
+        # Sum of all times, in the clock of the device
+        self.elapsed = 0
+        # (samples missing, time of the sample after them)
+        self.gaps = []
+        self.last = b""
+        self.errors = []
+
+    def add(self, payload, size):
+        """Adds the payload of a FRAME that took `size` bytes on the link."""
+        if len(payload) < M_FRAME_HEAD or payload[0] != self.index:
+            self.errors.append(f"Unexpected frame, {len(payload)} B")
+            return
+        number = struct.unpack(">I", payload[1:M_FRAME_HEAD])[0]
+        count, rest = divmod(len(payload) - M_FRAME_HEAD, self.sample_size)
+        if count == 0 or rest:
+            self.errors.append(f"Frame {number}: {len(payload)} B, {self.channels} channels")
+            return
+        if number < self.next:
+            self.errors.append(f"Number {number} after {self.next - 1}")
+            return
+        for i in range(count):
+            at = M_FRAME_HEAD + i * self.sample_size
+            time_us = struct.unpack(">I", payload[at:at + 4])[0]
+            self.elapsed += time_us
+            if i == 0 and number > self.next:
+                self.gaps.append((number - self.next, time_us))
+            elif number + i > 0:
+                self.times += 1
+                self.time_sum += time_us
+                self.time_max = max(self.time_max, time_us)
+            elif time_us:
+                self.errors.append(f"First time {time_us} us, expected 0")
+        self.last = payload[-4 * self.channels:]
+        self.next = number + count
+        self.samples += count
+        self.frames += 1
+        self.bytes += size
+        self.end = time.monotonic()
+        self.start = self.start or self.end
+
+    def period(self):
+        """Mean time between samples in us, 0 without two consecutive samples."""
+        return self.time_sum / self.times if self.times else 0
+
+    def lost(self):
+        """Returns the samples lost (in the device, on the link).
+
+        The time after samples that the device dropped covers them; the time after a lost frame is one period.
+        """
+        device = link = 0
+        period = self.period()
+        for missing, time_us in self.gaps:
+            dropped = min(max(round(time_us / period) - 1, 0), missing) if period else 0
+            device += dropped
+            link += missing - dropped
+        return device, link
+
+    def values(self, types):
+        return [value_text(typ, self.last[4 * i:4 * i + 4]) for i, typ in enumerate(types)]
+
+
+class Monitors:
+    """The requests of the class MONITOR, section 7.4."""
+
+    def __init__(self, link):
+        self.link = link
+
+    def status(self, op, payload):
+        """Returns the status of a request alone."""
+        return self.link.call(MONITOR, op, payload, ok=range(256))[0]
+
+    def entry(self, index):
+        """Returns (count, channels, buffer, state, name) of a monitor, or None after the last."""
+        status, rsp = self.link.call(MONITOR, M_LIST, bytes([index]), ok=(0, NOT_FOUND))
+        if status:
+            return None
+        if len(rsp) < 8:
+            raise CheckError(f"LIST {index}: {len(rsp) + 1} B")
+        return (*struct.unpack(">BBIB", rsp[:7]), rsp[7:].decode())
+
+    def entries(self):
+        entries = []
+        while (entry := self.entry(len(entries))) is not None:
+            entries.append(entry)
+        return entries
+
+    def open(self, index, decimation, schedule):
+        """Returns the nominal period of the schedule in s."""
+        _, rsp = self.link.call(MONITOR, M_OPEN, struct.pack(">BH", index, decimation) + schedule.encode())
+        return struct.unpack(">f", rsp)[0]
+
+    def set_channel(self, index, channel, output):
+        """Returns the value type of the output."""
+        status, rsp = self.link.call(MONITOR, M_SET_CHANNEL, bytes([index, channel]) + output.encode(),
+                                     ok=(0, NOT_FOUND))
+        if status:
+            raise CheckError(f"Unknown output {output}")
+        return rsp[0]
+
+    def start(self, index, channels):
+        """Starts the stream and returns its Stream."""
+        stream = self.link.stream = Stream(index, channels)
+        self.link.call(MONITOR, M_START, bytes([index, channels]))
+        return stream
+
+    def stop(self, index):
+        self.link.call(MONITOR, M_STOP, bytes([index]))
+
+
+def schedules(link):
+    """Returns [(name, runs, last period in us)] of STATE GET_SCHEDULE."""
+    entries = []
+    while True:
+        status, rsp = link.call(STATE, 3, struct.pack(">H", len(entries)), ok=(0, NOT_FOUND))
+        if status:
+            return entries
+        _, runs, period = struct.unpack(">HII", rsp[:10])
+        entries.append((rsp[22:].decode(), runs, period))
+
+
+def monitor_stream(link, target, outputs, seconds):
+    """Streams the outputs and prints the rates; returns the exit status."""
+    schedule, _, decimation = target.partition("/")
+    if decimation and not (decimation.isdecimal() and 1 <= int(decimation) <= 65535):
+        raise CheckError(f"Invalid decimation {decimation}, expected 1 to 65535")
+    decimation = int(decimation or 1)
+    link.open_session()
+    mon = Monitors(link)
+    free = [i for i, e in enumerate(mon.entries()) if e[3] == M_FREE and e[1] >= len(outputs)]
+    if not free:
+        raise CheckError(f"No free monitor with {len(outputs)} channels")
+    index = free[0]
+    names = [name for name, _, _ in schedules(link)]
+    if schedule not in names:
+        raise CheckError(f"Unknown schedule {schedule}, available: {' '.join(names) or 'none'}")
+    nominal = mon.open(index, decimation, schedule)
+    types = [mon.set_channel(index, i, output) for i, output in enumerate(outputs)]
+    stream = mon.start(index, len(outputs))
+    link.receive(seconds)
+    mon.stop(index)
+    if stream.errors:
+        raise CheckError(f"{len(stream.errors)} bad frames, first: {stream.errors[0]}")
+    if stream.frames < 2:
+        raise CheckError(f"{stream.frames} frames in {seconds:g} s")
+    # The first frame starts the interval: its samples are older
+    span = stream.end - stream.start
+    device, lost = stream.lost()
+    print(f"monitor {index}, {schedule}/{decimation}, nominal {nominal * decimation * 1e6:.1f} us")
+    print(f"{stream.frames} frames, {stream.samples} samples, {stream.bytes} B in {span:.2f} s")
+    print(f"{(stream.frames - 1) / span:.1f} frames/s, "
+          f"{stream.samples * (stream.frames - 1) / stream.frames / span:.1f} samples/s, "
+          f"{stream.bytes * (stream.frames - 1) / stream.frames / span:.0f} B/s")
+    print(f"time between samples: mean {stream.period():.1f} us, max {stream.time_max} us")
+    print(f"lost samples: {device} in the device, {lost} on the link, {len(stream.gaps)} gaps")
+    for output, text in zip(outputs, stream.values(types)):
+        print(f"  {output} = {text}")
+    return 0
 
 
 def parse_identity(block):
@@ -545,6 +756,124 @@ class Checker:
             raise CheckError("Digest differs after restore")
         return f"changes {before} -> {struct.unpack('>I', rsp[2:6])[0]}"
 
+    def expected_monitors(self):
+        """Returns [(name, channels, buffer)] of the `monitor` lines of the deployment."""
+        lines = [line.split(" ") for line in self.stream.decode().splitlines()]
+        return [("" if w[1] == "-" else w[1], int(w[3]), int(w[4]) // 4 * 4)
+                for w in lines if w[0] == "mod" and w[2] == "monitor"]
+
+    def check_monitor(self):
+        want = self.expected_monitors()
+        if not want:
+            return "skipped, no monitor line"
+        link = self.link
+        mon = Monitors(link)
+        got = mon.entries()
+        if [(e[4], e[1], e[2]) for e in got] != want or any(e[0] != len(want) for e in got):
+            raise CheckError(f"LIST {got}, deployment {want}")
+        if any(e[3] != M_FREE for e in got):
+            raise CheckError(f"Monitor in use: {got}")
+        try:
+            self.monitor_statuses(mon, len(got))
+            detail = self.monitor_frames(mon, got[0][1])
+        finally:
+            link.stream = None
+            mon.stop(0)
+        return f"{len(got)} monitors, {detail}"
+
+    def monitor_expect(self, mon, op, payload, status, what):
+        got = mon.status(op, payload)
+        if got != status:
+            raise CheckError(f"{what}: status {status_name(got)}, expected {status_name(status)}")
+
+    def monitor_statuses(self, mon, count):
+        """The error statuses that need no schedule."""
+        for op, payload, status, what in (
+                (M_LIST, b"", INVALID, "LIST without index"),
+                (M_LIST, bytes([count]), NOT_FOUND, "LIST after the last"),
+                (M_OPEN, b"\0\0", INVALID, "OPEN of 2 bytes"),
+                (M_OPEN, struct.pack(">BH", 0, 1) + b"no such sch", NOT_FOUND, "OPEN of unknown schedule"),
+                (M_SET_CHANNEL, b"\0\0no_such.out", NOT_FOUND, "SET_CHANNEL of unknown output"),
+                (M_START, b"\0\1", NOT_OPEN, "START without OPEN"),
+                (M_STOP, bytes([count]), NOT_FOUND, "STOP after the last"),
+                (M_STOP, b"\0", 0, "STOP of free monitor")):
+            self.monitor_expect(mon, op, payload, status, what)
+        self.link.transact(MGMT, 0, struct.pack(">I", 0))
+        rsp = self.link.transact(MONITOR, M_STOP, b"\0")
+        if rsp != bytes([NO_SESSION]):
+            raise CheckError(f"STOP without session: {rsp.hex()}, expected status NO_SESSION")
+        self.link.open_session()
+
+    def running_schedule(self):
+        """Returns (name, period in us) of the fastest schedule that runs, or None."""
+        before = {name: runs for name, runs, _ in schedules(self.link)}
+        time.sleep(0.5)
+        running = [(period, name) for name, runs, period in schedules(self.link)
+                   if runs >= before.get(name, runs) + 2 and period]
+        return min(running)[::-1] if running else None
+
+    def monitor_frames(self, mon, channels_max):
+        """Streams parameters from monitor 0, at 1 kHz at most, and checks the frames."""
+        link = self.link
+        names = [p[0] for p in self.params][:min(channels_max, 4)]
+        found = self.running_schedule()
+        if found is None or not names:
+            return "statuses only, no schedule runs" if names else "statuses only, no parameters"
+        schedule, period = found
+        count = len(names)
+        decimation = min(-(-1000 // period), 65535)
+        want = b""
+        for name in names:
+            want += link.call(PARAM, 2, name.encode())[1][1:5]
+
+        def begin():
+            mon.open(0, decimation, schedule)
+            self.monitor_expect(mon, M_START, bytes([0, count]), RANGE, "START without channels")
+            for i, name in enumerate(names):
+                mon.set_channel(0, i, "@" + name)
+            return mon.start(0, count)
+
+        self.monitor_expect(mon, M_OPEN, struct.pack(">BH", 0, 0) + schedule.encode(), RANGE, "OPEN, decimation 0")
+        stream = begin()
+        link.receive(1.0)
+        self.monitor_expect(mon, M_SET_CHANNEL, b"\0\0@" + names[0].encode(), BUSY, "SET_CHANNEL while streaming")
+        self.monitor_expect(mon, M_START, bytes([0, count + 1]), BUSY, "START of another count")
+        # A stream that starts anew repeats its numbers, which Stream.add() reports
+        self.monitor_expect(mon, M_START, bytes([0, count]), 0, "Repeated START")
+        if mon.entry(0)[3] != M_RUNNING:
+            raise CheckError(f"State {mon.entry(0)[3]} while streaming")
+        link.receive(1.0)
+        mon.stop(0)
+        self.monitor_silent(stream, "STOP")
+        if mon.entry(0)[3] != M_FREE:
+            raise CheckError(f"State {mon.entry(0)[3]} after STOP")
+        if stream.errors:
+            raise CheckError(f"{len(stream.errors)} bad frames, first: {stream.errors[0]}")
+        if stream.samples < 2:
+            raise CheckError(f"{stream.samples} samples of {schedule}/{decimation} in 2 s")
+        if stream.gaps:
+            raise CheckError(f"{sum(g[0] for g in stream.gaps)} samples lost at {stream.period():.0f} us")
+        if stream.last != want:
+            raise CheckError(f"Values {stream.last.hex()}, PARAM GET {want.hex()}")
+        span = (stream.end - stream.start) * 1e6
+        if abs(stream.elapsed - span) > 0.1 * span + 150000:
+            raise CheckError(f"Times add to {stream.elapsed} us, host measured {span:.0f}")
+
+        # The end of the session stops the stream too
+        stream = begin()
+        link.receive(0.2)
+        link.open_session()
+        self.monitor_silent(stream, "the end of the session")
+        if mon.entry(0)[3] != M_FREE:
+            raise CheckError("Not free after the end of the session")
+        return f"{count} channels of {schedule}/{decimation}, {stream.period():.0f} us"
+
+    def monitor_silent(self, stream, what):
+        frames = stream.frames
+        self.link.receive(0.3)
+        if stream.frames != frames:
+            raise CheckError(f"{stream.frames - frames} frames after {what}")
+
     def check_ext_write(self):
         link = self.link
         data = random.randbytes(EXT_SIZE)
@@ -629,6 +958,7 @@ class Checker:
             self.run("PARAM LIST and GET", self.check_params)
             self.run("PARAM GET_DIGEST", self.check_param_digest)
             self.run("PARAM SET test_kp", self.check_param_set)
+            self.run("MONITOR", self.check_monitor)
             if args.ext is not None:
                 self.run("/ext files", self.check_ext_files)
             if args.ext_write:
@@ -645,7 +975,7 @@ class Checker:
 
 
 def selftest():
-    """Checks the codecs against the examples of the specification (E1, E2 header, E31, E34)."""
+    """Checks the codecs against the examples of the specification (E1, E2 header, E31, E34, E46)."""
     assert crc16(b"123456789") == 0x31C3
     assert crc32(b"123456789") == 0xCBF43926
     assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39087d5dfb7e")
@@ -658,6 +988,17 @@ def selftest():
           ("armed", 2, struct.pack(">I", 0), b"", b"")]
     assert param_digest(kp).hex() == "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
+    # E46: two samples of a float and a bool, the second without a gap
+    pkt = unframe(bytes.fromhex("0c0500000003e8000000fa3fc0000000000001000000fbbf000000000000005d00"))
+    stream = Stream(0, 2)
+    stream.next = 1000
+    stream.add(pkt[2:], 34)
+    assert (stream.samples, stream.next, stream.gaps, stream.errors) == (2, 1002, [], [])
+    assert stream.values([1, 2]) == ["-0.5", "false"]
+    # 3 samples that the device dropped, then a frame of 2 lost on the link, then a repeated number
+    for number, time_us in ((1002, 250), (1006, 1000), (1009, 250), (1009, 250)):
+        stream.add(struct.pack(">BIIII", 0, number, time_us, 0, 0), 20)
+    assert stream.lost() == (3, 2) and len(stream.errors) == 1
     digest = load_digest_module()
     assert expected_state(digest.Complete(), digest) == LOAD_COMPLETE
     assert expected_state(digest.StoppedAt("/ext/nf/main.nfnet"), digest) == LOAD_STOPPED_AT_LINE
@@ -684,10 +1025,24 @@ def main(argv):
     parser.add_argument("--ext")
     parser.add_argument("--ext-write", action="store_true")
     parser.add_argument("--reset", action="store_true")
+    parser.add_argument("--monitor", nargs="+", metavar=("SCHEDULE", "OUTPUT"))
+    parser.add_argument("--seconds", type=float, default=5.0)
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args(argv[1:])
     if args.selftest:
         return selftest()
+    if args.monitor:
+        if not args.port or len(args.monitor) < 2:
+            parser.error("--monitor needs --port, a schedule and an output")
+        try:
+            link = Link(args.port)
+            try:
+                return monitor_stream(link, args.monitor[0], args.monitor[1:], args.seconds)
+            finally:
+                link.close()
+        except (CheckError, OSError) as err:
+            print(f"[check error]: {err}", file=sys.stderr)
+            return 1
     if not args.port or not args.deployment:
         parser.error("--port and --deployment are required")
     try:

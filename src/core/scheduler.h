@@ -23,6 +23,7 @@
 typedef struct sc_s sc_t;
 typedef struct sc_client_s sc_client_t;
 typedef struct sc_timing_s sc_timing_t;
+typedef struct sc_tap_s sc_tap_t;
 
 /*
  * Timing of a schedule, from its start (sc_start()) on; durations in microseconds. A period needs two runs, an
@@ -34,7 +35,7 @@ struct sc_timing_s {
     /* Between the starts of the last two runs */
     uint32_t period_last_us;
     uint32_t period_max_us;
-    /* Of all clients of a run */
+    /* Of all clients and taps of a run */
     uint32_t exec_last_us;
     uint32_t exec_max_us;
 };
@@ -49,6 +50,26 @@ typedef void (*sc_clinet_init_t)(
     void *storage);
 
 typedef void (*sc_clinet_run_t)(void *storage);
+
+/**
+ * Observes a run of a schedule, after its last client; never blocks, see sc_remove_tap()
+ *
+ * @param start_us start of the run, from systime_get_runtime()
+ */
+typedef void (*sc_tap_run_t)(
+    uint32_t start_us,
+    void *storage);
+
+/**
+ * A tap, owned by the caller and linked into a schedule by sc_add_tap()
+ *
+ * run and storage are set before the tap is added. While the tap is in a schedule, only the tap itself may change them.
+ */
+struct sc_tap_s {
+    sc_tap_t *next;
+    sc_tap_run_t run;
+    void *storage;
+};
 
 void sc_init(void);
 
@@ -98,6 +119,38 @@ void sc_log_timing(void);
 int sc_configure_source(
     sc_t *sched,
     float period_sec);
+
+/**
+ * Returns the nominal period of a schedule in seconds, or 0 for a schedule without a source
+ */
+float sc_get_period(const sc_t *sched);
+
+/**
+ * Adds a tap to a schedule: the schedule task calls it after the last client of each run, within the measured execution
+ * time
+ *
+ * Allocates nothing. The tap is in no schedule. Callable at any time from a task below the priority of every schedule;
+ * a run in progress may include the tap.
+ */
+void sc_add_tap(
+    sc_t *sched,
+    sc_tap_t *tap);
+
+/**
+ * Removes a tap from its schedule; the tap does not run after the return, and may be added to another schedule
+ *
+ * The schedule task walks the taps without a lock. The removal waits for no walk, as none is in progress while the
+ * caller runs:
+ *
+ * - The caller is a task below the priority of every schedule (SYS_ALLOCATION_SC_PRIORITY_BASE).
+ * - A tap never blocks, so a schedule task in its walk stays ready, and the caller does not run before the walk ends. A
+ *   client may block; the walk starts after the last client.
+ * - The caller holds no mutex that a task of a schedule or above it can wait for: priority inheritance would raise the
+ *   caller above a walk that a higher schedule interrupted.
+ */
+void sc_remove_tap(
+    sc_t *sched,
+    sc_tap_t *tap);
 
 void sc_trigger_from_isr(sc_t *scheduler);
 
