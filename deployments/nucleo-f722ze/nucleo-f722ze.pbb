@@ -1,13 +1,14 @@
 |{ cwd, ... }|
 # The NUCLEO-F722ZE test bed for the host tools, with an SD card.
-# defaults.nfll is on the internal disk; /ext/nf/main.nfll of the card loads
-# it and the setup of the breadboard, which the repository does not hold. board.nfboard is checked against boot.nfll by the build.
+# defaults.nfnet is on the internal disk; /ext/nf/main.nfnet of the card loads
+# it and the setup of the breadboard, which the repository does not hold.
+# board.nfboard is checked against boot.nfnet by the build.
 {
     target = "stm32f722xe";
     board = true;
     files = [
-        "${cwd}/boot.nfll",
-        "${cwd}/defaults.nfll",
+        "${cwd}/boot.nfnet",
+        "${cwd}/defaults.nfnet",
         "${cwd}/board.nfboard",
     ];
 }

@@ -36,7 +36,7 @@ typedef enum {
     /* Loading; the config digest is not final */
     IDENTITY_LOAD_RUNNING = 0,
     IDENTITY_LOAD_COMPLETE,
-    /* Stopped at a rejected line of a configuration file: path, line and reason */
+    /* Stopped at a rejected line of a netlist: path, line and reason */
     IDENTITY_LOAD_STOP_CONFIG,
     /* Stopped at the end of a stage, at the resolution of its links: reason */
     IDENTITY_LOAD_STOP_LINK,
@@ -45,7 +45,7 @@ typedef enum {
 } identity_load_state_t;
 
 /**
- * Starts the load status and the config digest; called once before the first configuration file
+ * Starts the load status and the config digest; called once before the first netlist
  */
 void identity_init(void);
 
@@ -69,7 +69,7 @@ void identity_stage_started(void);
 void identity_load_complete(void);
 
 /**
- * Ends the load at a rejected line of a configuration file
+ * Ends the load at a rejected line of a netlist
  *
  * @param path kept as a pointer: the heap never frees, so the path of a loaded file stays valid
  * @param reason copied, cut to IDENTITY_REASON_SIZE - 1 characters

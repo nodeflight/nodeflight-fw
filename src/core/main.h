@@ -19,7 +19,7 @@
 #pragma once
 
 /**
- * Runs the load sequence: initializes the core, loads /int/boot.nfll, connects the links and the schedule clients,
+ * Runs the load sequence: initializes the core, loads /int/boot.nfnet, connects the links and the schedule clients,
  * then enables the schedules
  *
  * The task MAIN of integration/sys_allocation.h, created by main() (main_entry.c). Suspends itself at the end, also

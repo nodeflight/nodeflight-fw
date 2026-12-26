@@ -27,7 +27,7 @@ If applicable, add screenshots and/or photos to help explain your problem.
 
 **Configuration**
 ```
-# nodeflight configuration files
+# nodeflight netlists (.nfnet)
 ```
 
 **Hardware**

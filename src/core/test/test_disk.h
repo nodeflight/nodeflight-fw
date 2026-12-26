@@ -18,7 +18,7 @@
 
 /*
  * Support of the unit tests that load a configuration: a disk "int" of 256 KiB in RAM, formatted by f_mkfs(), with a
- * /int/boot.nfll of the given content, and the services that cf_init() needs (log, identity, links, parameters).
+ * /int/boot.nfnet of the given content, and the services that cf_init() needs (log, identity, links, parameters).
  * Included by the test programs of core and of the modules; each program runs test_disk_start() in its main().
  */
 
@@ -145,7 +145,7 @@ static inline int test_disk_file(
 }
 
 /**
- * Writes /int/boot.nfll from content, len bytes, and loads it with cf_init() as a new load, as main_task() does
+ * Writes /int/boot.nfnet from content, len bytes, and loads it with cf_init() as a new load, as main_task() does
  *
  * The schedules stay: sc_init() runs once, so the schedules of each load of a program need names of their own.
  *
@@ -155,11 +155,11 @@ static inline int test_disk_load(
     const char *content,
     size_t len)
 {
-    if (test_disk_file("/int/boot.nfll", content, len) < 0) {
+    if (test_disk_file("/int/boot.nfnet", content, len) < 0) {
         return -2;
     }
     lk_init();
     param_init();
     identity_init();
-    return cf_init("/int/boot.nfll");
+    return cf_init("/int/boot.nfnet");
 }

@@ -620,7 +620,7 @@ sequenceDiagram
   participant ID as id (identity)
   main->>SV: lk_init, sc_init
   main->>ID: identity_init
-  main->>CF: cf_init("/int/boot.nfll")
+  main->>CF: cf_init("/int/boot.nfnet")
   loop each config line
     alt per line
       CF->>CF: validate, store resources in map

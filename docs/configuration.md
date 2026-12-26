@@ -6,7 +6,7 @@ All configuration is store in text files on a virtual file system.
 
 Configuration is stored in files in a mapped file system. While configuration loads, more file systems may be mounted and gives access to more configuration.
 
-On the internal storage, extra configuration files may be provided to load on board sensors for easy use.
+On the internal storage, extra netlists may be provided to load on board sensors for easy use.
 
 For smaller systems, without access to SD card, it is possible to store all configuration in the on-board file system
 
@@ -22,7 +22,7 @@ Some common names are used:
 
 No intefaces or modules is created without configuration.
 
-The configuration is stored as text, and is intended to be updated without updating nodeflight.
+The configuration is stored as text, and is intended to be updated without updating nodeflight. A file that the device loads is a netlist, with the suffix `.nfnet`.
 
 Each line holds one instruction. Words are separated by spaces. A double quote anywhere in a word encloses spaces and is dropped, as in a shell: `key="a b"` gives the word `key=a b`. A quote without its closing quote runs to the end of the line. Arguments are positional. A line holds at most 509 bytes, excluding its newline, and at most 32 words.
 
@@ -77,7 +77,7 @@ per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 mod ext sdcard sdcard_spi sdcard_cs
 end boot
 
-inc /ext/nf/main.nfll
+inc /ext/nf/main.nfnet
 ```
 
 The log and the SD card of the `boot` stage run also when the configuration on the SD card fails.
@@ -106,24 +106,24 @@ An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interr
 Loading stops at the first rejected line. The stage of the line does not start; the stages started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
 
 ```
-[config error]: /int/boot.nfll:5: Args 3, need 4
+[config error]: /int/boot.nfnet:5: Args 3, need 4
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 0f3c...
-load: stop /int/boot.nfll:5: Args 3, need 4
+load: stop /int/boot.nfnet:5: Args 3, need 4
 ```
 
 A stop after a started stage is a degraded run. The log shows `loaded stage: <name>` at the `end` of each stage that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the stage that did not start (`stop outside a stage` for a stop outside any stage, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
 
 ```
 loaded stage: boot
-[config error]: /ext/nav.nfll:3: Unknown type foo
+[config error]: /ext/nav.nfnet:3: Unknown type foo
 
 
 NodeFlight loaded
 WARNING: DEGRADED, stage nav not started
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 9a41...
-load: degraded, stop /ext/nav.nfll:3: Unknown type foo
+load: degraded, stop /ext/nav.nfnet:3: Unknown type foo
 memory usage: ...
 ```
 
@@ -133,7 +133,7 @@ A module whose initialization fails may log a line of its own before:
 
 ```
 [link error]: Dup source rx
-[config error]: /int/boot.nfll:6: Cannot init fport
+[config error]: /int/boot.nfnet:6: Cannot init fport
 ```
 
 The log shows lines only once a `stdout` module is loaded, so the log output is best defined first.
@@ -257,7 +257,7 @@ The maximum is never reset and includes the first runs after start. `-` marks a 
 
 `usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4 and STM32F7. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments, and use the pins `pin_a11` and `pin_a12`. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
 
-The device numbers its interfaces in the order of registration, which is the order of the `per` lines (and `mod` lines of `usb_msc`) in `boot.nfll`, whichever of `usb_vcp` and `usb_vcp2` a line names. Each port takes two interfaces, so on Linux the first port created is `/dev/serial/by-id/usb-NodeFlight_<target>_<id>-if00` and the second `-if02`; a `usb_msc` line after both has `-if04`. Swapping two lines swaps the suffixes, and the name of the interface (`NodeFlight port 1` or `2`) stays with the peripheral. The example keeps NFCP on `-if00` by creating it first:
+The device numbers its interfaces in the order of registration, which is the order of the `per` lines (and `mod` lines of `usb_msc`) in `boot.nfnet`, whichever of `usb_vcp` and `usb_vcp2` a line names. Each port takes two interfaces, so on Linux the first port created is `/dev/serial/by-id/usb-NodeFlight_<target>_<id>-if00` and the second `-if02`; a `usb_msc` line after both has `-if04`. Swapping two lines swaps the suffixes, and the name of the interface (`NodeFlight port 1` or `2`) stays with the peripheral. The example keeps NFCP on `-if00` by creating it first:
 
 ```
 per ser_usb usb_vcp
@@ -304,19 +304,19 @@ A line with an unknown disk, a disk exported before, or a third disk stops the l
 ## Boot sequence
 
 1. NodeFlight mounts internal flash storage as `/int`
-2. The configuration `/int/boot.nfll` is loaded
-3. A stage of `/int/boot.nfll` configures and mounts an external storage, preferably as `/ext`, and starts
-4. `/int/boot.nfll` adds an external configuration file as config source, preferrably `/ext/nf/main.nfll` (the layout of the NodeFlight compiler), after its stage
-5. `/ext/nf/main.nfll` includes application specific configration files needed
+2. The configuration `/int/boot.nfnet` is loaded
+3. A stage of `/int/boot.nfnet` configures and mounts an external storage, preferably as `/ext`, and starts
+4. `/int/boot.nfnet` adds an external netlist as config source, preferrably `/ext/nf/main.nfnet` (the layout of the NodeFlight compiler), after its stage
+5. `/ext/nf/main.nfnet` includes the application specific netlists needed
 
 ## Best practice
 
 On board flash is not intended to be updated by the end user, but by the board developer. A common practice between board manufacturers and application developers needs to be established.
 
-Therefore, the following convention is used for configuration files:
+Therefore, the following convention is used for netlists:
 
-### `/int/boot.nfll`
-Bare minimum for configuration of external flash and load `/ext/nf/main.nfll`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
+### `/int/boot.nfnet`
+Bare minimum for configuration of external flash and load `/ext/nf/main.nfnet`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
 
 Example:
 ```
@@ -333,15 +333,15 @@ end boot
 
 # Load external configuration
 
-inc /ext/nf/main.nfll
+inc /ext/nf/main.nfnet
 ```
 
-### `/int/defaults.nfll`
+### `/int/defaults.nfnet`
 Include `per` lines mapping peripherals to pins, without instancing. Should be possible to include to simplify loading of modules, without significant overhead, and without occupying resources, even though multiple `per` lines may use the same. No `mod` lines is allowed.
 
-Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfll` redefines a default by repeating its tag. A stage of only comments and no lines loads.
+Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfnet` redefines a default by repeating its tag. A stage of only comments and no lines loads.
 
-`defaults.nfll` holds only hardware that is soldered onto the board or is on the chip, such as an on-chip temperature sensor. Hardware that the user wires to the board, such as sensors on a breadboard, is application configuration on the card (`/ext/nf/sensors.nfll`). The repository holds no card files: a lab setup changes, and its files stay with the lab.
+`defaults.nfnet` holds only hardware that is soldered onto the board or is on the chip, such as an on-chip temperature sensor. Hardware that the user wires to the board, such as sensors on a breadboard, is application configuration on the card (`/ext/nf/sensors.nfnet`). The repository holds no card files: a lab setup changes, and its files stay with the lab.
 
 Example:
 ```
@@ -362,16 +362,16 @@ end defaults
 ```
 
 ### `/int/board.nfboard`
-Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfll` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfll` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
+Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfnet` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfnet` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
 
-### `/ext/nf/main.nfll`
+### `/ext/nf/main.nfnet`
 Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its stages, in the order of their criticality: a stage that fails leaves the stages of the files before running.
 
 Example:
 ```
-inc /int/defaults.nfll
-inc /ext/nf/control-loop.nfll
-inc /ext/nf/sensors.nfll
-inc /ext/nf/telemetry.nfll
-inc /ext/nf/glue.nfll
+inc /int/defaults.nfnet
+inc /ext/nf/control-loop.nfnet
+inc /ext/nf/sensors.nfnet
+inc /ext/nf/telemetry.nfnet
+inc /ext/nf/glue.nfnet
 ```

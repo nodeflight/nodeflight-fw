@@ -36,7 +36,7 @@ configuration loads from `/ext` (see config_digest.py), and compares each file
 below `<dir>` with the card by CRC-32. Without a file that resolves, the
 expected load is a stop outside a stage at that path, line 0: load state 2 in
 the identity block and in STATE GET_LOAD, with that path. A load that stops so
-is the expected state of a card without its `/ext/nf/main.nfll`. NFCP does not
+is the expected state of a card without its `/ext/nf/main.nfnet`. NFCP does not
 report the count of started stages; the boot stage that starts the NFCP module
 and defines the parameters is the evidence that stages started.
 
@@ -660,7 +660,7 @@ def selftest():
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
     digest = load_digest_module()
     assert expected_state(digest.Complete(), digest) == LOAD_COMPLETE
-    assert expected_state(digest.StoppedAt("/ext/nf/main.nfll"), digest) == LOAD_STOPPED_AT_LINE
+    assert expected_state(digest.StoppedAt("/ext/nf/main.nfnet"), digest) == LOAD_STOPPED_AT_LINE
     assert float32_bits("6.2831855") == 0x40C90FDB
     assert float32_bits("-0") == 0x80000000
     assert float32_bits("1.0000000596046447753906250000000000000000000000000000001") == 0x3F800001

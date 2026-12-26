@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for config_digest.py: the reading of a configuration file as the FatFs
+Tests for config_digest.py: the reading of a netlist as the FatFs
 `f_gets()` of the firmware gives it, on temporary deployments.
 
 Run with:
@@ -35,7 +35,7 @@ import config_digest as cd  # noqa: E402
 class ReadLinesTest(unittest.TestCase):
     def read(self, data):
         with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "boot.nfll")
+            path = os.path.join(directory, "boot.nfnet")
             with open(path, "wb") as file:
                 file.write(data)
             return list(cd.read_lines(path))
@@ -61,7 +61,7 @@ class ReadLinesTest(unittest.TestCase):
     def test_digest_equal_with_and_without_nul(self):
         def stream(data):
             with tempfile.TemporaryDirectory() as directory:
-                with open(os.path.join(directory, "boot.nfll"), "wb") as file:
+                with open(os.path.join(directory, "boot.nfnet"), "wb") as file:
                     file.write(data)
                 return cd.canonical_stream(directory)
 
@@ -82,33 +82,33 @@ class ExtTest(unittest.TestCase):
             file.write(text)
 
     def test_ext_file_resolves(self):
-        self.write(os.path.join(self.dep, "boot.nfll"), "a\ninc /ext/nf/main.nfll\n")
-        self.write(os.path.join(self.ext, "nf", "main.nfll"), "# c\nb\n")
+        self.write(os.path.join(self.dep, "boot.nfnet"), "a\ninc /ext/nf/main.nfnet\n")
+        self.write(os.path.join(self.ext, "nf", "main.nfnet"), "# c\nb\n")
         result = cd.load(self.dep, self.ext)
-        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfll\nb\n")
+        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfnet\nb\n")
         self.assertEqual(result.outcome, cd.Complete())
 
     def test_ext_file_missing_in_directory(self):
-        self.write(os.path.join(self.dep, "boot.nfll"), "a\ninc /ext/nf/main.nfll\nb\n")
+        self.write(os.path.join(self.dep, "boot.nfnet"), "a\ninc /ext/nf/main.nfnet\nb\n")
         result = cd.load(self.dep, self.ext)
-        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfll\nb\n")
-        self.assertEqual(result.outcome, cd.StoppedAt("/ext/nf/main.nfll"))
+        self.assertEqual(result.stream, b"a\ninc /ext/nf/main.nfnet\nb\n")
+        self.assertEqual(result.outcome, cd.StoppedAt("/ext/nf/main.nfnet"))
 
     def test_ext_without_directory_stops_load_and_later_files(self):
-        self.write(os.path.join(self.dep, "boot.nfll"), "inc /ext/x.nfll\ninc /int/y.nfll\n")
-        self.write(os.path.join(self.dep, "y.nfll"), "y\n")
+        self.write(os.path.join(self.dep, "boot.nfnet"), "inc /ext/x.nfnet\ninc /int/y.nfnet\n")
+        self.write(os.path.join(self.dep, "y.nfnet"), "y\n")
         result = cd.load(self.dep)
-        self.assertEqual(result.stream, b"inc /ext/x.nfll\ninc /int/y.nfll\n")
-        self.assertEqual(result.outcome, cd.StoppedAt("/ext/x.nfll"))
-        self.assertEqual(cd.describe(result.outcome), "load: stopped outside a stage at /ext/x.nfll, line 0")
+        self.assertEqual(result.stream, b"inc /ext/x.nfnet\ninc /int/y.nfnet\n")
+        self.assertEqual(result.outcome, cd.StoppedAt("/ext/x.nfnet"))
+        self.assertEqual(cd.describe(result.outcome), "load: stopped outside a stage at /ext/x.nfnet, line 0")
 
     def test_int_file_missing_is_error(self):
-        self.write(os.path.join(self.dep, "boot.nfll"), "inc /int/none.nfll\n")
+        self.write(os.path.join(self.dep, "boot.nfnet"), "inc /int/none.nfnet\n")
         with self.assertRaises(cd.DigestError):
             cd.load(self.dep, self.ext)
 
     def test_cli_prints_digest_and_outcome(self):
-        self.write(os.path.join(self.dep, "boot.nfll"), "inc /ext/x.nfll\n")
+        self.write(os.path.join(self.dep, "boot.nfnet"), "inc /ext/x.nfnet\n")
         self.assertEqual(cd.main(["cd", "--outcome", self.dep]), 0)
 
 

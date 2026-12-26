@@ -1,12 +1,12 @@
 |{ cwd, ... }|
 # The NUCLEO-F746ZG test bed for the host tools. board.nfboard is checked against
-# boot.nfll by the build.
+# boot.nfnet by the build.
 {
     target = "stm32f746xg";
     board = true;
     files = [
-        "${cwd}/boot.nfll",
-        "${cwd}/defaults.nfll",
+        "${cwd}/boot.nfnet",
+        "${cwd}/defaults.nfnet",
         "${cwd}/board.nfboard",
     ];
 }

@@ -87,7 +87,7 @@ void main_task(
 
     /* The loader starts each stage at its end and records a stop in the load status; the identity log shows it */
     identity_init();
-    if (0 != cf_init("/int/boot.nfll") && identity_get_stages_started() == 0) {
+    if (0 != cf_init("/int/boot.nfnet") && identity_get_stages_started() == 0) {
         main_stop();
     }
 

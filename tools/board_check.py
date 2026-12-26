@@ -20,7 +20,7 @@
     python3 -I tools/board_check.py [--stamp <file>] <deployment dir>
 
 Parses `<dir>/board.nfboard` (docs/board_metadata.md) and compares it with the
-target in `<dir>/<name>.pbb` and with the `boot.nfll` of the deployment, in
+target in `<dir>/<name>.pbb` and with the `boot.nfnet` of the deployment, in
 both directions: each line of the metadata needs its counterpart in the
 configuration, and each NFCP port, log port, SD card, USB disk and chained
 file of the configuration needs its line in the metadata. Prints nothing and
@@ -45,7 +45,7 @@ from kdl import KdlError, parse_kdl  # noqa: E402
 FORMAT = "nodeflight-board"
 VERSION = 1
 BOARD_FILE = "board.nfboard"
-BOOT_FILE = "boot.nfll"
+BOOT_FILE = "boot.nfnet"
 INT_DISK = "int"
 DISK_KINDS = ("int", "sdcard")
 
@@ -75,7 +75,7 @@ class Board:
 
 @dataclass
 class Boot:
-    """The lines of boot.nfll that board.nfboard describes."""
+    """The lines of boot.nfnet that board.nfboard describes."""
 
     nfcp: List[str] = field(default_factory=list)
     log: List[str] = field(default_factory=list)
@@ -141,7 +141,7 @@ def parse_board(path: str, text: str) -> Board:
 
 
 def parse_boot(text: str) -> Boot:
-    """Reads the lines of a boot.nfll: the `mod` lines of the boot stage and the `inc` lines after it."""
+    """Reads the lines of a boot.nfnet: the `mod` lines of the boot stage and the `inc` lines after it."""
     boot = Boot()
     in_stage = False
     after_stage = False
@@ -181,7 +181,7 @@ def _compare(what: str, in_board: List[str], in_boot: List[str]) -> List[str]:
 
 
 def compare(board: Board, target: str, boot: Boot) -> List[str]:
-    """Returns the differences between the metadata, the target of the deployment and its boot.nfll."""
+    """Returns the differences between the metadata, the target of the deployment and its boot.nfnet."""
     errors = []
     if board.target != target:
         errors.append(f"Invalid target {board.target}, expected {target}")
@@ -230,7 +230,7 @@ def check(directory: str) -> List[str]:
 
 
 def main(argv: List[str]) -> int:
-    parser = argparse.ArgumentParser(description="Checks board.nfboard of a deployment against its boot.nfll")
+    parser = argparse.ArgumentParser(description="Checks board.nfboard of a deployment against its boot.nfnet")
     parser.add_argument("directory", help="deployment directory")
     parser.add_argument("--stamp", help="file to write when the check passes")
     args = parser.parse_args(argv)

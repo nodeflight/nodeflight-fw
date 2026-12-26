@@ -239,7 +239,7 @@ static int cf_process_inc(
         return -1;
     }
 
-    /* Push config file path to queue */
+    /* Push the netlist path to the queue */
     cf_path_queue[cf_queue_tail] = strops_dup(argv[1]);
     cf_queue_tail = next_tail;
     return 0;

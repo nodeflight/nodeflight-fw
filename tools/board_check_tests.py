@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for board_check.py: the parsing of board.nfboard and boot.nfll and the
+Tests for board_check.py: the parsing of board.nfboard and boot.nfnet and the
 comparison, on temporary deployments.
 
 Run with:
@@ -45,7 +45,7 @@ disk "int" kind="int"
 disk "ext" kind="sdcard"
 usb-msc "int"
 usb-msc "ext"
-chain "/ext/nf/main.nfll"
+chain "/ext/nf/main.nfnet"
 """
 
 BOOT = """\
@@ -59,7 +59,7 @@ mod ext sdcard sdcard_spi sdcard_cs
 mod - usb_msc int
 mod - usb_msc ext
 end boot
-inc /ext/nf/main.nfll
+inc /ext/nf/main.nfnet
 """
 
 PBB = '|{ cwd, ... }|\n{\n    target = "stm32f722xe";\n    files = [];\n}\n'
@@ -127,9 +127,9 @@ class CheckTest(unittest.TestCase):
                           boot=BOOT.replace("end boot", "mod - usb_msc card\nend boot"))
 
     def test_chain_mismatch(self):
-        self.assert_error("Missing chain /ext/nf/main.nfll", board=BOARD.replace('chain "/ext/nf/main.nfll"\n', ""))
-        self.assert_error("Unknown chain /ext/nf/main.nfll", boot=BOOT.replace("inc /ext/nf/main.nfll\n", ""))
-        self.assert_error("Missing chain /ext/nf/other.nfll", boot=BOOT + "inc /ext/nf/other.nfll\n")
+        self.assert_error("Missing chain /ext/nf/main.nfnet", board=BOARD.replace('chain "/ext/nf/main.nfnet"\n', ""))
+        self.assert_error("Unknown chain /ext/nf/main.nfnet", boot=BOOT.replace("inc /ext/nf/main.nfnet\n", ""))
+        self.assert_error("Missing chain /ext/nf/other.nfnet", boot=BOOT + "inc /ext/nf/other.nfnet\n")
 
     def test_inc_in_stage_is_not_chain(self):
         boot = BOOT.replace("end boot", "inc /x\nend boot")
@@ -187,7 +187,7 @@ class ParseBoardTest(unittest.TestCase):
         self.assert_error("Duplicate target", BOARD + 'target "x"\n')
 
     def test_two_chains(self):
-        self.assert_error("Duplicate chain", BOARD + 'chain "/ext/b.nfll"\n')
+        self.assert_error("Duplicate chain", BOARD + 'chain "/ext/b.nfnet"\n')
 
 
 class MainTest(unittest.TestCase):

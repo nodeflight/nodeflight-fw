@@ -36,7 +36,7 @@ The commit is part of the image, so it also changes the build ID.
 The config digest is SHA-256 over the canonical stream of the executed configuration lines:
 
 - Each executed line contributes its words, as split by the loader, joined by one space (0x20) and followed by one newline (0x0a).
-- Lines contribute in execution order: `/int/boot.nfll` first, then each file queued by `inc`, in the order the `inc` lines executed (first in, first out). A queued file loads after the file being loaded ends.
+- Lines contribute in execution order: `/int/boot.nfnet` first, then each file queued by `inc`, in the order the `inc` lines executed (first in, first out). A queued file loads after the file being loaded ends.
 - Comments (a line whose first word starts with `#`) and lines without words are left out.
 - A rejected line is left out. Loading stops at it, so the digest covers the lines executed before it.
 - `begin` and `end` lines are ordinary lines of the stream.
@@ -55,7 +55,7 @@ Examples of lines and their part of the stream:
 | ---------------------------- | -------------------------- |
 | `per console host_stdio`     | `per console host_stdio\n` |
 | `   var  x   float   1.5   ` | `var x float 1.5\n`        |
-| `inc "/ext/a b.nfll"`        | `inc /ext/a b.nfll\n`      |
+| `inc "/ext/a b.nfnet"`       | `inc /ext/a b.nfnet\n`     |
 | `# comment`                  | (none)                     |
 
 The firmware computes the digest over what it parsed, not over a value stored in a file. A host computes the same digest from the files of a deployment:
@@ -76,7 +76,7 @@ The load status is one of:
 | -------------- | -------------------------- | ------------------------------------------------------------ |
 | running        | none                       | `identity_init()`, before the first file                           |
 | complete       | none                       | `cf_init()`, after the last file                             |
-| stop at line   | file, line, reason, stage  | `cf_error()`: a rejected line of a configuration file        |
+| stop at line   | file, line, reason, stage  | `cf_error()`: a rejected line of a netlist                   |
 | stop at link   | reason, stage              | `cf_init()` at an `end` line: the first link of the stage that does not resolve (`lk_connect()`) |
 | stop at sched  | reason, stage              | `cf_init()` at an `end` line: a schedule of the stage without a period source (`sc_start()`) |
 

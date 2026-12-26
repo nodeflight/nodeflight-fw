@@ -1,6 +1,6 @@
 # Defaults of the NUCLEO-F722ZE test bed: the `per` lines of the hardware
 # soldered onto the board or on the chip. The SD card is set up in
-# boot.nfll; sensors and servos on a breadboard are application
+# boot.nfnet; sensors and servos on a breadboard are application
 # configuration on the card. A later `per` line with the same tag
 # replaces a default.
 

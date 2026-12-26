@@ -40,7 +40,7 @@ NodeFlight is built up of a set of main components:
 | Module     | md    | A type of node, which adds functionality to an instance               |                                     |
 | Schedule   | sc    | A set of operations, added by modules, to be executed at a given rate |                                     |
 | Links      | lk    | Pointers from module inputs to module outputs, `<module>.<output>`    |                                     |
-| Config     | cf    | Loads the configuration files and reports rejected lines              |                                     |
+| Config     | cf    | Loads the netlists and reports rejected lines                         |                                     |
 
 For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and the source of its declarations in the firmware: see [Module description format](module_description_format.md). The module types, their arguments and outputs, and the units of their values are listed in [NodeFlight modules](module_descriptions.md). Each peripheral driver has one too, the source of its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). Each family of chips has a hardware description, the source of the peripheral instances, resources and memory maps of its chips: see [Hardware descriptions](hardware_descriptions.md). A board names itself and its chain loading setup in `board.nfboard`: see [Board metadata](board_metadata.md).
 

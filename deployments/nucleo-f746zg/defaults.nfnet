@@ -1,6 +1,6 @@
 # Defaults of the NUCLEO-F746ZG test bed: the `per` lines of the hardware
 # soldered onto the board or on the chip. The SD card is set up in
-# boot.nfll.
+# boot.nfnet.
 # A later `per` line with the same tag replaces a default.
 
 begin defaults 0.1

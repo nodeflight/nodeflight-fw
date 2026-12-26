@@ -1,6 +1,8 @@
 # Test bed for host tools: log on the ST-LINK VCOM and a USB port, NFCP on
 # USB, SD card.
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
+# No sensors in this file: they are on a breadboard, so their setup is
+# application configuration on the card, loaded by /ext/nf/main.nfnet.
 
 begin boot 0.1
 
@@ -24,22 +26,20 @@ mod - nfcp ser_usb @nfcp_lock
 per usb_log usb_vcp2
 mod - stdout usb_log
 
-# SD card, mounted as /ext. SPI1 on the Arduino header, AF5. This board has
-# the Ethernet modification: SB121 open, SB122 closed (0 ohm), so D11 is PB5.
+# SD card, mounted as /ext
 
-#        nucleo   stm32f746zg
-# cs   = d10      pd14
-# sck  = d13      pa5
-# mosi = d11      pb5 (pa7 with SB121 closed, SB122 open: the default)
-# miso = d12      pa6
+# cs = d02
+# sck = c10
+# mosi = c12
+# miso = c11
 
-per sdcard_cs gpio_d14 pin_d14
-per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_none dma_none
+per sdcard_cs gpio_d02 pin_d02
+per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 
 mod ext sdcard sdcard_spi sdcard_cs
 
-# Disks over USB, LUN 0 int (read-only) and LUN 1 ext. Both stay with the
-# target until NFCP FILE EXPORT
+# Disks over USB, LUN 0 int and LUN 1 ext. Both stay with the target until
+# NFCP FILE EXPORT
 
 mod - usb_msc int
 mod - usb_msc ext
@@ -47,4 +47,4 @@ mod - usb_msc ext
 end boot
 
 # Load external configuration
-inc /ext/nf/main.nfll
+inc /ext/nf/main.nfnet

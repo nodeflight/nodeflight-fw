@@ -5,7 +5,7 @@
 #   target  The target of targets.pbb that the deployment runs
 #   files   The files copied to the root of its internal disk (/int)
 #   board   Optional, true: the deployment has a board.nfboard, which the build
-#           checks against boot.nfll and the target (docs/board_metadata.md)
+#           checks against boot.nfnet and the target (docs/board_metadata.md)
 #
 # The files are listed, not read from the directory, so that ninja knows the
 # inputs of the image and <name>.pbb itself stays off the disk.

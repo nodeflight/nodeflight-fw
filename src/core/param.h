@@ -61,7 +61,7 @@ int param_define(
     char *const *argv);
 
 /**
- * Fixes the set of parameters at the end of the configuration files: builds the index in definition order and the
+ * Fixes the set of parameters at the end of the netlists: builds the index in definition order and the
  * index sorted by name
  *
  * The first call counts; a later call changes nothing. The configuration loader calls it before the load state

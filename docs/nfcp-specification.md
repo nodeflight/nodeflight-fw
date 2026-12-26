@@ -762,15 +762,15 @@ Examples: E36, E37.
 
 #### Deployment
 
-A host deploys `/ext/nf/main.nfll`:
+A host deploys `/ext/nf/main.nfnet`:
 
 1. `MKDIR /ext/nf`; `EXISTS` is fine.
 2. `OPEN` mode 1 `/ext/nf/main.tmp`.
 3. `WRITE` the chunks, at offsets 0, n, 2n, ...
 4. Optionally `READ` the file back and compare.
 5. `CLOSE`.
-6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.nfll`.
-7. Optionally `CHECKSUM` `/ext/nf/main.nfll` and compare with the local file.
+6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.nfnet`.
+7. Optionally `CHECKSUM` `/ext/nf/main.nfnet` and compare with the local file.
 
 ### 7.4 MONITOR, class 3 (later)
 
@@ -884,7 +884,7 @@ The chip ID identifies the board; the identity block identifies what it runs.
 
 Names are 1 to 64 bytes of printable ASCII (0x21 to 0x7e). Values are `value` fields, 4 bytes, encoded by the value type (section 8.1).
 
-While the configuration loads (load state 0, section 8.4), every operation gets `BUSY`: the set of parameters is final only at the end of the configuration files. In every other load state the set and the indexes of `LIST` stay the same while the device runs. A request of `GET_DIGEST` or `LIST` whose payload has another length than its operation defines, and a `SET` shorter than 5 bytes, get `INVALID`. A name that no parameter has, the empty name included, gets `NOT_FOUND`.
+While the configuration loads (load state 0, section 8.4), every operation gets `BUSY`: the set of parameters is final only at the end of the netlists. In every other load state the set and the indexes of `LIST` stay the same while the device runs. A request of `GET_DIGEST` or `LIST` whose payload has another length than its operation defines, and a `SET` shorter than 5 bytes, get `INVALID`. A name that no parameter has, the empty name included, gets `NOT_FOUND`.
 
 #### GET_DIGEST
 
@@ -1025,7 +1025,7 @@ Argument type and subtype:
 | ----- | ------------------- | ---------------------------------------------------------------------- |
 | 0     | running             | The configuration is loading; the config digest is not final          |
 | 1     | complete            | Loaded; the schedules run                                              |
-| 2     | stopped at a line   | A line of a configuration file was rejected: path, line, reason        |
+| 2     | stopped at a line   | A line of a netlist was rejected: path, line, reason                   |
 | 3     | stopped at a link   | At the end of a stage, a link of the stage does not resolve: reason    |
 | 4     | stopped at schedule | At the end of a stage, a schedule of the stage has no period source: reason |
 
@@ -1252,20 +1252,20 @@ Frame:
 12 01 07 6e d5 7e
 ```
 
-#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfll line 12
+#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfnet line 12
 
-Status `OK`, state 2, line 12, `/ext/nf/main.nfll`, 0x00, `Unknown type foo`.
+Status `OK`, state 2, line 12, `/ext/nf/main.nfnet`, 0x00, `Unknown type foo`.
 
 ```
 Packet:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f
-77 6e 20 74 79 70 65 20 66 6f 6f
-CRC: a0 a3
+2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
+6f 77 6e 20 74 79 70 65 20 66 6f 6f
+CRC: e4 0e
 Frame:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f
-77 6e 20 74 79 70 65 20 66 6f 6f a0 a3 7e
+2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
+6f 77 6e 20 74 79 70 65 20 66 6f 6f e4 0e 7e
 ```
 
 #### E16. STATE GET_SCHEDULE request, seq 8, index 0
@@ -1293,16 +1293,16 @@ Frame:
 7e
 ```
 
-#### E18. FILE OPEN request, seq 9, read /int/boot.nfll
+#### E18. FILE OPEN request, seq 9, read /int/boot.nfnet
 
 ```
 Packet:
 0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6c 6c
-CRC: 66 b1
+6e 65 74
+CRC: 57 8b
 Frame:
 0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6c 6c 66 b1 7e
+6e 65 74 57 8b 7e
 ```
 
 #### E19. FILE OPEN response: 75 bytes
@@ -1369,30 +1369,30 @@ Frame:
 0b 04 0b 00 1e 25 7e
 ```
 
-#### E24. FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.nfll, replacing it
+#### E24. FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.nfnet, replacing it
 
 ```
 Packet:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
-6e 2e 6e 66 6c 6c
-CRC: 59 ee
+6e 2e 6e 66 6e 65 74
+CRC: cf 37
 Frame:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
-6e 2e 6e 66 6c 6c 59 ee 7e
+6e 2e 6e 66 6e 65 74 cf 37 7e
 ```
 
-#### E25. FILE OPEN request, seq 13, write /int/boot.nfll
+#### E25. FILE OPEN request, seq 13, write /int/boot.nfnet
 
 ```
 Packet:
 0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6c 6c
-CRC: 48 9f
+6e 65 74
+CRC: bc 27
 Frame:
 0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6c 6c 48 9f 7e
+6e 65 74 bc 27 7e
 ```
 
 #### E26. FILE OPEN response: READ_ONLY
@@ -1479,16 +1479,16 @@ Frame:
 03 04 10 01 54 4e 7e
 ```
 
-#### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.nfll
+#### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.nfnet
 
 ```
 Packet:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
-62 6f 6f 74 2e 6e 66 6c 6c
-CRC: a3 d7
+62 6f 6f 74 2e 6e 66 6e 65 74
+CRC: b8 62
 Frame:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
-62 6f 6f 74 2e 6e 66 6c 6c a3 d7 7e
+62 6f 6f 74 2e 6e 66 6e 65 74 b8 62 7e
 ```
 
 #### E35. FILE CHECKSUM response: 75 bytes covered, the whole file

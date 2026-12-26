@@ -23,7 +23,7 @@
  * identity, scheduler and heap of the build, and send through the real transmission of nfcp.c to a serial port that
  * keeps what it is given. The handlers of CAP for resources and peripherals run on the tables of the native chip.
  * The handlers of FILE run on two disks in RAM, formatted by f_mkfs(): `ext`, writable and exportable to the USB
- * host, as the SD card of the examples, and `int`, write-protected once it holds the boot.nfll of E21, as the
+ * host, as the SD card of the examples, and `int`, write-protected once it holds the boot.nfnet of E21, as the
  * internal disk. EXPORT hands `ext` over; the test stands in for the host, and gives it back with
  * disk_access_reclaim().
  *
@@ -293,7 +293,7 @@ static int nfcp_test_e15(
     uint8_t *buf)
 {
     int len = nfcp_set_header(buf, NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_LOAD, true, true, 7);
-    static const char text[] = "/ext/nf/main.nfll\0Unknown type foo";
+    static const char text[] = "/ext/nf/main.nfnet\0Unknown type foo";
     return len + nfcp_cls_state_pkt_load_resp_pack(
                      &buf[len],
                      NFCP_MAX_PACKET_LENGTH - len,
@@ -358,8 +358,8 @@ static int nfcp_test_open_req(
                      NFCP_MAX_PACKET_LENGTH - len,
                      &(const nfcp_cls_file_pkt_open_req_t) {
                          .mode = mode,
-                         .path = "/int/boot.nfll",
-                         .path_len = 14,
+                         .path = "/int/boot.nfnet",
+                         .path_len = 15,
                      });
 }
 
@@ -449,7 +449,7 @@ static int nfcp_test_e23(
 static int nfcp_test_e24(
     uint8_t *buf)
 {
-    static const char paths[] = "/ext/nf/main.tmp\0/ext/nf/main.nfll";
+    static const char paths[] = "/ext/nf/main.tmp\0/ext/nf/main.nfnet";
     int len = nfcp_set_header(buf, NFCP_CLS_FILE, NFCP_CLS_FILE_OP_RENAME, true, false, 12);
     return len + nfcp_cls_file_pkt_rename_req_pack(
                      &buf[len],
@@ -514,8 +514,8 @@ static int nfcp_test_e34(
                      &(const nfcp_cls_file_pkt_checksum_req_t) {
                          .offset = 0,
                          .length = NFCP_CLS_FILE_CHECKSUM_MAX,
-                         .path = "/int/boot.nfll",
-                         .path_len = 14,
+                         .path = "/int/boot.nfnet",
+                         .path_len = 15,
                      });
 }
 
@@ -660,11 +660,11 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E14", "12 01 07", "12 01 07 6e d5 7e", nfcp_test_e14},
     {"E15",
      "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
-     "2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f\n"
-     "77 6e 20 74 79 70 65 20 66 6f 6f",
+     "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
+     "6f 77 6e 20 74 79 70 65 20 66 6f 6f",
      "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
-     "2f 6d 61 69 6e 2e 6e 66 6c 6c 00 55 6e 6b 6e 6f\n"
-     "77 6e 20 74 79 70 65 20 66 6f 6f a0 a3 7e",
+     "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
+     "6f 77 6e 20 74 79 70 65 20 66 6f 6f e4 0e 7e",
      nfcp_test_e15},
     {"E16", "12 03 08 00 00", "12 03 08 00 00 72 a4 7e", nfcp_test_e16},
     {"E17",
@@ -676,9 +676,9 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      nfcp_test_e17},
     {"E18",
      "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6c 6c",
+     "6e 65 74",
      "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6c 6c 66 b1 7e",
+     "6e 65 74 57 8b 7e",
      nfcp_test_e18},
     {"E19", "0b 02 09 00 00 00 00 4b", "0b 02 09 00 00 00 00 4b 07 01 7e", nfcp_test_e19},
     {"E20", "0a 03 0a 00 00 00 00 00 70", "0a 03 0a 00 00 00 00 00 70 aa 34 7e", nfcp_test_e20},
@@ -706,16 +706,16 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E24",
      "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
      "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
-     "6e 2e 6e 66 6c 6c",
+     "6e 2e 6e 66 6e 65 74",
      "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
      "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
-     "6e 2e 6e 66 6c 6c 59 ee 7e",
+     "6e 2e 6e 66 6e 65 74 cf 37 7e",
      nfcp_test_e24},
     {"E25",
      "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6c 6c",
+     "6e 65 74",
      "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6c 6c 48 9f 7e",
+     "6e 65 74 bc 27 7e",
      nfcp_test_e25},
     {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
     {"E27", "16 03 0e 01 3f c0 00 00 6b 70", "16 03 0e 01 3f c0 00 00 6b 70 9c 6d 7e", nfcp_test_e27},
@@ -727,9 +727,9 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E33", "03 04 10 01", "03 04 10 01 54 4e 7e", nfcp_test_e33},
     {"E34",
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
-     "62 6f 6f 74 2e 6e 66 6c 6c",
+     "62 6f 6f 74 2e 6e 66 6e 65 74",
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
-     "62 6f 6f 74 2e 6e 66 6c 6c a3 d7 7e",
+     "62 6f 6f 74 2e 6e 66 6e 65 74 b8 62 7e",
      nfcp_test_e34},
     {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e", nfcp_test_e35},
     {"E36", "0a 0a 12 65 78 74", "0a 0a 12 65 78 74 f9 1b 7e", nfcp_test_e36},
@@ -1017,7 +1017,7 @@ static void nfcp_test_load_stop_e15(
     void)
 {
     nfcp_test_load();
-    identity_load_stop_config("/ext/nf/main.nfll", 12, "Unknown type foo", NULL);
+    identity_load_stop_config("/ext/nf/main.nfnet", 12, "Unknown type foo", NULL);
 }
 
 /* The identity block of E2 from its offset 6, with the build ID and the commit of the test program */
@@ -1817,7 +1817,7 @@ TEST nfcp_test_file_format(
     disk_access_allow_export(&nfcp_test_dacc_ext);
     ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
     ASSERT_EQ(FR_OK, f_mkfs("/int", &parm, work, sizeof(work)));
-    ASSERT_EQ(FR_OK, f_open(&fil, "/int/boot.nfll", FA_WRITE | FA_CREATE_NEW));
+    ASSERT_EQ(FR_OK, f_open(&fil, "/int/boot.nfnet", FA_WRITE | FA_CREATE_NEW));
     ASSERT_EQ(FR_OK, f_write(&fil, nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1, &written));
     ASSERT_EQ(FR_OK, f_close(&fil));
     nfcp_test_disk_int.read_only = true;
@@ -1855,7 +1855,7 @@ TEST nfcp_test_file_deploy(
 
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/nf", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/nf", NFCP_STATUS_EXISTS));
-    CHECK_CALL(nfcp_test_file_put("/ext/nf/main.nfll", (const uint8_t *) old, sizeof(old) - 1));
+    CHECK_CALL(nfcp_test_file_put("/ext/nf/main.nfnet", (const uint8_t *) old, sizeof(old) - 1));
 
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/nf/main.tmp", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E22")->packet, nfcp_test_example("E23")->packet));
@@ -1865,15 +1865,15 @@ TEST nfcp_test_file_deploy(
     ASSERT_MEM_EQ(expected, data, (size_t) len);
     CHECK_CALL(nfcp_test_file_close());
 
-    CHECK_CALL(nfcp_test_file_rename(0, "/ext/nf/main.tmp", "/ext/nf/main.nfll", NFCP_STATUS_EXISTS));
+    CHECK_CALL(nfcp_test_file_rename(0, "/ext/nf/main.tmp", "/ext/nf/main.nfnet", NFCP_STATUS_EXISTS));
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 00"));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/nf/main.tmp", NFCP_STATUS_NOT_FOUND));
-    CHECK_CALL(nfcp_test_file_stat("/ext/nf/main.nfll", NFCP_CLS_FILE_TYPE_FILE, 0, (uint32_t) len));
+    CHECK_CALL(nfcp_test_file_stat("/ext/nf/main.nfnet", NFCP_CLS_FILE_TYPE_FILE, 0, (uint32_t) len));
     /* Repeated, without the stored reply: from is gone, and to stays */
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E24")->packet, "0b 06 0c 02"));
-    CHECK_CALL(nfcp_test_file_get("/ext/nf/main.nfll", (const uint8_t *) expected, (uint32_t) len));
+    CHECK_CALL(nfcp_test_file_get("/ext/nf/main.nfnet", (const uint8_t *) expected, (uint32_t) len));
     CHECK_CALL(nfcp_test_file_checksum(
-        "/ext/nf/main.nfll", 0, NFCP_CLS_FILE_CHECKSUM_MAX, (const uint8_t *) expected, (uint32_t) len));
+        "/ext/nf/main.nfnet", 0, NFCP_CLS_FILE_CHECKSUM_MAX, (const uint8_t *) expected, (uint32_t) len));
     PASS();
 }
 
@@ -1916,13 +1916,18 @@ TEST nfcp_test_file_list_dirs(
     CHECK_CALL(nfcp_test_file_list("/ext", 3, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
     CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
     CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
-    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfll"));
+    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfnet"));
     CHECK_CALL(nfcp_test_file_list("/ext", 1, NFCP_CLS_FILE_TYPE_FILE, 0, NFCP_TEST_BIG_LEN, "big.bin"));
     CHECK_CALL(nfcp_test_file_list("/ext/nf", 1, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
     CHECK_CALL(nfcp_test_file_list(
-        "/int", 0, NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1, "boot.nfll"));
+        "/int",
+        0,
+        NFCP_CLS_FILE_TYPE_FILE,
+        NFCP_CLS_FILE_FLAG_READ_ONLY,
+        sizeof(nfcp_test_boot_cfg) - 1,
+        "boot.nfnet"));
     /* Names compare without case within a volume */
-    CHECK_CALL(nfcp_test_file_list("/ext/NF", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfll"));
+    CHECK_CALL(nfcp_test_file_list("/ext/NF", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfnet"));
 
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/ext/big.bin", 12, NFCP_STATUS_DENIED));
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_LIST, "\0\0", 2, "/ext/none", 9, NFCP_STATUS_NOT_FOUND));
@@ -1973,14 +1978,14 @@ static const nfcp_test_path_t nfcp_test_paths[] = {
     {"empty_component", "/ext//nf", 0, NFCP_STATUS_INVALID},
     {"dot", "/ext/./nf", 0, NFCP_STATUS_INVALID},
     {"dotdot", "/ext/nf/..", 0, NFCP_STATUS_INVALID},
-    {"backslash", "/ext/nf\\main.nfll", 0, NFCP_STATUS_INVALID},
+    {"backslash", "/ext/nf\\main.nfnet", 0, NFCP_STATUS_INVALID},
     {"nul", "/ext/n\0f", 8, NFCP_STATUS_INVALID},
     {"61_bytes", "/ext/12345678901234567890123456789012345678901234567890123456", 0, NFCP_STATUS_INVALID},
     {"60_bytes", "/ext/1234567890123456789012345678901234567890123456789012345", 0, NFCP_STATUS_NOT_FOUND},
     {"dot_name", "/ext/.nf", 0, NFCP_STATUS_NOT_FOUND},
     {"volume_case", "/EXT/nf", 0, NFCP_STATUS_NOT_FOUND},
     {"unknown_volume", "/sd/nf", 0, NFCP_STATUS_NOT_FOUND},
-    {"no_dir", "/ext/none/main.nfll", 0, NFCP_STATUS_NOT_FOUND},
+    {"no_dir", "/ext/none/main.nfnet", 0, NFCP_STATUS_NOT_FOUND},
 };
 
 TEST nfcp_test_file_stat_path(
@@ -1998,9 +2003,9 @@ TEST nfcp_test_file_stat_entries(
     CHECK_CALL(nfcp_test_file_stat("/ext", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
     CHECK_CALL(nfcp_test_file_stat("/int", NFCP_CLS_FILE_TYPE_DIR, NFCP_CLS_FILE_FLAG_READ_ONLY, 0));
     CHECK_CALL(nfcp_test_file_stat("/ext/nf", NFCP_CLS_FILE_TYPE_DIR, 0, 0));
-    CHECK_CALL(nfcp_test_file_stat("/ext/NF/MAIN.NFLL", NFCP_CLS_FILE_TYPE_FILE, 0, 35));
+    CHECK_CALL(nfcp_test_file_stat("/ext/NF/MAIN.NFNET", NFCP_CLS_FILE_TYPE_FILE, 0, 35));
     CHECK_CALL(nfcp_test_file_stat(
-        "/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
+        "/int/boot.nfnet", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
     PASS();
 }
 
@@ -2026,8 +2031,8 @@ TEST nfcp_test_file_errors(
     CHECK_CALL(nfcp_test_file_open(2, "/ext/w.bin", NFCP_STATUS_INVALID));
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, write_bad_crc, 7, "", 0, NFCP_STATUS_INVALID));
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_RENAME, "", 0, "", 0, NFCP_STATUS_INVALID));
-    CHECK_CALL(nfcp_test_file_rename(2, "/ext/nf/main.nfll", "/ext/nf/x.nfll", NFCP_STATUS_INVALID));
-    CHECK_CALL(nfcp_test_file_byte_path(NFCP_CLS_FILE_OP_RENAME, 0, "/ext/nf/main.nfll", 17, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_rename(2, "/ext/nf/main.nfnet", "/ext/nf/x.nfnet", NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_test_file_byte_path(NFCP_CLS_FILE_OP_RENAME, 0, "/ext/nf/main.nfnet", 18, NFCP_STATUS_INVALID));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/", NFCP_STATUS_INVALID));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/ext/a/../b", NFCP_STATUS_INVALID));
 
@@ -2098,18 +2103,18 @@ TEST nfcp_test_file_errors(
 TEST nfcp_test_file_read_only(
     void)
 {
-    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/int/new.nfll", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/int/new.nfnet", NFCP_STATUS_READ_ONLY));
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_MKDIR, "/int/d", NFCP_STATUS_READ_ONLY));
-    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/int/boot.nfll", NFCP_STATUS_READ_ONLY));
-    CHECK_CALL(nfcp_test_file_rename(0, "/int/boot.nfll", "/int/b.nfll", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/int/boot.nfnet", NFCP_STATUS_READ_ONLY));
+    CHECK_CALL(nfcp_test_file_rename(0, "/int/boot.nfnet", "/int/b.nfnet", NFCP_STATUS_READ_ONLY));
     CHECK_CALL(
-        nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/int/none", "/int/boot.nfll", NFCP_STATUS_READ_ONLY));
+        nfcp_test_file_rename(NFCP_CLS_FILE_RENAME_REPLACE, "/int/none", "/int/boot.nfnet", NFCP_STATUS_READ_ONLY));
     /* A file of a read-only volume opens in mode read only */
-    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/int/boot.nfll", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/int/boot.nfnet", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_DENIED));
     CHECK_CALL(nfcp_test_file_close());
     CHECK_CALL(
-        nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
+        nfcp_test_file_get("/int/boot.nfnet", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
     PASS();
 }
 
@@ -2126,7 +2131,7 @@ TEST nfcp_test_file_busy(
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_REMOVE, "/ext/b.bin", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_rename(0, "/ext/b.bin", "/ext/c.bin", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_stat("/ext/b.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 0));
-    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfll"));
+    CHECK_CALL(nfcp_test_file_list("/ext/nf", 0, NFCP_CLS_FILE_TYPE_FILE, 0, 35, "main.nfnet"));
     CHECK_CALL(nfcp_test_file_checksum("/ext/big.bin", 1, 10, &nfcp_test_big[1], 10));
     CHECK_CALL(nfcp_test_file_get("/ext/big.bin", nfcp_test_big, NFCP_TEST_BIG_LEN));
     identity_load_complete();
@@ -2230,7 +2235,7 @@ TEST nfcp_test_file_export(
     CHECK_CALL(nfcp_test_file(NFCP_CLS_FILE_OP_CHECKSUM, "\0\0\0\0\0\0\0\x0a", 8, "/ext/e.bin", 10, NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_list("/", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "ext"));
     CHECK_CALL(nfcp_test_file_stat(
-        "/int/boot.nfll", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
+        "/int/boot.nfnet", NFCP_CLS_FILE_TYPE_FILE, NFCP_CLS_FILE_FLAG_READ_ONLY, sizeof(nfcp_test_boot_cfg) - 1));
 
     /* The host removes e.bin, and ejects the disk */
     memcpy(nfcp_test_disk_ext.data, image, sizeof(image));
@@ -2283,11 +2288,11 @@ TEST nfcp_test_reset_session(
 }
 
 /*
- * PARAM, on parameters of `var` lines that the loader reads from /ext/var.nfll, after the tests of FILE: /ext is
+ * PARAM, on parameters of `var` lines that the loader reads from /ext/var.nfnet, after the tests of FILE: /ext is
  * formatted, and no file is open
  */
 
-#define NFCP_TEST_VAR_PATH "/ext/var.nfll"
+#define NFCP_TEST_VAR_PATH "/ext/var.nfnet"
 
 /* The example of section 7.6 */
 #define NFCP_TEST_VAR_SPEC "var kp float 1.5\nvar count int 3 0 10\nvar armed bool false\n"
@@ -2755,7 +2760,7 @@ static enum greatest_test_res nfcp_test_blocked(
     CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_LIST, "\0\0", 2, "", 0, NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_param(NFCP_CLS_PARAM_OP_GET_DIGEST, "", 0, "", 0, NFCP_STATUS_OK));
     CHECK_CALL(
-        nfcp_test_file_get("/int/boot.nfll", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
+        nfcp_test_file_get("/int/boot.nfnet", (const uint8_t *) nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1));
     CHECK_CALL(nfcp_test_file_put("/ext/blocked.bin", (const uint8_t *) "abc", 3));
     CHECK_CALL(nfcp_test_file_get("/ext/blocked.bin", (const uint8_t *) "abc", 3));
 

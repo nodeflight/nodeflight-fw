@@ -21,7 +21,7 @@
 #include "core/link.h"
 
 /**
- * Loads a configuration file and the files it includes, and starts each configuration stage at its end line
+ * Loads a netlist and the files it includes, and starts each configuration stage at its end line
  *
  * The end of a stage connects its links (lk_connect()) and starts its schedules (sc_start()); a started stage keeps
  * running when a later line stops the load. Each executed line is added to the config digest (identity_config_line()).

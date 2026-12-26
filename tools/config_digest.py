@@ -21,7 +21,7 @@
 
 The digest is SHA-256 over the canonical stream of the executed lines, see
 docs/identity.md: the words of each line joined by one space and followed by
-a newline, in execution order. Loading starts at /int/boot.nfll; an `inc` line
+a newline, in execution order. Loading starts at /int/boot.nfnet; an `inc` line
 queues a file, which loads after the files queued before it (FIFO), once the
 current file ends. Comments and blank lines are left out.
 
@@ -46,7 +46,7 @@ import hashlib
 import os
 import sys
 
-ROOT = "/int/boot.nfll"
+ROOT = "/int/boot.nfnet"
 INT_PREFIX = "/int/"
 EXT_PREFIX = "/ext/"
 
