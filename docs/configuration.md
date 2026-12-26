@@ -201,7 +201,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 
 ## Links
 
-A module output is a link source, named `<module>.<output>`: `<module>` is the instance name of the `mod` line, and `<output>` is an output name of the module type (an `output` node of its description `<file>.nfmod`). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
+A module output is a link source, named `<module>.<output>`: `<module>` is the [instance name](#instance-names) of the `mod` line, and `<output>` is an output name of the module type (an `output` node of its description `<file>.nfmod`). A module argument of type link takes such a name. An instance named `-` has no reachable outputs.
 
 ```
 sch fast 0
@@ -211,6 +211,27 @@ mod acc int_f fast sum.out
 ```
 
 Links are resolved at the `end` of their stage, so a `mod` line may refer to an instance defined further down in the stage, or in an earlier stage. A link to an instance of a later stage is unknown. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
+
+### Instance names
+
+The `<name>` of a `mod` line is one word of the line, and the firmware does not check it. `/` separates levels by convention, such as `ctrl/roll/kp`; the firmware gives it no meaning. Keep to the characters of a `var` name, printable ASCII (0x21 to 0x7e), with these exceptions:
+
+- A `.` makes the outputs unreachable, since a link name splits at its first `.`.
+- A leading `@` makes a link name read as a parameter.
+- `-` alone gives an unnamed instance.
+
+A name has no length limit of its own; the line limit of 509 bytes applies. Host tools keep to 64 bytes, as for `var` names. The firmware compares names whole, but cuts them in text:
+
+- Task names, `md <type> <name>`, at 31 characters.
+- Load reasons, such as `Unknown <name>.<output>`, at 47 characters.
+- Log lines at 80 characters at most.
+
+The name of an `sdcard` instance is also its volume name, with further restrictions:
+
+- No `/`: NFCP `FILE` ends the volume name at the first `/`, and `EXPORT` rejects it.
+- No `:` or `\`: FatFs reads `:` as the end of a drive number, and NFCP `FILE` rejects `\` in a path.
+- Unique among the disks without regard to case, `int` included: the firmware does not check it.
+- An NFCP `FILE` path holds at most 60 bytes, `/<name>/` included.
 
 ## Parameters
 
@@ -233,7 +254,7 @@ var roll_kp float 0.42 0 2
 mod roll_p mul_f fast roll_err.out @roll_kp
 ```
 
-`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
+`@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A `var` line serves its own stage and the later ones; a stage may hold only `var` lines. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
 ## Schedule timing
 

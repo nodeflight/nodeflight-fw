@@ -17,10 +17,11 @@
  */
 
 /*
- * Checks the loader of core/config.c through cf_init(): NUL bytes in a line, the limit of the length of a line, and the
- * configuration stages: their syntax, their version, and the start of each stage at its end, with the stages before a
- * stop left running. The schedules of the tests run in their own tasks; a test triggers a schedule and waits for its
- * run. Each schedule gets a period from a sch_decim on itself, which never triggers within a test.
+ * Checks the loader of core/config.c through cf_init(): NUL bytes in a line, the limit of the length of a line, the
+ * configuration stages (their syntax, their version, and the start of each stage at its end, with the stages before a
+ * stop left running), and links to instances with long names that hold `/`. The schedules of the tests run in their own
+ * tasks; a test triggers a schedule and waits for its run. Each schedule gets a period from a sch_decim on itself,
+ * which never triggers within a test.
  */
 
 #include "core/config.h"
@@ -315,6 +316,121 @@ TEST config_test_join(
     PASS();
 }
 
+/* `/` in an instance name is part of the name: a link splits at the first `.`, within a stage */
+TEST config_test_nested_name(
+    void)
+{
+    const float *sum;
+    const float *sine;
+
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin h1 0.1\n"
+            "sch hn_a 0\n"
+            "mod - sch_decim hn_a hn_a 1000 1\n"
+            "var k float 1\n"
+            "mod gen/sum add_f hn_a @k @k\n"
+            "mod gen/sin sin_f hn_a gen/sum.out\n"
+            "end h1\n"));
+    sum = config_test_output("gen/sum.out");
+    sine = config_test_output("gen/sin.out");
+    ASSERT(sum != NULL && sine != NULL);
+    ASSERT_EQ(1, config_test_run("hn_a"));
+    ASSERT_EQ(2.0f, *sum);
+    ASSERT_IN_RANGE(0.9093f, *sine, 0.0001f);
+    PASS();
+}
+
+/* A `var` of a stage of only `var` lines and an instance of an earlier stage serve a later stage */
+TEST config_test_nested_later(
+    void)
+{
+    const float *kp;
+    const float *out;
+
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin vars 0.1\n"
+            "var gen/omega float 6.25 -1000 1000\n"
+            "end vars\n"
+            "begin h2 0.1\n"
+            "sch hl_a 0\n"
+            "mod - sch_decim hl_a hl_a 1000 1\n"
+            "mod ctrl/roll/kp add_f hl_a @gen/omega @gen/omega\n"
+            "end h2\n"
+            "begin h3 0.1\n"
+            "mod ctrl/out add_f hl_a ctrl/roll/kp.out ctrl/roll/kp.out\n"
+            "end h3\n"));
+    ASSERT_EQ(3, identity_get_stages_started());
+    kp = config_test_output("ctrl/roll/kp.out");
+    out = config_test_output("ctrl/out.out");
+    ASSERT(kp != NULL && out != NULL);
+    ASSERT_EQ(1, config_test_run("hl_a"));
+    ASSERT_EQ(12.5f, *kp);
+    ASSERT_EQ(25.0f, *out);
+    PASS();
+}
+
+/* 62 bytes of 31 levels; one more byte makes a 64-byte name */
+#define CONFIG_TEST_LEVELS "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/0/1/2/3/4/"
+#define CONFIG_TEST_LONG_1 CONFIG_TEST_LEVELS "n1"
+#define CONFIG_TEST_LONG_2 CONFIG_TEST_LEVELS "n2"
+
+_Static_assert(
+    sizeof(CONFIG_TEST_LONG_1) == 64 + 1,
+    "Invalid length of long name");
+
+/* Instance names are kept and compared whole, past the 31 characters of a task name */
+TEST config_test_long_name(
+    void)
+{
+    const float *x;
+    const float *y;
+    const float *diff;
+
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin h4 0.1\n"
+            "sch ln_a 0\n"
+            "mod - sch_decim ln_a ln_a 1000 1\n"
+            "var one float 1\n"
+            "var two float 2\n"
+            "mod " CONFIG_TEST_LONG_1 " add_f ln_a @one @one\n"
+            "mod " CONFIG_TEST_LONG_2 " add_f ln_a @two @two\n"
+            "mod diff sub_f ln_a " CONFIG_TEST_LONG_2 ".out " CONFIG_TEST_LONG_1 ".out\n"
+            "end h4\n"));
+    x = config_test_output(CONFIG_TEST_LONG_1 ".out");
+    y = config_test_output(CONFIG_TEST_LONG_2 ".out");
+    diff = config_test_output("diff.out");
+    ASSERT(x != NULL && y != NULL && diff != NULL);
+    ASSERT_EQ(1, config_test_run("ln_a"));
+    ASSERT_EQ(2.0f, *x);
+    ASSERT_EQ(4.0f, *y);
+    ASSERT_EQ(2.0f, *diff);
+    PASS();
+}
+
+TEST config_test_nested_unknown(
+    void)
+{
+    ASSERT_EQ(
+        -1,
+        config_test_load(
+            "begin h5 0.1\n"
+            "sch hu_a 0\n"
+            "mod - sch_decim hu_a hu_a 1000 1\n"
+            "var k float 1\n"
+            "mod gen/sum add_f hu_a @k @k\n"
+            "mod gen/sin sin_f hu_a gen/nosuch.out\n"
+            "end h5\n"));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
+    ASSERT_STR_EQ("Unknown gen/nosuch.out", identity_get_load_reason());
+    PASS();
+}
+
 typedef struct {
     const char *name;
     /* Lines of stage 2 after its first, which joins fs_a with y */
@@ -471,6 +587,10 @@ SUITE(config_suite)
     RUN_TEST(config_test_name_31);
     RUN_TEST(config_test_link_later);
     RUN_TEST(config_test_join);
+    RUN_TEST(config_test_nested_name);
+    RUN_TEST(config_test_nested_later);
+    RUN_TEST(config_test_long_name);
+    RUN_TEST(config_test_nested_unknown);
     for (i = 0; i < (int) (sizeof(config_test_fails) / sizeof(config_test_fails[0])); i++) {
         greatest_set_test_suffix(config_test_fails[i].name);
         RUN_TEST1(config_test_fail, &config_test_fails[i]);
