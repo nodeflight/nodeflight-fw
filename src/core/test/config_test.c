@@ -19,9 +19,9 @@
 /*
  * Checks the loader of core/config.c through cf_init(): NUL bytes in a line, the limit of the length of a line, the
  * configuration stages (their syntax, their version, and the start of each stage at its end, with the stages before a
- * stop left running), and links to instances with long names that hold `/`. The schedules of the tests run in their own
- * tasks; a test triggers a schedule and waits for its run. Each schedule gets a period from a sch_decim on itself,
- * which never triggers within a test.
+ * stop left running), links to instances with long names that hold `/`, and the length of a log line. The schedules of
+ * the tests run in their own tasks; a test triggers a schedule and waits for its run. Each schedule gets a period from
+ * a sch_decim on itself, which never triggers within a test.
  */
 
 #include "core/config.h"
@@ -569,12 +569,36 @@ TEST config_test_degraded_log(
     PASS();
 }
 
+/* log_println() keeps LOG_MAX_LEN characters of a line */
+TEST config_test_log_line_length(
+    void)
+{
+    char full[LOG_MAX_LEN + 1];
+    char over[LOG_MAX_LEN + 2];
+
+    memset(full, 'a', LOG_MAX_LEN - 1);
+    full[LOG_MAX_LEN - 1] = 'b';
+    full[LOG_MAX_LEN] = '\0';
+    memcpy(over, full, LOG_MAX_LEN);
+    over[LOG_MAX_LEN] = 'c';
+    over[LOG_MAX_LEN + 1] = '\0';
+    config_test_log_count = 0;
+    log_println("%s", full);
+    log_println("%s", over);
+    rtos_delay(CONFIG_TEST_WAIT_TICKS);
+    ASSERT_EQ(2, config_test_log_count);
+    ASSERT_STR_EQ(full, config_test_log[0]);
+    ASSERT_STR_EQ(full, config_test_log[1]);
+    PASS();
+}
+
 SUITE(config_suite)
 {
     int i;
 
     RUN_TEST(config_test_nul_dropped);
     RUN_TEST(config_test_line_limit);
+    RUN_TEST(config_test_log_line_length);
     RUN_TEST(config_test_stage_starts);
     RUN_TEST(config_test_no_end);
     RUN_TEST(config_test_end_name);

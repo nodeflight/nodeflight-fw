@@ -71,7 +71,7 @@ static bool log_vsend(
     log_line_t log_line;
 
     log_begin_line(&log_line);
-    tfp_vsnprintf(log_line.buffer, LOG_MAX_LEN, fmt, ap);
+    tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
     return rtos_queue_send(log_queue, &log_line, timeout);
 }
 
