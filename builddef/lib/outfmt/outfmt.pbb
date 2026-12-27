@@ -1,4 +1,4 @@
-|{ pb, ... }|
+|{ pb, ... } { to_uf2 }|
 # The language `outfmt`: the output of a build in other formats.
 #
 #   outfmt.bin          The image of each file of `common.out` as the bytes of
@@ -9,7 +9,14 @@
 #                       initialised in RAM at its end.
 #   outfmt.hex          The same in Intel HEX, with the addresses, as the file
 #                       `<file>.hex` beside it.
-#   outfmt.cmd_objcopy  The objcopy that makes them, set by the target.
+#   outfmt.uf2          Each of `outfmt.hex` as a UF2 file, `<file>.uf2` beside
+#                       it. Empty without `outfmt.uf2_family`.
+#   outfmt.cmd_objcopy  The objcopy that makes the first two, set by the target.
+#   outfmt.uf2_family   The family ID of the UF2 files of the target, a string
+#                       with a 32-bit number such as "0x12345678". Optional: a
+#                       target without it has no UF2 files.
+#
+# `to_uf2` is ../uf2/uf2.pbb, which makes the UF2 files.
 #
 # Nothing is built unless it is asked for: it is read from the combined
 # modules, `(lib.combine mods).outfmt.bin`, and it only makes sense for a
@@ -40,6 +47,8 @@ in
         cmd_objcopy = |a b| b;
         bin = |a b| a ++ b;
         hex = |a b| a ++ b;
+        uf2 = |a b| a ++ b;
+        uf2_family = |a b| b;
     };
 
     base = |self| {
@@ -55,6 +64,8 @@ in
                 to_hex = tmpl_objcopy "ihex" ".hex" "HEX" self;
             in
             [ |elf| to_hex elf for (self.common.out) ];
+            uf2 = to_uf2 self self.outfmt.hex;
+            # uf2_family = ...
         };
     };
 }

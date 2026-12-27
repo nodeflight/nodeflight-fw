@@ -34,7 +34,7 @@ After configuring once with `./configure.sh`, compile with `ninja`. To compile a
 ninja stm32f722xe
 ```
 
-The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
+The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. A target that sets a UF2 family ID (`outfmt.uf2_family` in `builddef/targets.pbb`) also gets `nodeflight.uf2`, the program as a [UF2](https://github.com/microsoft/uf2) file. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
 `out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.nfmod` file per module C file, and `units.nfunits`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module description format](module_description_format.md).
 
@@ -50,9 +50,10 @@ A deployment is a directory `deployments/<name>/` with the configuration of one 
 The default build writes to `out/<name>/`:
 - `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on an STM32 chip the region `FLASH_L1CONF`, the last flash sector of the chip, generated from its hardware description into `hwdesc/memory.ld`.
 - `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
+- `flash.uf2`, for a target with a UF2 family ID: the content of `flash.hex` as a UF2 file.
 - `catalog/`: the description files of the deployment and its target, for host tooling: see [Deployment catalog](catalog.md).
 
-The language `l1conf` (`builddef/lib/l1conf/`) makes both. Editing a listed file or a module description rebuilds them.
+The language `l1conf` (`builddef/lib/l1conf/`) makes the image and the flash files. Editing a listed file or a module description rebuilds them.
 
 ### Packet definitions
 

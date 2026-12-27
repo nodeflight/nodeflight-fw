@@ -1,0 +1,27 @@
+|{ cwd, pb, ... }|
+# UF2 files of Intel HEX files, made by uf2.py, for the languages that build
+# HEX files.
+#
+# Returns `to_uf2 self hexes`: for each HEX file of the list, the build of the
+# file `<file>.uf2` beside it (`.hex` of the name replaced), with the family ID
+# `outfmt.uf2_family`. An empty list for a target that does not set one.
+let
+    script = "${cwd}/uf2.py";
+
+    rule_uf2 = pb.rule (|{ input, output, family, ... }| {
+        command = ["python3", script, "--family", family, input, output];
+        description = "UF2 ${output}";
+    });
+in
+|self hexes| switch (self.outfmt ? "uf2_family") {
+    false => [];
+    true => [
+        |hex| rule_uf2 {
+            input = hex;
+            output = hex - ".hex" + ".uf2";
+            family = self.outfmt.uf2_family;
+            deps = [script,];
+        }
+        for hexes
+    ];
+}

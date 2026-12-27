@@ -43,6 +43,11 @@ in
         ];
     },
     pytest {
+        tests = ["${bl}/uf2/uf2_tests.py"];
+        pythonpath = "${bl}/uf2";
+        deps = ["${bl}/uf2/uf2.py"];
+    },
+    pytest {
         tests = ["${bl}/catalog/catalog_tests.py"];
         pythonpath = "${bl}/catalog";
         deps = ["${bl}/catalog/catalog.py", "${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];

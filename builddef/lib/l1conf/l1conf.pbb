@@ -1,4 +1,4 @@
-|{ cwd, pb, ... }|
+|{ cwd, pb, ... } { to_uf2 }|
 # The language `l1conf`: the image of the internal disk (/int) of a
 # deployment, and the file that flashes it with the program. Both are made by
 # l1conf.sh, which reads the address and size of the disk from the ELF file,
@@ -13,6 +13,8 @@
 #   l1conf.hex          `flash.hex` in outdir: the program, and its image at
 #                       the start of the region, in one Intel HEX file, for
 #                       one write to the flash.
+#   l1conf.uf2          `flash.uf2` in outdir: the same as a UF2 file, for a
+#                       target that sets `outfmt.uf2_family`, else empty.
 #   l1conf.cmd_readelf  The readelf that reads the region, set by the target.
 #
 # The image also gets the directory `modules` with the module descriptions
@@ -21,8 +23,8 @@
 # declares the files in it, and the image depends on those files and names
 # the directory to l1conf.sh, which copies it recursively.
 #
-# The hex file uses `outfmt.cmd_objcopy`. Nothing is built unless it is asked
-# for, as with outfmt.
+# The hex file uses `outfmt.cmd_objcopy`, and `to_uf2` is ../uf2/uf2.pbb, which
+# makes the UF2 file. Nothing is built unless it is asked for, as with outfmt.
 let
     script = "${cwd}/l1conf.sh";
 
@@ -68,6 +70,7 @@ in
         outdir = |a b| b;
         img = |a b| a ++ b;
         hex = |a b| a ++ b;
+        uf2 = |a b| a ++ b;
     };
 
     base = |self| {
@@ -84,6 +87,7 @@ in
                 to_hex = tmpl_hex self;
             in
             [ |elf| to_hex elf for (self.common.out) ];
+            uf2 = to_uf2 self self.l1conf.hex;
         };
     };
 

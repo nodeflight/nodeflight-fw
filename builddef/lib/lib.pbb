@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { repo, commit }|
 # lead-lib, with the languages that nodeflight-fw is built with beside those
 # of its own: the packets of structpack (sp), the images of a program
-# (outfmt, .bin and .hex), the internal disk of a deployment (l1conf), the
+# (outfmt, .bin, .hex and .uf2), the internal disk of a deployment (l1conf), the
 # module and peripheral type descriptions and the declarations generated
 # from them (moddesc, with the KDL parser kdl.py and the quantities of
 # src/module/units.nfunits), the hardware description of a family and the tables
@@ -18,11 +18,14 @@
 # `lang.moddesc`, `lang.hwdesc`, `lang.commit` and `lang.catalog` added, and
 # `pytest { tests; pythonpath; ... }`, a module of tests in Python for a test
 # report, see pytest/pytest.pbb.
+let
+    to_uf2 = include "${cwd}/uf2/uf2.pbb";
+in
 (include "${repo}/vendor/lead-lib/lead-lib.pbb" {
     languages = {
         sp = include "${cwd}/structpack/structpack.pbb";
-        outfmt = include "${cwd}/outfmt/outfmt.pbb";
-        l1conf = include "${cwd}/l1conf/l1conf.pbb";
+        outfmt = include "${cwd}/outfmt/outfmt.pbb" { to_uf2; };
+        l1conf = include "${cwd}/l1conf/l1conf.pbb" { to_uf2; };
         moddesc = include "${cwd}/moddesc/moddesc.pbb" {
             kdl = "${cwd}/kdl.py";
             units = "${repo}/src/module/units.nfunits";

@@ -51,8 +51,9 @@
         ];
 
         # The firmware of a target: the ELF file `nodeflight.elf` and its images
-        # `nodeflight.bin` and `nodeflight.hex` beside it, and the validated
-        # module descriptions in `modules/`. For the native target, the program
+        # `nodeflight.bin` and `nodeflight.hex` beside it, `nodeflight.uf2` for a
+        # target that sets `outfmt.uf2_family`, and the validated module
+        # descriptions in `modules/`. For the native target, the program
         # `nodeflight` and the descriptions: it runs on the build machine.
         firmware = |target|
         let
@@ -60,13 +61,14 @@
         in
         switch (target == "native") {
             true => app.common.out ++ app.moddesc.out;
-            false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.moddesc.out;
+            false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.outfmt.uf2 ++ app.moddesc.out;
         };
 
         # The outputs of a deployment, in out/<name>/: `l1conf.img`, the image of
         # its internal disk with the module descriptions of the target in
-        # `modules/`; for an STM32 target `flash.hex`, the program and the image
-        # to flash in one write; and `catalog/`, the description files for host
+        # `modules/`; for an Arm target `flash.hex`, the program and the image
+        # to flash in one write, and the same as `flash.uf2` if the target sets
+        # `outfmt.uf2_family`; and `catalog/`, the description files for host
         # tooling (docs/catalog.md). The firmware is combined again
         # with the files of the deployment; its builds are the same as those of
         # `firmware`, which pb writes once.
@@ -105,7 +107,7 @@
         in
         checks ++ app.catalog.out ++ switch (target == "native") {
             true => app.l1conf.img;
-            false => app.l1conf.img ++ app.l1conf.hex;
+            false => app.l1conf.img ++ app.l1conf.hex ++ app.l1conf.uf2;
         };
 
         # The targets that are built: every target of targets.pbb but test,
