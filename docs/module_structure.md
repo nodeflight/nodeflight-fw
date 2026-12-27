@@ -307,8 +307,8 @@ the slot count, and a resource that is no option of its slot
 (`pp_get_rs_by_tag(peripheral, slot, tag)`, which compares the name of
 each option of the slot with the tag). `if_rs_allocate()` repeats the
 lookup when the interface is created, keeps the option of each slot in
-`if_rs_t`, and calls `rs_allocate()` for each resource. The same pin in two `per` lines is legal until both interfaces are
-created.
+`if_rs_t`, and calls `rs_allocate()` for each resource. The same pin or instance in two
+`per` lines is legal until both interfaces are created.
 
 ## 4. Interfaces
 
@@ -335,20 +335,23 @@ words with `cf_get_pp_config(tag)`, rejects an unknown tag, and calls
 `if_create(argc, argv, type)` with the argument's subtype as `type`:
 
 1. `pp_get_by_tag(argv[0])` finds the instance declaration.
-2. The peripheral type is checked against `type` when not `PP_NONE`.
+2. The peripheral type is checked against `type` when not `PP_NONE`, and the
+   instance against the interfaces created before.
 3. `rtos_malloc(decl->storage_size)` allocates the interface struct.
 4. `if_rs_allocate()` resolves and claims the resources, stores them in
    `iface->rscs`.
 5. `decl->init(iface)` fills in the function pointers.
 
-Each use of a tag creates a new interface. Two modules that name the same
-tag make two interfaces, and the second fails when the resources are used up.
+A peripheral instance has one interface. A second module that names the same
+tag, or another tag of the same instance, fails with `Peripheral busy`. This
+holds for every type: a pin has a `gpio` instance of its own.
 
 ```c
 /* src/core/interface.h */
 struct if_header_s {
     const pp_inst_decl_t *peripheral;
-    if_rs_t *rscs; /* resources in use */
+    if_rs_t *rscs;           /* resources in use */
+    const if_header_t *next; /* the interface created before this one */
 };
 ```
 
@@ -364,12 +367,11 @@ specific type with `IF_PWM()`, `IF_SPI()`, `IF_GPIO()`, `IF_SERIAL()`.
 | `PP_SPI`     | `if_spi_t`    | `configure`, `transfer`                        |
 
 `if_create()` returns NULL on failure after reporting the reason with
-`cf_error()`: an unknown peripheral, a type mismatch, a resource that does
-not fit its slot, a resource in use, or a failing `init`. A resource count
+`cf_error()`: an unknown peripheral, a type mismatch, an instance in use, a
+resource that does not fit its slot, a resource in use, or a failing `init`. A resource count
 other than the slot count returns NULL without a report; `cf_process_per()`
 rejects such a line before.
-Resources claimed before the failure are not released (`TODO` in
-`if_rs_allocate()`).
+The resources claimed before the failure are released; the memory is not.
 
 ## 5. Modules
 
@@ -815,7 +817,5 @@ frequency from the source.
 
 ## 9. Open points in the code
 
-- `src/core/interface.c`: `if_rs_allocate()` does not release the resources it
-  claimed before a failure (`TODO`).
 - `src/module/scheduler/sch_decim.c`: `TODO` to determine the output
   frequency from the source.

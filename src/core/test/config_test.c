@@ -609,6 +609,23 @@ TEST config_test_log_line_length(
     PASS();
 }
 
+/* Two tags of one instance: only the second module is refused. Runs last: the log goes to stdout after */
+TEST config_test_peripheral_busy(
+    void)
+{
+    ASSERT_EQ(
+        -1,
+        config_test_load(
+            "begin pb 0.1\n"
+            "per one host_stdio\n"
+            "per two host_stdio\n"
+            "mod - stdout one\n"
+            "mod - stdout two\n"
+            "end pb\n"));
+    CHECK_CALL(config_test_stop_at(5, "Peripheral busy host_stdio"));
+    PASS();
+}
+
 SUITE(config_suite)
 {
     int i;
@@ -637,6 +654,7 @@ SUITE(config_suite)
         RUN_TEST1(config_test_fail, &config_test_fails[i]);
     }
     RUN_TEST(config_test_degraded_log);
+    RUN_TEST(config_test_peripheral_busy);
 }
 
 GREATEST_MAIN_DEFS();

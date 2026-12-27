@@ -47,7 +47,7 @@ TEST interface_test_release_on_busy(
 {
     char *busy[] = {"host_pins", "pin_a00", "pin_a00"};
     char *ok[] = {"host_pins", "pin_a00", "pin_a01"};
-    char *again[] = {"host_pins", "pin_a01", "pin_none"};
+    char *again[] = {"host_pins2", "pin_a01", "pin_none"};
     if_header_t *iface;
     uint8_t unit;
     uint16_t member;
@@ -78,10 +78,10 @@ TEST interface_test_release_on_busy(
 TEST interface_test_bad_resource(
     void)
 {
-    /* pin_a02 is a pin of the chip but no option of host_pins; pin_a0 and pin_b00 are no pins of the chip */
-    char *other[] = {"host_pins", "pin_a02", "pin_none"};
-    char *short_name[] = {"host_pins", "pin_none", "pin_a0"};
-    char *no_port[] = {"host_pins", "pin_b00", "pin_none"};
+    /* pin_a02 is a pin of the chip but no option of host_pins2; pin_a0 and pin_b00 are no pins of the chip */
+    char *other[] = {"host_pins2", "pin_a02", "pin_none"};
+    char *short_name[] = {"host_pins2", "pin_none", "pin_a0"};
+    char *no_port[] = {"host_pins2", "pin_b00", "pin_none"};
 
     ASSERT_EQ(NULL, if_create(3, other, PP_NONE));
     ASSERT_EQ(NULL, if_create(3, short_name, PP_NONE));
@@ -107,16 +107,30 @@ TEST interface_test_names(
     PASS();
 }
 
+/* After interface_test_release_on_busy(), which created host_pins; its failed attempts before had not taken it */
+TEST interface_test_peripheral_busy(
+    void)
+{
+    char *same[] = {"host_pins", "pin_none", "pin_none"};
+
+    /* No resource is claimed twice, so only the instance is the reason */
+    ASSERT_EQ(NULL, if_create(3, same, PP_NONE));
+    /* The refusal leaves the claims of the interface alone */
+    ASSERT_EQ(1, interface_test_claimed(0));
+    ASSERT_EQ(1, interface_test_claimed(1));
+    PASS();
+}
+
+/* Creates host_pins2, so it comes last */
 TEST interface_test_pin_none(
     void)
 {
-    char *none[] = {"host_pins", "pin_none", "pin_none"};
+    char *none[] = {"host_pins2", "pin_none", "pin_none"};
     if_header_t *iface;
     uint8_t unit;
     uint16_t member;
 
     /* pin_none takes any number of slots, and has no place */
-    ASSERT(if_create(3, none, PP_NONE) != NULL);
     iface = if_create(3, none, PP_NONE);
     ASSERT(iface != NULL);
     ASSERT(if_rs_is_none(&iface->rscs[0]));
@@ -127,6 +141,7 @@ TEST interface_test_pin_none(
 SUITE(interface_suite)
 {
     RUN_TEST(interface_test_release_on_busy);
+    RUN_TEST(interface_test_peripheral_busy);
     RUN_TEST(interface_test_bad_resource);
     RUN_TEST(interface_test_names);
     RUN_TEST(interface_test_pin_none);

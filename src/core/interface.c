@@ -21,6 +21,22 @@
 #include "lib/strops.h"
 #include "integration/rtos.h"
 
+/* The interfaces created so far, the last one first */
+static const if_header_t *if_created;
+
+static bool if_is_created(
+    const pp_inst_decl_t *peripheral)
+{
+    const if_header_t *iface;
+
+    for (iface = if_created; iface != NULL; iface = iface->next) {
+        if (iface->peripheral == peripheral) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The heap never frees, so only the claims are given back */
 static void if_rs_release(
     const if_rs_t *rscs,
@@ -101,6 +117,10 @@ if_header_t *if_create(
         cf_error("Bad type %s", argv[0]);
         return NULL;
     }
+    if (if_is_created(decl)) {
+        cf_error("Peripheral busy %s", argv[0]);
+        return NULL;
+    }
 
     if_header_t *iface = rtos_malloc(decl->decl->storage_size);
     iface->peripheral = decl;
@@ -113,6 +133,8 @@ if_header_t *if_create(
         cf_error("Cannot init %s", argv[0]);
         return NULL;
     }
+    iface->next = if_created;
+    if_created = iface;
 
     return iface;
 }

@@ -20,11 +20,19 @@ family native memory=host {
         pin_b pin_a00
         pin_b pin_a01
     }
+    host_pins host_pins2 {
+        pin_a pin_none
+        pin_a pin_a00
+        pin_a pin_a01
+        pin_b pin_none
+        pin_b pin_a00
+        pin_b pin_a01
+    }
 }
 
 chip native family=native {
     with pin a
     with host_stdio host_stdio
     with host_socket host_socket
-    with host_pins host_pins
+    with host_pins host_pins host_pins2
 }

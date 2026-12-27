@@ -1712,7 +1712,7 @@ TEST nfcp_test_chip_id_stm32(
 
 /*
  * GET_RESOURCE and GET_PERIPHERAL on the tables of the native chip: the resources pin_a00 .. pin_a15 and pin_none,
- * numbered by name, and the peripherals host_pins and host_stdio
+ * numbered by name, and the peripherals host_pins, host_pins2, host_socket and host_stdio
  */
 TEST nfcp_test_get_resource(
     void)
@@ -1747,10 +1747,10 @@ TEST nfcp_test_get_peripheral(
     CHECK_CALL(nfcp_test_handle_hex("06 02 45 00 00 01 00 06", "07 02 45 00 00 01 00 06"));
     /* host_stdio: type serial, no slots and no options */
     CHECK_CALL(nfcp_test_handle_hex(
-        "06 02 46 00 02 00 00 00", "07 02 46 00 02 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
-    CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 02 01 00 00", "07 02 47 00 02 01 00 00"));
+        "06 02 46 00 03 00 00 00", "07 02 46 00 03 00 00 00 02 00 00 00 00 68 6f 73 74 5f 73 74 64 69 6f"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 47 00 03 01 00 00", "07 02 47 00 03 01 00 00"));
     /* Beyond the last peripheral */
-    CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 03 00 00 00", "07 02 48 00 03 00 00 00"));
+    CHECK_CALL(nfcp_test_handle_hex("06 02 48 00 04 00 00 00", "07 02 48 00 04 00 00 00"));
     PASS();
 }
 

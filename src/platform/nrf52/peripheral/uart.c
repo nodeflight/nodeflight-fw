@@ -108,11 +108,6 @@ int uart_init(
     if_uart->header.tx_wait_done = uart_tx_wait_done;
     if_uart->header.rx_read = uart_rx_read;
 
-    if (uart_ifs[id] != NULL) {
-        /* Already created - error */
-        return -1;
-    }
-
     uart_ifs[id] = if_uart;
     return 0;
 }

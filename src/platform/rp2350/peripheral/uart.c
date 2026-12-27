@@ -91,11 +91,6 @@ int uart_init(
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
 
-    if (uart_ifs[if_uart->def.id] != NULL) {
-        /* Already created - error */
-        return -1;
-    }
-
     uart_ifs[if_uart->def.id] = if_uart;
     return 0;
 }

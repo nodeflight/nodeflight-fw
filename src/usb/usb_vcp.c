@@ -33,7 +33,6 @@
 #include "usb/usb_vcp.h"
 #include "usb/usb_device.h"
 
-#include "core/config.h"
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
@@ -91,9 +90,6 @@ static void usb_vcp_poll(const usb_function_t *function);
  */
 static usb_vcp_if_t *usb_vcp_by_cdc[CFG_TUD_CDC];
 
-/* Bit n: instance n has been created */
-static uint8_t usb_vcp_created;
-
 /* Strings of the interfaces, by instance */
 static const char *const usb_vcp_names[USB_VCP_NUM_INSTANCES] = {"NodeFlight port 1", "NodeFlight port 2"};
 
@@ -104,10 +100,6 @@ int usb_vcp_init(
     const usb_vcp_def_t *def = iface->peripheral->storage;
     uint8_t cdc = 0;
 
-    if (usb_vcp_created & (1u << def->id)) {
-        cf_error("Dup %s", iface->peripheral->tag);
-        return -1;
-    }
     while (usb_vcp_by_cdc[cdc] != NULL) {
         cdc++;
     }
@@ -134,7 +126,6 @@ int usb_vcp_init(
         return -1;
     }
     usb_vcp_by_cdc[cdc] = vcp;
-    usb_vcp_created |= 1u << def->id;
     return 0;
 }
 

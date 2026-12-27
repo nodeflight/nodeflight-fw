@@ -41,11 +41,14 @@ struct if_rs_s {
  */
 struct if_header_s {
     const pp_inst_decl_t *peripheral;
-    if_rs_t *rscs; /* resources in use */
+    if_rs_t *rscs;           /* resources in use */
+    const if_header_t *next; /* the interface created before this one */
 };
 
 /**
  * Creates the interface of a peripheral instance and claims its resources
+ *
+ * An instance has one interface at most: two would set up the same hardware twice.
  *
  * @param argv the peripheral instance, then one resource per slot
  * @param type expected peripheral type, or PP_NONE for any
