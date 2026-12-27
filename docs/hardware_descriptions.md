@@ -103,7 +103,8 @@ chip stm32f722xe family=stm32f7xx {
 
 The family node holds every instance of every chip of the family. A chip
 lists what it has with `with` nodes; a unit (port, DMA controller) or
-instance that the chip does not list is not in its tables. The `flash` and `ram` nodes give
+instance that the chip does not list is not in its tables, and a chip can
+have only the first members of a unit (see [Chips](#chips)). The `flash` and `ram` nodes give
 the memory of the chip.
 
 ## Nodes
@@ -140,8 +141,8 @@ Children of `chip`:
 
 | Node                    | Arguments                    | Properties                  |
 | ----------------------- | ---------------------------- | --------------------------- |
-| `with pin`              | units                        | none                        |
-| `with dma`              | units                        | none                        |
+| `with pin`              | units                        | `members`                   |
+| `with dma`              | units                        | `members`                   |
 | `with <type>`, pin group | units of `pin`              | none                        |
 | `with <type>`           | tags                         | `<tag>=<variant>`           |
 | `flash`                 | none                         | `origin`, `size`, `sectors`, `l1conf` |
@@ -182,7 +183,7 @@ Children of `chip`:
   is `port * 16 + pin` (`pin_a00` 0, `pin_b03` 19), a DMA stream
   `(controller - 1) * 8 + stream` (`dma_2_4` 12); `pin_1_00` of the
   nRF52840 above is 32. The number of a resource stays the same on every
-  chip of the family, whatever units the chip leaves out. `pin_none` and
+  chip of the family, whatever units or members the chip leaves out. `pin_none` and
   `dma_none` are `RS_NUM_NONE`, 0xffff; the numbers of the others are
   below it, so the members of a kind add up to at most 65534.
 - The drivers do not decode the number. `rs_get_place()` gives a driver the
@@ -219,7 +220,7 @@ Children of `chip`:
 - An option repeated with another attribute is an error, as the firmware
   takes the first. A repeat with the same attribute is accepted and kept.
 - A pin group, `<type>` without a tag or properties, declares one instance
-  per pin of the units of `pin` that a chip selects with `with <type>`:
+  per pin that a chip has of the units of `pin` it selects with `with <type>`:
   `gpio_a00` on `pin_a00`, attribute 0, no storage. The tag is the name of
   the pin with the type for its prefix (`gpio_0_31` on `pin_0_31`). The
   type has exactly one argument, of kind `pin`. A type has either one pin
@@ -264,17 +265,72 @@ chip stm32f722xe family=stm32f7xx {
   the file. Chip names are unique in the file.
 - `with pin` lists the ports of the chip, `with dma` its DMA controllers,
   by the unit names of the kind. `pin_none` and `dma_none` come with the
-  kind.
+  kind. The property `members` limits the units of the node, see
+  [Limited units](#limited-units).
 - `with <type>` lists the instances of the chip by tag, and picks the
   variant of an instance with variants as a property. For a type with a pin
   group, it lists the units of `pin` whose pins get an instance; each is a
   unit of the chip.
 - A type can have several `with` nodes, to keep lines short. An entry
   given twice is an error.
-- Every option of every instance of the chip names a resource of the chip:
-  an instance with an option on a unit that the chip lacks is
-  an error. Select another variant, or declare one.
+- Every option of every instance of the chip names a resource on a unit of
+  the chip: an instance with an option on a unit that the chip lacks is
+  an error. Select another variant, or declare one. An option on a member
+  beyond `members` of its unit is left out.
 - `flash` and `ram` give the memory of the chip, see [Memory](#memory).
+
+### Limited units
+
+A chip that has only the first members of a unit gives their number with
+`members` of `with pin` or `with dma`:
+
+```kdl
+family fam memory=host {
+    pin name="pin_{unit}{member:02}" {
+        units "a" "b" members=16
+    }
+    gpio
+    uart uart1 USART1 0 {
+        pin_tx pin_a02 af=7
+        pin_tx pin_a09 af=7
+        pin_rx pin_none
+        pin_rx pin_a10 af=7
+    }
+}
+
+chip small family=fam {
+    with pin a members=8        // pin_a00 .. pin_a07
+    with pin b                  // pin_b00 .. pin_b15
+    with gpio a b               // gpio_a00 .. gpio_a07, gpio_b00 .. gpio_b15
+    with uart uart1             // pin_tx: pin_a02; pin_rx: pin_none
+}
+```
+
+- `members=<n>` gives the chip members 0 to n - 1 of each unit that the node
+  names. Without it, the chip has all members of the units. `with` nodes of
+  the same kind can give different limits to different units.
+- n is an integer from 1 to `members` of the unit in the family, the
+  smallest of them for a node with several units. A node with `members`
+  names at least one unit.
+- The numbers of the resources and the bits of the claims are those of the
+  family: `pin_b00` is 16 on `small`. `members` in the
+  [unit table](#resource-table) of the chip is n.
+- A pin group has an instance per pin of the chip. `with <type>` of a pin
+  group takes no `members`; the limit of the unit in `with pin` applies.
+- An option on a member that the chip lacks because of the limit is left
+  out of the instance on that chip. An option on a unit that the chip does
+  not list stays an error, as does an option on a resource that the family
+  lacks.
+- Every argument of an instance of the chip keeps at least one option.
+  `pin_none` and `dma_none` count where the description lists them for the
+  argument.
+
+```
+[hwdesc error]: t.nfchip:33: Invalid members 17, expected 1 to 16
+[hwdesc error]: t.nfchip:18: Missing option of arg pin_tx in uart1 on chip big: every pin beyond members
+```
+
+The second error has the line of the instance.
 
 ### Memory
 
@@ -402,7 +458,7 @@ its units on the chip, `rs_unit_decl_t`, in the order of the family:
 | Field of a unit | Value                                                   |
 | --------------- | ------------------------------------------------------- |
 | `num_base`      | the number of member 0: the members of the units before it in the family |
-| `members`       | its resources: `members` of its `units` node            |
+| `members`       | its resources on the chip: `members` of its `with` node, or else of its `units` node |
 | `index`         | its position in the family: port `a` 0, controller `1` 0 |
 | `name`          | its character, 0 for the unit `""`                      |
 
@@ -520,8 +576,9 @@ and fails the build with messages of the form
 Checked: the format and version; each kind once, before the instances;
 peripheral types and argument names against the peripheral type
 descriptions; the kind of each option's resource against the kind of its
-argument; resources that exist in the family and on the chip; at least one
-option per argument, at most 255 per instance (`num_rscs_opts`); tags unique across types, pin groups included;
+argument; resources that exist in the family and on a unit of the chip; at least one
+option per argument, in the family and on the chip, at most 255 per instance
+(`num_rscs_opts`); `members` of `with pin` and `with dma`, on these nodes only; tags unique across types, pin groups included;
 duplicate variants, chips, `with` entries and units; variants picked where
 needed and only there; `with` entries that exist in the family; resource
 names of at most 15 characters (`RS_NAME_LEN`); the order of the
@@ -594,7 +651,8 @@ python3 builddef/lib/hwdesc/hwdesc_tests.py
    `vendor/stm32/stm32.pbb`.
 2. Add `chip <name> family=<family>` to the description of the family, with
    `with` nodes for its ports, DMA controllers and instances, from its
-   datasheet.
+   datasheet. Give `members` for a unit of which the chip has only the first
+   members.
 3. Where an instance of the new chip differs from the declaration in the
    family, give the family a variant of it, and pick a variant in every chip
    that has the instance. The other chips pick the declaration they had, now
@@ -713,8 +771,8 @@ entry can then leave the list.
   `no instances:` line.
 - Signals that no argument takes (`CTS`, `NSS`, `BKIN`, timer DMA on `UP`
   or `TRIG`), and pins without `af` (`VBUS`).
-- The pins of a port: the description has all 16 pins of each port; a port
-  with fewer pins in the data gets an information line.
+- The pins of a port: the check compares ports, whatever their `members`; a
+  port with fewer than 16 pins in the data gets an information line.
 
 ### Output
 

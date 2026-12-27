@@ -489,6 +489,122 @@ class Rejected(unittest.TestCase):
         self.assertIn("Missing chip other, expected one of big, small", str(ctx.exception))
 
 
+class Members(unittest.TestCase):
+    """The property members of with pin and with dma, on the chip big of the fixtures."""
+
+    ALL = FAMILY + CHIPS
+    # Without uart1, whose pin_tx has no pin_none
+    UART2 = ALL.replace("with uart uart1 uart2", "with uart uart2")
+
+    def limited(self, pins: str, text: str = ALL) -> hwdesc.Hardware:
+        """Returns the tables of the chip big with other `with pin` nodes."""
+        return hardware(text.replace("with pin a b c", pins), "big")
+
+    def options(self, hw: hwdesc.Hardware, tag: str) -> list:
+        return [o.resource for i in hw.instances if i.tag == tag for o in i.options]
+
+    def check(self, text: str, message: str) -> None:
+        with self.subTest(message=message):
+            with self.assertRaises(hwdesc.HwdescError) as ctx:
+                hardware(text, "big")
+            self.assertEqual(str(ctx.exception), f"[hwdesc error]: t.nfchip:{message}")
+
+    def test_units(self):
+        # The limit of port a does not shift the numbers of port b, nor change the claim bits
+        full = hardware(self.ALL, "big")
+        hw = self.limited("with pin a members=10\n    with pin b members=3\n    with pin c")
+        pins = [r for r in hw.resources if r.kind == "pin"]
+        self.assertEqual([(r.name, r.num) for r in pins],
+                         [(f"pin_a{m:02d}", m) for m in range(10)] + [(f"pin_b{m:02d}", 16 + m) for m in range(3)]
+                         + [(f"pin_c{m:02d}", 32 + m) for m in range(16)] + [("pin_none", hwdesc.NUM_NONE)])
+        self.assertEqual((hw.bit_bases, hw.bits), (full.bit_bases, full.bits))
+        source, header = hwdesc.generate_resource_index("t.nfchip", hw)
+        self.assertIn("static const rs_unit_decl_t resource_index_pin_units[] = {\n"
+                      "    { .num_base = 0, .members = 10, .index = 0, .name = 'a' },\n"
+                      "    { .num_base = 16, .members = 3, .index = 1, .name = 'b' },\n"
+                      "    { .num_base = 32, .members = 16, .index = 2, .name = 'c' },\n};\n", source)
+        self.assertIn("/* pin_a00 .. pin_c15, pin_none: 30 resources */", source)
+        self.assertIn("\n#define RESOURCE_INDEX_BITS 56\n", header)
+
+    def test_one_limit_for_several_units(self):
+        hw = self.limited("with pin c a members=10\n    with pin b")
+        self.assertEqual([(u.name, u.num_base, u.members) for u in hw.kinds[1].units],
+                         [("a", 0, 10), ("b", 16, 16), ("c", 32, 10)])
+
+    def test_all_members(self):
+        self.assertEqual(self.limited("with pin a b c members=16"), hardware(self.ALL, "big"))
+
+    def test_other_chip(self):
+        # The limit is that of the chip, not of the family
+        text = self.ALL.replace("with pin a b c", "with pin a b c members=10")
+        self.assertEqual(hardware(text, "small"), hardware(self.ALL, "small"))
+
+    def test_options_left_out(self):
+        text = self.ALL.replace("pin_tx pin_c01 af=8 complementary=#true", "pin_tx pin_c01 af=8\n        pin_tx pin_a10 af=7")
+        hw = self.limited("with pin a members=10\n    with pin b c", text)
+        self.assertEqual(self.options(hw, "uart1"), ["pin_a09", "pin_c01", "dma_2_0"])
+        source, _ = hwdesc.generate_peripheral_index("t.nfchip", hw, types())
+        self.assertNotIn("pin_a10", source)
+        self.assertIn(".storage = UART_DEF(USART1, 0), .num_rscs_opts = 3 },", source)
+
+    def test_none_left(self):
+        # pin_none is an option where the description lists it
+        hw = self.limited("with pin a members=2\n    with pin b", self.UART2)
+        self.assertEqual(self.options(hw, "uart2"), ["pin_none", "dma_none", "dma_1_3"])
+
+    def test_group(self):
+        hw = self.limited("with pin a members=10\n    with pin b members=3\n    with pin c")
+        self.assertEqual([t for t in tags(hw) if t.startswith("gpio_")],
+                         [f"gpio_a{m:02d}" for m in range(10)] + [f"gpio_b{m:02d}" for m in range(3)])
+
+    def test_dma(self):
+        text = self.UART2.replace("with dma 1 2", "with dma 1 members=3\n    with dma 2 members=1")
+        hw = hardware(text, "big")
+        self.assertEqual([(r.name, r.num) for r in hw.resources if r.kind == "dma"],
+                         [("dma_1_0", 0), ("dma_1_1", 1), ("dma_1_2", 2), ("dma_2_0", 4), ("dma_none", hwdesc.NUM_NONE)])
+        self.assertEqual(self.options(hw, "uart2"), ["pin_none", "dma_none", "pin_a02"])
+        self.assertEqual(hw.bit_bases, [0, 8])
+
+    def test_name_order(self):
+        # The names of members without leading zeros sort by number up to 9
+        text = self.UART2.replace('units "1" "2" members=4', 'units "1" "2" members=12')
+        text = text.replace("with dma 1\n", "with dma 1 members=10\n").replace("with dma 1 2", "with dma 1 2 members=10")
+        self.assertEqual(len(hardware(text, "big").resources), 10 + 10 + 1 + 48 + 1)
+
+    def test_rejected(self):
+        def pins(nodes: str) -> str:
+            return self.ALL.replace("with pin a b c", nodes)
+
+        for value, shown in (("0", "0"), ("-1", "-1"), ("17", "17"), ("1.5", "1.5"), ('"8"', "8"), ("#true", "True")):
+            self.check(pins(f"with pin a b c members={value}"), f"33: Invalid members {shown}, expected 1 to 16")
+        self.check(self.ALL.replace("with dma 1 2", "with dma 1 2 members=5"), "34: Invalid members 5, expected 1 to 4")
+        # The smallest unit of the node bounds the limit
+        self.check(pins("with pin a b c members=9").replace('units "a" "b" "c" members=16',
+                                                            'units "a" "b" members=16\n        units "c" members=8'),
+                   "34: Invalid members 9, expected 1 to 8")
+        self.check(pins("with pin a b c\n    with pin members=4"), "34: Missing unit names after with pin")
+        self.check(pins("with pin a b c pins=4"), "33: Unknown property pins of with pin")
+        self.check(pins("with pin a b c\n    with pin a members=4"), "34: Duplicate unit a in with pin")
+        self.check(self.ALL.replace("with gpio a b", "with gpio a b members=4"),
+                   "35: Unknown property members of with gpio")
+        self.check(self.ALL.replace("with uart uart1 uart2", "with uart uart1 uart2 members=4"),
+                   "36: Invalid variant 4 of members")
+        # An option on a unit that the chip lacks, or on no resource of the family, stays an error
+        self.check(pins("with pin a b members=10"), "20: Unknown resource pin_c01 of uart1 on chip big")
+        self.check(pins("with pin a b c members=10").replace("pin_tx pin_a02", "pin_tx pin_a16"),
+                   "15: Unknown resource pin_a16 in family")
+        # An argument without options, of a pin and of a DMA stream
+        self.check(pins("with pin a b c members=1"),
+                   "18: Missing option of arg pin_tx in uart1 on chip big: every pin beyond members")
+        self.check(self.ALL.replace("dma_tx dma_2_0", "dma_tx dma_2_3").replace("with dma 1 2", "with dma 1 2 members=3"),
+                   "18: Missing option of arg dma_tx in uart1 on chip big: every dma beyond members")
+
+    def test_every_chip(self):
+        with self.assertRaises(hwdesc.HwdescError) as ctx:
+            hardware(self.ALL.replace("with pin a b\n", "with pin a b members=17\n"), "big")
+        self.assertIn("Invalid members 17, expected 1 to 16", str(ctx.exception))
+
+
 def numbered_types() -> dict:
     """The fixture types, with uart numbered by its second storage argument, from 0."""
     out = types()

@@ -46,8 +46,8 @@ import functools
 import os
 import re
 import sys
-from dataclasses import dataclass
-from typing import Dict, List, NoReturn, Sequence, Tuple, Union
+from dataclasses import dataclass, replace
+from typing import Dict, List, NoReturn, Sequence, Set, Tuple, Union
 
 _LIB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _LIB)
@@ -133,7 +133,8 @@ class Resource:
 @dataclass(frozen=True)
 class Unit:
     """A unit of a resource kind: a port of pins, a DMA controller. index is its position in the family; its
-    members have the numbers num_base to num_base + members - 1."""
+    members have the numbers num_base to num_base + members - 1. The unit of a chip has the name, index and num_base
+    of that of the family, and fewer members where the chip limits them."""
 
     name: str
     index: int
@@ -224,7 +225,7 @@ def _c_char(c: str) -> str:
 @dataclass(frozen=True)
 class KindDecl:
     """A kind of resource on the chip, an entry of resource_index_kinds[] (rs_kind_decl_t of core/resource.h): the
-    kind of the family and its units on the chip, in the order of the family."""
+    kind of the family and its units on the chip, with the members that the chip has, in the order of the family."""
 
     kind: ResourceKind
     units: Tuple[Unit, ...]
@@ -323,8 +324,8 @@ class Variants:
 
 @dataclass(frozen=True)
 class PinGroup:
-    """One instance per pin of the units of the pin kind that a chip selects with `with <type>`, on that pin,
-    attribute 0. The tag is the name of the pin with the type for its prefix: gpio_a07 on pin_a07."""
+    """One instance per pin that a chip has of the units it selects with `with <type>`, on that pin, attribute 0. The
+    tag is the name of the pin with the type for its prefix: gpio_a07 on pin_a07."""
 
     ptype: str
     line: int
@@ -794,6 +795,43 @@ class _Validator:
 
     # -- chip ----------------------------------------------------------------
 
+    def chip_units(self, node: Node, kind: ResourceKind) -> Tuple[Unit, ...]:
+        """Returns the units of a `with pin` or `with dma` node, with the members that the chip has."""
+        for key in node.props:
+            if key != "members":
+                self.error(node, f"Unknown property {key} of with {kind.prefix}")
+        try:
+            units = kind.selection(node.args[1:])
+        except ValueError as e:
+            self.error(node, str(e))
+        if "members" not in node.props:
+            return units
+        if not units:
+            self.error(node, f"Missing unit names after with {kind.prefix}")
+        members = self.count(node, "members", min(u.members for u in units))
+        return tuple(replace(u, members=members) for u in units)
+
+    def chip_instance(self, chip: str, instance: Instance, kinds: Dict[str, ResourceKind],
+                      selected: Dict[str, Dict[str, Unit]], on_chip: Set[str]) -> Instance:
+        """Returns an instance without the options on members beyond those of the units of the chip. An option on a
+        unit that the chip lacks is an error, as is an argument left without options."""
+        ptype = self.types[instance.ptype]
+        options: List[Option] = []
+        for option in instance.options:
+            if option.resource in on_chip:
+                options.append(option)
+                continue
+            prefix = ptype.arg_kind(option.arg)
+            place = kinds[prefix].places.get(option.resource)
+            if place is None or place[0].name not in selected.get(prefix, {}):
+                self.error(option.line, f"Unknown resource {option.resource} of {instance.tag} on chip {chip}")
+        for item in ptype.decl.args:
+            arg, prefix = item.sig[0], item.sig[1]
+            if not any(o.arg == arg for o in options):
+                self.error(instance.line, f"Missing option of arg {arg} in {instance.tag} on chip {chip}: "
+                                          f"every {prefix} beyond members")
+        return replace(instance, options=tuple(options))
+
     def region(self, node: Node, name: str, attrs: str) -> Region:
         self.props(node, ("origin", "size"), ("origin", "size"))
         self.no_children(node)
@@ -853,8 +891,9 @@ class _Validator:
         return memory
 
     def chip(self, node: Node, family: Family, slots: Dict[str, int]) -> Chip:
-        selected_kinds: Dict[str, Tuple[Unit, ...]] = {}
-        group_units: Dict[str, List[Unit]] = {}
+        # By unit name: a limited unit does not equal that of the family
+        selected_kinds: Dict[str, Dict[str, Unit]] = {}
+        group_units: Dict[str, List[str]] = {}
         chosen: Dict[str, Union[str, None]] = {}
         groups = {e.ptype: e for e in family.entries if isinstance(e, PinGroup)}
         decls = {_entry_tag(e): e for e in family.entries if not isinstance(e, PinGroup)}
@@ -874,17 +913,11 @@ class _Validator:
                 kind = family.kinds.get(str(what))
                 if kind is None:
                     self.error(child, f"Unknown {what}, family has no {what} node")
-                if child.props:
-                    self.error(child, f"Unknown property {next(iter(child.props))} of with {what}")
-                try:
-                    units = kind.selection(values)
-                except ValueError as e:
-                    self.error(child, str(e))
-                prev = selected_kinds.get(str(what), ())
-                for unit in units:
-                    if unit in prev or units.count(unit) > 1:
+                chip_units = selected_kinds.setdefault(str(what), {})
+                for unit in self.chip_units(child, kind):
+                    if unit.name in chip_units:
                         self.error(child, f"Duplicate unit {_unit_label(unit.name)} in with {what}")
-                selected_kinds[str(what)] = prev + units
+                    chip_units[unit.name] = unit
                 continue
             if not isinstance(what, str) or what not in self.types:
                 known = ", ".join(sorted(self.types)) or "none"
@@ -899,9 +932,9 @@ class _Validator:
                     if unit is None:
                         self.error(child, f"Unknown unit {value!r} of pin group {what}, expected one of "
                                           f"{_unit_list(pin.units)}")
-                    if unit in selected:
+                    if unit.name in selected:
                         self.error(child, f"Duplicate unit {_unit_label(unit.name)} in with {what}")
-                    selected.append(unit)
+                    selected.append(unit.name)
                 continue
             entries: List[Tuple[Value, Union[str, None]]] = [(v, None) for v in values]
             entries += [(k, v) for k, v in child.props.items()]
@@ -928,8 +961,9 @@ class _Validator:
         kinds: List[KindDecl] = []
         for name, kind in family.kinds.items():
             if name in selected_kinds:
-                resources += kind.resources(selected_kinds[name])
-                kinds.append(KindDecl(kind, tuple(sorted(selected_kinds[name], key=lambda u: u.index))))
+                units = tuple(sorted(selected_kinds[name].values(), key=lambda u: u.index))
+                resources += kind.resources(units)
+                kinds.append(KindDecl(kind, units))
         on_chip = {r.name for r in resources}
 
         instances: List[Instance] = []
@@ -937,11 +971,12 @@ class _Validator:
             if isinstance(entry, PinGroup):
                 arg = self.types[entry.ptype].decl.args[0].sig[0]
                 pin = family.kinds["pin"]
-                for unit in pin.units:
-                    if unit not in group_units.get(entry.ptype, []):
+                for family_unit in pin.units:
+                    if family_unit.name not in group_units.get(entry.ptype, []):
                         continue
-                    if unit not in selected_kinds.get("pin", ()):
-                        self.error(node, f"Unknown unit {_unit_label(unit.name)} of pin group {entry.ptype} on "
+                    unit = selected_kinds.get("pin", {}).get(family_unit.name)
+                    if unit is None:
+                        self.error(node, f"Unknown unit {_unit_label(family_unit.name)} of pin group {entry.ptype} on "
                                          f"chip, not in with pin")
                     instances += [entry.instance(pin.name(unit, m), arg) for m in range(unit.members)]
                 continue
@@ -949,10 +984,8 @@ class _Validator:
             if tag not in chosen:
                 continue
             instance = entry.instance if isinstance(entry, Plain) else entry.variants[chosen[tag]]
-            for option in instance.options:
-                if option.resource not in on_chip:
-                    self.error(option.line, f"Unknown resource {option.resource} of {tag} on chip {node.args[0]}")
-            instances.append(instance)
+            instances.append(self.chip_instance(str(node.args[0]), instance, family.kinds, selected_kinds,
+                                                on_chip))
         # The CAP class numbers the instances in this order: by type name, then
         # in the order of the description, as the sorted linker section did.
         instances.sort(key=lambda i: i.ptype)
