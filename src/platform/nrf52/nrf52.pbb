@@ -1,12 +1,20 @@
 |{ cwd, include, ... } { lib, ... }|
 # The nRF52 family: the vector table and reset handler, the clocks, the system
-# time, the configuration of FreeRTOS, the port of src/usb, and the hardware
+# time, the configuration of FreeRTOS, the peripherals and resources with the
+# descriptions of the peripheral types, the port of src/usb, and the hardware
 # description of the family, from which the build generates the peripheral
 # instances and resources of the target's chip.
 lib.merge [
     (lib.lang.c.mod {
         src = ["${cwd}/platform.c", "${cwd}/startup.c", "${cwd}/systime.c",];
         inc = ["${cwd}",];
+    }),
+    (lib.lang.c.mod {
+        src = ["${cwd}/peripheral/gpio.c", "${cwd}/peripheral/uart.c", "${cwd}/resource/gpio.c",];
+    }),
+    (lib.lang.moddesc.mod {
+        dir = cwd / "peripheral";
+        peripherals = ["gpio.nfperiph", "uart.nfperiph",];
     }),
     (lib.lang.c.mod {
         src = ["${cwd}/usb/usb_port.c",];

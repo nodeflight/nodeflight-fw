@@ -1,0 +1,14 @@
+// Peripheral type of uart.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral uart type=serial {
+    doc "UART of the nRF52, 8 data bits, no parity, 1 stop bit, for transmission only. The hardware has a fixed set of baud rates, from 1200 to 1000000."
+    // UART_DEF(reg, id, irq): uart_ifs[] of uart.c is indexed by id, from 0
+    unit storage=2 first=0
+    arg pin_tx kind=pin {
+        doc "TX pin, or `pin_none` for no transmission."
+    }
+    arg pin_rx kind=pin {
+        doc "RX pin. Reception is not implemented; give `pin_none`."
+    }
+}

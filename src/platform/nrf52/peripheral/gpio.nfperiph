@@ -1,0 +1,9 @@
+// Peripheral type of gpio.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral gpio type=gpio {
+    doc "One pin of the nRF52 as a digital input or output. At most 8 pins at a time are inputs with an edge interrupt."
+    arg pin kind=pin {
+        doc "The pin; a gpio instance accepts only its own pin."
+    }
+}
