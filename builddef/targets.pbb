@@ -8,6 +8,7 @@ let
     # The cores, by the family of the chip
     cortex_m4 = ["-mcpu=cortex-m4", "-mfloat-abi=hard", "-mfpu=fpv4-sp-d16",];
     cortex_m7 = ["-mcpu=cortex-m7", "-mfloat-abi=hard", "-mfpu=fpv5-sp-d16",];
+    cortex_m33 = ["-mcpu=cortex-m33", "-mfloat-abi=hard", "-mfpu=fpv5-sp-d16",];
 
     # A target of an Arm chip: `arch` selects the platform, `chip` is the name
     # of the target and the variant, `core` the flags of its core
@@ -123,4 +124,6 @@ in
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;
     stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
     nrf52840 = arm_target "nrf52" "nrf52840" cortex_m4;
+    # The RP2354B: the RP2350 in the package with 48 GPIO, with 2 MB of flash
+    rp2354b = arm_target "rp2350" "rp2354b" cortex_m33;
 }
