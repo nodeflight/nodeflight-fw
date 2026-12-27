@@ -1,10 +1,11 @@
 |{ cwd, include, pb, ... } { lib, ... }|
-# TinyUSB, the USB device stack, with the driver of the Synopsys OTG core, for
-# the STM32F4 and STM32F7 chips. Its configuration, tusb_config.h, is in
-# src/usb.
+# TinyUSB, the USB device stack, with the driver of the controller of the chip
+# family: the Synopsys OTG core of the STM32F4 and STM32F7 chips. Its
+# configuration, tusb_config.h, is in src/usb.
 let
-    # The stack for the family `mcu` of TinyUSB (OPT_MCU_*)
-    stack = |mcu| lib.merge [
+    # The stack for the family `mcu` of TinyUSB (OPT_MCU_*), with the sources
+    # `driver` of its directory src/portable
+    stack = |mcu driver| lib.merge [
         (lib.lang.c.mod {
             src = [
                 "${cwd}/tinyusb/src/tusb.c",
@@ -12,9 +13,7 @@ let
                 "${cwd}/tinyusb/src/class/cdc/cdc_device.c",
                 "${cwd}/tinyusb/src/class/msc/msc_device.c",
                 "${cwd}/tinyusb/src/device/usbd.c",
-                "${cwd}/tinyusb/src/portable/synopsys/dwc2/dcd_dwc2.c",
-                "${cwd}/tinyusb/src/portable/synopsys/dwc2/dwc2_common.c",
-            ];
+            ] ++ [ |file| "${cwd}/tinyusb/src/portable/${file}" for driver ];
             defines = { CFG_TUSB_MCU = mcu; };
         }),
         (lib.lang.c.config {
@@ -39,8 +38,10 @@ let
             ];
         }),
     ];
+
+    dwc2 = ["synopsys/dwc2/dcd_dwc2.c", "synopsys/dwc2/dwc2_common.c",];
 in
 lib.merge [
-    (lib.gate (|self| pb.matches "stm32f4*" self.config.variant) (stack "OPT_MCU_STM32F4")),
-    (lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (stack "OPT_MCU_STM32F7")),
+    (lib.gate (|self| pb.matches "stm32f4*" self.config.variant) (stack "OPT_MCU_STM32F4" dwc2)),
+    (lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (stack "OPT_MCU_STM32F7" dwc2)),
 ]
