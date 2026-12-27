@@ -38,3 +38,6 @@
 [submodule "vendor/nrf/nrfx"]
 	path = vendor/nrf/nrfx
 	url = https://github.com/NordicSemiconductor/nrfx.git
+[submodule "vendor/pico-sdk"]
+	path = vendor/pico-sdk
+	url = https://github.com/raspberrypi/pico-sdk.git

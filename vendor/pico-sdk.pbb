@@ -1,0 +1,38 @@
+|{ cwd, include, ... } { lib, ... }|
+# The headers of the Pico SDK, for the RP2350: the register structs, the inline
+# functions on them, and the CMSIS device header RP2350.h. No source of the SDK
+# is compiled: src/platform/rp2350/sdk has the functions that TinyUSB calls,
+# and the headers that the build of the SDK generates (pico/version.h,
+# pico/config_autogen.h). The SDK also has a copy of the CMSIS core headers,
+# which is not in this list: RP2350.h takes core_cm33.h from arm/CMSIS_6.
+let
+    dirs = [
+        "common/hardware_claim/include",
+        "common/pico_base_headers/include",
+        "common/pico_sync/include",
+        "common/pico_time/include",
+        "rp2350/hardware_regs/include",
+        "rp2350/hardware_structs/include",
+        "rp2350/pico_platform/include",
+        "rp2_common/cmsis/stub/CMSIS/Device/RP2350/Include",
+        "rp2_common/hardware_base/include",
+        "rp2_common/hardware_irq/include",
+        "rp2_common/hardware_resets/include",
+        "rp2_common/hardware_sync/include",
+        "rp2_common/hardware_sync_spin_lock/include",
+        "rp2_common/hardware_timer/include",
+        "rp2_common/pico_platform_common/include",
+        "rp2_common/pico_platform_compiler/include",
+        "rp2_common/pico_platform_panic/include",
+        "rp2_common/pico_platform_sections/include",
+    ];
+in
+lib.gate (|self| self.config.arch == "rp2350") (lib.lang.c.config {
+    # System headers: no warnings of -Wpedantic from them
+    cflags = [ |dir| "-isystem${cwd}/pico-sdk/src/${dir}" for dirs ];
+    defines = {
+        PICO_RP2350 = 1;
+        # Not the A package: the B package has 48 GPIO
+        PICO_RP2350A = 0;
+    };
+})
