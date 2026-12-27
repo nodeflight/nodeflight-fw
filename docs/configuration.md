@@ -385,13 +385,9 @@ The `pwm` peripherals of the nRF52840 are 4 units, `pwm0` to `pwm3`, of 4 channe
 - The channels of one unit share the clock and the period. A channel with another clock or period is rejected: `[pwm error]: Clock or period differs in unit <n>`.
 - A channel with a pin takes a clock of 16 MHz divided by 1, 2, 4, 8, 16, 32, 64 or 128, and a period of 3 to 32767 ticks. Nothing is rounded: another clock or period is rejected with `[pwm error]: Invalid clock <f> Hz, period <n>`.
 - A period holds one pulse. Bursts are rejected.
+- `servo` runs on it. Its unit then has a period of 20 ms, so `sch_timer` needs another unit.
 
-`sch_timer` asks for a clock of 1000 × `<frequency>` and a period of 1000 ticks. A channel without a pin only has to match the period, on any of the clocks:
-
-| Pin of the channel | Rates of `sch_timer`, in Hz |
-| ------------------ | --------------------------- |
-| A pin              | 125, 250, 500, 1000, 2000, 4000, 8000, 16000 |
-| `pin_none`         | Each rate from 4 Hz that divides 16000000 without remainder, such as 4, 5, 50, 100, 400 or 1000. Not 1 to 3, 300 or 600 |
+`sch_timer` runs at a rate that the unit has exactly; another rate is rejected. With `pin_none`, these are the rates from 4 Hz that divide 16000000 without remainder, such as 50, 100, 400 or 1000 Hz, but not 300 Hz. With a pin, only 125 Hz times a power of two, up to 16000 Hz.
 
 ```
 per tim_control pwm3_ch0 pin_none
