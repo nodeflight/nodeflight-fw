@@ -1,0 +1,35 @@
+// Hardware description of the RP2350, see docs/hardware_descriptions.md
+nodeflight-hardware version=1
+
+// Source: RP2350 datasheet, edition 2026-11-19. Pages are the printed page numbers.
+//
+// memory=flash: the chip has a flash node and a ram node, from which the build generates memory.ld, the MEMORY block of
+// the link
+family rp2350 memory=flash {
+    // Resources pin_00 .. pin_47, and pin_none. The GPIOs have no ports; 48 in the QFN-80 package (page 13, table 1)
+    pin name="pin_{member:02}" {
+        units "" members=48
+    }
+    // Resources dma_00 .. dma_15, and dma_none. 16 channels (12.6, page 1010), each of which takes any transfer
+    // request: the channel of an option is the TREQ_SEL, 6 bits (page 1042)
+    dma name="dma_{member:02}" channels=64 {
+        units "" members=16
+    }
+
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
+    // resources
+    usb_vcp usb_vcp 0
+    usb_vcp usb_vcp2 1
+}
+
+chip rp2354b family=rp2350 {
+    with pin ""
+    with dma ""
+    with usb_vcp usb_vcp usb_vcp2
+
+    // 2 MB of flash in the package (page 13, table 1), a W25Q16JVWI (page 1327), at the start of the XIP window (2.2,
+    // page 27), erased in sectors of 4 kB (page 355)
+    flash origin=0x10000000 size="2M" sectors="4K*512" l1conf="128K"
+    // SRAM0 to SRAM9, contiguous (2.2, page 28; 4.2, pages 311-312)
+    ram ram origin=0x20000000 size="520K"
+}

@@ -1,7 +1,8 @@
 |{ cwd, include, pb, ... } { lib, ... }|
 # The platform: what the core needs of the hardware (platform.h). The part
 # common to Cortex-M chips, the part common to all STM32 chips, and the part of
-# each family, selected by the target, or the host for the native target.
+# each family, or the RP2350, selected by the target, or the host for the native
+# target.
 let
     is_family = |pattern self| pb.matches pattern self.config.variant;
 
@@ -10,6 +11,7 @@ let
     stm32f4xx = include "${cwd}/stm32f4xx/stm32f4xx.pbb" { lib; };
     stm32f7xx = include "${cwd}/stm32f7xx/stm32f7xx.pbb" { lib; };
     nrf52 = include "${cwd}/nrf52/nrf52.pbb" { lib; };
+    rp2350 = include "${cwd}/rp2350/rp2350.pbb" { lib; };
     native = include "${cwd}/native/native.pbb" { lib; };
 in
 lib.merge [
@@ -18,5 +20,6 @@ lib.merge [
     (lib.gate (is_family "stm32f4*") stm32f4xx),
     (lib.gate (is_family "stm32f7*") stm32f7xx),
     (lib.gate (|self| self.config.arch == "nrf52") nrf52),
+    (lib.gate (|self| self.config.arch == "rp2350") rp2350),
     (lib.gate (|self| self.config.arch == "native") native),
 ]

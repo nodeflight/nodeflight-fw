@@ -1,0 +1,31 @@
+|{ cwd, include, ... } { lib, ... }|
+# The RP2350, on the headers of the Pico SDK: the startup with the vector
+# table, the clocks and the system time, the configuration of FreeRTOS, the
+# port of src/usb, the functions that TinyUSB calls in the SDK, the hardware
+# description, from which the build generates the peripheral instances and
+# resources of the target's chip, and the linker script linker/RP2350.ld, which
+# places the sections into the regions of the memory map generated from it.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/startup.c",
+            "${cwd}/platform.c",
+            "${cwd}/systime.c",
+        ];
+        inc = ["${cwd}",];
+        defines = {
+            # The crystal of the boards
+            XOSC_HZ = 12000000;
+        };
+    }),
+    (lib.lang.c.mod {
+        src = ["${cwd}/usb/usb_port.c",];
+    }),
+    (lib.lang.c.mod {
+        src = ["${cwd}/sdk/sdk_port.c",];
+        # pico.h includes pico/version.h and pico/config_autogen.h
+        inc = ["${cwd}/sdk",];
+    }),
+    (lib.lang.hwdesc.mod { src = "${cwd}/rp2350.nfchip"; }),
+    (lib.lang.hwdesc.link { script = "${cwd}/linker/RP2350.ld"; }),
+]
