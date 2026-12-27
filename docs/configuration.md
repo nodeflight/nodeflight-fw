@@ -337,6 +337,7 @@ The noise of the output depends on the cut-off frequency, and hardly on the rate
 - Where a sensor measures the rate itself, as a gyro does, use it in place of a derivative of the angle.
 - An angle that wraps gives a peak at the wrap: the module does not know the range of the angle.
 - For steeper filtering, put a low-pass before the module.
+- A run with a NaN or an infinity at the input is skipped, and the next step counts as one period. While runs are skipped, the slope reads too high: about 1.28 times with 22 % of them skipped.
 
 ## Radio receivers
 
