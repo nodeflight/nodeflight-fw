@@ -1,0 +1,49 @@
+# OpenFC Lite, flight controller with an RP2354B: log on UART0 and a USB port,
+# NFCP on USB, microSD card. Built, not run on the board.
+# int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
+# Pins: configs/ODRO/OPENFC_LITE/config.h of github.com/betaflight/config
+
+begin boot 0.1
+
+# Log on UART0, the connector of the digital VTX. First, so the log shows the
+# later lines
+
+per uart_log uart0 pin_00 pin_none
+mod - stdout uart_log
+
+# NFCP on the USB connector. nfcp_lock true blocks PARAM SET and MGMT RESET
+# until a hardware reset
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+
+# Log on the second USB port, after NFCP so NFCP stays interface 0 (-if00)
+# and the log is -if02
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+
+# microSD card on SPI1, mounted as /ext
+
+per sdcard_cs gpio_46 pin_46
+per sdcard_spi spi1 pin_42 pin_43 pin_44 dma_00 dma_01
+
+mod ext sdcard sdcard_spi sdcard_cs
+
+# Disks over USB, LUN 0 int and LUN 1 ext. Both stay with the target until
+# NFCP FILE EXPORT
+
+mod - usb_msc int
+mod - usb_msc ext
+
+# Monitors for NFCP: up to 16 channels in 8 KiB for a fast schedule, up to 4
+# in 1 KiB for a slow one
+
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+
+end boot
+
+# Load external configuration
+inc /ext/nf/main.nfnet

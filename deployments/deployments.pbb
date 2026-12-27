@@ -17,6 +17,7 @@ let
         "nucleo-f722ze",
         "nucleo-f746zg",
         "kakute-f7-hdv",
+        "openfc-lite",
     ];
 in
 { |name| (name, include (cwd / name / "${name}.pbb")) for names }

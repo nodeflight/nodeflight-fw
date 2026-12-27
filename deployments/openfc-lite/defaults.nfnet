@@ -1,0 +1,19 @@
+# Defaults of the OpenFC Lite: the `per` lines of the connectors and pads of
+# the board. The microSD card is set up in boot.nfnet.
+# A later `per` line with the same tag replaces a default.
+
+begin defaults 0.1
+
+# Motor outputs M1 to M4. M1 and M2 share a PWM slice, and so do M3 and M4: the
+# two outputs of a slice have the same clock rate and period
+
+per motor1 pwm7_b pin_31
+per motor2 pwm7_a pin_30
+per motor3 pwm6_b pin_29
+per motor4 pwm6_a pin_28
+
+# Receiver pads
+
+per uart_rx uart1 pin_22 pin_21
+
+end defaults

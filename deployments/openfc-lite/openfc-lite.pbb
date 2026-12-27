@@ -1,0 +1,14 @@
+|{ cwd, ... }|
+# The OpenFC Lite, a flight controller with an RP2354B and a microSD card.
+# defaults.nfnet is on the internal disk; /ext/nf/main.nfnet of the card loads
+# it and the application configuration, which the repository does not hold.
+# board.nfboard is checked against boot.nfnet by the build.
+{
+    target = "rp2354b";
+    board = true;
+    files = [
+        "${cwd}/boot.nfnet",
+        "${cwd}/defaults.nfnet",
+        "${cwd}/board.nfboard",
+    ];
+}
