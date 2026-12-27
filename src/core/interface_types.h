@@ -73,6 +73,12 @@ struct if_gpio_s {
         if_gpio_t *iface,
         const if_gpio_cf_t *config);
 
+    /**
+     * Sets the level of an output, true for high
+     *
+     * A call before configure() sets the level that GPIO_MODE_OUT starts with, so the pin has no pulse of the other
+     * level.
+     */
     void (*set_value)(
         if_gpio_t *iface,
         bool value);

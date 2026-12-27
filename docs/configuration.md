@@ -346,6 +346,20 @@ Limits:
 - `dshot` knows nothing of the receiver. With the graph above, a transmitter that is switched on with the switch in the armed position arms the motors, since `armed` was false while there was no link. It does not check for low throttle either.
 - `dshot` is not tested with an ESC yet. The motor speed over the same wire (bidirectional DShot) and the commands of DShot are not supported.
 
+## Pins
+
+`gpio_out` sets a pin from a bool, `gpio_in` reads a pin as a bool, both on each run of a schedule:
+
+```
+per led gpio_b07 pin_b07
+per button gpio_c13 pin_c13
+
+mod user gpio_in button slow none false
+mod - gpio_out led slow user.out false
+```
+
+The last word of both is `active_low`: `true` for a pin whose low level means on. `gpio_out` drives the pin to its off level from the load until the first run of the schedule, so an active-low relay does not switch on at the start. Until the load reaches the `mod` line, the pin is an input and floats; an external resistor holds a relay off in that time. `gpio_in` takes the pull resistor of the chip as `none`, `up` or `down`. It has no interrupt and no debouncing: it misses a pulse between two runs, and a bouncing contact shows as it is at each run.
+
 ## Schedule timing
 
 Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:

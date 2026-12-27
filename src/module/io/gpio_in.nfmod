@@ -1,0 +1,21 @@
+// Module descriptions of gpio_in.c, see docs/module_description_format.md
+nodeflight-modules version=1
+
+module gpio_in {
+    doc "Reads a pin as a bool on each run of a schedule, such as a button. Without interrupt and debouncing: a pulse between two runs is lost, and a bouncing contact shows as it is at each run."
+    arg pin kind=peripheral type=gpio {
+        doc "Pin to read."
+    }
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that reads the pin."
+    }
+    arg pull kind=string {
+        doc "Pull resistor of the chip: `none`, `up` or `down`. Any other word stops the load."
+    }
+    arg active_low kind=const type=bool {
+        doc "False: a high pin gives true. True: a low pin gives true."
+    }
+    output out type=bool {
+        doc "State of the pin at the last run; false before the first."
+    }
+}
