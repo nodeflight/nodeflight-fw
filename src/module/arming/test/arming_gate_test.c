@@ -1,0 +1,416 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Checks the modules of src/module/arming through configurations: the inputs are parameters written between the runs of
+ * a schedule, the permits are read from the links. The tests run in a task of the RTOS, as the schedules run in tasks.
+ */
+
+#include "core/link.h"
+#include "core/param.h"
+#include "core/scheduler.h"
+#include "core/test/test_disk.h"
+#include "integration/rtos.h"
+#include "lib/arming.h"
+#include "lib/prng.h"
+
+#include "greatest.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Longest wait for a run */
+#define ARMING_GATE_TEST_WAIT_TICKS 1000
+
+/* The states of the gate, as the plan names them */
+typedef enum {
+    BLOCKED,
+    READY,
+    PRE_ARMED,
+    ARMED,
+    STATE_COUNT
+} arming_gate_test_state_t;
+
+/* Bits of a combination of the inputs */
+#define PRE      1
+#define ARM      2
+#define PROHIBIT 4
+
+/* The inputs of a stage */
+typedef struct {
+    sc_t *sched;
+    bool *pre_arm;
+    bool *arm;
+    bool *prohibit;
+    const arming_permit_t *out;
+} arming_gate_test_t;
+
+static const void *arming_gate_test_link(
+    const char *name,
+    lk_type_t expected)
+{
+    lk_type_t type = LK_TYPE_NULL;
+    const void *value = lk_find(name, &type);
+
+    return (type == expected) ? value : NULL;
+}
+
+/**
+ * Loads the text as a stage; the schedules in it have sources that the tests never reach
+ */
+static int arming_gate_test_load(
+    const char *text)
+{
+    return test_disk_load(text, strlen(text));
+}
+
+/**
+ * Runs a schedule once and waits for the end of the run
+ */
+static bool arming_gate_test_run(
+    sc_t *sched)
+{
+    sc_timing_t before;
+    sc_timing_t after;
+    int i;
+
+    sc_get_timing(sched, &before);
+    sc_trigger(sched);
+    for (i = 0; i < ARMING_GATE_TEST_WAIT_TICKS; i++) {
+        sc_get_timing(sched, &after);
+        if (after.runs != before.runs) {
+            return after.runs == before.runs + 1;
+        }
+        rtos_delay(1);
+    }
+    return false;
+}
+
+/**
+ * Runs the gate once with a combination of the inputs and returns whether it gives a permit; -1 without a run
+ */
+static int arming_gate_test_step(
+    const arming_gate_test_t *test,
+    unsigned int inputs)
+{
+    *test->pre_arm = (inputs & PRE) != 0;
+    *test->arm = (inputs & ARM) != 0;
+    *test->prohibit = (inputs & PROHIBIT) != 0;
+    return arming_gate_test_run(test->sched) ? arming_is_valid(test->out) : -1;
+}
+
+static bool arming_gate_test_create(
+    arming_gate_test_t *test)
+{
+    if (arming_gate_test_load(
+            "begin ga 0.1\n"
+            "sch ga_s 0\n"
+            "mod - sch_decim ga_s ga_s 2000000000 100\n"
+            "var ga_pre bool false\n"
+            "var ga_arm bool false\n"
+            "var ga_no bool false\n"
+            "mod ga arming_gate ga_s @ga_pre @ga_arm @ga_no\n"
+            "end ga\n") < 0) {
+        return false;
+    }
+    test->sched = sc_get("ga_s");
+    test->pre_arm = (bool *) param_get_value_ptr(param_get("ga_pre"));
+    test->arm = (bool *) param_get_value_ptr(param_get("ga_arm"));
+    test->prohibit = (bool *) param_get_value_ptr(param_get("ga_no"));
+    test->out = arming_gate_test_link("ga.out", LK_TYPE_ARMING);
+    return test->out != NULL;
+}
+
+/**
+ * Brings the gate from any state to the given one
+ */
+static bool arming_gate_test_goto(
+    const arming_gate_test_t *test,
+    arming_gate_test_state_t state)
+{
+    static const unsigned int path[STATE_COUNT] = {PROHIBIT, 0, PRE, PRE | ARM};
+    unsigned int i;
+    int out = 0;
+
+    for (i = 0; i <= state; i++) {
+        out = arming_gate_test_step(test, path[i]);
+    }
+    return out == (state == ARMED);
+}
+
+/* All 8 combinations from all 4 states */
+TEST arming_gate_test_table(
+    const arming_gate_test_t *test)
+{
+    /* Combinations of prohibit false: none, pre_arm, arm, both */
+    static const arming_gate_test_state_t next[STATE_COUNT][4] = {
+        [BLOCKED] = {READY, BLOCKED, BLOCKED, BLOCKED},
+        [READY] = {READY, PRE_ARMED, BLOCKED, BLOCKED},
+        [PRE_ARMED] = {READY, PRE_ARMED, BLOCKED, ARMED},
+        [ARMED] = {BLOCKED, BLOCKED, ARMED, ARMED},
+    };
+    int state;
+    unsigned int inputs;
+
+    for (state = BLOCKED; state < STATE_COUNT; state++) {
+        for (inputs = 0; inputs < 8; inputs++) {
+            arming_gate_test_state_t expected = (inputs & PROHIBIT) ? BLOCKED : next[state][inputs];
+            int out;
+
+            ASSERT(arming_gate_test_goto(test, state));
+            out = arming_gate_test_step(test, inputs);
+            ASSERT_EQ_FMT((int) (expected == ARMED), out, "%d");
+            /* The three states without a permit differ in what follows: only pre-armed arms by both inputs at once, and
+             * from ready, pre_arm comes first */
+            if (expected == PRE_ARMED) {
+                ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+            } else if (expected != ARMED) {
+                ASSERT_EQ(0, arming_gate_test_step(test, PRE));
+                ASSERT_EQ_FMT((int) (expected == READY), arming_gate_test_step(test, PRE | ARM), "%d");
+            }
+        }
+    }
+    PASS();
+}
+
+/*
+ * Random inputs against the rule: armed only after a run with all inputs false, then runs with pre_arm alone, then arm,
+ * with prohibit false all the time
+ */
+TEST arming_gate_test_random(
+    const arming_gate_test_t *test)
+{
+    prng_t prng;
+    /* Steps of the rule done: 0 none, 1 all false, 2 pre_arm, 3 arm */
+    int done = 0;
+    int armed = 0;
+    int i;
+
+    prng_init(&prng, 1);
+    ASSERT_EQ(0, arming_gate_test_step(test, PROHIBIT));
+    for (i = 0; i < 5000; i++) {
+        /* Half of the runs follow the sequence, else the gate is seldom armed */
+        static const unsigned int follow[] = {0, PRE, PRE | ARM, PRE | ARM};
+        uint32_t random = prng_get(&prng);
+        unsigned int inputs = (random & 0x100) ? follow[done] : random % 8;
+
+        if ((inputs & PROHIBIT) || (done == 3 && !(inputs & ARM)) || (done < 2 && (inputs & ARM)) ||
+            (done == 2 && inputs == ARM)) {
+            done = 0;
+        } else if (done == 2 && inputs == (PRE | ARM)) {
+            done = 3;
+        } else if (done == 1 && inputs == PRE) {
+            done = 2;
+        } else if (done != 3 && inputs == 0) {
+            done = 1;
+        }
+        ASSERT_EQ_FMT((int) (done == 3), arming_gate_test_step(test, inputs), "%d");
+        armed += done == 3;
+    }
+    /* The sequence has been met often */
+    ASSERT_GT(armed, 200);
+    PASS();
+}
+
+/* The converter shows the permit, also that it expires when the schedule of its producer stops */
+TEST arming_gate_test_to_bool(
+    void)
+{
+    const bool *shown;
+    sc_t *sched;
+
+    ASSERT_EQ(
+        0,
+        arming_gate_test_load(
+            "begin tb 0.1\n"
+            "sch tb_s 0\n"
+            "mod - sch_decim tb_s tb_s 2000000000 100\n"
+            "mod tb_always arming_always tb_s\n"
+            "sch tb_r 0\n"
+            "mod - sch_decim tb_r tb_r 2000000000 100\n"
+            "mod tb arming_to_bool tb_r tb_always.out\n"
+            "end tb\n"));
+    shown = arming_gate_test_link("tb.out", LK_TYPE_BOOL);
+    sched = sc_get("tb_r");
+    ASSERT(shown != NULL && !*shown);
+    /* No permit before the first run of arming_always */
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT_FALSE(*shown);
+    ASSERT(arming_gate_test_run(sc_get("tb_s")));
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT(*shown);
+    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT_FALSE(*shown);
+    ASSERT(arming_gate_test_run(sc_get("tb_s")));
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT(*shown);
+    PASS();
+}
+
+TEST arming_gate_test_from_bool(
+    void)
+{
+    const arming_permit_t *out;
+    bool *in;
+    sc_t *sched;
+    int i;
+
+    ASSERT_EQ(
+        0,
+        arming_gate_test_load(
+            "begin fb 0.1\n"
+            "sch fb_s 0\n"
+            "mod - sch_decim fb_s fb_s 2000000000 100\n"
+            "var fb_in bool true\n"
+            "mod fb arming_from_bool fb_s @fb_in\n"
+            "end fb\n"));
+    out = arming_gate_test_link("fb.out", LK_TYPE_ARMING);
+    in = (bool *) param_get_value_ptr(param_get("fb_in"));
+    sched = sc_get("fb_s");
+    ASSERT(out != NULL && !arming_is_valid(out));
+    for (i = 0; i < 4; i++) {
+        *in = i % 2 == 0;
+        ASSERT(arming_gate_test_run(sched));
+        ASSERT_EQ(*in, arming_is_valid(out));
+    }
+    PASS();
+}
+
+/*
+ * The graph of docs/configuration.md, "Arming", with parameters in place of the receiver: ch5 arm, ch6 pre-arm, ch3
+ * throttle
+ */
+TEST arming_gate_test_example(
+    void)
+{
+    const arming_permit_t *out;
+    float *ch3;
+    float *ch5;
+    float *ch6;
+    bool *failsafe;
+    sc_t *sched;
+
+    ASSERT_EQ(
+        0,
+        arming_gate_test_load(
+            "begin ex 0.1\n"
+            "sch radio 2\n"
+            "mod - sch_decim radio radio 2000000000 100\n"
+            "var ch3 float -1\n"
+            "var ch5 float -1\n"
+            "var ch6 float -1\n"
+            "var failsafe bool false\n"
+            "mod sw_arm threshold_f radio @ch5 0 0.2\n"
+            "mod sw_pre threshold_f radio @ch6 0 0.2\n"
+            "mod thr_up threshold_f radio @ch3 -0.95 0.02\n"
+            "mod armed arming_to_bool radio gate.out\n"
+            "mod disarmed not_b radio armed.out\n"
+            "mod thr_stop and_b radio thr_up.out disarmed.out\n"
+            "mod prohibit or_b radio @failsafe thr_stop.out\n"
+            "mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out\n"
+            "end ex\n"));
+    out = arming_gate_test_link("gate.out", LK_TYPE_ARMING);
+    ch3 = (float *) param_get_value_ptr(param_get("ch3"));
+    ch5 = (float *) param_get_value_ptr(param_get("ch5"));
+    ch6 = (float *) param_get_value_ptr(param_get("ch6"));
+    failsafe = (bool *) param_get_value_ptr(param_get("failsafe"));
+    sched = sc_get("radio");
+    ASSERT(out != NULL);
+
+#define STEP(_ch3, _ch6, _ch5, _failsafe, _armed)  \
+    do {                                           \
+        *ch3 = (_ch3);                             \
+        *ch6 = (_ch6);                             \
+        *ch5 = (_ch5);                             \
+        *failsafe = (_failsafe);                   \
+        ASSERT(arming_gate_test_run(sched));       \
+        ASSERT_EQ((_armed), arming_is_valid(out)); \
+    } while (0)
+
+    /* The sequence, then the throttle is free */
+    STEP(-1, -1, -1, false, false);
+    STEP(-1, 1, -1, false, false);
+    STEP(-1, 1, 1, false, true);
+    STEP(1, 1, 1, false, true);
+    STEP(1, -1, 1, false, true);
+    /* A failsafe in flight disarms; the switches do not arm again when it ends */
+    STEP(1, 1, 1, true, false);
+    STEP(1, 1, 1, false, false);
+    STEP(-1, 1, 1, false, false);
+    /* Not with the throttle up */
+    STEP(0, -1, -1, false, false);
+    STEP(0, 1, -1, false, false);
+    STEP(0, 1, 1, false, false);
+    /* A throttle that goes up between pre-arm and arm */
+    STEP(-1, -1, -1, false, false);
+    STEP(-1, 1, -1, false, false);
+    STEP(0, 1, 1, false, false);
+    /* The whole sequence again */
+    STEP(-1, -1, -1, false, false);
+    STEP(-1, 1, -1, false, false);
+    STEP(-1, 1, 1, false, true);
+    STEP(-1, 1, -1, false, false);
+#undef STEP
+    PASS();
+}
+
+SUITE(arming_gate_suite)
+{
+    static arming_gate_test_t test;
+
+    if (!arming_gate_test_create(&test)) {
+        fprintf(stderr, "[test error]: Cannot load gate\n");
+        exit(EXIT_FAILURE);
+    }
+    RUN_TESTp(arming_gate_test_table, &test);
+    RUN_TESTp(arming_gate_test_random, &test);
+    RUN_TEST(arming_gate_test_to_bool);
+    RUN_TEST(arming_gate_test_from_bool);
+    RUN_TEST(arming_gate_test_example);
+}
+
+GREATEST_MAIN_DEFS();
+
+static void arming_gate_test_task(
+    void *storage)
+{
+    if (!test_disk_start()) {
+        fprintf(stderr, "[test error]: Cannot set up\n");
+        exit(EXIT_FAILURE);
+    }
+    RUN_SUITE(arming_gate_suite);
+    GREATEST_PRINT_REPORT();
+    exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+
+    rtos_init();
+    sc_init();
+    RTOS_TASK_SYSTEM(MAIN, NULL, arming_gate_test_task, NULL);
+    rtos_start();
+    fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
+    return EXIT_FAILURE;
+}

@@ -342,12 +342,46 @@ The channels, `failsafe` and `signal_loss` have the same names and scale in both
 `threshold_f` turns a switch on an analog channel into a bool, and `and_b`, `or_b` and `not_b` combine bools:
 
 ```
-mod sw_arm threshold_f radio rx.ch5 0 0.2
+mod sw_light threshold_f radio rx.ch7 0 0.2
 mod link_ok not_b radio rx.failsafe
-mod arm and_b radio sw_arm.out link_ok.out
+mod light and_b radio sw_light.out link_ok.out
 ```
 
-`sw_arm.out` is true above 0.1, false below -0.1 and unchanged between. A switch with three positions takes two instances, with the levels -0.5 and 0.5. The channels keep their last values when the link is lost, so a switch counts only together with `failsafe` or `signal_loss`: `arm.out` is false during a failsafe. All outputs are false before the first run of the schedule. The modules of a schedule run in the order of their `mod` lines, so a line after its inputs uses the values of the same run.
+`sw_light.out` is true above 0.1, false below -0.1 and unchanged between. A switch with three positions takes two instances, with the levels -0.5 and 0.5. The channels keep their last values when the link is lost, so a switch counts only together with `failsafe` or `signal_loss`: `light.out` is false during a failsafe. A bool does not arm a motor, see [Arming](#arming). All outputs are false before the first run of the schedule. The modules of a schedule run in the order of their `mod` lines, so a line after its inputs uses the values of the same run.
+
+## Arming
+
+A link of type `arming` carries a permit: the right to move a motor or another output that can hurt. A permit is valid for 200 ms from its issue. The module that issues it renews it on each run of its schedule, so its consumers disarm at the next run after a disarm, and 200 ms after the issuing module stops for any other reason. The type connects to no other type: a `bool` is not a permit, no `var` has the type, and a monitor or a recorder shows a permit only through `arming_to_bool`.
+
+`arming_gate` issues permits after a sequence: with `prohibit` false all the time, both switches are off, then `pre_arm` turns on, then `arm` while `pre_arm` is on.
+
+```
+mod sw_arm threshold_f radio rx.ch5 0 0.2
+mod sw_pre threshold_f radio rx.ch6 0 0.2
+mod thr_up threshold_f radio rx.ch3 -0.95 0.02
+
+mod armed arming_to_bool radio gate.out
+mod disarmed not_b radio armed.out
+mod thr_stop and_b radio thr_up.out disarmed.out
+mod prohibit or_b radio rx.failsafe thr_stop.out
+
+mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
+```
+
+| Situation                                             | Effect in this graph                                  |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| `arm` off                                             | Disarmed at the next run                              |
+| `pre_arm` off while armed                             | None                                                  |
+| Both switches turn on in the same run, such as a transmitter that is switched on with them on | Not armed until both have been off |
+| Failsafe while armed                                  | Disarmed. The whole sequence is needed again, also when the link comes back |
+| Throttle up while not armed                           | Not armed. Once armed, the throttle is free           |
+| The schedule `radio` stops                            | The permit ends after 200 ms                          |
+
+- `prohibit` has no default. A graph without a condition links a `var` that is false, which makes the choice visible.
+- The schedule of the gate runs more often than every 200 ms, else the permit ends between two runs. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
+- A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
+
+`arming_always` and `arming_from_bool` issue permits without the sequence. They are of the class `dangerous`, carry a warning in their description, and write a line to the log at the load. Motors can start as soon as the netlist is loaded or a switch is found on. They suit a device that no one can get hurt by, or a test bench.
 
 ## Motors with DShot
 

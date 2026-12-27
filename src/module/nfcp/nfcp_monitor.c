@@ -284,6 +284,8 @@ nfcp_status_t nfcp_monitor_set_channel(
             status = NFCP_STATUS_BUSY;
         } else if (channel >= monitor->buffer.channel_max) {
             status = NFCP_STATUS_RANGE;
+        } else if (!capture_has_type(type)) {
+            status = NFCP_STATUS_TYPE;
         } else {
             capture_set_channel(&monitor->buffer, channel, type, value);
         }

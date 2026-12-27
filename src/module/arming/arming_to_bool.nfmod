@@ -1,0 +1,15 @@
+// Module descriptions of arming_to_bool.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module arming_to_bool {
+    doc "Shows on each run of a schedule whether a permit is valid, for a graph, a recorder or an LED."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that checks the permit."
+    }
+    arg in kind=link type=arming {
+        doc "Permit to check."
+    }
+    output out type=bool {
+        doc "True if the permit was valid at the last run; false before the first."
+    }
+}

@@ -25,7 +25,10 @@ typedef enum lk_type_s {
     LK_TYPE_NULL = 0,
     LK_TYPE_FLOAT,
     LK_TYPE_BOOL,
-    LK_TYPE_INT
+    LK_TYPE_INT,
+    /* arming_permit_t (lib/arming.h). Of module outputs only: no constant and no parameter has it, and it has no value
+     * that a host reads. lib/arming.h checks it, nothing else reads it. */
+    LK_TYPE_ARMING
 } lk_type_t;
 
 struct lk_named_type_s {
@@ -93,7 +96,8 @@ int lk_request(
  * stage that did not start are found too.
  *
  * @param type receives the type of the value; unchanged for an unknown name
- * @return the storage of the value, float *, bool * or int32_t * by the type, valid for the life time of the firmware;
+ * @return the storage of the value, float *, bool *, int32_t * or arming_permit_t * by the type,
+ *         valid for the life time of the firmware;
  *         NULL for an unknown name
  */
 void *lk_find(

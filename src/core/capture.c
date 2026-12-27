@@ -57,6 +57,12 @@ static uint32_t capture_batch_words(
     return run->config.batch * capture_sample_words(run->config.channel_count);
 }
 
+bool capture_has_type(
+    lk_type_t type)
+{
+    return type == LK_TYPE_FLOAT || type == LK_TYPE_BOOL || type == LK_TYPE_INT;
+}
+
 static uint32_t capture_channel_word(
     const capture_channel_t *channel)
 {
@@ -167,6 +173,9 @@ int capture_request_channel(
     lk_type_t type,
     const char *name)
 {
+    if (!capture_has_type(type)) {
+        return -1;
+    }
     capture_set_channel(buffer, channel, type, NULL);
     return lk_request(name, type, (void **) &buffer->channels[channel].value);
 }

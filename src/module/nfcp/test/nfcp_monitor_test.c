@@ -70,6 +70,7 @@ static const char nfcp_monitor_test_cfg[] = "begin mon 0.1\n"
                                             "var armed bool true\n"
                                             "var n int 0\n"
                                             "mod sum add_f fast @kp @kp\n"
+                                            "mod permit arming_always fast\n"
                                             "mod mon_fast monitor 16 8192\n"
                                             "mod mon_slow monitor 4 1026\n"
                                             "mod - monitor 1 384\n"
@@ -557,6 +558,10 @@ TEST nfcp_monitor_test_channel_status(
     CHECK_CALL(nfcp_monitor_test_channel(a, 1, 4, "@n", NFCP_STATUS_RANGE));
     CHECK_CALL(nfcp_monitor_test_channel(a, 1, 0, "sum.in", NFCP_STATUS_NOT_FOUND));
     CHECK_CALL(nfcp_monitor_test_channel(a, 1, 0, "", NFCP_STATUS_NOT_FOUND));
+    /* A permit to arm is no value; RANGE comes first */
+    CHECK_CALL(nfcp_monitor_test_channel(a, 1, 0, "permit.out", NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_monitor_test_channel(a, 1, 4, "permit.out", NFCP_STATUS_RANGE));
+    CHECK_CALL(nfcp_monitor_test_start(a, 1, 1, NFCP_STATUS_RANGE));
     CHECK_CALL(
         nfcp_monitor_test_request(a, NFCP_CLS_MONITOR_OP_SET_CHANNEL, "\1\0", 2, "@n\0", 3, NFCP_STATUS_NOT_FOUND));
 

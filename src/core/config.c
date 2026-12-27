@@ -128,15 +128,20 @@ int cf_parse_value(
         }
         return 0;
 
-    default:
-        /* LK_TYPE_BOOL, the only other type of a value */
+    case LK_TYPE_BOOL:
         if (strops_cmp(word, "true") != 0 && strops_cmp(word, "false") != 0) {
             cf_error("Bad bool %s", word);
             return -1;
         }
         *(bool *) value = word[0] == 't';
         return 0;
+
+    case LK_TYPE_NULL:
+    case LK_TYPE_ARMING:
+        break;
     }
+    cf_error("Invalid const type %d", (int) type);
+    return -1;
 }
 
 /**

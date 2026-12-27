@@ -75,7 +75,7 @@ Every packet is addressed to a class, the functional area it belongs to. Packets
 | `str`       | tail | String                                                         |
 | `data`      | tail | Bytes                                                          |
 
-The device knows structural types only (float, integer, bool). Quantities and units belong to the host.
+The device knows structural types only (float, integer, bool, permit to arm). Quantities and units belong to the host.
 
 ## 3. Physical layer
 
@@ -316,7 +316,7 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume, another link has the monitor, the monitor streams, the simulation runs |
 | 7    | `NOT_OPEN`   | No file is open; the monitor is not open                                                      |
 | 8    | `RANGE`      | Offset, value, channel, count or time outside its range                                       |
-| 9    | `TYPE`       | Value type differs from the parameter's                                                       |
+| 9    | `TYPE`       | Value type differs from the parameter's, or cannot be monitored                               |
 | 10   | `CHECKSUM`   | The CRC-32 of a chunk does not match its data                                                 |
 | 11   | `IO`         | Storage error                                                                                 |
 | 12   | `FULL`       | Storage full                                                                                  |
@@ -828,6 +828,7 @@ The device checks a request in this order and answers with the first status that
 | `BUSY`       | `SET_CHANNEL`                    | The monitor streams                                                                   |
 | `BUSY`       | `START`                          | The monitor streams another number of channels                                        |
 | `RANGE`      | `OPEN`, `SET_CHANNEL`, `START`   | Decimation 0; channel at or after the channels of the monitor; number of channels 0, or a channel below it not set |
+| `TYPE`       | `SET_CHANNEL`                    | The output has the value type `arming`, which has no value                            |
 
 #### LIST
 
@@ -1256,6 +1257,7 @@ Example: E53.
 | 1    | `float` | `f32`: IEEE 754 binary32, big-endian bit pattern         |
 | 2    | `bool`  | `u32`: 0 is false, 1 is true                             |
 | 3    | `int`   | `i32`: two's complement, big-endian                      |
+| 4    | `arming` | A permit to arm. No value: not a type of `PARAM` or `MONITOR` |
 
 A `value` field has 4 bytes for every type, so each packet keeps one layout. For example, 1.5 is `3f c0 00 00`, −7 is `ff ff ff f9`, true is `00 00 00 01`.
 

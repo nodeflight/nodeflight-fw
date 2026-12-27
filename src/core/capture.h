@@ -128,7 +128,13 @@ void capture_buffer_init(
 void capture_buffer_clear(capture_buffer_t *buffer);
 
 /**
- * Sets the source of a channel below channel_max, as from lk_find(); the buffer has no run
+ * Returns true for the types that a channel can have: float, bool and int, not a permit to arm
+ */
+bool capture_has_type(lk_type_t type);
+
+/**
+ * Sets the source of a channel below channel_max, as from lk_find(), of a type of capture_has_type(); the buffer has no
+ * run
  */
 void capture_set_channel(
     capture_buffer_t *buffer,

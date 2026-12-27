@@ -1,0 +1,14 @@
+// Module descriptions of arming_always.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module arming_always {
+    doc "Gives a permit on each run of a schedule, without any condition. Writes a line to the log at the load."
+    class dangerous
+    warning "Permit without an arming sequence: motors and other outputs can start as soon as the netlist is loaded."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that renews the permit. It has to run more often than every 200 ms, the life of a permit."
+    }
+    output out type=arming {
+        doc "Permit, valid from the first run on. It ends 200 ms after the last run if the schedule stops."
+    }
+}

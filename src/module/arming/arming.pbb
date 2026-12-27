@@ -1,0 +1,6 @@
+|{ cwd, include, ... } { lib, ... }|
+# Permits to arm: the gate with the arming sequence, and the converters.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/arming_always.c", "${cwd}/arming_from_bool.c", "${cwd}/arming_gate.c", "${cwd}/arming_to_bool.c",]; tests = ["${cwd}/test/arming_gate_test.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["arming_always.nfmod", "arming_from_bool.nfmod", "arming_gate.nfmod", "arming_to_bool.nfmod",]; },
+]

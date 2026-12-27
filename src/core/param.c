@@ -124,6 +124,7 @@ int param_define(
         cf_error("Args %d, need %d", argc, 3);
         return -1;
     }
+    /* The types up to int: no parameter is a permit to arm */
     for (type = LK_TYPE_FLOAT; strops_cmp(param_type_names[type], argv[1]) != 0; type++) {
         if (type == LK_TYPE_INT) {
             cf_error("Unknown type %s", argv[1]);

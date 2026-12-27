@@ -1,0 +1,21 @@
+// Module descriptions of arming_gate.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module arming_gate {
+    doc "Arms by a sequence: both switches off, then `pre_arm`, then `arm`. Gives a permit on each run of a schedule while armed. `arm` false or `prohibit` true disarms at the next run, and the whole sequence is needed again."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the gate. It has to run more often than every 200 ms, the life of a permit."
+    }
+    arg pre_arm kind=link type=bool {
+        doc "Switch that prepares the arming. It has to be true before `arm` turns true, and has no effect once armed."
+    }
+    arg arm kind=link type=bool {
+        doc "Switch that arms while it is true. Turning true in the same run as `pre_arm` does not arm."
+    }
+    arg prohibit kind=link type=bool {
+        doc "True disarms and prevents arming, such as the failsafe of a receiver, or a throttle that is not low while not armed."
+    }
+    output out type=arming {
+        doc "Permit, valid while armed. It ends 200 ms after the last run if the schedule stops."
+    }
+}

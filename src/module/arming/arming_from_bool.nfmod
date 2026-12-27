@@ -1,0 +1,17 @@
+// Module descriptions of arming_from_bool.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module arming_from_bool {
+    doc "Gives a permit on each run of a schedule while a bool is true. Writes a line to the log at the load."
+    class dangerous
+    warning "Permit in one step, without an arming sequence: a switch that is on when the netlist is loaded or the receiver connects can start motors and other outputs at once."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that renews the permit. It has to run more often than every 200 ms, the life of a permit."
+    }
+    arg in kind=link type=bool {
+        doc "Arms while it is true."
+    }
+    output out type=arming {
+        doc "Permit, valid while `in` is true. It ends 200 ms after the last run if the schedule stops."
+    }
+}
