@@ -1,0 +1,23 @@
+// Peripheral type of spi.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral spi type=spi {
+    doc "SPI of the RP2350 as master, 8-bit transfers, chip select by a gpio of the module that uses it."
+    // SPI_DEF(id): spi_interfaces[] of spi.c is indexed by id
+    unit storage=1 first=0
+    arg pin_sck kind=pin {
+        doc "Clock pin."
+    }
+    arg pin_mosi kind=pin {
+        doc "Data pin from the master."
+    }
+    arg pin_miso kind=pin {
+        doc "Data pin to the master."
+    }
+    arg dma_tx kind=dma {
+        doc "DMA channel of transmission, any. Give both channels to transfer over DMA, or `dma_none` for both to transfer by interrupt."
+    }
+    arg dma_rx kind=dma {
+        doc "DMA channel of reception, any. Give both channels to transfer over DMA, or `dma_none` for both to transfer by interrupt."
+    }
+}

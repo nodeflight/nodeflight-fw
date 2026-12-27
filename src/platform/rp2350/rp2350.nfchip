@@ -77,6 +77,116 @@ family rp2350 memory=flash {
         pin_rx pin_41 af=2
         pin_rx pin_43 af=11
     }
+    // spi <tag> <id>: SPI_DEF(id) of spi.h. The channel of a direction is its DREQ on every DMA channel (12.6.4.1, page
+    // 1015, table 1254)
+    spi spi0 0 {
+        pin_sck pin_02 af=1
+        pin_sck pin_06 af=1
+        pin_sck pin_18 af=1
+        pin_sck pin_22 af=1
+        pin_sck pin_34 af=1
+        pin_sck pin_38 af=1
+        pin_mosi pin_03 af=1
+        pin_mosi pin_07 af=1
+        pin_mosi pin_19 af=1
+        pin_mosi pin_23 af=1
+        pin_mosi pin_35 af=1
+        pin_mosi pin_39 af=1
+        pin_miso pin_00 af=1
+        pin_miso pin_04 af=1
+        pin_miso pin_16 af=1
+        pin_miso pin_20 af=1
+        pin_miso pin_32 af=1
+        pin_miso pin_36 af=1
+        dma_tx dma_none
+        dma_tx dma_00 channel=24
+        dma_tx dma_01 channel=24
+        dma_tx dma_02 channel=24
+        dma_tx dma_03 channel=24
+        dma_tx dma_04 channel=24
+        dma_tx dma_05 channel=24
+        dma_tx dma_06 channel=24
+        dma_tx dma_07 channel=24
+        dma_tx dma_08 channel=24
+        dma_tx dma_09 channel=24
+        dma_tx dma_10 channel=24
+        dma_tx dma_11 channel=24
+        dma_tx dma_12 channel=24
+        dma_tx dma_13 channel=24
+        dma_tx dma_14 channel=24
+        dma_tx dma_15 channel=24
+        dma_rx dma_none
+        dma_rx dma_00 channel=25
+        dma_rx dma_01 channel=25
+        dma_rx dma_02 channel=25
+        dma_rx dma_03 channel=25
+        dma_rx dma_04 channel=25
+        dma_rx dma_05 channel=25
+        dma_rx dma_06 channel=25
+        dma_rx dma_07 channel=25
+        dma_rx dma_08 channel=25
+        dma_rx dma_09 channel=25
+        dma_rx dma_10 channel=25
+        dma_rx dma_11 channel=25
+        dma_rx dma_12 channel=25
+        dma_rx dma_13 channel=25
+        dma_rx dma_14 channel=25
+        dma_rx dma_15 channel=25
+    }
+    spi spi1 1 {
+        pin_sck pin_10 af=1
+        pin_sck pin_14 af=1
+        pin_sck pin_26 af=1
+        pin_sck pin_30 af=1
+        pin_sck pin_42 af=1
+        pin_sck pin_46 af=1
+        pin_mosi pin_11 af=1
+        pin_mosi pin_15 af=1
+        pin_mosi pin_27 af=1
+        pin_mosi pin_31 af=1
+        pin_mosi pin_43 af=1
+        pin_mosi pin_47 af=1
+        pin_miso pin_08 af=1
+        pin_miso pin_12 af=1
+        pin_miso pin_24 af=1
+        pin_miso pin_28 af=1
+        pin_miso pin_40 af=1
+        pin_miso pin_44 af=1
+        dma_tx dma_none
+        dma_tx dma_00 channel=26
+        dma_tx dma_01 channel=26
+        dma_tx dma_02 channel=26
+        dma_tx dma_03 channel=26
+        dma_tx dma_04 channel=26
+        dma_tx dma_05 channel=26
+        dma_tx dma_06 channel=26
+        dma_tx dma_07 channel=26
+        dma_tx dma_08 channel=26
+        dma_tx dma_09 channel=26
+        dma_tx dma_10 channel=26
+        dma_tx dma_11 channel=26
+        dma_tx dma_12 channel=26
+        dma_tx dma_13 channel=26
+        dma_tx dma_14 channel=26
+        dma_tx dma_15 channel=26
+        dma_rx dma_none
+        dma_rx dma_00 channel=27
+        dma_rx dma_01 channel=27
+        dma_rx dma_02 channel=27
+        dma_rx dma_03 channel=27
+        dma_rx dma_04 channel=27
+        dma_rx dma_05 channel=27
+        dma_rx dma_06 channel=27
+        dma_rx dma_07 channel=27
+        dma_rx dma_08 channel=27
+        dma_rx dma_09 channel=27
+        dma_rx dma_10 channel=27
+        dma_rx dma_11 channel=27
+        dma_rx dma_12 channel=27
+        dma_rx dma_13 channel=27
+        dma_rx dma_14 channel=27
+        dma_rx dma_15 channel=27
+    }
 
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
     // resources
@@ -89,6 +199,7 @@ chip rp2354b family=rp2350 {
     with dma ""
     with gpio ""
     with uart uart0 uart1
+    with spi spi0 spi1
     with usb_vcp usb_vcp usb_vcp2
 
     // 2 MB of flash in the package (page 13, table 1), a W25Q16JVWI (page 1327), at the start of the XIP window (2.2,

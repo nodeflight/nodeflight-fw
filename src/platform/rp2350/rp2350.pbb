@@ -13,7 +13,9 @@ lib.merge [
             "${cwd}/platform.c",
             "${cwd}/systime.c",
             "${cwd}/peripheral/gpio.c",
+            "${cwd}/peripheral/spi.c",
             "${cwd}/peripheral/uart.c",
+            "${cwd}/resource/dma.c",
             "${cwd}/resource/gpio.c",
         ];
         inc = ["${cwd}",];
@@ -24,7 +26,7 @@ lib.merge [
     }),
     (lib.lang.moddesc.mod {
         dir = cwd / "peripheral";
-        peripherals = ["gpio.nfperiph", "uart.nfperiph",];
+        peripherals = ["gpio.nfperiph", "spi.nfperiph", "uart.nfperiph",];
     }),
     (lib.lang.c.mod {
         src = ["${cwd}/usb/usb_port.c",];
