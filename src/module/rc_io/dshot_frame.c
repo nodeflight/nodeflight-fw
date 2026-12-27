@@ -109,9 +109,8 @@ static bool dshot_frame_decode_code(
 }
 
 bool dshot_frame_decode_answer(
-    const uint32_t *edges,
+    const uint32_t *widths,
     int count,
-    uint32_t wrap_ticks,
     uint32_t period_ticks,
     uint16_t *answer)
 {
@@ -120,15 +119,15 @@ bool dshot_frame_decode_answer(
     int bits = 0;
     int i;
 
-    for (i = 1; i < count && bits < DSHOT_FRAME_ANSWER_BITS; i++) {
-        uint32_t ticks = edges[i] - edges[i - 1];
+    for (i = 0; i < count && bits < DSHOT_FRAME_ANSWER_BITS; i++) {
         uint32_t run;
 
-        if (edges[i] < edges[i - 1]) {
-            ticks += wrap_ticks;
+        /* 5 bits of the answer. The product below may overflow for a longer width */
+        if (widths[i] >= 4 * period_ticks) {
+            return false;
         }
-        /* ticks / (4/5 period_ticks), rounded */
-        run = (5 * ticks + 2 * period_ticks) / (4 * period_ticks);
+        /* The width / (4/5 period_ticks), rounded */
+        run = (5 * widths[i] + 2 * period_ticks) / (4 * period_ticks);
         if (run < 1 || run > DSHOT_FRAME_ANSWER_RUN_MAX) {
             return false;
         }
@@ -138,8 +137,8 @@ bool dshot_frame_decode_answer(
 
     if (bits < DSHOT_FRAME_ANSWER_BITS) {
         int run = DSHOT_FRAME_ANSWER_BITS - bits;
-        /* The last bits have no edge at their end only where they are high, as the idle line: after an even count */
-        if (count < 2 || count % 2 != 0 || run > DSHOT_FRAME_ANSWER_RUN_MAX) {
+        /* The last bits have no edge at their end only where they are high, as the idle line: after an odd count */
+        if (count < 1 || count % 2 == 0 || run > DSHOT_FRAME_ANSWER_RUN_MAX) {
             return false;
         }
         code = ((code << 1) | 1) << (run - 1);

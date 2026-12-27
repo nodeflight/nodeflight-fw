@@ -19,3 +19,31 @@ module dshot {
         doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."
     }
 }
+
+module dshot_bidir {
+    doc "Drives an ESC as `dshot`, with bidirectional DShot: the ESC answers each frame on the same wire with the speed of the motor. The ESC has to support it. No driver of this firmware captures the answer yet, so the module stops the load."
+    arg pwm kind=peripheral type=pwm {
+        doc "Timer channel of the signal, with a pin and a DMA stream. The other channels of the timer are free or drive `dshot_bidir` too, with the same rate and the same schedule."
+    }
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that sends the frames and reads the answers. A period too short for a frame and its answer, 155 µs at rate 300 and 95 µs at rate 600, gives no output and an error in the log."
+    }
+    arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
+        doc "Throttle, as for `dshot`: 0 turns the motor at its lowest speed. A NaN stops the motor."
+    }
+    arg armed kind=link type=bool {
+        doc "False stops the motor, true lets throttle drive it. True from the first run on stops the motor until armed has been false once."
+    }
+    arg rate kind=const type=int quantity="1" min=300 max=600 {
+        doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."
+    }
+    arg pole_pairs kind=const type=int quantity="1" min=1 {
+        doc "Pole pairs of the motor, half the number of its magnets. The ESC measures the electrical speed, which is this many times that of the motor."
+    }
+    output speed type=float quantity="angle/time" min=0.0 {
+        doc "Speed of the motor, without its direction, as answered to the frame of the previous run. Keeps its last value while `valid` is false; 0 before the first answer."
+    }
+    output valid type=bool {
+        doc "True if the last run got an answer with a speed. The checksum of an answer has 4 bits, so a disturbed one can pass with a wrong speed."
+    }
+}

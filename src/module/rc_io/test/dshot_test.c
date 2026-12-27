@@ -17,13 +17,14 @@
  */
 
 /*
- * Checks the frames of dshot_frame.c, and the module dshot on a PWM interface in memory: what it sends in each state of
- * its inputs.
+ * Checks the frames of dshot_frame.c, and the modules dshot and dshot_bidir on a PWM interface in memory: what they
+ * send in each state of their inputs, and what dshot_bidir makes of an answer.
  */
 
 #include "core/config.h"
 #include "core/identity.h"
 #include "core/interface_types.h"
+#include "core/link.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
@@ -46,6 +47,8 @@
 /* Returned in place of the value of a frame */
 #define DSHOT_TEST_NO_FRAME  -1
 #define DSHOT_TEST_BAD_FRAME -2
+/* In place of the pole pairs: the module dshot */
+#define DSHOT_TEST_ONE_WAY -1
 
 /* An output in memory */
 typedef struct dshot_test_pwm_s {
@@ -56,6 +59,9 @@ typedef struct dshot_test_pwm_s {
     bool busy;
     uint32_t sent;
     uint32_t widths[DSHOT_TEST_BURST_MAX];
+    /* What receive() gives: a count of widths, 0 or -1 */
+    int answer_count;
+    uint32_t answer[DSHOT_FRAME_ANSWER_BITS];
 } dshot_test_pwm_t;
 
 static int dshot_test_configure(
@@ -66,6 +72,13 @@ static int dshot_test_configure(
 
     output->config = *config;
     return output->refuse ? -1 : 0;
+}
+
+/* The bursts of both modes */
+static const if_pwm_burst_cf_t *dshot_test_get_burst(
+    const dshot_test_pwm_t *output)
+{
+    return (output->config.mode == PWM_MODE_BURST) ? &output->config.u.burst : &output->config.u.burst_capture.burst;
 }
 
 static uint32_t dshot_test_get_period_ticks(
@@ -83,9 +96,24 @@ static int dshot_test_send(
     if (output->busy) {
         return -1;
     }
-    memcpy(output->widths, widths, sizeof(uint32_t) * output->config.u.burst.pulses_count);
+    memcpy(output->widths, widths, sizeof(uint32_t) * dshot_test_get_burst(output)->pulses_count);
     output->sent++;
+    output->answer_count = 0;
     return 0;
+}
+
+static int dshot_test_receive(
+    if_pwm_t *iface,
+    uint32_t *widths)
+{
+    dshot_test_pwm_t *output = (dshot_test_pwm_t *) iface;
+    int count = output->answer_count;
+
+    if (count > 0) {
+        memcpy(widths, output->answer, sizeof(uint32_t) * count);
+        output->answer_count = 0;
+    }
+    return count;
 }
 
 #define DSHOT_TEST_PWM                                           \
@@ -95,6 +123,7 @@ static int dshot_test_send(
                 .configure = dshot_test_configure,               \
                 .get_period_ticks = dshot_test_get_period_ticks, \
                 .send = dshot_test_send,                         \
+                .receive = dshot_test_receive,                   \
             },                                                   \
     }
 
@@ -102,6 +131,7 @@ static int dshot_test_send(
  * Loads a stage with the schedule <stage>_s of the given frequency and the parameters <stage>_t (throttle) and
  * <stage>_a (armed), and starts the module on them
  *
+ * @param pole_pairs of dshot_bidir with the instance name <stage>, or DSHOT_TEST_ONE_WAY for dshot
  * @return the result of the init of the module, or -2 if the test cannot set up
  */
 static int dshot_test_create(
@@ -109,14 +139,17 @@ static int dshot_test_create(
     const char *stage,
     int frequency,
     bool armed,
-    int32_t rate)
+    int32_t rate,
+    int32_t pole_pairs)
 {
     char cfg[256];
     char schedule[16];
     char throttle[16];
     char arm[16];
     char reason[IDENTITY_REASON_SIZE];
-    md_arg_t args[5];
+    md_arg_t args[6];
+    bool bidir = pole_pairs != DSHOT_TEST_ONE_WAY;
+    const char *module = bidir ? "dshot_bidir" : "dshot";
     int i;
 
     snprintf(schedule, sizeof(schedule), "%s_s", stage);
@@ -149,9 +182,11 @@ static int dshot_test_create(
     args[DSHOT_ARG_THROTTLE].name = throttle;
     args[DSHOT_ARG_ARMED].name = arm;
     args[DSHOT_ARG_RATE].const_int = rate;
+    /* dshot_bidir has the arguments of dshot, then its own */
+    args[DSHOT_DSHOT_BIDIR_ARG_POLE_PAIRS].const_int = pole_pairs;
     for (i = 0; i < md_get_decl_count(); i++) {
-        if (strcmp(md_get_decl_by_id(i)->name, "dshot") == 0) {
-            if (md_get_decl_by_id(i)->init(md_get_decl_by_id(i), "-", args) < 0) {
+        if (strcmp(md_get_decl_by_id(i)->name, module) == 0) {
+            if (md_get_decl_by_id(i)->init(md_get_decl_by_id(i), bidir ? stage : "-", args) < 0) {
                 return -1;
             }
             return (sc_start(reason) < 0) ? -2 : 0;
@@ -173,6 +208,8 @@ static int dshot_test_run(
     char name[16];
     uint32_t sent = output->sent;
     uint16_t frame = 0;
+    /* The checksum of bidirectional DShot is inverted */
+    uint16_t check = (output->config.mode == PWM_MODE_BURST_CAPTURE) ? 0x0f : 0;
     int i;
 
     /* Parameters refuse a NaN, so the inputs are set through the pointers */
@@ -187,7 +224,7 @@ static int dshot_test_run(
     if (output->sent == sent) {
         return DSHOT_TEST_NO_FRAME;
     }
-    for (i = 0; i < output->config.u.burst.pulses_count; i++) {
+    for (i = 0; i < dshot_test_get_burst(output)->pulses_count; i++) {
         if (i >= DSHOT_FRAME_BITS) {
             if (output->widths[i] != 0) {
                 return DSHOT_TEST_BAD_FRAME;
@@ -198,7 +235,7 @@ static int dshot_test_run(
             return DSHOT_TEST_BAD_FRAME;
         }
     }
-    if (output->sent != sent + 1 || ((frame ^ (frame >> 4) ^ (frame >> 8) ^ (frame >> 12)) & 0x0f) != 0 ||
+    if (output->sent != sent + 1 || ((frame ^ (frame >> 4) ^ (frame >> 8) ^ (frame >> 12)) & 0x0f) != check ||
         (frame & 0x10) != 0) {
         return DSHOT_TEST_BAD_FRAME;
     }
@@ -256,7 +293,7 @@ TEST dshot_test_armed(
 {
     static dshot_test_pwm_t output = DSHOT_TEST_PWM;
 
-    ASSERT_EQ(0, dshot_test_create(&output, "da", 1000, false, 600));
+    ASSERT_EQ(0, dshot_test_create(&output, "da", 1000, false, 600, DSHOT_TEST_ONE_WAY));
     ASSERT_EQ(PWM_MODE_BURST, output.config.mode);
     ASSERT_EQ(600000, output.config.u.burst.frequency_hz);
     /* No frame before the schedule runs */
@@ -283,7 +320,7 @@ TEST dshot_test_locked(
 {
     static dshot_test_pwm_t output = DSHOT_TEST_PWM;
 
-    ASSERT_EQ(0, dshot_test_create(&output, "dl", 1000, true, 300));
+    ASSERT_EQ(0, dshot_test_create(&output, "dl", 1000, true, 300, DSHOT_TEST_ONE_WAY));
     ASSERT_EQ(300000, output.config.u.burst.frequency_hz);
     ASSERT_EQ(0, dshot_test_run(&output, "dl", 0.5f, true));
     ASSERT_EQ(0, dshot_test_run(&output, "dl", 0.0f, true));
@@ -299,9 +336,9 @@ TEST dshot_test_period(
     static dshot_test_pwm_t slow = DSHOT_TEST_PWM;
     static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
 
-    ASSERT_EQ(0, dshot_test_create(&slow, "ds", 15000, false, 300));
+    ASSERT_EQ(0, dshot_test_create(&slow, "ds", 15000, false, 300, DSHOT_TEST_ONE_WAY));
     ASSERT_EQ(0, dshot_test_run(&slow, "ds", 0.5f, false));
-    ASSERT_EQ(0, dshot_test_create(&fast, "df", 16000, false, 300));
+    ASSERT_EQ(0, dshot_test_create(&fast, "df", 16000, false, 300, DSHOT_TEST_ONE_WAY));
     ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "df", 0.5f, false));
     ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "df", 0.5f, true));
     PASS();
@@ -313,27 +350,24 @@ TEST dshot_test_refuses(
     static dshot_test_pwm_t output = DSHOT_TEST_PWM;
     static dshot_test_pwm_t refusing = DSHOT_TEST_PWM;
 
-    ASSERT_EQ(-1, dshot_test_create(&output, "dr", 1000, false, 450));
+    ASSERT_EQ(-1, dshot_test_create(&output, "dr", 1000, false, 450, DSHOT_TEST_ONE_WAY));
     refusing.refuse = true;
-    ASSERT_EQ(-1, dshot_test_create(&refusing, "dq", 1000, false, 600));
+    ASSERT_EQ(-1, dshot_test_create(&refusing, "dq", 1000, false, 600, DSHOT_TEST_ONE_WAY));
     PASS();
 }
 
 /**
- * Makes the edges of an answer as an ESC sends it
+ * Makes the widths of an answer as an ESC sends it
  *
  * @param flip a bit on the wire to invert, 0 to 20, or -1
  * @param bit_ticks time of a bit of the ESC
- * @param start counter value at the first edge
- * @return the number of edges
+ * @return the number of widths
  */
 static int dshot_test_answer(
-    uint32_t *edges,
+    uint32_t *widths,
     uint16_t answer,
     int flip,
-    float bit_ticks,
-    uint32_t start,
-    uint32_t wrap_ticks)
+    float bit_ticks)
 {
     static const uint8_t codes[16] = {
         0x19, 0x1b, 0x12, 0x13, 0x1d, 0x15, 0x16, 0x17, 0x1a, 0x09, 0x0a, 0x0b, 0x1e, 0x0d, 0x0e, 0x0f};
@@ -342,7 +376,8 @@ static int dshot_test_answer(
                     codes[data & 0x0f];
     bool sent = false;
     bool line = true;
-    int count = 0;
+    uint32_t last = 0;
+    int count = -1;
     int i;
 
     /* The start bit low, then a change for each 1; idle, high, at the end */
@@ -356,7 +391,14 @@ static int dshot_test_answer(
             level = sent != (i == flip);
         }
         if (level != line) {
-            edges[count++] = (start + (uint32_t) (i * bit_ticks + 0.5f)) % wrap_ticks;
+            uint32_t edge = (uint32_t) (i * bit_ticks + 0.5f);
+
+            /* The first edge ends no width */
+            if (count >= 0) {
+                widths[count] = edge - last;
+            }
+            count++;
+            last = edge;
             line = level;
         }
     }
@@ -368,47 +410,51 @@ TEST dshot_test_decode_rest(
     void)
 {
     static const uint8_t runs[] = {2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 1, 1, 3};
-    uint32_t edges[DSHOT_FRAME_ANSWER_EDGES_MAX];
+    uint32_t widths[DSHOT_FRAME_ANSWER_BITS];
     uint16_t answer = 0;
     unsigned int i;
 
     /* 288 ticks are 4/5 of 360. The last bit, 1, is high and has no edge at its end */
-    edges[0] = 1000;
     for (i = 0; i < sizeof(runs); i++) {
-        edges[i + 1] = edges[i] + 288 * runs[i];
+        widths[i] = 288 * runs[i];
     }
-    ASSERT(dshot_frame_decode_answer(edges, 16, 65536, 360, &answer));
+    ASSERT(dshot_frame_decode_answer(widths, 15, 360, &answer));
     ASSERT_EQ_FMT(0x0fff, answer, "%03x");
-    /* The first edge alone, none, and an answer without its last edge */
-    ASSERT_FALSE(dshot_frame_decode_answer(edges, 0, 65536, 360, &answer));
-    ASSERT_FALSE(dshot_frame_decode_answer(edges, 1, 65536, 360, &answer));
-    ASSERT_FALSE(dshot_frame_decode_answer(edges, 15, 65536, 360, &answer));
+    /* An edge long after the end makes the last level too long */
+    widths[15] = 5000;
+    ASSERT_FALSE(dshot_frame_decode_answer(widths, 16, 360, &answer));
+    /* No answer, a burst that is running, and an answer without its last edge */
+    ASSERT_FALSE(dshot_frame_decode_answer(widths, 0, 360, &answer));
+    ASSERT_FALSE(dshot_frame_decode_answer(widths, -1, 360, &answer));
+    ASSERT_FALSE(dshot_frame_decode_answer(widths, 14, 360, &answer));
+    /* 5 times this width overflows to 288 */
+    widths[1] = 858993517;
+    ASSERT_FALSE(dshot_frame_decode_answer(widths, 15, 360, &answer));
     PASS();
 }
 
-/* Every answer, at the bit rates that AM32 has on the G071 (8 % slow) and the F051 (3 % fast), and at the limits; the
- * counter wraps in the answer */
+/* Every answer, at the bit times that AM32 has on the G071 (9 % longer bits) and the F051 (3 % shorter), and at
+ * the limits */
 TEST dshot_test_decode_all(
     void)
 {
-    static const float rates[] = {1.0f, 1.09f, 0.97f, 1.16f, 0.84f};
+    static const float lengths[] = {1.0f, 1.09f, 0.97f, 1.16f, 0.84f};
     static const uint32_t periods[] = {140, 360, 720};
-    uint32_t edges[DSHOT_FRAME_ANSWER_EDGES_MAX + 1];
-    unsigned int rate;
+    uint32_t widths[DSHOT_FRAME_ANSWER_BITS];
+    unsigned int length;
     unsigned int period;
     uint32_t value;
 
-    for (rate = 0; rate < sizeof(rates) / sizeof(rates[0]); rate++) {
+    for (length = 0; length < sizeof(lengths) / sizeof(lengths[0]); length++) {
         for (period = 0; period < sizeof(periods) / sizeof(periods[0]); period++) {
             uint32_t ticks = periods[period];
 
             for (value = 0; value <= 0x0fff; value++) {
                 uint16_t answer = 0xffff;
-                int count = dshot_test_answer(
-                    edges, value, -1, 0.8f * (float) ticks * rates[rate], value % (4 * ticks), 4 * ticks);
+                int count = dshot_test_answer(widths, value, -1, 0.8f * (float) ticks * lengths[length]);
 
-                ASSERT(count <= DSHOT_FRAME_ANSWER_EDGES_MAX);
-                ASSERT(dshot_frame_decode_answer(edges, count, 4 * ticks, ticks, &answer));
+                ASSERT(count <= DSHOT_FRAME_ANSWER_BITS);
+                ASSERT(dshot_frame_decode_answer(widths, count, ticks, &answer));
                 ASSERT_EQ_FMT((uint16_t) value, answer, "%03x");
             }
         }
@@ -423,7 +469,7 @@ TEST dshot_test_decode_all(
 TEST dshot_test_decode_errors(
     void)
 {
-    uint32_t edges[DSHOT_FRAME_ANSWER_EDGES_MAX + 1];
+    uint32_t widths[DSHOT_FRAME_ANSWER_BITS];
     uint32_t hidden = 0;
     uint32_t value;
     int flip;
@@ -431,9 +477,9 @@ TEST dshot_test_decode_errors(
     for (value = 0; value <= 0x0fff; value++) {
         for (flip = 0; flip < DSHOT_FRAME_ANSWER_BITS; flip++) {
             uint16_t answer;
-            int count = dshot_test_answer(edges, value, flip, 288.0f, 0, 65536);
+            int count = dshot_test_answer(widths, value, flip, 288.0f);
 
-            if (dshot_frame_decode_answer(edges, count, 65536, 360, &answer)) {
+            if (dshot_frame_decode_answer(widths, count, 360, &answer)) {
                 ASSERT(flip % 5 == 0 && flip != 20);
                 hidden++;
             }
@@ -464,6 +510,94 @@ TEST dshot_test_speed(
     PASS();
 }
 
+/* Gives the module the 12 bits of an answer and runs it once with the motor stopped */
+static int dshot_test_run_answer(
+    dshot_test_pwm_t *output,
+    const char *stage,
+    uint16_t answer)
+{
+    output->answer_count = dshot_test_answer(output->answer, answer, -1, 288.0f);
+    return dshot_test_run(output, stage, 0.0f, false);
+}
+
+TEST dshot_test_bidir(
+    void)
+{
+    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
+    const float *speed;
+    const bool *valid;
+    lk_type_t type;
+
+    ASSERT_EQ(0, dshot_test_create(&output, "db", 1000, false, 600, 7));
+    ASSERT_EQ(PWM_MODE_BURST_CAPTURE, output.config.mode);
+    ASSERT_EQ(600000, output.config.u.burst_capture.burst.frequency_hz);
+    ASSERT_EQ(DSHOT_FRAME_BITS, output.config.u.burst_capture.burst.pulses_count);
+    ASSERT_EQ(DSHOT_FRAME_ANSWER_BITS, output.config.u.burst_capture.widths_count);
+    speed = lk_find("db.speed", &type);
+    ASSERT_EQ(LK_TYPE_FLOAT, type);
+    valid = lk_find("db.valid", &type);
+    ASSERT_EQ(LK_TYPE_BOOL, type);
+
+    /* The frames follow armed and throttle as those of dshot, with or without answers */
+    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.5f, false));
+    ASSERT_FALSE(*valid);
+    ASSERT_EQ(0.0f, *speed);
+    ASSERT_EQ(1048, dshot_test_run(&output, "db", 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(&output, "db", NAN, true));
+    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.5f, false));
+
+    /* 100 us: 62831.85 rad/s electrical */
+    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 100));
+    ASSERT(*valid);
+    ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
+    /* No answer, a running burst, and an answer without a speed: the last speed stays */
+    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.0f, false));
+    ASSERT_FALSE(*valid);
+    ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
+    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 100));
+    ASSERT(*valid);
+    output.answer_count = -1;
+    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.0f, false));
+    ASSERT_FALSE(*valid);
+    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 0x219));
+    ASSERT_FALSE(*valid);
+    ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
+    /* At rest */
+    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 0x0fff));
+    ASSERT(*valid);
+    ASSERT_EQ(0.0f, *speed);
+    PASS();
+}
+
+/* armed is true from the start, and 155 us at 300 kbit/s: 6 kHz fits, 7 kHz does not */
+TEST dshot_test_bidir_start(
+    void)
+{
+    static dshot_test_pwm_t slow = DSHOT_TEST_PWM;
+    static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
+
+    ASSERT_EQ(0, dshot_test_create(&slow, "dc", 6000, true, 300, 1));
+    ASSERT_EQ(0, dshot_test_run(&slow, "dc", 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(&slow, "dc", 0.5f, false));
+    ASSERT_EQ(1048, dshot_test_run(&slow, "dc", 0.5f, true));
+    ASSERT_EQ(0, dshot_test_create(&fast, "dd", 7000, false, 300, 1));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "dd", 0.5f, false));
+    PASS();
+}
+
+TEST dshot_test_bidir_refuses(
+    void)
+{
+    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
+    static dshot_test_pwm_t refusing = DSHOT_TEST_PWM;
+
+    ASSERT_EQ(-1, dshot_test_create(&output, "de", 1000, false, 450, 7));
+    ASSERT_EQ(-1, dshot_test_create(&output, "dg", 1000, false, 600, 0));
+    refusing.refuse = true;
+    ASSERT_EQ(-1, dshot_test_create(&refusing, "dh", 1000, false, 600, 7));
+    PASS();
+}
+
 SUITE(dshot_suite)
 {
     RUN_TEST(dshot_test_encode);
@@ -477,6 +611,9 @@ SUITE(dshot_suite)
     RUN_TEST(dshot_test_locked);
     RUN_TEST(dshot_test_period);
     RUN_TEST(dshot_test_refuses);
+    RUN_TEST(dshot_test_bidir);
+    RUN_TEST(dshot_test_bidir_start);
+    RUN_TEST(dshot_test_bidir_refuses);
 }
 
 GREATEST_MAIN_DEFS();

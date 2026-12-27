@@ -32,10 +32,16 @@
 #define DSHOT_PAUSE_BITS 3
 #define DSHOT_BURST_BITS (DSHOT_FRAME_BITS + DSHOT_PAUSE_BITS)
 
+/* Time from a frame to the end of the answer in dshot_bidir: the ESC starts to answer after about 30 us, and its 21
+ * bits take 17 bit times of a frame, or 20 if they are 16 % longer, the limit of dshot_frame_decode_answer() */
+#define DSHOT_BIDIR_DELAY_SEC   35e-6f
+#define DSHOT_BIDIR_ANSWER_BITS 20
+
 typedef struct dshot_s dshot_t;
+typedef struct dshot_bidir_s dshot_bidir_t;
 
 typedef enum dshot_state_e {
-    /* Not started, or the frame is longer than the period of the schedule: no frames */
+    /* Not started, or the period of the schedule is too short: no frames */
     DSHOT_STATE_OFF = 0,
     /* armed has been true in every run: only stop is sent */
     DSHOT_STATE_LOCKED,
@@ -43,6 +49,7 @@ typedef enum dshot_state_e {
     DSHOT_STATE_READY
 } dshot_state_t;
 
+/* The part that both modules have */
 struct dshot_s {
     if_pwm_t *pwm;
     uint32_t bit_rate;
@@ -52,11 +59,57 @@ struct dshot_s {
     const bool *armed;
 };
 
+struct dshot_bidir_s {
+    dshot_t dshot;
+    /* From the electrical speed to that of the motor */
+    float speed_scale;
+
+    float speed;
+    bool valid;
+};
+
 static void dshot_sched_init(
     float period_sec,
     void *storage);
 
 static void dshot_sched_run(void *storage);
+
+static void dshot_bidir_sched_init(
+    float period_sec,
+    void *storage);
+
+static void dshot_bidir_sched_run(void *storage);
+
+/**
+ * Converts the argument rate to bits per second, or 0 after reporting an error
+ */
+static uint32_t dshot_get_bit_rate(
+    int32_t rate)
+{
+    if (rate != 300 && rate != 600) {
+        cf_error("Rate %ld, need 300 or 600", (long) rate);
+        return 0;
+    }
+    return rate * 1000;
+}
+
+static int dshot_setup(
+    dshot_t *dshot,
+    if_pwm_t *pwm,
+    uint32_t bit_rate,
+    const char *throttle,
+    const char *armed)
+{
+    dshot->pwm = pwm;
+    dshot->bit_rate = bit_rate;
+    dshot->state = DSHOT_STATE_OFF;
+
+    if (lk_request(throttle, LK_TYPE_FLOAT, (void **) &dshot->throttle) < 0 ||
+        lk_request(armed, LK_TYPE_BOOL, (void **) &dshot->armed) < 0) {
+        return -1;
+    }
+    return 0;
+}
 
 int dshot_init(
     const md_decl_t *md,
@@ -64,25 +117,19 @@ int dshot_init(
     md_arg_t *args)
 {
     dshot_t *dshot;
-    int32_t rate = args[DSHOT_ARG_RATE].const_int;
+    if_pwm_t *pwm = IF_PWM(args[DSHOT_ARG_PWM].iface);
+    uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_ARG_RATE].const_int);
 
-    if (rate != 300 && rate != 600) {
-        cf_error("Rate %ld, need 300 or 600", (long) rate);
+    if (bit_rate == 0) {
         return -1;
     }
-
-    dshot = rtos_malloc(sizeof(dshot_t));
-    dshot->pwm = IF_PWM(args[DSHOT_ARG_PWM].iface);
-    dshot->bit_rate = rate * 1000;
-    dshot->state = DSHOT_STATE_OFF;
-
-    if (dshot->pwm->configure(
-            dshot->pwm,
+    if (pwm->configure(
+            pwm,
             &(const if_pwm_cf_t) {
                 .mode = PWM_MODE_BURST,
                 .u.burst =
                     {
-                        .frequency_hz = dshot->bit_rate,
+                        .frequency_hz = bit_rate,
                         .pulses_count = DSHOT_BURST_BITS,
                     },
             }) != 0) {
@@ -90,13 +137,100 @@ int dshot_init(
         return -1;
     }
 
-    if (lk_request(args[DSHOT_ARG_THROTTLE].name, LK_TYPE_FLOAT, (void **) &dshot->throttle) < 0 ||
-        lk_request(args[DSHOT_ARG_ARMED].name, LK_TYPE_BOOL, (void **) &dshot->armed) < 0) {
+    dshot = rtos_malloc(sizeof(dshot_t));
+    if (dshot_setup(dshot, pwm, bit_rate, args[DSHOT_ARG_THROTTLE].name, args[DSHOT_ARG_ARMED].name) < 0) {
         return -1;
     }
 
     sc_register_client(args[DSHOT_ARG_SCHEDULE].sched, dshot_sched_init, dshot_sched_run, dshot);
     return 0;
+}
+
+int dshot_dshot_bidir_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    dshot_bidir_t *bidir;
+    if_pwm_t *pwm = IF_PWM(args[DSHOT_DSHOT_BIDIR_ARG_PWM].iface);
+    uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_DSHOT_BIDIR_ARG_RATE].const_int);
+    int32_t pole_pairs = args[DSHOT_DSHOT_BIDIR_ARG_POLE_PAIRS].const_int;
+
+    if (bit_rate == 0) {
+        return -1;
+    }
+    if (pole_pairs < 1) {
+        cf_error("Pole pairs %ld, need 1 or more", (long) pole_pairs);
+        return -1;
+    }
+    if (pwm->configure(
+            pwm,
+            &(const if_pwm_cf_t) {
+                .mode = PWM_MODE_BURST_CAPTURE,
+                .u.burst_capture =
+                    {
+                        .burst =
+                            {
+                                .frequency_hz = bit_rate,
+                                .pulses_count = DSHOT_FRAME_BITS,
+                            },
+                        .widths_count = DSHOT_FRAME_ANSWER_BITS,
+                    },
+            }) != 0) {
+        cf_error("PWM: need capture, pin, DMA, same rate");
+        return -1;
+    }
+
+    bidir = rtos_malloc(sizeof(dshot_bidir_t));
+    bidir->speed_scale = 1.0f / (float) pole_pairs;
+    bidir->speed = 0.0f;
+    bidir->valid = false;
+    if (lk_register(md, name, &bidir->speed, &bidir->valid) < 0) {
+        return -1;
+    }
+    if (dshot_setup(
+            &bidir->dshot,
+            pwm,
+            bit_rate,
+            args[DSHOT_DSHOT_BIDIR_ARG_THROTTLE].name,
+            args[DSHOT_DSHOT_BIDIR_ARG_ARMED].name) < 0) {
+        return -1;
+    }
+
+    sc_register_client(
+        args[DSHOT_DSHOT_BIDIR_ARG_SCHEDULE].sched, dshot_bidir_sched_init, dshot_bidir_sched_run, bidir);
+    return 0;
+}
+
+/**
+ * Lets frames out if the period of the schedule has room for one
+ */
+static void dshot_start(
+    dshot_t *dshot,
+    float period_sec,
+    float frame_sec)
+{
+    if (period_sec < frame_sec) {
+        log_try_println("[dshot error]: Schedule faster than frames, no output");
+        return;
+    }
+    dshot->state = DSHOT_STATE_LOCKED;
+}
+
+/**
+ * Returns the value to send in this run and follows the state of armed
+ */
+static uint16_t dshot_get_value(
+    dshot_t *dshot)
+{
+    if (!*dshot->armed) {
+        dshot->state = DSHOT_STATE_READY;
+        return DSHOT_FRAME_STOP;
+    }
+    if (dshot->state != DSHOT_STATE_READY) {
+        return DSHOT_FRAME_STOP;
+    }
+    return dshot_frame_throttle(*dshot->throttle);
 }
 
 static void dshot_sched_init(
@@ -105,36 +239,71 @@ static void dshot_sched_init(
 {
     dshot_t *dshot = storage;
 
-    if (period_sec * dshot->bit_rate < DSHOT_BURST_BITS) {
-        log_try_println("[dshot error]: Schedule faster than frames, no output");
-        return;
-    }
-    dshot->state = DSHOT_STATE_LOCKED;
+    dshot_start(dshot, period_sec, DSHOT_BURST_BITS / (float) dshot->bit_rate);
 }
 
 static void dshot_sched_run(
     void *storage)
 {
     dshot_t *dshot = storage;
-    bool armed = *dshot->armed;
-    uint16_t value = DSHOT_FRAME_STOP;
     uint32_t widths[DSHOT_BURST_BITS];
     int i;
 
     if (dshot->state == DSHOT_STATE_OFF) {
         return;
     }
-    if (!armed) {
-        dshot->state = DSHOT_STATE_READY;
-    } else if (dshot->state == DSHOT_STATE_READY) {
-        value = dshot_frame_throttle(*dshot->throttle);
-    }
 
-    dshot_frame_get_widths(dshot_frame_encode(value), widths, dshot->pwm->get_period_ticks(dshot->pwm));
+    dshot_frame_get_widths(
+        dshot_frame_encode(dshot_get_value(dshot)), widths, dshot->pwm->get_period_ticks(dshot->pwm));
     for (i = DSHOT_FRAME_BITS; i < DSHOT_BURST_BITS; i++) {
         widths[i] = 0;
     }
 
     /* Two runs closer than a frame, by jitter of the schedule: the later one sends nothing, the next one follows */
     dshot->pwm->send(dshot->pwm, widths);
+}
+
+static void dshot_bidir_sched_init(
+    float period_sec,
+    void *storage)
+{
+    dshot_bidir_t *bidir = storage;
+
+    dshot_start(
+        &bidir->dshot,
+        period_sec,
+        (DSHOT_FRAME_BITS + DSHOT_BIDIR_ANSWER_BITS) / (float) bidir->dshot.bit_rate + DSHOT_BIDIR_DELAY_SEC);
+}
+
+static void dshot_bidir_sched_run(
+    void *storage)
+{
+    dshot_bidir_t *bidir = storage;
+    dshot_t *dshot = &bidir->dshot;
+    if_pwm_t *pwm = dshot->pwm;
+    uint32_t period_ticks;
+    uint32_t received[DSHOT_FRAME_ANSWER_BITS];
+    uint32_t widths[DSHOT_FRAME_BITS];
+    uint16_t answer;
+    float speed;
+    bool valid;
+    int count;
+
+    if (dshot->state == DSHOT_STATE_OFF) {
+        return;
+    }
+
+    /* The answer to the frame of the previous run; the next burst drops it */
+    period_ticks = pwm->get_period_ticks(pwm);
+    count = pwm->receive(pwm, received);
+    valid = dshot_frame_decode_answer(received, count, period_ticks, &answer) && dshot_frame_get_speed(answer, &speed);
+    /* One store for each output: a schedule of higher priority may read them at any time, and must not see the
+     * electrical speed */
+    if (valid) {
+        bidir->speed = speed * bidir->speed_scale;
+    }
+    bidir->valid = valid;
+
+    dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, period_ticks);
+    pwm->send(pwm, widths);
 }

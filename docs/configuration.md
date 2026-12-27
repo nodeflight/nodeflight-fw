@@ -362,7 +362,21 @@ mod - dshot motor_1 motor throttle.out arm.out 600
 Limits:
 
 - `dshot` knows nothing of the receiver. With the graph above, a transmitter that is switched on with the switch in the armed position arms the motors, since `armed` was false while there was no link. It does not check for low throttle either.
-- `dshot` is not tested with an ESC yet. The motor speed over the same wire (bidirectional DShot) and the commands of DShot are not supported.
+- `dshot` is not tested with an ESC yet. The commands of DShot are not supported.
+
+### Speed of the motor
+
+`dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). **No driver captures the answer of the ESC yet, so a configuration with this module stops loading.**
+
+```
+mod m1 dshot_bidir motor_1 motor throttle.out arm.out 600 7
+```
+
+The last word is the number of pole pairs: 7 for a motor with 14 magnets. `m1.speed` is the speed in rad/s. `m1.valid` is false after a run without a valid answer, and `m1.speed` keeps its last value then.
+
+- The channels of a timer turn from sending to receiving together. All modules on one timer are `dshot_bidir`, with the same rate and the same schedule.
+- A frame and its answer need a period of the schedule of at least 95 µs at rate 600 and 155 µs at rate 300. So 8 kHz needs rate 600.
+- The checksum of the answer has 4 bits. A disturbed answer can pass it with a wrong speed, so a filter or a controller on `speed` has to stand single wrong values.
 
 ## Pins
 
