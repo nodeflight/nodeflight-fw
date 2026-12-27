@@ -302,6 +302,18 @@ The channels, `failsafe` and `signal_loss` have the same names and scale in both
 - An ExpressLRS receiver sends nothing for a packet that it misses, and stops sending channels when the link is lost. `crsf` sets `signal_loss` after 100 ms without channels and `failsafe` after 1 s, and triggers the schedule every 100 ms in the meantime. The channels keep their last values, so the graph has to act on the two outputs. `fport` sets both after 50 ms without data, and takes them from the receiver otherwise.
 - ExpressLRS sends the link quality in `ch15` and the signal strength in `ch16`, unless its link has 16 channels.
 
+### Switches
+
+`threshold_f` turns a switch on an analog channel into a bool, and `and_b`, `or_b` and `not_b` combine bools:
+
+```
+mod sw_arm threshold_f radio rx.ch5 0 0.2
+mod link_ok not_b radio rx.failsafe
+mod arm and_b radio sw_arm.out link_ok.out
+```
+
+`sw_arm.out` is true above 0.1, false below -0.1 and unchanged between. A switch with three positions takes two instances, with the levels -0.5 and 0.5. The channels keep their last values when the link is lost, so a switch counts only together with `failsafe` or `signal_loss`: `arm.out` is false during a failsafe. All outputs are false before the first run of the schedule. The modules of a schedule run in the order of their `mod` lines, so a line after its inputs uses the values of the same run.
+
 ## Schedule timing
 
 Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:

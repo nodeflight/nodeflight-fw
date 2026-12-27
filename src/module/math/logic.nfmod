@@ -1,0 +1,66 @@
+// Module descriptions of logic.c, see docs/module_description_format.md
+nodeflight-modules version=1
+
+module and_b {
+    doc "Combines two bool links with a logical and on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the operation."
+    }
+    arg in_1 kind=link type=bool {
+        doc "First operand."
+    }
+    arg in_2 kind=link type=bool {
+        doc "Second operand."
+    }
+    output out type=bool {
+        doc "True if both operands are true, from the last run; false before the first."
+    }
+}
+
+module or_b {
+    doc "Combines two bool links with a logical or on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the operation."
+    }
+    arg in_1 kind=link type=bool {
+        doc "First operand."
+    }
+    arg in_2 kind=link type=bool {
+        doc "Second operand."
+    }
+    output out type=bool {
+        doc "True if at least one operand is true, from the last run; false before the first."
+    }
+}
+
+module not_b {
+    doc "Inverts a bool link on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the operation."
+    }
+    arg in_1 kind=link type=bool {
+        doc "Value to invert."
+    }
+    output out type=bool {
+        doc "True if in_1 is false, from the last run; false before the first."
+    }
+}
+
+module threshold_f {
+    doc "Compares a float link with a level on each run of a schedule, with hysteresis: turns a switch on an analog channel into a bool."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the comparison."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to compare. A NaN gives false."
+    }
+    arg level kind=const type=float quantity="x" {
+        doc "Center of the hysteresis."
+    }
+    arg hysteresis kind=const type=float quantity="x" min=0.0 {
+        doc "Width of the interval around level that keeps the output. Below 0, the load stops."
+    }
+    output out type=bool {
+        doc "True above level + hysteresis / 2, false below level - hysteresis / 2, unchanged between, from the last run; false before the first."
+    }
+}

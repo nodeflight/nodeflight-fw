@@ -1,0 +1,247 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Checks the modules of logic.c through a configuration: the inputs are parameters written between the runs of a
+ * schedule, the outputs are read from the links. The tests run in a task of the RTOS, as the schedule runs in tasks.
+ */
+
+#include "core/scheduler.h"
+#include "core/module.h"
+#include "core/identity.h"
+#include "core/link.h"
+#include "core/param.h"
+#include "core/test/test_disk.h"
+
+#include "integration/rtos.h"
+
+#include "greatest.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LOGIC_TEST_WAIT_TICKS 20
+
+/**
+ * Loads a stage with the schedule <stage>_s and the given lines, which come after the schedule; returns the result of
+ * the load
+ */
+static int logic_test_load(
+    const char *stage,
+    const char *lines)
+{
+    char cfg[512];
+
+    snprintf(
+        cfg,
+        sizeof(cfg),
+        "begin %s 0.1\n"
+        "sch %s_s 0\n"
+        "mod - sch_decim %s_s %s_s 1000 1\n"
+        "%s"
+        "end %s\n",
+        stage,
+        stage,
+        stage,
+        stage,
+        lines,
+        stage);
+    return test_disk_load(cfg, strlen(cfg));
+}
+
+/**
+ * Returns the bool link name, or NULL
+ */
+static const bool *logic_test_link(
+    const char *name)
+{
+    lk_type_t type;
+    const void *value = lk_find(name, &type);
+
+    return (value != NULL && type == LK_TYPE_BOOL) ? value : NULL;
+}
+
+/**
+ * Runs a schedule once and waits for the run
+ */
+static bool logic_test_run(
+    const char *schedule)
+{
+    sc_t *sched = sc_get(schedule);
+    sc_timing_t before;
+    sc_timing_t after;
+
+    sc_get_timing(sched, &before);
+    sc_trigger(sched);
+    rtos_delay(LOGIC_TEST_WAIT_TICKS);
+    sc_get_timing(sched, &after);
+    return after.runs == before.runs + 1;
+}
+
+/* All combinations of the operands; the outputs are false before the first run */
+TEST logic_test_operations(
+    void)
+{
+    const bool *out_and;
+    const bool *out_or;
+    const bool *out_not;
+    bool *a;
+    bool *b;
+    unsigned int i;
+
+    ASSERT_EQ(
+        0,
+        logic_test_load(
+            "lo",
+            "var a bool false\n"
+            "var b bool false\n"
+            "mod and and_b lo_s @a @b\n"
+            "mod or or_b lo_s @a @b\n"
+            "mod not not_b lo_s @a\n"));
+    out_and = logic_test_link("and.out");
+    out_or = logic_test_link("or.out");
+    out_not = logic_test_link("not.out");
+    ASSERT(out_and != NULL && out_or != NULL && out_not != NULL);
+    a = (bool *) param_get_value_ptr(param_get("a"));
+    b = (bool *) param_get_value_ptr(param_get("b"));
+    ASSERT(!*out_and && !*out_or && !*out_not);
+
+    for (i = 0; i < 4; i++) {
+        *a = (i & 1) != 0;
+        *b = (i & 2) != 0;
+        ASSERT(logic_test_run("lo_s"));
+        ASSERT_EQ(i == 3, *out_and);
+        ASSERT_EQ(i != 0, *out_or);
+        ASSERT_EQ((i & 1) == 0, *out_not);
+    }
+    PASS();
+}
+
+/* Level 0.5 and hysteresis 0.5: true above 0.75, false below 0.25; both bounds belong to the interval that keeps */
+TEST logic_test_threshold(
+    void)
+{
+    static const struct {
+        float in;
+        bool out;
+    } steps[] = {
+        {0.5f, false},
+        {0.75f, false},
+        {0.8f, true},
+        {0.75f, true},
+        {0.25f, true},
+        {0.2f, false},
+        {0.25f, false},
+        {INFINITY, true},
+        {0.5f, true},
+        {NAN, false},
+        {0.5f, false},
+        {1.0f, true},
+        {-INFINITY, false},
+    };
+    const bool *out;
+    float *in;
+    unsigned int i;
+
+    ASSERT_EQ(0, logic_test_load("th", "var v float 1\nmod t threshold_f th_s @v 0.5 0.5\n"));
+    out = logic_test_link("t.out");
+    ASSERT(out != NULL);
+    ASSERT_FALSE(*out);
+    /* Parameters refuse a NaN, so the input is set through the pointer */
+    in = (float *) param_get_value_ptr(param_get("v"));
+    for (i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        *in = steps[i].in;
+        ASSERT(logic_test_run("th_s"));
+        ASSERT_EQ_FMT((int) steps[i].out, (int) *out, "%d");
+    }
+    PASS();
+}
+
+/* Without hysteresis, only the level itself keeps the output */
+TEST logic_test_threshold_no_hysteresis(
+    void)
+{
+    const bool *out;
+    float *in;
+
+    ASSERT_EQ(0, logic_test_load("tz", "var w float -1\nmod z threshold_f tz_s @w 0 0\n"));
+    out = logic_test_link("z.out");
+    ASSERT(out != NULL);
+    in = (float *) param_get_value_ptr(param_get("w"));
+    *in = 0.0f;
+    ASSERT(logic_test_run("tz_s"));
+    ASSERT_FALSE(*out);
+    *in = 0.001f;
+    ASSERT(logic_test_run("tz_s"));
+    ASSERT(*out);
+    *in = 0.0f;
+    ASSERT(logic_test_run("tz_s"));
+    ASSERT(*out);
+    *in = -0.001f;
+    ASSERT(logic_test_run("tz_s"));
+    ASSERT_FALSE(*out);
+    PASS();
+}
+
+/* Last: a load that stops ends the configuration */
+TEST logic_test_threshold_negative_hysteresis(
+    void)
+{
+    ASSERT_EQ(-1, logic_test_load("tn", "var x float 0\nmod n threshold_f tn_s @x 0 -0.1\n"));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Hysteresis <0", identity_get_load_reason());
+    PASS();
+}
+
+SUITE(logic_suite)
+{
+    RUN_TEST(logic_test_operations);
+    RUN_TEST(logic_test_threshold);
+    RUN_TEST(logic_test_threshold_no_hysteresis);
+    RUN_TEST(logic_test_threshold_negative_hysteresis);
+}
+
+GREATEST_MAIN_DEFS();
+
+static void logic_test_task(
+    void *storage)
+{
+    if (!test_disk_start()) {
+        fprintf(stderr, "[test error]: Cannot set up\n");
+        exit(EXIT_FAILURE);
+    }
+    RUN_SUITE(logic_suite);
+    GREATEST_PRINT_REPORT();
+    exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+
+    rtos_init();
+    sc_init();
+    RTOS_TASK_SYSTEM(MAIN, NULL, logic_test_task, NULL);
+    rtos_start();
+    fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
+    return EXIT_FAILURE;
+}
