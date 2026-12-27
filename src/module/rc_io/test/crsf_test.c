@@ -48,19 +48,35 @@ static const char crsf_test_cfg[] = "begin main 0.1\n"
                                     "mod rx crsf ser fast 250\n"
                                     "end main\n";
 
-/* 1000 us, 1500 us and 2000 us, then the ends of ExpressLRS at 100 % the ends of the field, and others */
-static const uint16_t crsf_test_raw[16] = {
-    192, 992, 1792, 172, 1811, 0, 2047, 1, 2, 1024, 512, 991, 993, 1000, 1984, 700};
-
 /*
- * The frame of these channels, and one with RSSI -60 and -70 dBm, link quality 99 %, SNR -5 dB and antenna 2 active.
- * Encoded by a script with the CRC table of the specification, not by this firmware
+ * A frame with the raw channels 192, 992, 1792, 172, 1811, 0, 2047, 1, 2, 1024, 512, 991, 993, 1000, 1984 and 700 (172
+ * to 1811 is full travel, 0 to 2047 the field), and one with RSSI -60 and -70 dBm, link quality 99 %, SNR -5 dB and
+ * antenna 2 active. Encoded by a script with the CRC table of the specification, not by this firmware
  */
 static const uint8_t crsf_test_channels[] = {0xc8, 0x18, 0x16, 0xc0, 0x00, 0x1f, 0xc0, 0x59, 0x31,
                                              0x71, 0x00, 0xfc, 0x3f, 0x00, 0x02, 0x00, 0x20, 0x80,
                                              0xbe, 0x17, 0x3e, 0xf4, 0x01, 0x9f, 0x57, 0x9a};
 static const uint8_t crsf_test_statistics[] = {
     0xc8, 0x0c, 0x14, 0x3c, 0x46, 0x63, 0xfb, 0x01, 0x06, 0x03, 0x32, 0x64, 0x0a, 0xa1};
+
+/* The same channels as values: full travel gives -1 to 1, the center exactly 0, extended travel is clamped */
+static const float crsf_test_values[16] = {
+    -800.0f / 819,
+    0.0f,
+    800.0f / 819,
+    -1.0f,
+    1.0f,
+    -1.0f,
+    1.0f,
+    -1.0f,
+    -1.0f,
+    32.0f / 819,
+    -480.0f / 819,
+    -1.0f / 819,
+    1.0f / 819,
+    8.0f / 819,
+    1.0f,
+    -292.0f / 819};
 
 static int crsf_test_fd;
 static sc_t *crsf_test_sched;
@@ -146,7 +162,7 @@ static bool crsf_test_sync(
 static bool crsf_test_clear(
     void)
 {
-    return crsf_test_send_filled(0x16, 22, 0, 0) && crsf_test_wait(crsf_test_ch[1], -992.0f / 800) && crsf_test_sync();
+    return crsf_test_send_filled(0x16, 22, 0, 0) && crsf_test_wait(crsf_test_ch[1], -1.0f) && crsf_test_sync();
 }
 
 static enum greatest_test_res crsf_test_expect_channels(
@@ -155,7 +171,7 @@ static enum greatest_test_res crsf_test_expect_channels(
     int i;
 
     for (i = 0; i < 16; i++) {
-        ASSERT_IN_RANGE((crsf_test_raw[i] - 992) / 800.0f, *crsf_test_ch[i], 1e-6f);
+        ASSERT_EQ(crsf_test_values[i], *crsf_test_ch[i]);
     }
     PASS();
 }
@@ -201,7 +217,7 @@ TEST crsf_test_trigger(
         ASSERT(crsf_test_send_filled(0x16, 22, i, 0));
         rtos_delay(3);
     }
-    ASSERT(crsf_test_wait((const float *) &crsf_test_run_ch1, ((20 | 20 << 8) % 2048 - 992) / 800.0f));
+    ASSERT(crsf_test_wait((const float *) &crsf_test_run_ch1, ((20 | 20 << 8) % 2048 - 992) / 819.0f));
     ASSERT(crsf_test_runs - runs >= 20);
     PASS();
 }
@@ -214,8 +230,8 @@ TEST crsf_test_ignored(
     ASSERT(crsf_test_clear());
     ASSERT(crsf_test_send_filled(type, size, 0x55, crc_error));
     ASSERT(crsf_test_sync());
-    ASSERT_EQ(-992.0f / 800, *crsf_test_ch[0]);
-    ASSERT_EQ(-992.0f / 800, *crsf_test_ch[15]);
+    ASSERT_EQ(-1.0f, *crsf_test_ch[0]);
+    ASSERT_EQ(-1.0f, *crsf_test_ch[15]);
     PASS();
 }
 
@@ -226,7 +242,7 @@ TEST crsf_test_longer(
     ASSERT(crsf_test_clear());
     ASSERT(crsf_test_send_filled(0x16, 60, 0xff, 0));
     ASSERT(crsf_test_sync());
-    ASSERT_EQ((2047 - 992) / 800.0f, *crsf_test_ch[15]);
+    ASSERT_EQ(1.0f, *crsf_test_ch[15]);
     PASS();
 }
 
@@ -240,9 +256,9 @@ TEST crsf_test_split(
         ASSERT(crsf_test_clear());
         ASSERT(crsf_test_send(crsf_test_channels, split));
         rtos_delay(3);
-        ASSERT_EQ(-992.0f / 800, *crsf_test_ch[0]);
+        ASSERT_EQ(-1.0f, *crsf_test_ch[0]);
         ASSERT(crsf_test_send(&crsf_test_channels[split], sizeof(crsf_test_channels) - split));
-        ASSERT(crsf_test_wait(crsf_test_ch[0], -1.0f));
+        ASSERT(crsf_test_wait(crsf_test_ch[0], crsf_test_values[0]));
         CHECK_CALL(crsf_test_expect_channels());
     }
     PASS();
@@ -261,7 +277,7 @@ TEST crsf_test_resync(
     for (i = 0; i < 3; i++) {
         ASSERT(crsf_test_send(crsf_test_channels, sizeof(crsf_test_channels)));
     }
-    ASSERT(crsf_test_wait(crsf_test_ch[0], -1.0f));
+    ASSERT(crsf_test_wait(crsf_test_ch[0], crsf_test_values[0]));
     CHECK_CALL(crsf_test_expect_channels());
     ASSERT(crsf_test_sync());
     PASS();
@@ -281,7 +297,7 @@ TEST crsf_test_timeout(
     /* From before the frame: the times below are lower bounds */
     start = rtos_tick_count();
     ASSERT(crsf_test_send(crsf_test_channels, sizeof(crsf_test_channels)));
-    ASSERT(crsf_test_wait(crsf_test_ch[0], -1.0f));
+    ASSERT(crsf_test_wait(crsf_test_ch[0], crsf_test_values[0]));
     ASSERT(!*crsf_test_loss);
     runs = crsf_test_runs;
     do {

@@ -27,6 +27,7 @@
 
 #include "core/log.h"
 #include "module/rc_io/fport_md.h"
+#include "module/rc_io/rc_channels.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -48,9 +49,6 @@
 #define FPORT_FLAG_CH17       0x01
 
 #define FPORT_TIMEOUT_MS 50
-
-#define FPORT_RAW_VALUE_MIN 192
-#define FPORT_RAW_VALUE_MAX 1792
 
 /**
  * Buffer size packet processing
@@ -79,7 +77,9 @@ struct fport_s {
     rtos_task_t *task;
 
     /* Outputs */
-    float f_chn[18];
+    float f_chn[RC_CHANNELS_COUNT];
+    bool ch17;
+    bool ch18;
     float f_rssi;
     bool failsafe;
     bool signal_loss;
@@ -140,8 +140,8 @@ int fport_init(
         &fport_if->f_chn[13],
         &fport_if->f_chn[14],
         &fport_if->f_chn[15],
-        &fport_if->f_chn[16],
-        &fport_if->f_chn[17],
+        &fport_if->ch17,
+        &fport_if->ch18,
         &fport_if->f_rssi,
         &fport_if->failsafe,
         &fport_if->signal_loss);
@@ -152,16 +152,6 @@ int fport_init(
     RTOS_TASK_MODULE(FPORT, name, &fport_if->task, fport_task, fport_if);
 
     return 0;
-}
-
-static float raw2float(
-    uint16_t raw)
-{
-    int16_t signed_raw = 0x07ff & raw;
-    /* Map to range 0.0f to 1.0f */
-    float val = (float) (signed_raw - FPORT_RAW_VALUE_MIN) / (FPORT_RAW_VALUE_MAX - FPORT_RAW_VALUE_MIN);
-    /* Extend to range -1.0f to 1.0f */
-    return val * 2.0f - 1.0f;
 }
 
 void fport_task(
@@ -235,28 +225,9 @@ void fport_task(
         channel_update = false;
         if (buf[1] == 0x00 && len == 27) {
             /* Control frame */
-            fport_if->f_chn[0] = raw2float(((uint16_t) buf[2]) >> 0 | ((uint16_t) buf[3]) << 8);
-            fport_if->f_chn[1] = raw2float(((uint16_t) buf[3]) >> 3 | ((uint16_t) buf[4]) << 5);
-            fport_if->f_chn[2] = raw2float(
-                ((uint16_t) buf[4]) >> 6 | ((uint16_t) buf[5]) << 2 | ((uint16_t) buf[6]) << 10);
-            fport_if->f_chn[3] = raw2float(((uint16_t) buf[6]) >> 1 | ((uint16_t) buf[7]) << 7);
-            fport_if->f_chn[4] = raw2float(((uint16_t) buf[7]) >> 4 | ((uint16_t) buf[8]) << 4);
-            fport_if->f_chn[5] = raw2float(
-                ((uint16_t) buf[8]) >> 7 | ((uint16_t) buf[9]) << 1 | ((uint16_t) buf[10]) << 9);
-            fport_if->f_chn[6] = raw2float(((uint16_t) buf[10]) >> 2 | ((uint16_t) buf[11]) << 6);
-            fport_if->f_chn[7] = raw2float(((uint16_t) buf[11]) >> 5 | ((uint16_t) buf[12]) << 3);
-            fport_if->f_chn[8] = raw2float(((uint16_t) buf[13]) >> 0 | ((uint16_t) buf[14]) << 8);
-            fport_if->f_chn[9] = raw2float(((uint16_t) buf[14]) >> 3 | ((uint16_t) buf[15]) << 5);
-            fport_if->f_chn[10] = raw2float(
-                ((uint16_t) buf[15]) >> 6 | ((uint16_t) buf[16]) << 2 | ((uint16_t) buf[17]) << 10);
-            fport_if->f_chn[11] = raw2float(((uint16_t) buf[17]) >> 1 | ((uint16_t) buf[18]) << 7);
-            fport_if->f_chn[12] = raw2float(((uint16_t) buf[18]) >> 4 | ((uint16_t) buf[19]) << 4);
-            fport_if->f_chn[13] = raw2float(
-                ((uint16_t) buf[19]) >> 7 | ((uint16_t) buf[20]) << 1 | ((uint16_t) buf[21]) << 9);
-            fport_if->f_chn[14] = raw2float(((uint16_t) buf[21]) >> 2 | ((uint16_t) buf[22]) << 6);
-            fport_if->f_chn[15] = raw2float(((uint16_t) buf[22]) >> 5 | ((uint16_t) buf[23]) << 3);
-            fport_if->f_chn[16] = (buf[24] & FPORT_FLAG_CH17) ? 1.0f : -1.0f;
-            fport_if->f_chn[17] = (buf[24] & FPORT_FLAG_CH18) ? 1.0f : -1.0f;
+            rc_channels_decode(fport_if->f_chn, &buf[2]);
+            fport_if->ch17 = (buf[24] & FPORT_FLAG_CH17) != 0;
+            fport_if->ch18 = (buf[24] & FPORT_FLAG_CH18) != 0;
             fport_if->f_rssi = (float) buf[25];
             fport_if->failsafe = (buf[24] & FPORT_FLAG_FAILSAFE) ? true : false;
             fport_if->signal_loss = (buf[24] & FPORT_FLAG_FRAME_LOST) ? true : false;

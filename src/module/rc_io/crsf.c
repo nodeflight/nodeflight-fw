@@ -37,6 +37,7 @@
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "module/rc_io/crsf_md.h"
+#include "module/rc_io/rc_channels.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -60,18 +61,10 @@
  */
 #define CRSF_SYNC 0xc8
 
-/* [spec] "0x14 Link Statistics" and "0x16 RC Channels Packed Payload", with the sizes of their payloads */
+/* [spec] "0x14 Link Statistics" and "0x16 RC Channels Packed Payload", with the size of the payload of the former */
 #define CRSF_TYPE_LINK_STATISTICS 0x14
 #define CRSF_LINK_STATISTICS_SIZE 10
 #define CRSF_TYPE_CHANNELS        0x16
-#define CRSF_CHANNELS_SIZE        22
-
-#define CRSF_CHANNEL_COUNT 16
-#define CRSF_CHANNEL_BITS  11
-
-/* [spec] "0x16 RC Channels Packed Payload": 1500 us is 992, and 8 steps are 5 us, so 500 us are 800 */
-#define CRSF_RAW_CENTER 992
-#define CRSF_RAW_RANGE  800
 
 /*
  * The longest time between channel frames without a loss is 80 ms: at 25 Hz, the slowest rate of ExpressLRS, with every
@@ -103,7 +96,7 @@ struct crsf_s {
     uint8_t losses;
 
     /* Outputs */
-    float channels[CRSF_CHANNEL_COUNT];
+    float channels[RC_CHANNELS_COUNT];
     float link_quality;
     float rssi_dbm;
     float snr;
@@ -133,30 +126,6 @@ static void crsf_set_losses(
 }
 
 /**
- * Takes the channels, 11 bits each, the first one in the low bits of the first byte
- */
-static void crsf_handle_channels(
-    crsf_t *crsf,
-    const uint8_t *payload)
-{
-    uint32_t bits = 0;
-    uint8_t bit_count = 0;
-    uint8_t i;
-
-    for (i = 0; i < CRSF_CHANNEL_COUNT; i++) {
-        while (bit_count < CRSF_CHANNEL_BITS) {
-            bits |= (uint32_t) *payload++ << bit_count;
-            bit_count += 8;
-        }
-        crsf->channels[i] = (float) ((int32_t) (bits & ((1 << CRSF_CHANNEL_BITS) - 1)) - CRSF_RAW_CENTER) /
-                            CRSF_RAW_RANGE;
-        bits >>= CRSF_CHANNEL_BITS;
-        bit_count -= CRSF_CHANNEL_BITS;
-    }
-    crsf_set_losses(crsf, 0);
-}
-
-/**
  * Takes the values of the uplink, the direction to this receiver
  */
 static void crsf_handle_link_statistics(
@@ -178,8 +147,9 @@ static void crsf_handle_frame(
     const uint8_t *payload,
     uint8_t size)
 {
-    if (type == CRSF_TYPE_CHANNELS && size >= CRSF_CHANNELS_SIZE) {
-        crsf_handle_channels(crsf, payload);
+    if (type == CRSF_TYPE_CHANNELS && size >= RC_CHANNELS_SIZE) {
+        rc_channels_decode(crsf->channels, payload);
+        crsf_set_losses(crsf, 0);
     } else if (type == CRSF_TYPE_LINK_STATISTICS && size >= CRSF_LINK_STATISTICS_SIZE) {
         crsf_handle_link_statistics(crsf, payload);
     }

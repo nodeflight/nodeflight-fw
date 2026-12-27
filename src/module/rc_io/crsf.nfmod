@@ -13,7 +13,7 @@ module crsf {
         doc "Nominal rate of the schedule in Hz, which sets its nominal period: the packet rate that the transmitter is set to. The module does not measure it."
     }
     output ch1 type=float quantity="1" min=-1.0 max=1.0 {
-        doc "Channel 1. Raw values 192 to 1792, 1000 to 2000 us, map to -1 to 1; raw values outside give values outside, as the ends 172 and 1811 of ExpressLRS."
+        doc "Channel 1. Full travel of the transmitter gives -1 to 1, the center 0. Extended travel is clamped."
     }
     output ch2 type=float quantity="1" min=-1.0 max=1.0 {
         doc "Channel 2, as ch1."

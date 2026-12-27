@@ -296,7 +296,7 @@ mod rx crsf rc radio 250
 
 `crsf` is not tested with a receiver yet.
 
-The channels, `failsafe` and `signal_loss` have the same names and scale in both modules, so a graph changes receiver with its `per` and `mod` line. `ch17` and `ch18` exist in `fport` only. The signal strength has a name per module, as its scale differs: `rssi` is a value from 0 to 255, `rssi_dbm` is in dBm.
+The channels, `failsafe` and `signal_loss` have the same names and scale in both modules, so a graph changes receiver with its `per` and `mod` line. `ch1` to `ch16` are analog, of type `float`: full travel of the transmitter gives -1 to 1, the center 0. Travel that the transmitter extends beyond that is clamped. `ch17` and `ch18` exist in `fport` only; they are digital, of type `bool`. CRSF has no digital channel: ExpressLRS sends a switch as a number in an analog channel, also the arming switch in `ch5`. The signal strength has a name per module, as its scale differs: `rssi` is a value from 0 to 255, `rssi_dbm` is in dBm.
 
 - `<frequency>` of `crsf` is the packet rate that the transmitter is set to, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule; the receiver does not tell its rate.
 - An ExpressLRS receiver sends nothing for a packet that it misses, and stops sending channels when the link is lost. `crsf` sets `signal_loss` after 100 ms without channels and `failsafe` after 1 s, and triggers the schedule every 100 ms in the meantime. The channels keep their last values, so the graph has to act on the two outputs. `fport` sets both after 50 ms without data, and takes them from the receiver otherwise.

@@ -1,8 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # Radio control input and output: the CRSF and FPort receivers, and servos.
-# The unit test feeds the CRSF receiver over host_socket, a serial port of the
+# The unit tests feed the receivers over host_socket, a serial port of the
 # native platform.
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/crsf.c", "${cwd}/fport.c", "${cwd}/servo.c",]; tests = ["${cwd}/test/crsf_test.c",]; },
+    lib.lang.c.mod { src = ["${cwd}/crsf.c", "${cwd}/fport.c", "${cwd}/rc_channels.c", "${cwd}/servo.c",]; tests = ["${cwd}/test/crsf_test.c", "${cwd}/test/fport_test.c",]; },
     lib.lang.moddesc.mod { dir = cwd; src = ["crsf.nfmod", "fport.nfmod", "servo.nfmod",]; },
 ]

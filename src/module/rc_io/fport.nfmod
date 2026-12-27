@@ -2,7 +2,7 @@
 nodeflight-modules version=1
 
 module fport {
-    doc "FrSky FPort receiver on an inverted half-duplex serial port at 115200 baud. Decodes control frames into 18 channels; no telemetry."
+    doc "FrSky FPort receiver on an inverted half-duplex serial port at 115200 baud. Decodes control frames into 16 analog and 2 digital channels; no telemetry."
     arg serial kind=peripheral type=serial {
         doc "Serial port of the receiver."
     }
@@ -10,7 +10,7 @@ module fport {
         doc "Schedule triggered by each control frame, and every 50 ms without data. Nominal period 9 ms. `-` triggers nothing."
     }
     output ch1 type=float quantity="1" min=-1.0 max=1.0 {
-        doc "Channel 1. Raw values 192 to 1792 map to -1 to 1; raw values outside give values outside."
+        doc "Channel 1. Full travel of the transmitter gives -1 to 1, the center 0. Extended travel is clamped."
     }
     output ch2 type=float quantity="1" min=-1.0 max=1.0 {
         doc "Channel 2, as ch1."
@@ -57,11 +57,11 @@ module fport {
     output ch16 type=float quantity="1" min=-1.0 max=1.0 {
         doc "Channel 16, as ch1."
     }
-    output ch17 type=float quantity="1" min=-1.0 max=1.0 {
-        doc "Digital channel 17 of the flags byte: -1 or 1."
+    output ch17 type=bool {
+        doc "Digital channel 17, false from start."
     }
-    output ch18 type=float quantity="1" min=-1.0 max=1.0 {
-        doc "Digital channel 18 of the flags byte: -1 or 1."
+    output ch18 type=bool {
+        doc "Digital channel 18, false from start."
     }
     output rssi type=float quantity="1" min=0.0 max=255.0 {
         doc "Received signal strength as the receiver reports it, 0 to 255."
