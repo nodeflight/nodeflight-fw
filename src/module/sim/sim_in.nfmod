@@ -9,7 +9,7 @@ module sim_in {
     arg name kind=string {
         doc "Name of the channel, 1 to 64 bytes of printable ASCII without spaces, unique among the inputs."
     }
-    output out type=float quantity="1" {
+    output out type=float quantity="x" {
         doc "Last value given at or before the time of the run, held until the next one. 0 before the first run, and until a value is given."
     }
 }

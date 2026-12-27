@@ -29,13 +29,15 @@ spaces.
 | `x`, `x*time` | Generic, with the variable `x`                               |
 
 A variable is one lowercase letter. Each module instance binds its variables
-anew, from the values of its arguments; every variable of an output is in an
-argument.
+anew, from the values of its arguments. A variable of an output that is in no
+argument is free: it is the quantity of what the output feeds.
 
 - `add_f` has `x` on its inputs and on its output: both inputs have one
   quantity, and the output has it too.
 - `int_f` has `x` on its input and `x*time` on its output: the integral of
   an `angle/time` is an `angle`.
+- `sim_in` has `x` on its output only: it stands in for a sensor of any
+  quantity.
 
 ### Integer values
 

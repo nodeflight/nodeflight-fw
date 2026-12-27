@@ -163,9 +163,15 @@ An expression is one or more factors joined by `*` or `/`, without spaces:
 
 A variable makes a module generic over quantities. `add_f` has `x` on both
 inputs and on its output: the inputs have one quantity, and the output has
-it too. `int_f` has `x` on its input and `x*time` on its output. Each
-variable of an output appears in an argument of the module. Each instance
+it too. `int_f` has `x` on its input and `x*time` on its output. Each instance
 binds the variables anew.
+
+Each variable of an output appears in an argument of the module, or is the
+whole quantity of an output of the module, as `quantity="x"`. The order of the
+outputs does not matter. A variable that no argument has is free: its value is
+the quantity of what the output feeds. `sim_in` has the output `x`, so it
+stands in for any sensor. The outputs of one module share a free variable, as
+`x` and `x/time`. Any other variable is the error `Unbound variable <letter>`.
 
 An actuator command, such as the value of a servo, is dimensionless,
 `quantity="1"`, with the range −1 to 1.

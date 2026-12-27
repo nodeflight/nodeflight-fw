@@ -242,8 +242,13 @@ class Descriptions(unittest.TestCase):
                 "Invalid quantity for bool",
             'module m {\n doc "M."\n arg a kind=link type=float quantity="speed" {\n doc "A."\n }\n}':
                 "Unknown quantity 'speed'",
-            'module m {\n doc "M."\n output o type=float quantity="x" {\n doc "O."\n }\n}':
-                "Unbound quantity variable x",
+            'module m {\n doc "M."\n output o type=float quantity="x*time" {\n doc "O."\n }\n}':
+                "Unbound variable x",
+            'module m {\n doc "M."\n output o type=float quantity="1/x" {\n doc "O."\n }\n}':
+                "Unbound variable x",
+            'module m {\n doc "M."\n output o type=float quantity="x" {\n doc "O."\n }\n'
+            ' output p type=float quantity="y/time" {\n doc "P."\n }\n}':
+                "Unbound variable y",
             'module m {\n doc "M."\n arg a kind=scheduler type=in {\n doc "A."\n }\n}': "Unknown property type",
             'module m {\n doc "M."\n arg a kind=link type=int quantity="1" min=0.5 {\n doc "A."\n }\n}':
                 "Expected integer for min",
@@ -261,6 +266,16 @@ class Descriptions(unittest.TestCase):
                 with self.assertRaises(moddesc.ModdescError) as cm:
                     describe(text)
                 self.assertIn(message, str(cm.exception))
+
+    def test_free_variable(self):
+        """An output that is a variable alone declares it, for the outputs before and after it."""
+        free = 'output o type=float quantity="x" {\n doc "O."\n }\n'
+        rate = 'output v type=float quantity="x/time" {\n doc "V."\n }\n'
+        for outputs in (free, free + rate, rate + free):
+            with self.subTest(outputs=outputs):
+                (module,) = describe('module m {\n doc "M."\n' + outputs + "}")
+                self.assertEqual({o.sig[0]: o.node.props["quantity"] for o in module.outputs},
+                                 {"o": "x", "v": "x/time"} if rate in outputs else {"o": "x"})
 
     def test_max_args(self):
         def module(count):

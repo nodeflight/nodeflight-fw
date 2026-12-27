@@ -316,7 +316,7 @@ class _Validator:
         if order != sorted(order):
             self.error(node, f"Invalid order in module {name}, expected doc, args, outputs")
         module = Module(name, self.path, node.line, doc_text(node), [], [])
-        arg_vars = set()
+        bound = set()
         out_vars = []
         for child in node.children:
             if child.name == "arg":
@@ -324,11 +324,15 @@ class _Validator:
                     self.error(child, f"Too many args in module {name}, expected at most {MD_MAX_ARGS}")
                 item, variables = self.arg(child)
                 module.args.append(item)
-                arg_vars.update(variables)
+                bound.update(variables)
             elif child.name == "output":
                 item, variables = self.output(child)
                 module.outputs.append(item)
                 out_vars.append((child, variables))
+                # An output that is the variable alone declares it, also for the other outputs. In a longer
+                # expression, a letter without an argument is more likely a mistake.
+                if variables == [child.props.get("quantity")]:
+                    bound.update(variables)
         for items, what in ((module.args, "arg"), (module.outputs, "output")):
             seen = set()
             for item in items:
@@ -337,8 +341,8 @@ class _Validator:
                 seen.add(item.sig[0])
         for child, variables in out_vars:
             for var in variables:
-                if var not in arg_vars:
-                    self.error(child, f"Unbound quantity variable {var}, in no arg")
+                if var not in bound:
+                    self.error(child, f"Unbound variable {var}")
         return module
 
     def header(self, nodes: List[Node], name: str, version: int) -> Node:
