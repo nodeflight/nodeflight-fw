@@ -314,6 +314,38 @@ mod arm and_b radio sw_arm.out link_ok.out
 
 `sw_arm.out` is true above 0.1, false below -0.1 and unchanged between. A switch with three positions takes two instances, with the levels -0.5 and 0.5. The channels keep their last values when the link is lost, so a switch counts only together with `failsafe` or `signal_loss`: `arm.out` is false during a failsafe. All outputs are false before the first run of the schedule. The modules of a schedule run in the order of their `mod` lines, so a line after its inputs uses the values of the same run.
 
+## Motors with DShot
+
+`dshot` drives one ESC on a timer channel with a pin and a DMA stream, with one frame on each run of its schedule. Rates are 300 and 600 kbit/s. The channels of one timer have the same rate.
+
+**A throttle of 0 turns the motor**, at the lowest speed. Only `armed` false stops it. So a graph combines the arming switch with the state of the link, and never connects a switch alone:
+
+```
+per motor_1 tim3_ch3 pin_b00 dma_1_7
+
+mod sw_arm threshold_f radio rx.ch5 0 0.2
+mod no_link or_b radio rx.failsafe rx.signal_loss
+mod link_ok not_b radio no_link.out
+mod arm and_b radio sw_arm.out link_ok.out
+mod throttle map_f radio rx.ch3 -1 1 0 1
+
+mod - dshot motor_1 motor throttle.out arm.out 600
+```
+
+| Situation                                      | Output                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------ |
+| After the load, before the schedule `motor` runs | Low, no frames                                             |
+| `armed` false                                  | Stop. The ESC arms itself on these frames                    |
+| `armed` true from the first run on             | Stop, until `armed` has been false once                      |
+| `armed` true                                   | Throttle: 0 gives the value 48 of DShot, 1 gives 2047        |
+| `armed` true, throttle NaN                     | Stop                                                         |
+| The schedule does not run                      | No frames. The ESC stops after its own timeout, 0.5 s with AM32 |
+
+Limits:
+
+- `dshot` knows nothing of the receiver. With the graph above, a transmitter that is switched on with the switch in the armed position arms the motors, since `armed` was false while there was no link. It does not check for low throttle either.
+- `dshot` is not tested with an ESC yet. The motor speed over the same wire (bidirectional DShot) and the commands of DShot are not supported.
+
 ## Schedule timing
 
 Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
