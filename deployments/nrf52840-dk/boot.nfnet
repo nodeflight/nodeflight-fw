@@ -38,3 +38,43 @@ mod mon_fast monitor 16 8192
 mod mon_slow monitor 4 1024
 
 end boot
+
+begin control 0.1
+
+# A PI controller at 1 kHz. The plant is an integrator, so the board needs no
+# wiring: position follows setpoint without a remaining error. setpoint, kp
+# and ki are parameters of NFCP. The timers have no pin
+
+var setpoint float 0 -1 1
+var kp float 8 0 100
+var ki float 16 0 1000
+
+sch control 2
+per tim_control pwm3_ch0 pin_none
+mod - sch_timer tim_control control 1000
+
+mod error sub_f control @setpoint position.out
+mod p_term mul_f control error.out @kp
+mod i_rate mul_f control error.out @ki
+mod i_term int_f control i_rate.out
+mod speed add_f control p_term.out i_term.out
+mod position int_f control speed.out
+
+# LED1, lit by a low pin, is on while position is above 0.5
+
+per led1 gpio_0_13 pin_0_13
+mod above threshold_f control position.out 0.5 0.1
+mod - gpio_out led1 control above.out true
+
+# Button 4, low while pressed, lights LED4 at 100 Hz
+
+sch slow 1
+per tim_slow pwm2_ch0 pin_none
+mod - sch_timer tim_slow slow 100
+
+per button4 gpio_0_25 pin_0_25
+per led4 gpio_0_16 pin_0_16
+mod button gpio_in button4 slow up true
+mod - gpio_out led4 slow button.out true
+
+end control
