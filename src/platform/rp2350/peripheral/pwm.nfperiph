@@ -1,0 +1,11 @@
+// Peripheral type of pwm.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral pwm type=pwm {
+    doc "One channel of a PWM slice of the RP2350 as a pulse output, one pulse width per update and no bursts, so `dshot` does not run on it. The two channels of a slice share its clock rate, 586 kHz to 150 MHz, and period, up to 65536 ticks. The clock rate is the closest one that the divider, in steps of 1/16, gives."
+    // PWM_DEF(slice, channel): pwm_channels[] of pwm.c is indexed by slice
+    unit storage=1 first=0
+    arg pin kind=pin {
+        doc "Output pin of the channel, or `pin_none` for no output."
+    }
+}

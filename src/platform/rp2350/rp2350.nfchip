@@ -188,6 +188,129 @@ family rp2350 memory=flash {
         dma_rx dma_15 channel=27
     }
 
+    // pwm <tag> <slice> <channel>: PWM_DEF(slice, channel) of pwm.h, channel 0 is A and 1 is B. Function 4 of the pins
+    // (9.4, pages 540-541, table 677; 12.5.2, page 974, table 1183)
+    pwm pwm0_a 0 0 {
+        pin pin_none
+        pin pin_00 af=4
+        pin pin_16 af=4
+    }
+    pwm pwm0_b 0 1 {
+        pin pin_none
+        pin pin_01 af=4
+        pin pin_17 af=4
+    }
+    pwm pwm1_a 1 0 {
+        pin pin_none
+        pin pin_02 af=4
+        pin pin_18 af=4
+    }
+    pwm pwm1_b 1 1 {
+        pin pin_none
+        pin pin_03 af=4
+        pin pin_19 af=4
+    }
+    pwm pwm2_a 2 0 {
+        pin pin_none
+        pin pin_04 af=4
+        pin pin_20 af=4
+    }
+    pwm pwm2_b 2 1 {
+        pin pin_none
+        pin pin_05 af=4
+        pin pin_21 af=4
+    }
+    pwm pwm3_a 3 0 {
+        pin pin_none
+        pin pin_06 af=4
+        pin pin_22 af=4
+    }
+    pwm pwm3_b 3 1 {
+        pin pin_none
+        pin pin_07 af=4
+        pin pin_23 af=4
+    }
+    pwm pwm4_a 4 0 {
+        pin pin_none
+        pin pin_08 af=4
+        pin pin_24 af=4
+    }
+    pwm pwm4_b 4 1 {
+        pin pin_none
+        pin pin_09 af=4
+        pin pin_25 af=4
+    }
+    pwm pwm5_a 5 0 {
+        pin pin_none
+        pin pin_10 af=4
+        pin pin_26 af=4
+    }
+    pwm pwm5_b 5 1 {
+        pin pin_none
+        pin pin_11 af=4
+        pin pin_27 af=4
+    }
+    pwm pwm6_a 6 0 {
+        pin pin_none
+        pin pin_12 af=4
+        pin pin_28 af=4
+    }
+    pwm pwm6_b 6 1 {
+        pin pin_none
+        pin pin_13 af=4
+        pin pin_29 af=4
+    }
+    pwm pwm7_a 7 0 {
+        pin pin_none
+        pin pin_14 af=4
+        pin pin_30 af=4
+    }
+    pwm pwm7_b 7 1 {
+        pin pin_none
+        pin pin_15 af=4
+        pin pin_31 af=4
+    }
+    pwm pwm8_a 8 0 {
+        pin pin_none
+        pin pin_32 af=4
+        pin pin_40 af=4
+    }
+    pwm pwm8_b 8 1 {
+        pin pin_none
+        pin pin_33 af=4
+        pin pin_41 af=4
+    }
+    pwm pwm9_a 9 0 {
+        pin pin_none
+        pin pin_34 af=4
+        pin pin_42 af=4
+    }
+    pwm pwm9_b 9 1 {
+        pin pin_none
+        pin pin_35 af=4
+        pin pin_43 af=4
+    }
+    pwm pwm10_a 10 0 {
+        pin pin_none
+        pin pin_36 af=4
+        pin pin_44 af=4
+    }
+    pwm pwm10_b 10 1 {
+        pin pin_none
+        pin pin_37 af=4
+        pin pin_45 af=4
+    }
+    pwm pwm11_a 11 0 {
+        pin pin_none
+        pin pin_38 af=4
+        pin pin_46 af=4
+    }
+    pwm pwm11_b 11 1 {
+        pin pin_none
+        pin pin_39 af=4
+        pin pin_47 af=4
+    }
+
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
     // resources
     usb_vcp usb_vcp 0
@@ -200,6 +323,9 @@ chip rp2354b family=rp2350 {
     with gpio ""
     with uart uart0 uart1
     with spi spi0 spi1
+    with pwm pwm0_a pwm0_b pwm1_a pwm1_b pwm2_a pwm2_b pwm3_a pwm3_b
+    with pwm pwm4_a pwm4_b pwm5_a pwm5_b pwm6_a pwm6_b pwm7_a pwm7_b
+    with pwm pwm8_a pwm8_b pwm9_a pwm9_b pwm10_a pwm10_b pwm11_a pwm11_b
     with usb_vcp usb_vcp usb_vcp2
 
     // 2 MB of flash in the package (page 13, table 1), a W25Q16JVWI (page 1327), at the start of the XIP window (2.2,
