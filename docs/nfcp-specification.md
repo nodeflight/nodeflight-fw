@@ -222,7 +222,7 @@ The maximum packet size counts header and payload, without CRC and framing.
 
 ### 5.4 Requests without a session
 
-The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, every operation of `MONITOR` except `LIST`, and `SIM RUN_UNTIL`. `MGMT RESET` needs a session too, so that a stray request cannot restart a device; it answers with a result code of its own (section 7.1). The device sends information packets of its own (log messages, monitor frames, `SIM REACHED`) only within a session.
+The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, every operation of `MONITOR` except `LIST`, and `SIM RUN_UNTIL`. `MGMT RESET` and `MGMT BOOTLOADER` need a session too, so that a stray request cannot restart a device; they answer with a result code of their own (section 7.1). The device sends information packets of its own (log messages, monitor frames, `SIM REACHED`) only within a session.
 
 ### 5.5 Sessions
 
@@ -254,7 +254,7 @@ The device ends a session when:
 
 - no `SESSION_ID` with its ID arrives for 5 s;
 - a `SESSION_ID` with another ID arrives, 0 included;
-- the device restarts, also after `MGMT RESET`.
+- the device restarts, also after `MGMT RESET` and `MGMT BOOTLOADER`.
 
 When a session ends, the device closes the open file, stops and frees the monitors of the session, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
 
@@ -284,7 +284,7 @@ Details of the stored reply:
 
 The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
 
-`MGMT RESET` needs neither rule: the restart ends the session, so a repeated `RESET` that reaches the restarted device gets result 1 (no session) and does not restart it again.
+`MGMT RESET` needs neither rule: the restart ends the session, so a repeated `RESET` that reaches the restarted device gets result 1 (no session) and does not restart it again. After a `BOOTLOADER` with a lost reply, the device does not answer at all, since the boot loader runs (section 7.1).
 
 ### 5.8 Rejected packets
 
@@ -327,10 +327,11 @@ Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 
 `BLOCKED` belongs to the prohibit-write input. The NFCP module of the device has a required link input `prohibit_write` (bool), driven by the configuration of the device, for example by the armed state. It keeps the control loops deterministic in flight: while it reads true, the device refuses the requests that change what the loops run with.
 
-| Request      | While `prohibit_write` is true             |
-| ------------ | ------------------------------------------ |
-| `PARAM SET`  | Status `BLOCKED`, the value is not written |
-| `MGMT RESET` | Result 2, the device does not restart      |
+| Request           | While `prohibit_write` is true             |
+| ----------------- | ------------------------------------------ |
+| `PARAM SET`       | Status `BLOCKED`, the value is not written |
+| `MGMT RESET`      | Result 2, the device does not restart      |
+| `MGMT BOOTLOADER` | Result 2, the device does not restart      |
 
 The device reads the input at each request. A link to a module output resolves only at the end of the load; until it resolves, and after a load that stops before it resolves, the input reads as true.
 
@@ -361,6 +362,7 @@ In the tables below, *request* and *response* name the payload after the header.
 | 2  | `INVALID_CLASS`     | –       | –        | yes         | A packet of an unknown class          |
 | 3  | `INVALID_OPERATION` | –       | –        | yes         | A packet of an unknown operation      |
 | 4  | `RESET`             | yes     | yes      | –           | Restart the device                    |
+| 5  | `BOOTLOADER`        | yes     | yes      | –           | Restart the device in its boot loader |
 
 A device ignores information packets of ops 1 to 3 from the host.
 
@@ -424,6 +426,38 @@ Results 3 to 255 are reserved; a host treats them as a failure.
 After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts as after power-on: it loads its configuration again. A USB CDC port of the device disappears during the restart; the host opens it again and opens a new session.
 
 Examples: E31 to E33.
+
+#### BOOTLOADER
+
+Restarts the device in the boot loader of its chip, which writes a new firmware. NFCP does not run there.
+
+Request: empty. The device ignores a payload, so that a later version can add fields. Needs a session (section 5.4).
+
+Response:
+
+| Offset | Size | Type | Field  | Meaning                                                                          |
+| ------ | ---- | ---- | ------ | -------------------------------------------------------------------------------- |
+| 0      | 1    | `u8` | result | 0: the device restarts in the boot loader. 1: no session. 2: blocked by the prohibit-write input (section 6). 3: not supported, the device has no way into a boot loader. After 1 to 3, nothing is done |
+
+Results 4 to 255 are reserved; a host treats them as a failure. The device checks in the order 1, 3, 2: a host that gets result 2 knows that the request works once the input is false.
+
+After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts. The ports of the device disappear, and the boot loader appears on its own interface:
+
+| Chip                    | Boot loader                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| STM32F4, STM32F7        | In ROM: DFU on the USB port of the chip, USB ID `0483:df11` (ST AN2606, AN3156). It also listens on other ports, and stays with the first one that a host uses |
+
+The boot loader runs until the host starts the firmware, or until a reset or a power cycle, which starts the firmware again. `BOOTLOADER` writes nothing to the flash.
+
+Rules for a host:
+
+- A device older than this operation rejects it with `INVALID_OPERATION` (section 5.8). Its boot loader starts only by hand, such as with the boot button of the board.
+- The boot loader does not name the device. A host that finds a boot loader before it sends the request cannot tell the two apart afterwards, so it stops there.
+- Without a reply, the host looks for the boot loader before it sends the request again: the reply can be lost, not the restart.
+- If the device answers on NFCP again in place of the boot loader, the request has failed.
+- On a link other than the USB port of the chip, the boot loader needs that port to be connected as well.
+
+Examples: E56 to E59.
 
 ### 7.2 CAP, class 1
 
@@ -1988,6 +2022,48 @@ Frame:
 1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e
 ```
 
+#### E56. MGMT BOOTLOADER request, seq 28
+
+```
+Packet:
+02 05 1c
+CRC: 42 28
+Frame:
+02 05 1c 42 28 7e
+```
+
+#### E57. MGMT BOOTLOADER response: the boot loader starts
+
+```
+Packet:
+03 05 1c 00
+CRC: 36 32
+Frame:
+03 05 1c 00 36 32 7e
+```
+
+#### E58. MGMT BOOTLOADER response: not supported
+
+The reply to E56 of a device without a way into a boot loader.
+
+```
+Packet:
+03 05 1c 03
+CRC: 06 51
+Frame:
+03 05 1c 03 06 51 7e
+```
+
+#### E59. MGMT INVALID_OPERATION information packet, the reply of an older firmware to E56
+
+```
+Packet:
+00 03 02 05 1c
+CRC: d9 f4
+Frame:
+00 03 02 05 1c d9 f4 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
@@ -1999,7 +2075,7 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | Header, requests, rejections | Implemented                                                            |
 | Maximum packet size          | 128 bytes                                                              |
 | Stored reply (section 5.7)   | Implemented                                                            |
-| `MGMT`                       | All ops                                                                |
+| `MGMT`                       | All ops but `BOOTLOADER`: not implemented yet, rejected with `INVALID_OPERATION` |
 | `CAP`                        | All ops                                                                |
 | `STATE`                      | All ops                                                                |
 | `FILE`                       | All ops, on the volumes of the device (`/int`, `/ext`); `EXPORT` on the disks of `usb_msc` lines |

@@ -206,6 +206,14 @@ EXAMPLES = [
      hdr(SIM, 0, 27)),
     ("sim_state_resp", "SIM GET_STATE response: 2.5 s, not running",
      hdr(SIM, 0, 27, True) + u8(0) + u64(2500000) + u8(0)),
+    ("bootloader_req", "MGMT BOOTLOADER request, seq 28",
+     hdr(MGMT, 5, 28)),
+    ("bootloader_resp", "MGMT BOOTLOADER response: the boot loader starts",
+     hdr(MGMT, 5, 28, True) + u8(0)),
+    ("bootloader_unsupported_resp", "MGMT BOOTLOADER response: not supported",
+     hdr(MGMT, 5, 28, True) + u8(3)),
+    ("bootloader_unknown_info", "MGMT INVALID_OPERATION information packet, the reply of an older firmware to E56",
+     hdr(MGMT, 3) + hdr(MGMT, 5, 28)),
 ]
 
 
