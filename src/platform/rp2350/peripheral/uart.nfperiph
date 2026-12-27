@@ -1,0 +1,14 @@
+// Peripheral type of uart.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral uart type=serial {
+    doc "UART of the RP2350, 8 data bits, no parity, 1 stop bit, at the baud rate of the module that uses it. The interrupt moves the bytes between the FIFOs and the buffers."
+    // UART_DEF(id): uart_ifs[] of uart.c is indexed by id
+    unit storage=1 first=0
+    arg pin_tx kind=pin {
+        doc "TX pin, or `pin_none` for no transmission."
+    }
+    arg pin_rx kind=pin {
+        doc "RX pin, or `pin_none` for no reception."
+    }
+}

@@ -19,6 +19,65 @@ family rp2350 memory=flash {
     // One gpio instance per pin: gpio_00 on pin_00, ...
     gpio
 
+    // The options of the pins are those of the functions of bank 0 (9.4, pages 540-541, table 677): af is the FUNCSEL.
+    // uart <tag> <id>: UART_DEF(id) of uart.h. Function 11 has TX and RX on the CTS and RTS pins of function 2
+    uart uart0 0 {
+        pin_tx pin_none
+        pin_tx pin_00 af=2
+        pin_tx pin_02 af=11
+        pin_tx pin_12 af=2
+        pin_tx pin_14 af=11
+        pin_tx pin_16 af=2
+        pin_tx pin_18 af=11
+        pin_tx pin_28 af=2
+        pin_tx pin_30 af=11
+        pin_tx pin_32 af=2
+        pin_tx pin_34 af=11
+        pin_tx pin_44 af=2
+        pin_tx pin_46 af=11
+        pin_rx pin_none
+        pin_rx pin_01 af=2
+        pin_rx pin_03 af=11
+        pin_rx pin_13 af=2
+        pin_rx pin_15 af=11
+        pin_rx pin_17 af=2
+        pin_rx pin_19 af=11
+        pin_rx pin_29 af=2
+        pin_rx pin_31 af=11
+        pin_rx pin_33 af=2
+        pin_rx pin_35 af=11
+        pin_rx pin_45 af=2
+        pin_rx pin_47 af=11
+    }
+    uart uart1 1 {
+        pin_tx pin_none
+        pin_tx pin_04 af=2
+        pin_tx pin_06 af=11
+        pin_tx pin_08 af=2
+        pin_tx pin_10 af=11
+        pin_tx pin_20 af=2
+        pin_tx pin_22 af=11
+        pin_tx pin_24 af=2
+        pin_tx pin_26 af=11
+        pin_tx pin_36 af=2
+        pin_tx pin_38 af=11
+        pin_tx pin_40 af=2
+        pin_tx pin_42 af=11
+        pin_rx pin_none
+        pin_rx pin_05 af=2
+        pin_rx pin_07 af=11
+        pin_rx pin_09 af=2
+        pin_rx pin_11 af=11
+        pin_rx pin_21 af=2
+        pin_rx pin_23 af=11
+        pin_rx pin_25 af=2
+        pin_rx pin_27 af=11
+        pin_rx pin_37 af=2
+        pin_rx pin_39 af=11
+        pin_rx pin_41 af=2
+        pin_rx pin_43 af=11
+    }
+
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
     // resources
     usb_vcp usb_vcp 0
@@ -29,6 +88,7 @@ chip rp2354b family=rp2350 {
     with pin ""
     with dma ""
     with gpio ""
+    with uart uart0 uart1
     with usb_vcp usb_vcp usb_vcp2
 
     // 2 MB of flash in the package (page 13, table 1), a W25Q16JVWI (page 1327), at the start of the XIP window (2.2,
