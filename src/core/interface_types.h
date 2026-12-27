@@ -173,8 +173,21 @@ typedef struct if_pwm_cf_s if_pwm_cf_t;
 
 typedef enum if_pwm_mode_e {
     PWM_MODE_CYCLIC = 0,
-    PWM_MODE_BURST
+    PWM_MODE_BURST,
+    PWM_MODE_BURST_CAPTURE
 } if_pwm_mode_t;
+
+typedef struct if_pwm_burst_cf_s {
+    /**
+     * Pulses per second, at the resolution that the driver chooses, see get_period_ticks()
+     */
+    uint32_t frequency_hz;
+
+    /**
+     * Pulses of each burst
+     */
+    uint16_t pulses_count;
+} if_pwm_burst_cf_t;
 
 /* The mode of an output; the member of u in use follows from mode */
 struct if_pwm_cf_s {
@@ -209,17 +222,19 @@ struct if_pwm_cf_s {
         } cyclic;
 
         /* PWM_MODE_BURST: sends pulses once per send(), such as a DShot frame; the line is low in between. Needs DMA */
+        if_pwm_burst_cf_t burst;
+
+        /* PWM_MODE_BURST_CAPTURE: as PWM_MODE_BURST with an inverted line, high in between with low pulses. After each
+         * burst the line is an input with a pull-up until the next one, and the driver captures its edges, such as the
+         * answer of an ESC with bidirectional DShot. The channels of one timer have the same schedule. */
         struct {
-            /**
-             * Pulses per second, at the resolution that the driver chooses, see get_period_ticks()
-             */
-            uint32_t frequency_hz;
+            if_pwm_burst_cf_t burst;
 
             /**
-             * Pulses of each burst
+             * Most widths that receive() returns
              */
-            uint16_t pulses_count;
-        } burst;
+            uint16_t widths_count;
+        } burst_capture;
     } u;
 };
 
@@ -241,9 +256,10 @@ struct if_pwm_s {
     uint32_t (*get_period_ticks)(const if_pwm_t *iface);
 
     /**
-     * Starts a burst, in PWM_MODE_BURST, and returns without waiting for its end
+     * Starts a burst, in PWM_MODE_BURST and PWM_MODE_BURST_CAPTURE, and returns without waiting for its end
      *
-     * A burst that follows without a pause joins the previous one: pulses of width 0 at its end keep the line low.
+     * A burst that follows without a pause joins the previous one: pulses of width 0 at its end keep the line idle. In
+     * PWM_MODE_BURST_CAPTURE, it ends the capture and drops what receive() has not taken.
      *
      * @param widths the widths of the pulses in ticks, as many as configured, copied
      * @return 0, or -1 while a burst is running
@@ -251,6 +267,19 @@ struct if_pwm_s {
     int (*send)(
         if_pwm_t *iface,
         const uint32_t *widths);
+
+    /**
+     * Takes what the line received since the last burst, in PWM_MODE_BURST_CAPTURE, without waiting
+     *
+     * The widths are the times between the edges, low and high in turn, and start with a low one. The level after the
+     * last edge has no width. A width of up to 3 periods of a pulse is exact; a longer one may be wrong.
+     *
+     * @param widths receives up to widths_count widths, in the ticks of get_period_ticks(); later ones are dropped
+     * @return the number of widths, 0 if there is none or they were taken, or -1 while the burst is running
+     */
+    int (*receive)(
+        if_pwm_t *iface,
+        uint32_t *widths);
 };
 
 #define IF_PWM(_INTERFACE) ((if_pwm_t *) (_INTERFACE))

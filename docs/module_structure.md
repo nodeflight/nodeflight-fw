@@ -357,7 +357,7 @@ specific type with `IF_PWM()`, `IF_SPI()`, `IF_GPIO()`, `IF_SERIAL()`.
 | ------------ | ------------- | ---------------------------------------------- |
 | `PP_GPIO`    | `if_gpio_t`   | `configure`, `set_value`, `get_value`          |
 | `PP_SERIAL`  | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read` |
-| `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, or bursts), `get_period_ticks`, `send` (burst) |
+| `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, bursts, or bursts with capture), `get_period_ticks`, `send` (burst), `receive` (capture) |
 | `PP_SPI`     | `if_spi_t`    | `configure`, `transfer`                        |
 
 `if_create()` returns NULL on failure after reporting the reason with

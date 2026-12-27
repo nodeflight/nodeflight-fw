@@ -273,6 +273,9 @@ static int timer_configure(
 
     case PWM_MODE_BURST:
         return timer_configure_burst(if_pwm, config);
+
+    case PWM_MODE_BURST_CAPTURE: /* Not implemented */
+        break;
     }
     return -1;
 }

@@ -295,6 +295,7 @@ int pwm_configure(
         return pwm_configure_cyclic((pwm_if_t *) iface, config);
 
     case PWM_MODE_BURST:
+    case PWM_MODE_BURST_CAPTURE:
         log_println("[pwm error]: No bursts");
         return -1;
     }
