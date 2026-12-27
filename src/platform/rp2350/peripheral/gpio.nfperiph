@@ -1,0 +1,9 @@
+// Peripheral type of gpio.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral gpio type=gpio {
+    doc "One pin of the RP2350 as a digital input or output, with an edge interrupt. The internal pull-down of revision A2 does not pull a pin low (erratum RP2350-E9); use an external one of 8.2 kOhm or less there."
+    arg pin kind=pin {
+        doc "The pin; a gpio instance accepts only its own pin."
+    }
+}

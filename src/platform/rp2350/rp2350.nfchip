@@ -16,6 +16,9 @@ family rp2350 memory=flash {
         units "" members=16
     }
 
+    // One gpio instance per pin: gpio_00 on pin_00, ...
+    gpio
+
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
     // resources
     usb_vcp usb_vcp 0
@@ -25,6 +28,7 @@ family rp2350 memory=flash {
 chip rp2354b family=rp2350 {
     with pin ""
     with dma ""
+    with gpio ""
     with usb_vcp usb_vcp usb_vcp2
 
     // 2 MB of flash in the package (page 13, table 1), a W25Q16JVWI (page 1327), at the start of the XIP window (2.2,
