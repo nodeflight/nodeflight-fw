@@ -73,6 +73,11 @@ in
         deps = ["${repo}/tools/board_check.py", "${bl}/kdl.py"];
     },
     pytest {
+        tests = ["${repo}/tools/flash_nrf52_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/flash_nrf52.py"];
+    },
+    pytest {
         tests = ["${repo}/tools/nfrec_tests.py"];
         pythonpath = "${repo}/tools";
         # Both hold the example that the test compares

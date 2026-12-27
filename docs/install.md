@@ -12,10 +12,13 @@ Following programs are required:
 Following programs are recommedned:
 - `arm-none-eabi-gdb` - debugger, not part of ATfE
 
-ATfE builds the firmware of the STM32 targets. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
+ATfE builds the firmware of the STM32 and nRF52 targets. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
 
 For loading to a devboard, use an ARM programmer of choice. For ST-link, install:
 - `stlink` - programmer and debugger interface
+
+For an nRF52840 with a J-Link, install:
+- `openocd` - version 0.12 or later, and access to the USB device of the J-Link
 
 For a more generic programmer, [Segger J-Link](https://www.segger.com/jlink/) is recommended, with options for non-profit use.
 
@@ -48,8 +51,8 @@ ninja docs
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfnet` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. `kakute-f7-hdv`, for the flight controller Holybro Kakute F7 HDV, builds but has not run on that board. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.nfboard`, which the build compares with `boot.nfnet` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
 
 The default build writes to `out/<name>/`:
-- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on an STM32 chip the region `FLASH_L1CONF`, the last flash sector of the chip, generated from its hardware description into `hwdesc/memory.ld`.
-- `flash.hex`, for an STM32 target: the program, and the image at the start of that region.
+- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on a chip the region `FLASH_L1CONF`, the last flash sector of the chip or the sectors of `l1conf`, generated from its hardware description into `hwdesc/memory.ld`.
+- `flash.hex`, for the target of a chip: the program, and the image at the start of that region.
 - `flash.uf2`, for a target with a UF2 family ID: the content of `flash.hex` as a UF2 file.
 - `catalog/`: the description files of the deployment and its target, for host tooling: see [Deployment catalog](catalog.md).
 
@@ -110,12 +113,19 @@ The Python tests of the generators and tools (`builddef/lib/*/*_tests.py`, `tool
 
 The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit and passes it to pb as the string argument `-A commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
 
-To build a deployment and flash it using st-link, the program and the internal disk in one write:
+To build a deployment and flash it, the program and the internal disk in one write:
 ```
 ./tools/deploy.sh deployments/nucleo-f722ze
 ```
 
-`ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected.
+An STM32 is flashed with `st-flash`. `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected.
+
+An nRF52840 is flashed over a J-Link with OpenOCD, by `tools/flash_nrf52.py`. `PROBE_SERIAL=<serial of the J-Link>` selects the board when several are connected:
+```
+PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
+```
+
+The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
 
 ### Board check
 

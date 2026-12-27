@@ -66,7 +66,7 @@
 
         # The outputs of a deployment, in out/<name>/: `l1conf.img`, the image of
         # its internal disk with the module descriptions of the target in
-        # `modules/`; for an Arm target `flash.hex`, the program and the image
+        # `modules/`; for a chip `flash.hex`, the program and the image
         # to flash in one write, and the same as `flash.uf2` if the target sets
         # `outfmt.uf2_family`; and `catalog/`, the description files for host
         # tooling (docs/catalog.md). The firmware is combined again

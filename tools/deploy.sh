@@ -1,10 +1,11 @@
 #!/bin/bash
 
-# Builds a deployment and flashes it over ST-LINK: out/<name>/flash.hex, the
-# program and the image of the internal disk, as built by pb. The argument
-# is the directory of the deployment, deployments/<name>, or its name.
-# ST_SERIAL selects the ST-LINK by its serial number when several are
-# connected.
+# Builds a deployment and flashes it: out/<name>/flash.hex, the program and the
+# image of the internal disk, as built by pb. The argument is the directory of
+# the deployment, deployments/<name>, or its name. An STM32 is flashed over
+# ST-LINK, an nRF52840 over J-Link (tools/flash_nrf52.py). ST_SERIAL or
+# PROBE_SERIAL selects the ST-LINK or the J-Link by its serial number when
+# several are connected.
 
 set -e
 
@@ -19,6 +20,10 @@ fi
 
 ./configure.sh
 ninja "out/$NAME/flash.hex"
+
+if grep -q '^ *target = "nrf52840";' "deployments/$NAME/$NAME.pbb"; then
+    exec python3 -I tools/flash_nrf52.py "out/$NAME/flash.hex"
+fi
 
 # Connect under reset: the flash loader of st-flash faults on the STM32F746 when
 # the firmware is running.

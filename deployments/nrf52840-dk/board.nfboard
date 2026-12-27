@@ -1,0 +1,11 @@
+// Board metadata of the nRF52840-DK test bed, see docs/board_metadata.md
+nodeflight-board version=1
+name "nRF52840-DK test bed"
+vendor "Nordic Semiconductor"
+target "nrf52840"
+
+nfcp "ser_usb"
+log "uart_jlink"
+log "usb_log"
+disk "int" kind="int"
+usb-msc "int"

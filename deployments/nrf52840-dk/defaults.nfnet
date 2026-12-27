@@ -1,0 +1,18 @@
+# Defaults of the nRF52840-DK test bed: the `per` lines of the hardware
+# soldered onto the board or on the chip.
+# A later `per` line with the same tag replaces a default.
+
+begin defaults 0.1
+
+# LED1 to LED4, lit by a low pin
+
+per led1 gpio_0_13 pin_0_13
+per led2 gpio_0_14 pin_0_14
+per led3 gpio_0_15 pin_0_15
+per led4 gpio_0_16 pin_0_16
+
+# Button 4, low while pressed
+
+per button4 gpio_0_25 pin_0_25
+
+end defaults

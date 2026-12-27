@@ -1,0 +1,40 @@
+# Test bed for host tools: log on the J-Link VCOM and a USB port, NFCP on USB.
+# int is exported over USB; the host gets a disk on NFCP FILE EXPORT.
+# No SD card, so nothing is loaded from /ext: an inc of a missing file stops
+# the load with an error.
+
+begin boot 0.1
+
+# Log on P0.06, the VCOM of the on-board J-Link. First, so the log shows the
+# later lines
+
+per uart_jlink uart0 pin_0_06 pin_none
+mod - stdout uart_jlink
+
+# NFCP on the USB connector of the chip. nfcp_lock true blocks PARAM SET
+# and MGMT RESET until a hardware reset; test_kp serves the tests of PARAM
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+var test_kp float 0.5 0 2
+mod - nfcp ser_usb @nfcp_lock
+
+# Log on the second USB port, after NFCP so NFCP stays interface 0 (-if00)
+# and the log is -if02. The log never stops the firmware: with no terminal
+# open, only the newest 4 KiB are kept
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+
+# Disk over USB, LUN 0 int (read-only). It stays with the target until NFCP
+# FILE EXPORT
+
+mod - usb_msc int
+
+# Monitors for NFCP: up to 16 channels in 8 KiB for a fast schedule, up to 4
+# in 1 KiB for a slow one
+
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+
+end boot

@@ -1,0 +1,12 @@
+|{ cwd, ... }|
+# The nRF52840-DK test bed for the host tools, without an SD card.
+# board.nfboard is checked against boot.nfnet by the build.
+{
+    target = "nrf52840";
+    board = true;
+    files = [
+        "${cwd}/boot.nfnet",
+        "${cwd}/defaults.nfnet",
+        "${cwd}/board.nfboard",
+    ];
+}
