@@ -443,7 +443,7 @@ compiler checks the signature.
 `args[i]` matches argument `i` of the declaration, already parsed and
 resolved. `<file>_md.h` defines the index of each argument:
 `<FILE>_<MODULE>_ARG_<NAME>`, or `<FILE>_ARG_<NAME>` for a module named as
-its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_IN_1`). `name` is the instance name from the `mod` line, NULL for `-`.
+its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_A`). `name` is the instance name from the `mod` line, NULL for `-`.
 Returns 0, or negative on error; `md_init()` then reports
 `[config error]: <file>:<line>: Cannot init <type>` through
 `cf_error()`. A module that logs details of its own does so before it
@@ -503,8 +503,8 @@ or ISR that calls FreeRTOS directly converts a task handle with
 // src/module/math/arithmetic.nfmod, without the docs
 module add_f {
     arg schedule kind=scheduler dir=in
-    arg in_1 kind=link type=float quantity="x"
-    arg in_2 kind=link type=float quantity="x"
+    arg a kind=link type=float quantity="x"
+    arg b kind=link type=float quantity="x"
     output out type=float quantity="x"
 }
 ```
@@ -513,8 +513,8 @@ module add_f {
 /* arithmetic_md.c, generated */
 static const md_arg_decl_t arithmetic_md_add_f_args[] = {
     { .name = "schedule", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_SCHEDULER, .subtype = SC_DIR_IN },
-    { .name = "in_1", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
-    { .name = "in_2", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { .name = "a", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { .name = "b", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
     { 0 }
 };
 static const lk_named_type_t arithmetic_md_add_f_outputs[] = {
@@ -536,7 +536,7 @@ struct arith_s { float *in[2]; float out; };
 /* arith_init(), shared by the operations, which have the arguments of add_f */
 arith = rtos_malloc(sizeof(arith_t));
 lk_register(md, name, &arith->out);
-lk_request(args[ARITHMETIC_ADD_F_ARG_IN_1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
+lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
 sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
 
 /* run: arith_sch_run_add() */

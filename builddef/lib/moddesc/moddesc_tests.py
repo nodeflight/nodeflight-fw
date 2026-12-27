@@ -49,10 +49,10 @@ module add_f {
     arg schedule kind=scheduler dir=in {
         doc "Schedule."
     }
-    arg in_1 kind=link type=float quantity="x" {
+    arg a kind=link type=float quantity="x" {
         doc "First."
     }
-    arg in_2 kind=link type=float quantity="x" {
+    arg b kind=link type=float quantity="x" {
         doc "Second."
     }
     output out type=float quantity="x" {
@@ -201,8 +201,8 @@ class Descriptions(unittest.TestCase):
         self.assertEqual(module.args[1].node.props["quantity"], "x")
         self.assertEqual([a.sig for a in module.args], [
             ("schedule", "normal", "scheduler", "in"),
-            ("in_1", "normal", "link", "float"),
-            ("in_2", "normal", "link", "float"),
+            ("a", "normal", "link", "float"),
+            ("b", "normal", "link", "float"),
         ])
         self.assertEqual([o.sig for o in module.outputs], [("out", "float")])
 
@@ -356,16 +356,16 @@ class Generate(unittest.TestCase):
         self.assertEqual((own.decl, own.init, own.arg_index("schedule_in")),
                          ("sch_decim_md_sch_decim", "sch_decim_init", "SCH_DECIM_ARG_SCHEDULE_IN"))
         other = moddesc.CNames("arithmetic", "add_f")
-        self.assertEqual((other.decl, other.init, other.arg_index("in_1")),
-                         ("arithmetic_md_add_f", "arithmetic_add_f_init", "ARITHMETIC_ADD_F_ARG_IN_1"))
+        self.assertEqual((other.decl, other.init, other.arg_index("a")),
+                         ("arithmetic_md_add_f", "arithmetic_add_f_init", "ARITHMETIC_ADD_F_ARG_A"))
 
     def test_header(self):
         text = moddesc.generate_header("src/arithmetic.nfmod", describe(ADD_F))
         self.assertIn("extern const md_decl_t arithmetic_md_add_f;\n", text)
         self.assertIn("md_init_t arithmetic_add_f_init;\n", text)
         self.assertIn("#define ARITHMETIC_ADD_F_ARG_SCHEDULE 0\n"
-                      "#define ARITHMETIC_ADD_F_ARG_IN_1 1\n"
-                      "#define ARITHMETIC_ADD_F_ARG_IN_2 2\n", text)
+                      "#define ARITHMETIC_ADD_F_ARG_A 1\n"
+                      "#define ARITHMETIC_ADD_F_ARG_B 2\n", text)
 
     def test_source(self):
         text = moddesc.generate_source("src/arithmetic.nfmod", describe(ADD_F), "arithmetic_md.h")

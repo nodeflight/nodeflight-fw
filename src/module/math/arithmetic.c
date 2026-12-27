@@ -45,26 +45,22 @@ struct arith_map_s {
 /* Common for all operations. Each has the arguments of add_f, up to its operand count: arith_init() reads them by the
  * indices of add_f, and a description that orders them otherwise fails here. */
 _Static_assert(
-    ARITHMETIC_ADD_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_1 + 1,
+    ARITHMETIC_ADD_F_ARG_B == ARITHMETIC_ADD_F_ARG_A + 1,
     "operands follow each other");
 _Static_assert(
     ARITHMETIC_SUB_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_SUB_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
-        ARITHMETIC_SUB_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+        ARITHMETIC_SUB_F_ARG_POS == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_SUB_F_ARG_NEG == ARITHMETIC_ADD_F_ARG_B,
     "sub_f args as add_f");
 _Static_assert(
     ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_MUL_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
-        ARITHMETIC_MUL_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+        ARITHMETIC_MUL_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MUL_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
     "mul_f args as add_f");
 _Static_assert(
     ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_DIV_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1 &&
-        ARITHMETIC_DIV_F_ARG_IN_2 == ARITHMETIC_ADD_F_ARG_IN_2,
+        ARITHMETIC_DIV_F_ARG_NUM == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_DIV_F_ARG_DEN == ARITHMETIC_ADD_F_ARG_B,
     "div_f args as add_f");
 _Static_assert(
-    ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_NEG_F_ARG_IN_1 == ARITHMETIC_ADD_F_ARG_IN_1,
+    ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE && ARITHMETIC_NEG_F_ARG_IN == ARITHMETIC_ADD_F_ARG_A,
     "neg_f args as add_f");
 
 static void arith_sch_init(
@@ -89,7 +85,7 @@ static int arith_init(
         return -1;
     }
     for (i = 0; i < num_args; i++) {
-        if (lk_request(args[ARITHMETIC_ADD_F_ARG_IN_1 + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
+        if (lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
             return -1;
         }
     }

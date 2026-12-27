@@ -6,10 +6,10 @@ module and_b {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
-    arg in_1 kind=link type=bool {
+    arg a kind=link type=bool {
         doc "First operand."
     }
-    arg in_2 kind=link type=bool {
+    arg b kind=link type=bool {
         doc "Second operand."
     }
     output out type=bool {
@@ -22,10 +22,10 @@ module or_b {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
-    arg in_1 kind=link type=bool {
+    arg a kind=link type=bool {
         doc "First operand."
     }
-    arg in_2 kind=link type=bool {
+    arg b kind=link type=bool {
         doc "Second operand."
     }
     output out type=bool {
@@ -38,11 +38,11 @@ module not_b {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
-    arg in_1 kind=link type=bool {
+    arg in kind=link type=bool {
         doc "Value to invert."
     }
     output out type=bool {
-        doc "True if in_1 is false, from the last run; false before the first."
+        doc "True if `in` is false, from the last run; false before the first."
     }
 }
 

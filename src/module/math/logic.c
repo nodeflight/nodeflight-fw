@@ -42,14 +42,14 @@ struct logic_threshold_s {
 
 /* logic_init() reads the arguments of all operations by the indices of and_b */
 _Static_assert(
-    LOGIC_AND_B_ARG_IN_2 == LOGIC_AND_B_ARG_IN_1 + 1,
+    LOGIC_AND_B_ARG_B == LOGIC_AND_B_ARG_A + 1,
     "operands follow each other");
 _Static_assert(
-    LOGIC_OR_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_OR_B_ARG_IN_1 == LOGIC_AND_B_ARG_IN_1 &&
-        LOGIC_OR_B_ARG_IN_2 == LOGIC_AND_B_ARG_IN_2,
+    LOGIC_OR_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_OR_B_ARG_A == LOGIC_AND_B_ARG_A &&
+        LOGIC_OR_B_ARG_B == LOGIC_AND_B_ARG_B,
     "or_b args as and_b");
 _Static_assert(
-    LOGIC_NOT_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_NOT_B_ARG_IN_1 == LOGIC_AND_B_ARG_IN_1,
+    LOGIC_NOT_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_NOT_B_ARG_IN == LOGIC_AND_B_ARG_A,
     "not_b args as and_b");
 
 static void logic_sch_init(
@@ -76,7 +76,7 @@ static int logic_init(
         return -1;
     }
     for (i = 0; i < num_args; i++) {
-        if (lk_request(args[LOGIC_AND_B_ARG_IN_1 + i].name, LK_TYPE_BOOL, (void **) &logic->in[i]) < 0) {
+        if (lk_request(args[LOGIC_AND_B_ARG_A + i].name, LK_TYPE_BOOL, (void **) &logic->in[i]) < 0) {
             return -1;
         }
     }

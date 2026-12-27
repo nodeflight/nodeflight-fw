@@ -257,7 +257,7 @@ the target, at the path of `<file>.c` below it
 | -------------- | ----------------------------------------------------------- | -------------------------------------------- |
 | Declaration    | `sch_decim_md_sch_decim`                                    | `arithmetic_md_add_f`                        |
 | Init function  | `sch_decim_init`                                            | `arithmetic_add_f_init`                      |
-| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_IN_1`                  |
+| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_A`                     |
 
 The init function is declared with the type `md_init_t` of
 `src/core/module.h`. `<file>.c` defines it, not `static`, and includes
