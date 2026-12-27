@@ -90,3 +90,15 @@ void platform_reset(
 {
     NVIC_SystemReset();
 }
+
+bool platform_has_bootloader(
+    void)
+{
+    return false;
+}
+
+void platform_reset_bootloader(
+    void)
+{
+    platform_reset();
+}

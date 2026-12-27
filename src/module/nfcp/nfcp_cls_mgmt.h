@@ -30,12 +30,14 @@ extern const nfcp_cls_t nfcp_cls_mgmt;
 #define NFCP_CLS_MGMT_OP_INVALID_CLASS     2
 #define NFCP_CLS_MGMT_OP_INVALID_OPERATION 3
 #define NFCP_CLS_MGMT_OP_RESET             4
-#define NFCP_CLS_MGMT_NUM_OPS              5
+#define NFCP_CLS_MGMT_OP_BOOTLOADER        5
+#define NFCP_CLS_MGMT_NUM_OPS              6
 
-/* Result of RESET */
-#define NFCP_CLS_MGMT_RESET_RESTART    0
-#define NFCP_CLS_MGMT_RESET_NO_SESSION 1
-#define NFCP_CLS_MGMT_RESET_BLOCKED    2
+/* Result of RESET and BOOTLOADER; only BOOTLOADER has UNSUPPORTED */
+#define NFCP_CLS_MGMT_RESET_RESTART     0
+#define NFCP_CLS_MGMT_RESET_NO_SESSION  1
+#define NFCP_CLS_MGMT_RESET_BLOCKED     2
+#define NFCP_CLS_MGMT_RESET_UNSUPPORTED 3
 
 /**
  * Returns true while a session is open on nfcp

@@ -34,6 +34,8 @@
 #include "stm32f7xx_ll_utils.h"
 #include "stm32f7xx_ll_rng.h"
 
+#include <stdbool.h>
+
 /*
  * Returns the clock of the timer `tim`, in Hz: HCLK for every timer, as platform.c sets TIMPRE and divides APB1 and
  * APB2 by at most 4
@@ -43,4 +45,29 @@ static inline uint32_t stm32_timer_clock_hz(
 {
     (void) tim;
     return SystemCoreClock;
+}
+
+/* The vector table of the boot loader in ROM, on the TCM interface as after a start with BOOT0 high (RM0431 rev 5, page
+ * 63; RM0385 rev 9, page 75; RM0410 rev 5, page 82) */
+#define STM32_BOOTLOADER_ADDRESS UINT32_C(0x00100000)
+
+/*
+ * Returns whether a jump to the boot loader works: on the F76x only without the dual bank options (AN2606 rev 71, 4.1,
+ * page 37)
+ */
+static inline bool stm32_has_bootloader(
+    void)
+{
+#if defined(FLASH_OPTCR_nDBANK)
+    return (~FLASH->OPTCR & (FLASH_OPTCR_nDBANK | FLASH_OPTCR_nDBOOT)) == 0;
+#else
+    return true;
+#endif
+}
+
+/* Brings the vector table to that of the boot loader */
+static inline void stm32_bootloader_map(
+    void)
+{
+    SCB->VTOR = STM32_BOOTLOADER_ADDRESS;
 }

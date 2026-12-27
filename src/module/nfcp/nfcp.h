@@ -184,7 +184,8 @@ void nfcp_reset(nfcp_t *nfcp);
 void nfcp_refresh_session(nfcp_t *nfcp);
 
 /**
- * Returns true while the prohibit-write input blocks PARAM SET and MGMT RESET (specification section 6)
+ * Returns true while the prohibit-write input blocks PARAM SET, MGMT RESET and MGMT BOOTLOADER (specification,
+ * section 6)
  *
  * An unresolved link blocks: a link to a module output resolves only at the end of the load, and does not resolve
  * after a stop before that.

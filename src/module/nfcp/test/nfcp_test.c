@@ -850,6 +850,44 @@ static int nfcp_test_e55(
                      });
 }
 
+static int nfcp_test_e56(
+    uint8_t *buf)
+{
+    return nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_BOOTLOADER, true, false, 28);
+}
+
+static int nfcp_test_bootloader_resp(
+    uint8_t *buf,
+    uint8_t result)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_BOOTLOADER, true, true, 28);
+    return len + nfcp_cls_mgmt_pkt_reset_resp_pack(
+                     &buf[len],
+                     NFCP_CLS_MGMT_PKT_RESET_RESP_LEN,
+                     &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
+                         .result = result,
+                     });
+}
+
+static int nfcp_test_e57(
+    uint8_t *buf)
+{
+    return nfcp_test_bootloader_resp(buf, NFCP_CLS_MGMT_RESET_RESTART);
+}
+
+static int nfcp_test_e58(
+    uint8_t *buf)
+{
+    return nfcp_test_bootloader_resp(buf, NFCP_CLS_MGMT_RESET_UNSUPPORTED);
+}
+
+static int nfcp_test_e59(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_INVALID_OPERATION, false, false, 0);
+    return len + nfcp_test_e56(&buf[len]);
+}
+
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
@@ -1012,6 +1050,10 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E53", "18 03 00 00 00 00 00 26 25 a0", "18 03 00 00 00 00 00 26 25 a0 8b 06 7e", nfcp_test_e53},
     {"E54", "1a 00 1b", "1a 00 1b 27 f8 7e", nfcp_test_e54},
     {"E55", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e", nfcp_test_e55},
+    {"E56", "02 05 1c", "02 05 1c 42 28 7e", nfcp_test_e56},
+    {"E57", "03 05 1c 00", "03 05 1c 00 36 32 7e", nfcp_test_e57},
+    {"E58", "03 05 1c 03", "03 05 1c 03 06 51 7e", nfcp_test_e58},
+    {"E59", "00 03 02 05 1c", "00 03 02 05 1c d9 f4 7e", nfcp_test_e59},
 };
 
 /**
@@ -1140,12 +1182,27 @@ static int nfcp_test_tx_write(
 }
 
 /*
- * RESET drains the transmitter, then restarts the device. While nfcp_test_reset_armed, the drain jumps back to the
- * test instead, so the restart is never reached.
+ * RESET and BOOTLOADER drain the transmitter, then restart the device. While nfcp_test_reset_armed, the drain jumps
+ * back to the test instead. The restart in the boot loader jumps back too, to tell the two restarts apart.
  */
 static jmp_buf nfcp_test_reset_jmp;
 static bool nfcp_test_reset_armed;
 static int nfcp_test_drains;
+
+/* In place of those of the platform */
+static bool nfcp_test_has_bootloader;
+
+bool platform_has_bootloader(
+    void)
+{
+    return nfcp_test_has_bootloader;
+}
+
+void platform_reset_bootloader(
+    void)
+{
+    longjmp(nfcp_test_reset_jmp, 1);
+}
 
 static void nfcp_test_tx_wait_done(
     if_serial_t *iface,
@@ -2665,6 +2722,55 @@ TEST nfcp_test_reset_session(
     PASS();
 }
 
+/* The results of BOOTLOADER in the order of the specification: no session, not supported, blocked, restart */
+TEST nfcp_test_bootloader_refused(
+    void)
+{
+    int drains = nfcp_test_drains;
+
+    CHECK_CALL(nfcp_test_session(0));
+    nfcp_test_prohibit_write = true;
+    CHECK_CALL(nfcp_test_handle_hex("02 05 1c", "03 05 1c 01"));
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E56")->packet, nfcp_test_example("E58")->packet));
+    nfcp_test_has_bootloader = true;
+    CHECK_CALL(nfcp_test_handle_hex("02 05 1d", "03 05 1d 02"));
+    nfcp_test_prohibit_write = false;
+    CHECK_CALL(nfcp_test_session(0));
+    CHECK_CALL(nfcp_test_handle_hex("02 05 1e", "03 05 1e 01"));
+    nfcp_test_has_bootloader = false;
+    ASSERT_EQ(drains, nfcp_test_drains);
+    PASS();
+}
+
+TEST nfcp_test_bootloader_session(
+    void)
+{
+    uint8_t req[NFCP_PACKET_BUFFER_SIZE];
+    char expected[64];
+    int req_len = nfcp_test_hex(req, nfcp_test_example("E56")->packet);
+    int drains = nfcp_test_drains;
+
+    CHECK_CALL(nfcp_test_session(0x1234abcd));
+    CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/b.bin", NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_test_file_write(0, "abc", 3, NFCP_STATUS_OK));
+
+    nfcp_test_has_bootloader = true;
+    if (setjmp(nfcp_test_reset_jmp) == 0) {
+        nfcp_test_call(req, req_len);
+        FAILm("No restart in the boot loader");
+    }
+    nfcp_test_has_bootloader = false;
+
+    /* As for RESET: the response, then the end of the session, then the drain */
+    ASSERT_EQ(drains + 1, nfcp_test_drains);
+    snprintf(expected, sizeof(expected), "%s 7d 7e", nfcp_test_example("E57")->frame);
+    CHECK_CALL(nfcp_test_compare(expected, nfcp_test_sent, nfcp_test_sent_len));
+    ASSERT(!nfcp_cls_mgmt_has_session(&nfcp_test_nfcp));
+    CHECK_CALL(nfcp_test_file_stat("/ext/b.bin", NFCP_CLS_FILE_TYPE_FILE, 0, 3));
+    PASS();
+}
+
 /*
  * The stored reply of section 5.7, on the files of /ext, with whole packets as the task of the instance handles them.
  * A test changes the disk behind the back of the handlers, so a request that executes twice shows.
@@ -3489,6 +3595,8 @@ SUITE(nfcp_mgmt_reset)
     RUN_TEST(nfcp_test_prohibit_write_unresolved);
     RUN_TEST(nfcp_test_prohibit_write_false);
     RUN_TEST(nfcp_test_reset_session);
+    RUN_TEST(nfcp_test_bootloader_refused);
+    RUN_TEST(nfcp_test_bootloader_session);
 }
 
 /* In order: each test works on the files of the tests before */

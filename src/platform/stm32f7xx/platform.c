@@ -168,11 +168,7 @@ static void platform_hse_start(
 static void platform_clock_config(
     void)
 {
-    /* PLLCFGR and VOS take writes only while the PLL is off: a reset turns it off, a jump from a boot loader may not */
-    if (LL_RCC_PLL_IsReady()) {
-        asm("bkpt 255");
-    }
-
+    /* PLLCFGR and VOS take writes only while the PLL is off, which bootloader_start() makes sure of */
     LL_PWR_SetRegulVoltageScaling(LL_PWR_REGU_VOLTAGE_SCALE1);
 
     platform_hse_start();

@@ -5,6 +5,7 @@
 lib.merge [
     (lib.lang.c.mod {
         src = [
+            "${cwd}/bootloader.c",
             "${cwd}/peripheral/gpio.c",
             "${cwd}/peripheral/spi.c",
             "${cwd}/peripheral/timer.c",

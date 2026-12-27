@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Largest unique ID of a chip, in bytes */
@@ -48,3 +49,15 @@ uint8_t platform_get_chip_id(const uint8_t **id);
  * Restarts the device as after power-on: the configuration loads again
  */
 __attribute__((noreturn)) void platform_reset(void);
+
+/**
+ * Returns whether platform_reset_bootloader() reaches a boot loader
+ */
+bool platform_has_bootloader(void);
+
+/**
+ * Restarts the device in the boot loader of its chip, which writes a new firmware
+ *
+ * Only while platform_has_bootloader(); without one, the device restarts as with platform_reset().
+ */
+__attribute__((noreturn)) void platform_reset_bootloader(void);

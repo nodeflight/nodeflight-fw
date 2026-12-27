@@ -177,6 +177,19 @@ void platform_reset(
     exit(EXIT_FAILURE);
 }
 
+/* Weak, both: the unit test of NFCP has its own, to check the way into a boot loader */
+__attribute__((weak)) bool platform_has_bootloader(
+    void)
+{
+    return false;
+}
+
+__attribute__((weak)) void platform_reset_bootloader(
+    void)
+{
+    platform_reset();
+}
+
 /**
  * Idle hook of FreeRTOS: sleep until the next tick
  *

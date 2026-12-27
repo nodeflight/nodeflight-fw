@@ -35,6 +35,8 @@
 #include "stm32f4xx_ll_utils.h"
 #include "stm32f4xx_ll_rng.h"
 
+#include <stdbool.h>
+
 /*
  * Returns the clock of the timer `tim`, in Hz. TIMPRE stays at its reset value 0 (the F405 has none): a timer runs
  * at the clock of its APB bus, twice that when the prescaler of the bus is not 1 (RM0090 rev 23, 7.2, page 218;
@@ -48,4 +50,24 @@ static inline uint32_t stm32_timer_clock_hz(
 
     /* PPREx: 0xx HCLK, 100 HCLK/2, 101 HCLK/4, 110 HCLK/8, 111 HCLK/16 */
     return ppre < 4 ? SystemCoreClock : SystemCoreClock >> (ppre - 4);
+}
+
+/* The vector table of the boot loader in ROM (RM0090 rev 23, page 71; RM0383 rev 4, page 42; RM0390 rev 9, page 62) */
+#define STM32_BOOTLOADER_ADDRESS UINT32_C(0x1fff0000)
+
+static inline bool stm32_has_bootloader(
+    void)
+{
+    return true;
+}
+
+/* Maps the ROM at address 0, where the vector table is after a reset, as after a start with BOOT0 high */
+static inline void stm32_bootloader_map(
+    void)
+{
+    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+    __DSB();
+    LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
+    __DSB();
+    RCC->APB2ENR &= ~RCC_APB2ENR_SYSCFGEN;
 }

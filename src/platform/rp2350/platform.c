@@ -327,3 +327,15 @@ void platform_reset(
     for (;;) {
     }
 }
+
+bool platform_has_bootloader(
+    void)
+{
+    return false;
+}
+
+void platform_reset_bootloader(
+    void)
+{
+    platform_reset();
+}

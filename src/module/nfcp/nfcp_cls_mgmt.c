@@ -28,7 +28,7 @@
 
 #define NFCP_SESSION_ID_NONE 0x00000000
 
-/* Longest wait for the response of RESET to leave the transmitter */
+/* Longest wait for the response of RESET or BOOTLOADER to leave the transmitter */
 #define NFCP_CLS_MGMT_RESET_DRAIN_MS 100
 
 #define NFCP_CLS_MGMT_DEBUG 0
@@ -94,6 +94,14 @@ static nfcp_op_status_t nfcp_cls_op_reset(
     uint8_t *payload,
     int length);
 
+static nfcp_op_status_t nfcp_cls_op_bootloader(
+    nfcp_t *nfcp,
+    void *cls_storage,
+    bool is_call,
+    uint8_t seq_nr,
+    uint8_t *payload,
+    int length);
+
 static void nfcp_cls_mgmt_log_handler(
     rtos_task_t *task,
     rtos_tick_t tick,
@@ -124,6 +132,11 @@ const static nfcp_operation_t nfcp_cls_mgmt_ops[NFCP_CLS_MGMT_NUM_OPS] = {
     [NFCP_CLS_MGMT_OP_RESET] =
         {
             .handler = nfcp_cls_op_reset,
+            .handle_call = true,
+        },
+    [NFCP_CLS_MGMT_OP_BOOTLOADER] =
+        {
+            .handler = nfcp_cls_op_bootloader,
             .handle_call = true,
         },
 };
@@ -252,6 +265,35 @@ nfcp_op_status_t nfcp_cls_op_invalid_operation(
     return NFCP_OP_STATUS_SUCCESS;
 }
 
+/**
+ * Answers RESET or BOOTLOADER. With the result NFCP_CLS_MGMT_RESET_RESTART, it also ends the session and waits until the
+ * response has left the transmitter, so the caller can restart the device.
+ */
+static void nfcp_cls_mgmt_reset_reply(
+    nfcp_t *nfcp,
+    uint8_t op,
+    uint8_t seq_nr,
+    uint8_t result)
+{
+    if (0 == nfcp_tx_take(nfcp)) {
+        int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, op, true, true, seq_nr);
+        len += nfcp_cls_mgmt_pkt_reset_resp_pack(
+            &nfcp->tx_buffer[len],
+            NFCP_PACKET_BUFFER_SIZE - len,
+            &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
+                .result = result,
+            });
+        nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
+        nfcp_tx_give(nfcp);
+    }
+
+    if (result == NFCP_CLS_MGMT_RESET_RESTART) {
+        /* The end of the session closes the open file, which writes its data to the volume, and sends the abort */
+        nfcp_reset(nfcp);
+        nfcp->if_ser->tx_wait_done(nfcp->if_ser, rtos_ms_to_ticks(NFCP_CLS_MGMT_RESET_DRAIN_MS));
+    }
+}
+
 nfcp_op_status_t nfcp_cls_op_reset(
     nfcp_t *nfcp,
     void *cls_storage,
@@ -269,23 +311,36 @@ nfcp_op_status_t nfcp_cls_op_reset(
         result = NFCP_CLS_MGMT_RESET_BLOCKED;
     }
 
-    if (0 == nfcp_tx_take(nfcp)) {
-        int len = nfcp_set_header(nfcp->tx_buffer, NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, true, true, seq_nr);
-        len += nfcp_cls_mgmt_pkt_reset_resp_pack(
-            &nfcp->tx_buffer[len],
-            NFCP_PACKET_BUFFER_SIZE - len,
-            &(const nfcp_cls_mgmt_pkt_reset_resp_t) {
-                .result = result,
-            });
-        nfcp_tx_packet(nfcp, nfcp->tx_buffer, len);
-        nfcp_tx_give(nfcp);
+    nfcp_cls_mgmt_reset_reply(nfcp, NFCP_CLS_MGMT_OP_RESET, seq_nr, result);
+    if (result == NFCP_CLS_MGMT_RESET_RESTART) {
+        platform_reset();
+    }
+    return NFCP_OP_STATUS_SUCCESS;
+}
+
+nfcp_op_status_t nfcp_cls_op_bootloader(
+    nfcp_t *nfcp,
+    void *cls_storage,
+    bool is_call,
+    uint8_t seq_nr,
+    uint8_t *payload,
+    int length)
+{
+    /* A payload is ignored, so that a later version can add fields */
+    uint8_t result = NFCP_CLS_MGMT_RESET_RESTART;
+
+    /* Unsupported before blocked: a host that gets blocked knows that the request works once the input is false */
+    if (!nfcp_cls_mgmt_has_session(nfcp)) {
+        result = NFCP_CLS_MGMT_RESET_NO_SESSION;
+    } else if (!platform_has_bootloader()) {
+        result = NFCP_CLS_MGMT_RESET_UNSUPPORTED;
+    } else if (nfcp_write_prohibited(nfcp)) {
+        result = NFCP_CLS_MGMT_RESET_BLOCKED;
     }
 
+    nfcp_cls_mgmt_reset_reply(nfcp, NFCP_CLS_MGMT_OP_BOOTLOADER, seq_nr, result);
     if (result == NFCP_CLS_MGMT_RESET_RESTART) {
-        /* The end of the session closes the open file, which writes its data to the volume, and sends the abort */
-        nfcp_reset(nfcp);
-        nfcp->if_ser->tx_wait_done(nfcp->if_ser, rtos_ms_to_ticks(NFCP_CLS_MGMT_RESET_DRAIN_MS));
-        platform_reset();
+        platform_reset_bootloader();
     }
     return NFCP_OP_STATUS_SUCCESS;
 }
