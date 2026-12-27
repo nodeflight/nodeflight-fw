@@ -13,6 +13,7 @@ The build writes `out/<deployment>/catalog/` for each deployment of `deployments
 | `int/*.nfnet`         | The netlists that the deployment places at the root of `/int`: `boot.nfnet`, and `defaults.nfnet` if the deployment has one | [NodeFlight configuration](configuration.md) |
 | `units.nfunits`       | The quantities that the module descriptions name             | [Module description format](module_description_format.md)    |
 | `modules/*.nfmod`     | The module types of the target, the same files as `out/<target>/modules/` | [Module description format](module_description_format.md) |
+| `modules/*.nfsym`     | The symbols that the module descriptions name                | [Symbol format](symbol_format.md)                            |
 | `hw/*.nfperiph`       | The peripheral types of the target                           | [Peripheral type descriptions](peripheral_descriptions.md)   |
 | `hw/<family>.nfchip`  | The hardware description of the family of the target         | [Hardware descriptions](hardware_descriptions.md)            |
 

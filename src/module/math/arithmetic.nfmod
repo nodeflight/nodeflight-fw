@@ -3,6 +3,7 @@ nodeflight-modules version=2
 
 module add_f {
     doc "Adds two float links on each run of a schedule."
+    symbol sum
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the addition."
     }
@@ -19,6 +20,7 @@ module add_f {
 
 module sub_f {
     doc "Subtracts one float link from another on each run of a schedule."
+    symbol difference
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the subtraction."
     }
@@ -35,6 +37,8 @@ module sub_f {
 
 module mul_f {
     doc "Multiplies two float links on each run of a schedule."
+    symbol product
+    symbol gain when=param
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the multiplication."
     }
@@ -51,6 +55,7 @@ module mul_f {
 
 module div_f {
     doc "Divides one float link by another on each run of a schedule."
+    symbol quotient
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the division."
     }
@@ -67,6 +72,7 @@ module div_f {
 
 module neg_f {
     doc "Negates a float link on each run of a schedule."
+    symbol negation
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the negation."
     }

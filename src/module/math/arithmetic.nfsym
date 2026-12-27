@@ -1,0 +1,40 @@
+// Symbols of arithmetic.nfmod, see docs/symbol_format.md
+nodeflight-symbols version=1
+
+symbol sum width=40 height=40 {
+    circle 0 0 radius=20
+    port a text="+"
+    port b text="+" side=bottom
+}
+
+symbol difference width=40 height=40 {
+    circle 0 0 radius=20
+    port pos text="+"
+    port neg text="−" side=bottom
+}
+
+symbol product width=40 height=40 {
+    circle 0 0 radius=20
+    line -6 -6 6 6
+    line -6 6 6 -6
+    port b side=bottom
+}
+
+symbol gain width=80 height=40 {
+    polygon -40 -20 -40 20 40 0
+    origin -12 0
+    param-name 0 0
+}
+
+symbol quotient width=60 height=60 {
+    rectangle -30 -30 30 30 radius=4
+    text 0 -10 "num"
+    line -16 0 16 0
+    text 0 10 "den"
+}
+
+symbol negation width=60 height=40 {
+    polygon -30 -20 -30 20 30 0
+    origin -12 0
+    text 0 0 "−1"
+}

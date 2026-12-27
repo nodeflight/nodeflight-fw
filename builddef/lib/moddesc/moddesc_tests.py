@@ -300,7 +300,7 @@ class Descriptions(unittest.TestCase):
             "class": "Expected one string, the class, after class",
             "class dangerous\nclass dangerous": "Duplicate class",
             "class dangerous x=1": "Expected only a string in class",
-            'warning "W."\nclass dangerous': "Invalid order in module m, expected doc, class, warning, arg, output",
+            'warning "W."\nclass dangerous': "Invalid order in module m, expected doc, class, warning, symbol, arg, output",
             'warning " "': "Empty warning",
             "warning": "Expected one string, the text, after warning",
             'warning "W." {\n doc "D."\n}': "Expected only a string in warning",
@@ -427,6 +427,163 @@ class Generate(unittest.TestCase):
             with self.subTest(message=message):
                 with self.assertRaises(moddesc.ModdescError) as cm:
                     moddesc.generate_index(descriptions, "module_index.c")
+                self.assertIn(message, str(cm.exception))
+
+
+SYM_HEADER = "nodeflight-symbols version=1\n"
+
+MUL_F = ADD_F.replace("add_f", "mul_f").replace('    doc "Adds."\n',
+                                                '    doc "M."\n    symbol product\n    symbol gain when=param\n')
+
+PRODUCT = """
+symbol product width=40 height=40 {
+    circle 0 0 radius=20
+    line -6 -6 6 6
+    port b side=bottom
+}
+"""
+
+GAIN = """
+symbol gain width=80 height=40 {
+    polygon -40 -20 -40 20 40 0
+    origin -12 0
+    param-name 0 0
+}
+"""
+
+
+def describe_symbols(text: str) -> dict:
+    return moddesc.parse_symbols("t.nfsym", SYM_HEADER + textwrap.dedent(text))
+
+
+class Symbols(unittest.TestCase):
+    def test_module(self):
+        (module,) = describe(MUL_F)
+        self.assertEqual([(u.name, u.when) for u in module.symbols], [("product", None), ("gain", "param")])
+        self.assertEqual(describe(ADD_F)[0].symbols, [])
+
+    def test_module_rejected(self):
+        cases = {
+            "symbol a\nsymbol b": "Duplicate symbol without when",
+            "symbol a\nsymbol b when=param\nsymbol c when=param": "Duplicate symbol when=param",
+            "symbol a when=param": "Missing symbol without when in module m",
+            "symbol a when=never": "Invalid when never, expected one of param",
+            "symbol a scale=2": "Unknown property scale of symbol",
+            "symbol": "Expected one string, the name, after symbol",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(f'module m {{\n doc "M."\n{text}\n}}\n')
+                self.assertIn(message, str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            describe('module m {\n symbol a\n doc "M."\n}\n')
+        self.assertIn("Invalid order in module m", str(cm.exception))
+
+    def test_valid(self):
+        symbols = describe_symbols(PRODUCT + GAIN)
+        self.assertEqual(list(symbols), ["product", "gain"])
+        self.assertEqual((list(symbols["product"].ports), symbols["product"].has_param_name), (["b"], False))
+        self.assertTrue(symbols["gain"].has_param_name)
+        describe_symbols("""
+            symbol all width=60 height=40 {
+                rectangle -30 -20 30 20 radius=4
+                curve 6 -11 3 -14 0 -12 -0.5 -7
+                line 0 0 5 5 10 0
+                polygon 0 0 10 0 2 2 0 10
+                circle 0 0 radius=2.5
+                text 0 -10 "num"
+                port a text="+"
+                port b text="−" side=bottom
+            }
+            """)
+
+    def test_rejected(self):
+        box = "rectangle -20 -20 20 20\n"
+        cases = {
+            "": "Missing outline of symbol s first",
+            "line 0 0 1 1": "Missing outline of symbol s first",
+            box + "arc 0 0": "Unknown node arc in symbol",
+            "circle 0 0": "Missing property radius of circle",
+            "circle 0 0 radius=0": "Invalid radius, expected number > 0",
+            "circle 0 0 radius=21": "Invalid outline, expected to fill 40 x 40 around 0 0",
+            "circle 1 0 radius=19": "expected to fill 40 x 40",
+            "polygon -20 -20 -20 20 19 0": "expected to fill 40 x 40",
+            "circle 0 radius=5": "Expected pairs of numbers in circle",
+            "circle 0 0 1 1 radius=5": "Expected 1 point after circle",
+            "rectangle 20 -20 -20 20": "expected the upper left corner first",
+            "rectangle -20 -20 20 20 radius=21": "Invalid radius, more than half a side",
+            "rectangle -20 -20 20 20 radius=-1": "Invalid radius, expected number >= 0",
+            "polygon -20 -20 20 20": "Expected 3 to 64 points after polygon",
+            "polygon -20 -20 0 0 20 -20 0 20": "expected a convex polygon",
+            # A star with five corners
+            "polygon 0 -20 12 16 -19 -6 19 -6 -12 16": "expected a convex polygon",
+            box + "line 0 0": "Expected 2 to 64 points after line",
+            box + "line" + " 1 1" * 65: "Expected 2 to 64 points after line",
+            box + "line 0 0 1 1\n" * 64: "Too many nodes in symbol s, expected at most 64",
+            box + "line 0 0 21 0": "Point 21 0 outside 40 x 40 with origin 0.0 0.0",
+            box + "line 0 0 1e999 0": "Expected pairs of numbers in line",
+            # Within the box to the right, not when the block faces left
+            box + "origin 10 0\nline 0 0 -30 0": "Point -30 0 outside 40 x 40 with origin -10 0",
+            box + "origin -10 0\nline 0 0 -10 0 20 0": "Point 20 0 outside 40 x 40 with origin 10 0",
+            box + "origin 0": "Expected pairs of numbers in origin",
+            box + "line 0 0 1 1\norigin 0 0": "Invalid order in symbol s, expected outline, origin, shapes, ports",
+            box + "origin 0 0\norigin 0 0": "Invalid order in symbol s, expected outline, origin, shapes, ports",
+            box + "circle 15 0 radius=6": "outside 40 x 40",
+            box + "line 0 0 a 0": "Expected pairs of numbers in line",
+            box + "line 0 0 1 1 radius=1": "Unknown property radius of line",
+            box + "curve 0 0 1 1 2 2": "Expected 4 points after curve",
+            box + "text 0 0": "Expected x, y and a text after text",
+            box + 'text 0 0 " "': "Invalid text ' ', expected 1 to 16 characters",
+            box + f'text 0 0 "{"a" * 17}"': "expected 1 to 16 characters",
+            box + 'text 0 0 "a\\nb"': "expected 1 to 16 characters",
+            box + "param-name 0 0\nparam-name 1 1": "Duplicate param-name",
+            box + "port a": "Missing text or side of port a",
+            box + 'port a text=""': "Invalid text '', expected 1 to 16 characters",
+            box + "port a side=under": "Invalid side under, expected one of left, top, right, bottom",
+            box + "port a side=top\nport a side=left": "Duplicate port a",
+            box + "port a side=top\nline 0 0 1 1": "Invalid order in symbol s",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_symbols(f"symbol s width=40 height=40 {{\n{text}\n}}\n")
+                self.assertIn(message, str(cm.exception))
+        for text, message in {
+            "symbol s width=50 height=40 {\n circle 0 0 radius=5\n}": "Invalid width 50, expected a multiple of 20",
+            "symbol s width=220 height=40 {\n circle 0 0 radius=5\n}": "Invalid width 220, expected a multiple of 20, at most 200",
+            # The drawing stays upright, so a turned block of 60 x 40 has room for 40 across
+            "symbol s width=60 height=40 {\n rectangle -30 -20 30 20\n line 0 0 21 0\n}":
+                "Point 21 0 outside 40 x 60 with origin 0.0 0.0",
+            "symbol s width=40 {\n circle 0 0 radius=5\n}": "Missing property height of symbol",
+            PRODUCT + PRODUCT: "Duplicate symbol product",
+            "shape s": "Unknown node shape, expected symbol",
+            "": "Missing symbol",
+        }.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_symbols(text)
+                self.assertIn(message, str(cm.exception))
+
+    def test_check(self):
+        moddesc.check_symbols({"a/t.nfmod": describe(MUL_F)}, {"a/t.nfsym": describe_symbols(PRODUCT + GAIN)})
+        moddesc.check_symbols({"a/t.nfmod": describe(ADD_F)}, {})
+        extra = PRODUCT.replace("product", "extra")
+        cases = {
+            "[moddesc error]: a/t.nfmod:5: Unknown symbol product, expected in a/t.nfsym": {},
+            "Unknown symbol gain, expected in a/t.nfsym": {"a/t.nfsym": describe_symbols(PRODUCT)},
+            "a/u.nfsym:3: Unused symbol product": {
+                "a/t.nfsym": describe_symbols(PRODUCT + GAIN), "a/u.nfsym": describe_symbols(PRODUCT)},
+            "a/t.nfsym:15: Unused symbol extra": {"a/t.nfsym": describe_symbols(PRODUCT + GAIN + extra)},
+            "a/t.nfsym:6: Unknown port schedule, no link argument of module mul_f": {
+                "a/t.nfsym": describe_symbols(PRODUCT.replace("port b", "port schedule") + GAIN)},
+            "a/t.nfmod:5: Invalid symbol product without when=param, it has param-name": {
+                "a/t.nfsym": describe_symbols(PRODUCT.replace("line -6 -6 6 6", "param-name 0 0") + GAIN)},
+        }
+        for message, files in cases.items():
+            with self.subTest(message=message):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    moddesc.check_symbols({"a/t.nfmod": describe(MUL_F)}, files)
                 self.assertIn(message, str(cm.exception))
 
 

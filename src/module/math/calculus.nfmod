@@ -3,6 +3,7 @@ nodeflight-modules version=2
 
 module int_f {
     doc "Integrates a float link over time: adds in times the nominal period of the schedule on each run."
+    symbol integral
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
     }
@@ -16,6 +17,7 @@ module int_f {
 
 module int_wrap_f {
     doc "Integrates a float link over time like int_f, and wraps the sum into the interval [min, max). Generates the phase of a wave: the sum stays below max, where a sum from int_f grows without bound and loses resolution in single precision."
+    symbol integral_wrap
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
     }

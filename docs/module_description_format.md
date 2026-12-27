@@ -63,12 +63,13 @@ source tree: the copies in `modules/` are flat.
 | Node                 | Arguments   | Properties       | Children                    |
 | -------------------- | ----------- | ---------------- | --------------------------- |
 | `nodeflight-modules` | none        | `version=2`      | none                        |
-| `module`             | name        | none             | `doc`, `class`, `warning`, then `arg`s, then `output`s |
+| `module`             | name        | none             | `doc`, `class`, `warning`, `symbol`s, then `arg`s, then `output`s |
 | `arg`                | name        | by kind, below   | `doc`                       |
 | `output`             | name        | `type`, `quantity`, `min`, `max` | `doc`       |
 | `doc`                | text        | none             | none                        |
 | `class`              | `dangerous` | none             | none                        |
 | `warning`            | text        | none             | none                        |
+| `symbol`             | name        | `when=param`     | none                        |
 
 - `nodeflight-modules` is the first node of the file, once.
 - `module` takes the module type name: the second word of a `mod` line.
@@ -87,8 +88,10 @@ source tree: the copies in `modules/` are flat.
   a danger silently.
 - `warning` states the effect of the module, on one line. Tools show it and ask
   for a confirmation before they add the module to a graph.
+- `symbol` names the shape that tools draw for the module, optional: see
+  [Symbol format](symbol_format.md).
 
-Version 1 of the format has no `class`, no `warning` and no type `arming`; they
+Version 1 of the format has no `class`, no `warning`, no `symbol` and no type `arming`; they
 are errors there. The generator reads both versions.
 
 ## Kinds and structural types

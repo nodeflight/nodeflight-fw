@@ -23,6 +23,7 @@
         "pico2.md",
         "record_format.md",
         "simulation.md",
+        "symbol_format.md",
     ];
     reference = "module_descriptions.md";
 }

@@ -11,8 +11,8 @@
 #   catalog.out    The files of the catalog, for each file of `common.out`.
 #
 # The other files are those that the target and the deployment register for
-# the other languages: `moddesc.src`, `moddesc.peripherals`, `hwdesc.src`, and
-# the .nfnet files of `l1conf.files`. The target of catalog.nfcat is
+# the other languages: `moddesc.src`, `moddesc.symbols`, `moddesc.peripherals`,
+# `hwdesc.src`, and the .nfnet files of `l1conf.files`. The target of catalog.nfcat is
 # `config.variant`, the build ID comes from the program, read by
 # `l1conf.cmd_readelf`.
 #
@@ -50,7 +50,7 @@ let
         { name, dir, board, deps, ... } = self.catalog;
         root = board ++ [units,];
         int = [ |f| f for self.l1conf.files if is_netlist ];
-        modules = [ |e| e.path for self.moddesc.src ];
+        modules = [ |e| e.path for self.moddesc.src ] ++ [ |e| e.path for self.moddesc.symbols ];
         hw = [ |e| e.path for self.moddesc.peripherals ] ++ [ |e| e.path for self.hwdesc.src ];
         copies = |subdir files| [ |f| subdir / file_name f for files ];
     in

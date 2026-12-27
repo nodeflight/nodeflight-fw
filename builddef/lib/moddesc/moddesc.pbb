@@ -9,6 +9,10 @@
 #                        no basename, and the copies are named by `name`.
 #   moddesc.peripherals  The peripheral type descriptions, each { name, path }.
 #                        Not in the table of modules, not copied.
+#   moddesc.symbols      The symbol files, each { name, path }: the shapes that
+#                        host tooling draws for the modules that name them.
+#                        Checked with the table of modules, copied only to the
+#                        catalog of a deployment.
 #   moddesc.inc          Directories of the sources whose generated headers
 #                        are included relative to them, as
 #                        `module/math/arithmetic_md.h`.
@@ -77,8 +81,8 @@ let
         restat = "1";
     });
 
-    rule_index = pb.rule (|{ input, output, out_c, out_h, headers, ... }| {
-        command = ["python3", script, "index", "--units", units, "--c", out_c, "--h", out_h, "--kdl", input, "--headers", headers,];
+    rule_index = pb.rule (|{ input, output, out_c, out_h, headers, symbols, ... }| {
+        command = ["python3", script, "index", "--units", units, "--c", out_c, "--h", out_h, "--kdl", input, "--headers", headers, "--symbols", symbols,];
         description = "MODDESC ${out_c}";
         restat = "1";
     });
@@ -149,12 +153,14 @@ let
         out_c = out_c;
         out_h = out_h;
         headers = [ |g| g.h for generated ];
-        deps = md_deps;
+        symbols = [ |e| e.path for self.moddesc.symbols ];
+        deps = md_deps ++ [ |e| e.path for self.moddesc.symbols ];
     };
 in
 {
     merge = {
         src = |a b| a ++ b;
+        symbols = |a b| a ++ b;
         peripherals = |a b| a ++ b;
         inc = |a b| a ++ b;
         generated = |a b| b;
@@ -167,6 +173,7 @@ in
     base = |self| {
         moddesc = {
             src = [];
+            symbols = [];
             peripherals = [];
             inc = [];
             generated =
@@ -224,12 +231,13 @@ in
             deps = md_deps ++ [doc_script,];
         };
 
-        # The module descriptions `src` and the peripheral type descriptions
+        # The module descriptions `src`, the symbol files `symbols` and the peripheral type descriptions
         # `peripherals` in the directory `dir`, by file name; and the
         # directories that generated headers are included relative to
-        mod = |{ dir ? null, src ? [], peripherals ? [], inc ? [], ... } _| {
+        mod = |{ dir ? null, src ? [], symbols ? [], peripherals ? [], inc ? [], ... } _| {
             moddesc = {
                 src = [ |name| { name = name; path = dir / name; } for src ];
+                symbols = [ |name| { name = name; path = dir / name; } for symbols ];
                 peripherals = [ |name| { name = name; path = dir / name; } for peripherals ];
                 inc = inc;
             };

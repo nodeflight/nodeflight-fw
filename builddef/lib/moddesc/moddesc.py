@@ -24,7 +24,7 @@ KDL files are parsed by ../kdl.py.
     moddesc.py generate --units <units.nfunits> --c <file>_md.c --h <file>_md.h <file>.nfmod
     moddesc.py peripheral --c <file>_md.c --h <file>_md.h --inc <dir>... <file>.nfperiph
     moddesc.py index --units <units.nfunits> --c module_index.c --h module_index.h
-        --kdl <kdl>... --headers <_md.h>...
+        --kdl <kdl>... --headers <_md.h>... [--symbols <file>.nfsym...]
     moddesc.py install --dir <dir> <kdl>...
     moddesc.py stamp <file>
 
@@ -35,7 +35,8 @@ description and writes its declarations.
 the directories that headers are included relative to, one of which holds
 `<file>.nfperiph`. `index` validates the module descriptions of a target and
 writes the table of their modules, sorted by name; `--headers` gives the
-`_md.h` of each `--kdl`, in the same order. `install` copies the module
+`_md.h` of each `--kdl`, in the same order. `--symbols` gives the symbol
+files, which it checks against the modules that name them. `install` copies the module
 descriptions and units.nfunits to `<dir>`, and removes other files there. `stamp` creates an
 empty file if it is missing.
 
@@ -46,22 +47,25 @@ with `restat`, rebuilds only what depends on a changed file.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Collection, Dict, List, NoReturn, Optional, Sequence, Tuple, Union
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, and class and warning of a module
+# Version 2 adds the link type arming, and class, warning and symbol of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
 UNITS_FORMAT_NAME = "nodeflight-units"
 UNITS_FORMAT_VERSIONS = (1,)
+SYM_FORMAT_NAME = "nodeflight-symbols"
+SYM_FORMAT_VERSIONS = (1,)
 
 PERIPHERAL_TYPES = ("any", "gpio", "serial", "pwm", "spi")
 # The interface types a peripheral type implements: every type but `any`
@@ -73,9 +77,22 @@ SCHEDULER_DIRS = ("in", "out")
 VALUE_TYPES = ("float", "bool", "int")
 # The types of links and outputs, by the version of the file: a permit to arm has no constant
 LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
-MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "arg", "output")}
+MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
+
+# The conditions of a symbol of a module
+SYMBOL_WHEN = ("param",)
+# Width and height of a symbol are multiples of it: a port in the middle of a side is then on the grid of the editor
+SYMBOL_STEP = 20
+SYMBOL_OUTLINES = ("circle", "rectangle", "polygon")
+SYMBOL_SHAPES = SYMBOL_OUTLINES + ("line", "curve", "text", "param-name")
+# Limits, so that a wrong file cannot stall the editor
+SYMBOL_SIZE_MAX = 200
+SYMBOL_NODES_MAX = 64
+SYMBOL_POINTS_MAX = 64
+SYMBOL_TEXT_MAX = 16
+PORT_SIDES = ("left", "top", "right", "bottom")
 
 # The size of the argument array of md_init() in src/core/module.c, which takes it from module_index.h
 MD_MAX_ARGS = 16
@@ -115,6 +132,27 @@ class Item:
 
 
 @dataclass
+class SymbolUse:
+    """A symbol that a module names, in the symbol file beside its description."""
+
+    name: str
+    # One of SYMBOL_WHEN, or None for the symbol that applies otherwise
+    when: Optional[str]
+    line: int
+
+
+@dataclass
+class Symbol:
+    """A symbol of a .nfsym file: what the check against the modules needs, not its shapes."""
+
+    name: str
+    line: int
+    # Its ports, by name, with their lines
+    ports: Dict[str, int]
+    has_param_name: bool
+
+
+@dataclass
 class Module:
     name: str
     path: str
@@ -125,6 +163,7 @@ class Module:
     # One of CLASSES, and the text that a tool shows before the module is used; independent of each other
     module_class: Optional[str] = None
     warning: Optional[str] = None
+    symbols: List[SymbolUse] = field(default_factory=list)
 
 
 @dataclass
@@ -326,6 +365,23 @@ class _Validator:
             self.error(nodes[0], f"Expected only a string in {name}")
         return self.one_arg(nodes[0], "text" if name == "warning" else "class")
 
+    def symbol_uses(self, node: Node) -> List[SymbolUse]:
+        """Returns the symbols that a module names: none, or one without a condition and at most one for each."""
+        uses: List[SymbolUse] = []
+        for child in node.children:
+            if child.name != "symbol":
+                continue
+            name = self.name_arg(child)
+            self.props(child, ("when",), ())
+            self.children(child, ())
+            when = self.string_prop(child, "when", SYMBOL_WHEN) if "when" in child.props else None
+            if any(u.when == when for u in uses):
+                self.error(child, f"Duplicate symbol {f'when={when}' if when else 'without when'}")
+            uses.append(SymbolUse(name, when, child.line))
+        if uses and all(u.when is not None for u in uses):
+            self.error(node, f"Missing symbol without when in module {node.args[0]}")
+        return uses
+
     def module(self, node: Node) -> Module:
         name = self.name_arg(node)
         if node.props:
@@ -345,7 +401,8 @@ class _Validator:
         # Dialogs and diagnostics show it as it is
         if warning is not None and any(ord(c) < 0x20 or ord(c) == 0x7F for c in warning):
             self.error(node, f"Invalid warning of module {name}, expected one line without control characters")
-        module = Module(name, self.path, node.line, doc_text(node), [], [], module_class, warning)
+        module = Module(name, self.path, node.line, doc_text(node), [], [], module_class, warning,
+                        self.symbol_uses(node))
         bound = set()
         out_vars = []
         for child in node.children:
@@ -435,6 +492,140 @@ class _Validator:
             names.add(unit.name)
         return units
 
+    def points(self, node: Node, values: Sequence[object]) -> List[Tuple[float, float]]:
+        """Returns the points of a node, given as x and y in turn."""
+        if len(values) % 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                                  for v in values):
+            self.error(node, f"Expected pairs of numbers in {node.name}")
+        return list(zip(values[0::2], values[1::2]))
+
+    def shape(self, node: Node) -> List[Tuple[float, float]]:
+        """Validates a shape of a symbol; returns the points that span it, with the corners of the box of a circle."""
+        self.children(node, ())
+        radius = 0.0
+        if node.name in ("circle", "rectangle"):
+            self.props(node, ("radius",), ("radius",) if node.name == "circle" else ())
+            radius = node.props.get("radius", 0)
+            if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not 0 <= radius < math.inf:
+                self.error(node, "Invalid radius, expected number >= 0")
+        else:
+            self.props(node, (), ())
+        if node.name == "text":
+            if len(node.args) != 3 or not isinstance(node.args[2], str):
+                self.error(node, "Expected x, y and a text after text")
+            self.symbol_text(node, node.args[2])
+            return self.points(node, node.args[:2])
+        points = self.points(node, node.args)
+        count = len(points)
+        low = {"line": 2, "polygon": 3}.get(node.name)
+        if low is not None and not low <= count <= SYMBOL_POINTS_MAX:
+            self.error(node, f"Expected {low} to {SYMBOL_POINTS_MAX} points after {node.name}")
+        fixed = {"circle": 1, "rectangle": 2, "curve": 4, "param-name": 1, "origin": 1}.get(node.name)
+        if fixed is not None and count != fixed:
+            self.error(node, f"Expected {fixed} point{'s' if fixed > 1 else ''} after {node.name}")
+        if node.name == "circle":
+            (x, y), = points
+            if radius == 0:
+                self.error(node, "Invalid radius, expected number > 0")
+            return [(x - radius, y - radius), (x + radius, y + radius)]
+        if node.name == "rectangle":
+            (x1, y1), (x2, y2) = points
+            if x1 >= x2 or y1 >= y2:
+                self.error(node, "Invalid rectangle, expected the upper left corner first")
+            if 2 * radius > min(x2 - x1, y2 - y1):
+                self.error(node, "Invalid radius, more than half a side")
+        return points
+
+    def outline(self, node: Node, width: int, height: int) -> None:
+        """Validates the outline of a symbol. It is convex: a wire ends at it in a straight line from its port. It
+        touches all sides of the box, on which the ports stand."""
+        points = self.shape(node)
+        if node.name == "polygon" and not is_convex(points):
+            self.error(node, "Invalid outline, expected a convex polygon")
+        xs, ys = zip(*points)
+        if (min(xs), max(xs), min(ys), max(ys)) != (-width / 2, width / 2, -height / 2, height / 2):
+            self.error(node, f"Invalid outline, expected to fill {width} x {height} around 0 0")
+
+    def drawing(self, node: Node, width: int, height: int, origin: Tuple[float, float]) -> None:
+        """Validates a shape of the drawing, whose points are relative to the origin. The drawing stays upright when the
+        block is turned, while the outline and the origin turn: the shape lies within the box in all four directions."""
+        x, y = origin
+        for (ox, oy), (w, h) in (((x, y), (width, height)), ((-x, y), (width, height)),
+                                 ((y, x), (height, width)), ((y, -x), (height, width))):
+            for px, py in self.shape(node):
+                if abs(ox + px) > w / 2 or abs(oy + py) > h / 2:
+                    self.error(node, f"Point {px} {py} outside {w} x {h} with origin {ox} {oy}")
+
+    def symbol_text(self, node: Node, text: str) -> None:
+        if not text.strip() or len(text) > SYMBOL_TEXT_MAX or any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in text):
+            self.error(node, f"Invalid text {text!r}, expected 1 to {SYMBOL_TEXT_MAX} characters")
+
+    def port(self, node: Node) -> str:
+        name = self.name_arg(node)
+        self.props(node, ("text", "side"), ())
+        self.children(node, ())
+        if not node.props:
+            self.error(node, f"Missing text or side of port {name}")
+        if "text" in node.props:
+            self.symbol_text(node, self.string_prop(node, "text"))
+        if "side" in node.props:
+            self.string_prop(node, "side", PORT_SIDES)
+        return name
+
+    def symbol(self, node: Node) -> Symbol:
+        name = self.name_arg(node)
+        self.props(node, ("width", "height"), ("width", "height"))
+        sizes = []
+        for key in ("width", "height"):
+            value = node.props[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value % SYMBOL_STEP or \
+                    not 0 < value <= SYMBOL_SIZE_MAX:
+                self.error(node, f"Invalid {key} {value}, expected a multiple of {SYMBOL_STEP}, at most {SYMBOL_SIZE_MAX}")
+            sizes.append(value)
+        width, height = sizes
+        self.children(node, SYMBOL_SHAPES + ("origin", "port"))
+        if len(node.children) > SYMBOL_NODES_MAX:
+            self.error(node, f"Too many nodes in symbol {name}, expected at most {SYMBOL_NODES_MAX}")
+        symbol = Symbol(name, node.line, {}, False)
+        if not node.children or node.children[0].name not in SYMBOL_OUTLINES:
+            self.error(node, f"Missing outline of symbol {name} first, one of {', '.join(SYMBOL_OUTLINES)}")
+        self.outline(node.children[0], width, height)
+        origin = (0.0, 0.0)
+        for i, child in enumerate(node.children[1:]):
+            if child.name == "port":
+                port = self.port(child)
+                if port in symbol.ports:
+                    self.error(child, f"Duplicate port {port}")
+                symbol.ports[port] = child.line
+                continue
+            if symbol.ports:
+                self.error(child, f"Invalid order in symbol {name}, expected outline, origin, shapes, ports")
+            if child.name == "origin":
+                if i != 0:
+                    self.error(child, f"Invalid order in symbol {name}, expected outline, origin, shapes, ports")
+                (origin,) = self.shape(child)
+                continue
+            self.drawing(child, width, height, origin)
+            if child.name == "param-name":
+                if symbol.has_param_name:
+                    self.error(child, "Duplicate param-name")
+                symbol.has_param_name = True
+        return symbol
+
+    def symbols_document(self, nodes: List[Node]) -> Dict[str, Symbol]:
+        header = self.header(nodes, SYM_FORMAT_NAME, SYM_FORMAT_VERSIONS)
+        symbols: Dict[str, Symbol] = {}
+        for node in nodes[1:]:
+            if node.name != "symbol":
+                self.error(node, f"Unknown node {node.name}, expected symbol")
+            symbol = self.symbol(node)
+            if symbol.name in symbols:
+                self.error(node, f"Duplicate symbol {symbol.name}")
+            symbols[symbol.name] = symbol
+        if not symbols:
+            self.error(header, "Missing symbol")
+        return symbols
+
     def pp_arg(self, node: Node) -> Item:
         name = self.name_arg(node)
         self.props(node, ("kind",), ("kind",))
@@ -495,6 +686,20 @@ class _Validator:
         return pps
 
 
+def is_convex(points: Sequence[Tuple[float, float]]) -> bool:
+    """Returns whether the closed polygon has no inward corner, no straight corner and does not cross itself."""
+    turn = 0.0
+    signs = set()
+    count = len(points)
+    for i in range(count):
+        (ax, ay), (bx, by), (cx, cy) = points[i], points[(i + 1) % count], points[(i + 2) % count]
+        cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+        signs.add((cross > 0) - (cross < 0))
+        turn += math.atan2(cross, (bx - ax) * (cx - bx) + (by - ay) * (cy - by))
+    # A star turns the same way at each corner, but more than once around
+    return signs in ({1}, {-1}) and abs(abs(turn) - 2 * math.pi) < 1e-6
+
+
 def _parse(path: str, text: str) -> List[Node]:
     try:
         return parse_kdl(path, text)
@@ -526,6 +731,45 @@ def parse_description(path: str, text: str, units: Sequence[Unit]) -> List[Modul
 
 def read_description(path: str, units: Sequence[Unit]) -> List[Module]:
     return parse_description(path, _read(path), units)
+
+
+def parse_symbols(path: str, text: str) -> Dict[str, Symbol]:
+    """Parses and validates a symbol file; returns its symbols by name."""
+    return _Validator(path).symbols_document(_parse(path, text))
+
+
+def read_symbols(path: str) -> Dict[str, Symbol]:
+    return parse_symbols(path, _read(path))
+
+
+def check_symbols(descriptions: Dict[str, List[Module]], files: Dict[str, Dict[str, Symbol]]) -> None:
+    """Checks the symbols that the modules name against the symbol files.
+
+    `descriptions` gives the modules of each .nfmod by its path and `files` the
+    symbols of each .nfsym. A module names symbols of the .nfsym beside its
+    description, with the same name.
+    """
+    used = set()
+    for path, modules in descriptions.items():
+        sym_path = os.path.splitext(path)[0] + ".nfsym"
+        for module in modules:
+            links = {arg.sig[0] for arg in module.args if arg.sig[2] == "link"}
+            for use in module.symbols:
+                where = f"{path}:{use.line}"
+                symbol = files.get(sym_path, {}).get(use.name)
+                if symbol is None:
+                    raise ModdescError(where, f"Unknown symbol {use.name}, expected in {sym_path}")
+                used.add((sym_path, use.name))
+                for port, line in symbol.ports.items():
+                    if port not in links:
+                        raise ModdescError(f"{sym_path}:{line}",
+                                           f"Unknown port {port}, no link argument of module {module.name}")
+                if symbol.has_param_name and use.when != "param":
+                    raise ModdescError(where, f"Invalid symbol {use.name} without when=param, it has param-name")
+    for sym_path, symbols in files.items():
+        for symbol in symbols.values():
+            if (sym_path, symbol.name) not in used:
+                raise ModdescError(f"{sym_path}:{symbol.line}", f"Unused symbol {symbol.name}")
 
 
 def parse_peripherals(path: str, text: str) -> List[PeripheralType]:
@@ -809,6 +1053,8 @@ def cmd_index(args: argparse.Namespace) -> None:
         raise ModdescError(args.c, f"Expected one header per description, {len(args.headers)} for {len(args.kdl)}")
     units = read_units(args.units)
     descriptions = [(path, read_description(path, units), header) for path, header in zip(args.kdl, args.headers)]
+    check_symbols({path: modules for path, modules, _ in descriptions},
+                  {path: read_symbols(path) for path in args.symbols})
     source, header = generate_index(descriptions, args.c)
     write_if_changed(args.h, header.encode())
     write_if_changed(args.c, source.encode())
@@ -834,6 +1080,7 @@ def arguments() -> argparse.ArgumentParser:
     index.add_argument("--c", required=True, help="output, the C file")
     index.add_argument("--h", required=True, help="output, the header")
     index.add_argument("--kdl", nargs="*", default=[], help="the descriptions of the target")
+    index.add_argument("--symbols", nargs="*", default=[], help="the symbol files of the target")
     index.add_argument("--headers", nargs="*", default=[], help="the _md.h of each description")
     index.set_defaults(run=cmd_index)
     inst = commands.add_parser("install", help="copy the descriptions")
