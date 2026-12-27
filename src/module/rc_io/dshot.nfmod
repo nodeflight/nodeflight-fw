@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module dshot {
-    doc "Drives an ESC with DShot: one frame on each run of a schedule. Only `armed` false stops the motor: a throttle of 0 is the lowest speed, not stop. Without a running schedule there are no frames, and the ESC stops after its own timeout."
+    doc "Drives an ESC with DShot: one frame on each run of a schedule. A throttle of 0 is the lowest speed, not stop: the motor stops without a valid permit on `armed`. Sends only stop for the first 3 s, on which the ESC arms. Without a running schedule there are no frames, and the ESC stops after its own timeout."
     arg pwm kind=peripheral type=pwm {
         doc "Timer channel of the signal, with a pin and a DMA stream. Modules on the channels of one timer have the same rate."
     }
@@ -12,8 +12,8 @@ module dshot {
     arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
         doc "Throttle: 0 turns the motor at its lowest speed, the value 48 of DShot, and 1 is full throttle, 2047. Values outside 0 to 1 are clamped. A NaN stops the motor."
     }
-    arg armed kind=link type=bool {
-        doc "False stops the motor, true lets throttle drive it. True from the first run on stops the motor until armed has been false once."
+    arg armed kind=link type=arming {
+        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. The output of an `arming_gate`, for example."
     }
     arg rate kind=const type=int quantity="1" min=300 max=600 {
         doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."
@@ -31,8 +31,8 @@ module dshot_bidir {
     arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
         doc "Throttle, as for `dshot`: 0 turns the motor at its lowest speed. A NaN stops the motor."
     }
-    arg armed kind=link type=bool {
-        doc "False stops the motor, true lets throttle drive it. True from the first run on stops the motor until armed has been false once."
+    arg armed kind=link type=arming {
+        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. The output of an `arming_gate`, for example."
     }
     arg rate kind=const type=int quantity="1" min=300 max=600 {
         doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."

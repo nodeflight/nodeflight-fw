@@ -30,6 +30,7 @@
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
+#include "lib/arming.h"
 #include "module/rc_io/dshot_frame.h"
 #include "module/rc_io/dshot_md.h"
 
@@ -41,7 +42,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DSHOT_TEST_WAIT_TICKS   20
+#define DSHOT_TEST_WAIT_TICKS 20
+/* Stop frames after the first run */
+#define DSHOT_TEST_START_MS     3000
 #define DSHOT_TEST_PERIOD_TICKS 360
 #define DSHOT_TEST_BURST_MAX    32
 /* Returned in place of the value of a frame */
@@ -57,6 +60,11 @@ typedef struct dshot_test_pwm_s {
     if_pwm_cf_t config;
     bool refuse;
     bool busy;
+    /* The inputs of the module: the next load resets the tables that find them by name */
+    float *throttle;
+    bool *armed;
+    sc_t *sched;
+    sc_t *permit_sched;
     uint32_t sent;
     uint32_t widths[DSHOT_TEST_BURST_MAX];
     /* What receive() gives: a count of widths, 0 or -1 */
@@ -128,8 +136,9 @@ static int dshot_test_receive(
     }
 
 /**
- * Loads a stage with the schedule <stage>_s of the given frequency and the parameters <stage>_t (throttle) and
- * <stage>_a (armed), and starts the module on them
+ * Loads a stage with the schedule <stage>_s of the given frequency, the parameters <stage>_t (throttle) and <stage>_a
+ * (armed), and the permit <stage>_p.out, which follows <stage>_a on the schedule <stage>_q, and starts the module on
+ * them
  *
  * @param pole_pairs of dshot_bidir with the instance name <stage>, or DSHOT_TEST_ONE_WAY for dshot
  * @return the result of the init of the module, or -2 if the test cannot set up
@@ -142,10 +151,11 @@ static int dshot_test_create(
     int32_t rate,
     int32_t pole_pairs)
 {
-    char cfg[256];
+    char cfg[512];
     char schedule[16];
     char throttle[16];
     char arm[16];
+    char name[16];
     char reason[IDENTITY_REASON_SIZE];
     md_arg_t args[6];
     bool bidir = pole_pairs != DSHOT_TEST_ONE_WAY;
@@ -154,7 +164,7 @@ static int dshot_test_create(
 
     snprintf(schedule, sizeof(schedule), "%s_s", stage);
     snprintf(throttle, sizeof(throttle), "@%s_t", stage);
-    snprintf(arm, sizeof(arm), "@%s_a", stage);
+    snprintf(arm, sizeof(arm), "%s_p.out", stage);
     snprintf(
         cfg,
         sizeof(cfg),
@@ -162,7 +172,10 @@ static int dshot_test_create(
         "sch %s 0\n"
         "mod - sch_decim %s %s 1000 %d\n"
         "var %s float 0\n"
-        "var %s bool %s\n"
+        "var %s_a bool %s\n"
+        "sch %s_q 0\n"
+        "mod - sch_decim %s_q %s_q 2000000000 100\n"
+        "mod %s_p arming_from_bool %s_q @%s_a\n"
         "end %s\n",
         stage,
         schedule,
@@ -170,15 +183,28 @@ static int dshot_test_create(
         schedule,
         frequency,
         &throttle[1],
-        &arm[1],
+        stage,
         armed ? "true" : "false",
+        stage,
+        stage,
+        stage,
+        stage,
+        stage,
+        stage,
         stage);
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -2;
     }
 
+    output->throttle = (float *) param_get_value_ptr(param_get(&throttle[1]));
+    snprintf(name, sizeof(name), "%s_a", stage);
+    output->armed = (bool *) param_get_value_ptr(param_get(name));
+    output->sched = sc_get(schedule);
+    snprintf(name, sizeof(name), "%s_q", stage);
+    output->permit_sched = sc_get(name);
+
     args[DSHOT_ARG_PWM].iface = &output->pwm.header;
-    args[DSHOT_ARG_SCHEDULE].sched = sc_get(schedule);
+    args[DSHOT_ARG_SCHEDULE].sched = output->sched;
     args[DSHOT_ARG_THROTTLE].name = throttle;
     args[DSHOT_ARG_ARMED].name = arm;
     args[DSHOT_ARG_RATE].const_int = rate;
@@ -189,36 +215,26 @@ static int dshot_test_create(
             if (md_get_decl_by_id(i)->init(md_get_decl_by_id(i), bidir ? stage : "-", args) < 0) {
                 return -1;
             }
-            return (sc_start(reason) < 0) ? -2 : 0;
+            return (lk_connect(reason) < 0 || sc_start(reason) < 0) ? -2 : 0;
         }
     }
     return -2;
 }
 
 /**
- * Sets the inputs of the module, runs its schedule once and returns the value of the frame that it sent, or
- * DSHOT_TEST_NO_FRAME, or DSHOT_TEST_BAD_FRAME for a burst that is not a frame
+ * Runs the schedule of the module once and returns the value of the frame that it sent, or DSHOT_TEST_NO_FRAME, or
+ * DSHOT_TEST_BAD_FRAME for a burst that is not a frame. The permit is not renewed
  */
-static int dshot_test_run(
-    dshot_test_pwm_t *output,
-    const char *stage,
-    float throttle,
-    bool armed)
+static int dshot_test_run_only(
+    dshot_test_pwm_t *output)
 {
-    char name[16];
     uint32_t sent = output->sent;
     uint16_t frame = 0;
     /* The checksum of bidirectional DShot is inverted */
     uint16_t check = (output->config.mode == PWM_MODE_BURST_CAPTURE) ? 0x0f : 0;
     int i;
 
-    /* Parameters refuse a NaN, so the inputs are set through the pointers */
-    snprintf(name, sizeof(name), "%s_t", stage);
-    *(float *) param_get_value_ptr(param_get(name)) = throttle;
-    snprintf(name, sizeof(name), "%s_a", stage);
-    *(bool *) param_get_value_ptr(param_get(name)) = armed;
-    snprintf(name, sizeof(name), "%s_s", stage);
-    sc_trigger(sc_get(name));
+    sc_trigger(output->sched);
     rtos_delay(DSHOT_TEST_WAIT_TICKS);
 
     if (output->sent == sent) {
@@ -242,6 +258,21 @@ static int dshot_test_run(
     return frame >> 5;
 }
 
+/**
+ * Sets the inputs of the module, renews or revokes the permit, and returns the result of dshot_test_run_only()
+ */
+static int dshot_test_run(
+    dshot_test_pwm_t *output,
+    float throttle,
+    bool armed)
+{
+    /* Parameters refuse a NaN, so the inputs are set through the pointers */
+    *output->throttle = throttle;
+    *output->armed = armed;
+    sc_trigger(output->permit_sched);
+    rtos_delay(DSHOT_TEST_WAIT_TICKS);
+    return dshot_test_run_only(output);
+}
 /* Checksums by hand. With the telemetry bit, 48 is 0x060: 0 ^ 6 ^ 0; 1046 is 0x82c: 8 ^ 2 ^ c; 2047 is 0xffe:
  * f ^ f ^ e */
 TEST dshot_test_encode(
@@ -288,44 +319,66 @@ TEST dshot_test_widths(
     PASS();
 }
 
-TEST dshot_test_armed(
+/* The instances that the tests of the frames share: the stop frames at the start take 3 s, once for both */
+static dshot_test_pwm_t dshot_test_one_way = DSHOT_TEST_PWM;
+static dshot_test_pwm_t dshot_test_two_way = DSHOT_TEST_PWM;
+
+/* Only stop for 3 s from the first run on, also with a valid permit; then the permit decides, without a disarm first */
+TEST dshot_test_start(
     void)
 {
-    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
+    dshot_test_pwm_t *one = &dshot_test_one_way;
+    dshot_test_pwm_t *two = &dshot_test_two_way;
+    rtos_tick_t first;
 
-    ASSERT_EQ(0, dshot_test_create(&output, "da", 1000, false, 600, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(PWM_MODE_BURST, output.config.mode);
-    ASSERT_EQ(600000, output.config.u.burst.frequency_hz);
-    /* No frame before the schedule runs */
-    ASSERT_EQ(0, output.sent);
-    ASSERT_EQ(0, dshot_test_run(&output, "da", 0.5f, false));
-    ASSERT_EQ(48, dshot_test_run(&output, "da", 0.0f, true));
-    ASSERT_EQ(1048, dshot_test_run(&output, "da", 0.5f, true));
-    ASSERT_EQ(2047, dshot_test_run(&output, "da", 7.0f, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "da", NAN, true));
-    ASSERT_EQ(48, dshot_test_run(&output, "da", -7.0f, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "da", 1.0f, false));
+    ASSERT_EQ(0, dshot_test_create(one, "da", 1000, true, 600, DSHOT_TEST_ONE_WAY));
+    ASSERT_EQ(PWM_MODE_BURST, one->config.mode);
+    ASSERT_EQ(600000, one->config.u.burst.frequency_hz);
+    ASSERT_EQ(0, dshot_test_create(two, "db", 1000, true, 600, 7));
+    ASSERT_EQ(PWM_MODE_BURST_CAPTURE, two->config.mode);
+    ASSERT_EQ(600000, two->config.u.burst_capture.burst.frequency_hz);
+    ASSERT_EQ(DSHOT_FRAME_BITS, two->config.u.burst_capture.burst.pulses_count);
+    ASSERT_EQ(DSHOT_FRAME_ANSWER_BITS, two->config.u.burst_capture.widths_count);
+    /* No frame before the schedule runs, and the time counts from its first run */
+    rtos_delay(rtos_ms_to_ticks(200));
+    ASSERT_EQ(0, one->sent);
+    ASSERT_EQ(0, two->sent);
 
-    /* A running burst skips the frame, the next run sends again */
-    output.busy = true;
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&output, "da", 1.0f, true));
-    output.busy = false;
-    ASSERT_EQ(2047, dshot_test_run(&output, "da", 1.0f, true));
+    first = rtos_tick_count();
+    do {
+        ASSERT_EQ(0, dshot_test_run(one, 0.5f, true));
+        ASSERT_EQ(0, dshot_test_run(two, 0.5f, true));
+        rtos_delay(rtos_ms_to_ticks(100));
+        /* A pair of runs takes up to 80 ms here */
+    } while (rtos_tick_count() - first < rtos_ms_to_ticks(DSHOT_TEST_START_MS - 200));
+    rtos_delay(rtos_ms_to_ticks(400));
+    ASSERT_EQ(1048, dshot_test_run(one, 0.5f, true));
+    ASSERT_EQ(1048, dshot_test_run(two, 0.5f, true));
     PASS();
 }
 
-/* armed is true from the start: stop until it was false once */
-TEST dshot_test_locked(
-    void)
+TEST dshot_test_armed(
+    dshot_test_pwm_t *output)
 {
-    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(48, dshot_test_run(output, 0.0f, true));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(2047, dshot_test_run(output, 7.0f, true));
+    ASSERT_EQ(0, dshot_test_run(output, NAN, true));
+    ASSERT_EQ(48, dshot_test_run(output, -7.0f, true));
+    ASSERT_EQ(0, dshot_test_run(output, 1.0f, false));
 
-    ASSERT_EQ(0, dshot_test_create(&output, "dl", 1000, true, 300, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(300000, output.config.u.burst.frequency_hz);
-    ASSERT_EQ(0, dshot_test_run(&output, "dl", 0.5f, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "dl", 0.0f, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "dl", 0.5f, false));
-    ASSERT_EQ(1048, dshot_test_run(&output, "dl", 0.5f, true));
+    /* The permit is not renewed: valid at first, then expired */
+    ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
+    ASSERT_EQ(2047, dshot_test_run_only(output));
+    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+    ASSERT_EQ(0, dshot_test_run_only(output));
+
+    /* A running burst skips the frame, the next run sends again */
+    output->busy = true;
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 1.0f, true));
+    output->busy = false;
+    ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
     PASS();
 }
 
@@ -337,10 +390,10 @@ TEST dshot_test_period(
     static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
 
     ASSERT_EQ(0, dshot_test_create(&slow, "ds", 15000, false, 300, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(0, dshot_test_run(&slow, "ds", 0.5f, false));
+    ASSERT_EQ(0, dshot_test_run(&slow, 0.5f, false));
     ASSERT_EQ(0, dshot_test_create(&fast, "df", 16000, false, 300, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "df", 0.5f, false));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "df", 0.5f, true));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, true));
     PASS();
 }
 
@@ -513,75 +566,62 @@ TEST dshot_test_speed(
 /* Gives the module the 12 bits of an answer and runs it once with the motor stopped */
 static int dshot_test_run_answer(
     dshot_test_pwm_t *output,
-    const char *stage,
     uint16_t answer)
 {
     output->answer_count = dshot_test_answer(output->answer, answer, -1, 288.0f);
-    return dshot_test_run(output, stage, 0.0f, false);
+    return dshot_test_run(output, 0.0f, false);
 }
 
 TEST dshot_test_bidir(
     void)
 {
-    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
-    const float *speed;
-    const bool *valid;
+    dshot_test_pwm_t *output = &dshot_test_two_way;
     lk_type_t type;
+    const float *speed = lk_find("db.speed", &type);
+    const bool *valid;
 
-    ASSERT_EQ(0, dshot_test_create(&output, "db", 1000, false, 600, 7));
-    ASSERT_EQ(PWM_MODE_BURST_CAPTURE, output.config.mode);
-    ASSERT_EQ(600000, output.config.u.burst_capture.burst.frequency_hz);
-    ASSERT_EQ(DSHOT_FRAME_BITS, output.config.u.burst_capture.burst.pulses_count);
-    ASSERT_EQ(DSHOT_FRAME_ANSWER_BITS, output.config.u.burst_capture.widths_count);
-    speed = lk_find("db.speed", &type);
     ASSERT_EQ(LK_TYPE_FLOAT, type);
     valid = lk_find("db.valid", &type);
     ASSERT_EQ(LK_TYPE_BOOL, type);
 
-    /* The frames follow armed and throttle as those of dshot, with or without answers */
-    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.5f, false));
+    /* No answer so far */
     ASSERT_FALSE(*valid);
     ASSERT_EQ(0.0f, *speed);
-    ASSERT_EQ(1048, dshot_test_run(&output, "db", 0.5f, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "db", NAN, true));
-    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.5f, false));
 
     /* 100 us: 62831.85 rad/s electrical */
-    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 100));
+    ASSERT_EQ(0, dshot_test_run_answer(output, 100));
     ASSERT(*valid);
     ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
     /* No answer, a running burst, and an answer without a speed: the last speed stays */
-    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.0f, false));
+    ASSERT_EQ(0, dshot_test_run(output, 0.0f, false));
     ASSERT_FALSE(*valid);
     ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
-    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 100));
+    ASSERT_EQ(0, dshot_test_run_answer(output, 100));
     ASSERT(*valid);
-    output.answer_count = -1;
-    ASSERT_EQ(0, dshot_test_run(&output, "db", 0.0f, false));
+    output->answer_count = -1;
+    ASSERT_EQ(0, dshot_test_run(output, 0.0f, false));
     ASSERT_FALSE(*valid);
-    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 0x219));
+    ASSERT_EQ(0, dshot_test_run_answer(output, 0x219));
     ASSERT_FALSE(*valid);
     ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
     /* At rest */
-    ASSERT_EQ(0, dshot_test_run_answer(&output, "db", 0x0fff));
+    ASSERT_EQ(0, dshot_test_run_answer(output, 0x0fff));
     ASSERT(*valid);
     ASSERT_EQ(0.0f, *speed);
     PASS();
 }
 
-/* armed is true from the start, and 155 us at 300 kbit/s: 6 kHz fits, 7 kHz does not */
-TEST dshot_test_bidir_start(
+/* 155 us at 300 kbit/s: 6 kHz fits, 7 kHz does not */
+TEST dshot_test_bidir_period(
     void)
 {
     static dshot_test_pwm_t slow = DSHOT_TEST_PWM;
     static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
 
     ASSERT_EQ(0, dshot_test_create(&slow, "dc", 6000, true, 300, 1));
-    ASSERT_EQ(0, dshot_test_run(&slow, "dc", 0.5f, true));
-    ASSERT_EQ(0, dshot_test_run(&slow, "dc", 0.5f, false));
-    ASSERT_EQ(1048, dshot_test_run(&slow, "dc", 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(&slow, 0.5f, true));
     ASSERT_EQ(0, dshot_test_create(&fast, "dd", 7000, false, 300, 1));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, "dd", 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, false));
     PASS();
 }
 
@@ -607,12 +647,14 @@ SUITE(dshot_suite)
     RUN_TEST(dshot_test_decode_all);
     RUN_TEST(dshot_test_decode_errors);
     RUN_TEST(dshot_test_speed);
-    RUN_TEST(dshot_test_armed);
-    RUN_TEST(dshot_test_locked);
+    RUN_TEST(dshot_test_start);
+    /* Next, as it finds the outputs by name in the last load */
+    RUN_TEST(dshot_test_bidir);
+    RUN_TESTp(dshot_test_armed, &dshot_test_one_way);
+    RUN_TESTp(dshot_test_armed, &dshot_test_two_way);
     RUN_TEST(dshot_test_period);
     RUN_TEST(dshot_test_refuses);
-    RUN_TEST(dshot_test_bidir);
-    RUN_TEST(dshot_test_bidir_start);
+    RUN_TEST(dshot_test_bidir_period);
     RUN_TEST(dshot_test_bidir_refuses);
 }
 

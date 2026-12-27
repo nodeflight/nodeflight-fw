@@ -23,6 +23,7 @@
 #include "core/scheduler.h"
 #include "core/link.h"
 #include "core/log.h"
+#include "lib/arming.h"
 #include "module/rc_io/dshot_frame.h"
 #include "module/rc_io/dshot_md.h"
 
@@ -37,16 +38,23 @@
 #define DSHOT_BIDIR_DELAY_SEC   35e-6f
 #define DSHOT_BIDIR_ANSWER_BITS 20
 
+/* Stop frames from the first run on, whatever the permit says: an ESC arms on them. AM32 (c2e7fd7) needs them for 1 s
+ * (main.c, tenKhzRoutine()) and does not listen during its start tune of 0.6 s (sounds.c, playStartupTune()). The rest
+ * is for its boot loader and longer tunes. An ESC that is not armed by then ignores the throttle. */
+#define DSHOT_START_MS 3000
+
 typedef struct dshot_s dshot_t;
 typedef struct dshot_bidir_s dshot_bidir_t;
 
 typedef enum dshot_state_e {
     /* Not started, or the period of the schedule is too short: no frames */
     DSHOT_STATE_OFF = 0,
-    /* armed has been true in every run: only stop is sent */
-    DSHOT_STATE_LOCKED,
-    /* armed has been false once: it decides from now on */
-    DSHOT_STATE_READY
+    /* Before the first run */
+    DSHOT_STATE_READY,
+    /* For DSHOT_START_MS: only stop is sent */
+    DSHOT_STATE_START,
+    /* The permit decides */
+    DSHOT_STATE_RUN
 } dshot_state_t;
 
 /* The part that both modules have */
@@ -54,9 +62,15 @@ struct dshot_s {
     if_pwm_t *pwm;
     uint32_t bit_rate;
     dshot_state_t state;
+    union {
+        /* DSHOT_STATE_START */
+        struct {
+            rtos_tick_t since;
+        } start;
+    } u;
 
     const float *throttle;
-    const bool *armed;
+    const arming_permit_t *armed;
 };
 
 struct dshot_bidir_s {
@@ -105,7 +119,7 @@ static int dshot_setup(
     dshot->state = DSHOT_STATE_OFF;
 
     if (lk_request(throttle, LK_TYPE_FLOAT, (void **) &dshot->throttle) < 0 ||
-        lk_request(armed, LK_TYPE_BOOL, (void **) &dshot->armed) < 0) {
+        lk_request(armed, LK_TYPE_ARMING, (void **) &dshot->armed) < 0) {
         return -1;
     }
     return 0;
@@ -214,23 +228,26 @@ static void dshot_start(
         log_try_println("[dshot error]: Schedule faster than frames, no output");
         return;
     }
-    dshot->state = DSHOT_STATE_LOCKED;
+    dshot->state = DSHOT_STATE_READY;
 }
 
 /**
- * Returns the value to send in this run and follows the state of armed
+ * Returns the value to send in this run: a stop without a valid permit
  */
 static uint16_t dshot_get_value(
     dshot_t *dshot)
 {
-    if (!*dshot->armed) {
-        dshot->state = DSHOT_STATE_READY;
-        return DSHOT_FRAME_STOP;
+    if (dshot->state == DSHOT_STATE_READY) {
+        dshot->state = DSHOT_STATE_START;
+        dshot->u.start.since = rtos_tick_count();
     }
-    if (dshot->state != DSHOT_STATE_READY) {
-        return DSHOT_FRAME_STOP;
+    if (dshot->state == DSHOT_STATE_START) {
+        if (rtos_tick_count() - dshot->u.start.since < rtos_ms_to_ticks(DSHOT_START_MS)) {
+            return DSHOT_FRAME_STOP;
+        }
+        dshot->state = DSHOT_STATE_RUN;
     }
-    return dshot_frame_throttle(*dshot->throttle);
+    return arming_is_valid(dshot->armed) ? dshot_frame_throttle(*dshot->throttle) : DSHOT_FRAME_STOP;
 }
 
 static void dshot_sched_init(

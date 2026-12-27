@@ -389,32 +389,31 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 
 `dshot` and `dshot_bidir` do not run on the nRF52840 and the RP2350, whose `pwm` has no bursts. The log shows `[pwm error]: No bursts` on the nRF52840, and a `[config error]` with `No bursts` on the RP2350.
 
-**A throttle of 0 turns the motor**, at the lowest speed. Only `armed` false stops it. So a graph combines the arming switch with the state of the link, and never connects a switch alone:
+**A throttle of 0 turns the motor**, at the lowest speed. The motor stops without a valid permit on `armed`, which comes from the gate of [Arming](#arming):
 
 ```
 per motor_1 tim3_ch3 pin_b00 dma_1_7
 
-mod sw_arm threshold_f radio rx.ch5 0 0.2
-mod no_link or_b radio rx.failsafe rx.signal_loss
-mod link_ok not_b radio no_link.out
-mod arm and_b radio sw_arm.out link_ok.out
 mod throttle map_f radio rx.ch3 -1 1 0 1
 
-mod - dshot motor_1 motor throttle.out arm.out 600
+mod - dshot motor_1 motor throttle.out gate.out 600
 ```
 
 | Situation                                      | Output                                                       |
 | ---------------------------------------------- | ------------------------------------------------------------ |
 | After the load, before the schedule `motor` runs | Low, no frames                                             |
-| `armed` false                                  | Stop. The ESC arms itself on these frames                    |
-| `armed` true from the first run on             | Stop, until `armed` has been false once                      |
-| `armed` true                                   | Throttle: 0 gives the value 48 of DShot, 1 gives 2047        |
-| `armed` true, throttle NaN                     | Stop                                                         |
+| The first 3 s of the schedule                  | Stop, whatever the permit says. The ESC arms itself on these frames |
+| No valid permit                                | Stop                                                         |
+| Valid permit                                   | Throttle: 0 gives the value 48 of DShot, 1 gives 2047        |
+| Valid permit, throttle NaN                     | Stop                                                         |
 | The schedule does not run                      | No frames. The ESC stops after its own timeout, 0.5 s with AM32 |
 
 Limits:
 
-- `dshot` knows nothing of the receiver. With the graph above, a transmitter that is switched on with the switch in the armed position arms the motors, since `armed` was false while there was no link. It does not check for low throttle either.
+- Each frame checks the permit. So a disarm stops the motor with the next frame after the run of the gate, and a gate that stops running stops it after 200 ms.
+- AM32 arms after 1 s of stop frames, and hears nothing during its start tune of 0.6 s or more. An ESC that gets its power later than the first 3 s, and a permit that is valid already, as from `arming_always`, do not go together: the ESC gets no stop frames and does not arm.
+- A gate that arms within the first 3 s lets the motor start at the end of them.
+- The permit covers `dshot` and `dshot_bidir` only. `servo` has no input for it, so an ESC on servo pulses is not protected.
 - `dshot` is not tested with an ESC yet. The commands of DShot are not supported.
 
 ### Speed of the motor
@@ -422,7 +421,7 @@ Limits:
 `dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). **No driver captures the answer of the ESC yet, so a configuration with this module stops loading.**
 
 ```
-mod m1 dshot_bidir motor_1 motor throttle.out arm.out 600 7
+mod m1 dshot_bidir motor_1 motor throttle.out gate.out 600 7
 ```
 
 The last word is the number of pole pairs: 7 for a motor with 14 magnets. `m1.speed` is the speed in rad/s. `m1.valid` is false after a run without a valid answer, and `m1.speed` keeps its last value then.
