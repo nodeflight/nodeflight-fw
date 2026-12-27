@@ -9,9 +9,9 @@ let
     cortex_m4 = ["-mcpu=cortex-m4", "-mfloat-abi=hard", "-mfpu=fpv4-sp-d16",];
     cortex_m7 = ["-mcpu=cortex-m7", "-mfloat-abi=hard", "-mfpu=fpv5-sp-d16",];
 
-    # A target of an STM32 chip: `chip` is the name of the target and the
-    # variant, `core` the flags of its core
-    stm32_target = |chip core|
+    # A target of an Arm chip: `arch` selects the platform, `chip` is the name
+    # of the target and the variant, `core` the flags of its core
+    arm_target = |arch chip core|
     let
         # For the compiler and the link. The C library follows from the target
         # and the core. Without --target, clang builds for a hosted aarch64.
@@ -19,7 +19,7 @@ let
     in
     |_| {
         config = {
-            arch = "stm32";
+            arch = arch;
             variant = chip;
         } // paths chip;
 
@@ -63,9 +63,12 @@ let
         l1conf = { cmd_readelf = "${arm_clang}/bin/llvm-readelf"; };
     };
 
+    # A target of an STM32 chip
+    stm32_target = |chip core| arm_target "stm32" chip core;
+
     # A target of the build machine, x86_64 Linux: nodeflight as a process on
     # the POSIX port of FreeRTOS, built by the host's gcc from PATH. The same
-    # warnings as the STM32 chips; its C library is the host's, so no
+    # warnings as the Arm chips; its C library is the host's, so no
     # --specs, and no --short-enums, which the C library of the host is not
     # built with. `variant` is the name of the target: `native`, the program,
     # or `test`, the unit tests, which the modules build as native but
@@ -100,7 +103,7 @@ let
                 "-funsigned-char",
             ];
             # What a program does not use is left out; the build ID as on the
-            # STM32 chips
+            # Arm chips
             ldflags = common_flags ++ ["-Wl,--gc-sections,--build-id=sha1",];
             defines = {
                 # The name of the target, as a C string
