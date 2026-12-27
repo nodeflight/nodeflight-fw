@@ -156,6 +156,18 @@ class Modules(unittest.TestCase):
     def test_empty(self):
         self.assertIn("\n\nNo arguments.\n\nNo outputs.", section("bare_f"))
 
+    def test_class(self):
+        def quote(head):
+            (module,) = describe("/repo/src/module/m.nfmod", "nodeflight-modules version=2\n"
+                                 'module m {\n doc "M. More."\n' + head + "}\n")
+            return moddoc.class_text(module), moddoc.summary(module)
+
+        self.assertEqual(quote(""), ("", "M."))
+        self.assertEqual(quote("class dangerous\n"), ("> Class `dangerous`.", "**Dangerous.** M."))
+        self.assertEqual(quote('warning "Starts."\n'), ("> **Warning:** Starts.", "M."))
+        self.assertEqual(quote('class dangerous\nwarning "Starts."\n'),
+                         ("> **Warning** (class `dangerous`): Starts.", "**Dangerous.** M."))
+
     def test_columns(self):
         # Every row of a table has the columns of its header
         text = section("every_f")

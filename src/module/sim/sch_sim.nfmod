@@ -1,5 +1,5 @@
 // Module descriptions of sch_sim.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sch_sim {
     doc "Triggers a schedule at a fixed rate in simulated time, on the native target only. The first `sch_sim` makes the system time simulated. Run n is due at n / frequency seconds, from run 0 at time 0, without drift; runs due at the same time go by the priority of their schedules, highest first. Nothing runs before the load has ended. See docs/simulation.md."

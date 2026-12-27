@@ -1,5 +1,5 @@
 // Module descriptions of logic.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module and_b {
     doc "Combines two bool links with a logical and on each run of a schedule."

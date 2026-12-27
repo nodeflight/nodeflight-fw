@@ -1,5 +1,5 @@
 // Module descriptions of sch_decim.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sch_decim {
     doc "Triggers a schedule on every n-th run of another schedule."

@@ -1,5 +1,5 @@
 // Module descriptions of arithmetic.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module add_f {
     doc "Adds two float links on each run of a schedule."

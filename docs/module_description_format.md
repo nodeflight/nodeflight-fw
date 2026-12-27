@@ -4,7 +4,7 @@ Each module C file has a description file beside it: `arithmetic.nfmod`
 describes the module types `add_f`, `sub_f`, `mul_f`, `div_f`, `neg_f` and `map_f` of
 `arithmetic.c`. A description gives the module, its arguments and its
 outputs: names, kinds, structural types, quantities, ranges, defaults and
-documentation. Host tooling reads them: a catalog of modules, a compiler of
+documentation, and a warning for a module that needs one. Host tooling reads them: a catalog of modules, a compiler of
 configurations, a language server that shows argument names beside the
 positional words of a `mod` line. The reference of the module types, generated
 from the descriptions, is [NodeFlight modules](module_descriptions.md).
@@ -13,7 +13,7 @@ The descriptions are the source of the module declarations of the
 firmware: the build generates the C declarations of the module types from
 them (see [Generated declarations](#generated-declarations)). The firmware
 contains the names, kinds, structural types and modes; quantities, ranges,
-defaults and documentation stay in the descriptions. The build copies the
+defaults, documentation, classes and warnings stay in the descriptions. The build copies the
 descriptions of the modules a target contains, and `units.nfunits`, the
 quantities they name, to `out/<target>/modules/` and to `/int/modules/` of
 each deployment of that target, and to its [catalog](catalog.md). The NFCP capability
@@ -37,7 +37,7 @@ same name.
 
 ```kdl
 // Module descriptions of calculus.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module int_f {
     doc "Integrates a float link over time: adds in times the nominal period of the schedule on each run."
@@ -62,11 +62,13 @@ source tree: the copies in `modules/` are flat.
 
 | Node                 | Arguments   | Properties       | Children                    |
 | -------------------- | ----------- | ---------------- | --------------------------- |
-| `nodeflight-modules` | none        | `version=1`      | none                        |
-| `module`             | name        | none             | `doc`, then `arg`s, then `output`s |
+| `nodeflight-modules` | none        | `version=2`      | none                        |
+| `module`             | name        | none             | `doc`, `class`, `warning`, then `arg`s, then `output`s |
 | `arg`                | name        | by kind, below   | `doc`                       |
 | `output`             | name        | `type`, `quantity`, `min`, `max` | `doc`       |
 | `doc`                | text        | none             | none                        |
+| `class`              | `dangerous` | none             | none                        |
+| `warning`            | text        | none             | none                        |
 
 - `nodeflight-modules` is the first node of the file, once.
 - `module` takes the module type name: the second word of a `mod` line.
@@ -79,6 +81,15 @@ source tree: the copies in `modules/` are flat.
 - Names of modules, arguments and outputs are C identifiers. The names of
   the arguments and of the outputs of a module are unique within it.
 - Every `module`, `arg` and `output` has exactly one `doc`.
+- `class` and `warning` are optional, each at most once, and independent of
+  each other. `dangerous` is the only class: tools mark such a module, and each
+  graph that contains it. Any other class is an error, so that no reader drops
+  a danger silently.
+- `warning` states the effect of the module, on one line. Tools show it and ask
+  for a confirmation before they add the module to a graph.
+
+Version 1 of the format has no `class`, no `warning` and no type `arming`; they
+are errors there. The generator reads both versions.
 
 ## Kinds and structural types
 
@@ -90,7 +101,7 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | ------------ | ------------------------------ | -------------------------- | ------------------------------- |
 | `peripheral` | tag of a `per` line            | `type=any\|gpio\|serial\|pwm\|spi` | `PERIPHERAL`, `PP_NONE`, `PP_GPIO`, ... |
 | `scheduler`  | name of a `sch` line           | `dir=in\|out`              | `SCHEDULER`, `SC_DIR_IN`, `SC_DIR_OUT` |
-| `link`       | `<instance>.<output>`, `@<var>` | `type=float\|bool\|int`   | `LINK`, `LK_TYPE_*`             |
+| `link`       | `<instance>.<output>`, `@<var>` | `type=float\|bool\|int\|arming` | `LINK`, `LK_TYPE_*`       |
 | `const`      | number, `true` or `false`      | `type=float\|bool\|int`    | `CONST`, `LK_TYPE_*`            |
 | `string`     | any word                       | none                       | `STRING`                        |
 
@@ -101,7 +112,11 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 - `type=any` of a peripheral accepts a peripheral of every type.
 - `optional=#true` on an `arg` makes it optional (`MD_ARG_MODE_OPTIONAL`): the
   `mod` line may give `-` to leave it out. Without it the argument is normal.
-- An output has the structural type of a link (`type=float|bool|int`).
+- An output has the structural type of a link
+  (`type=float|bool|int|arming`).
+- `type=arming` is a permit to arm, see [Arming](configuration.md#arming). It
+  comes from an output only: no constant and no `var` has the type, so
+  `@<var>` does not fit it either.
 
 | Kind         | Properties of `arg`                                                  |
 | ------------ | -------------------------------------------------------------------- |
@@ -117,7 +132,7 @@ error.
 ## Quantities
 
 A float or int value (a `link` or `const` argument, or an output) has a
-quantity: `quantity="<expression>"`. A bool value has none. Quantities exist
+quantity: `quantity="<expression>"`. A bool and a permit to arm have none. Quantities exist
 only in the descriptions and in the language of the host tooling; the
 firmware checks structural types only.
 

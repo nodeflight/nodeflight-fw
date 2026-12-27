@@ -1,5 +1,5 @@
 // Module descriptions of dshot.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module dshot {
     doc "Drives an ESC with DShot: one frame on each run of a schedule. Only `armed` false stops the motor: a throttle of 0 is the lowest speed, not stop. Without a running schedule there are no frames, and the ESC stops after its own timeout."

@@ -1,5 +1,5 @@
 // Module descriptions of motion_mpu6000.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module motion_mpu6000 {
     doc "InvenSense MPU-6000 gyroscope and accelerometer on SPI, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g, g standard gravity: ±78.45 m/s². The accelerometer has a new value at 1 kHz only. Not tested with a sensor."

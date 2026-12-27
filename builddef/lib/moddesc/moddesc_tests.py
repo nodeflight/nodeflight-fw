@@ -34,7 +34,8 @@ import moddesc
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import kdl  # noqa: E402
 
-HEADER = "nodeflight-modules version=1\n"
+HEADER = "nodeflight-modules version=2\n"
+HEADER_1 = "nodeflight-modules version=1\n"
 
 UNITS_HEADER = "nodeflight-units version=1\n"
 
@@ -267,6 +268,53 @@ class Descriptions(unittest.TestCase):
                     describe(text)
                 self.assertIn(message, str(cm.exception))
 
+    def test_version_2(self):
+        """The type arming, class and warning, each alone and together; all of them are errors in version 1."""
+        out = "output o type=arming {\n doc \"O.\"\n }\n"
+        link = "arg a kind=link type=arming optional=#true {\n doc \"A.\"\n }\n"
+        for head, expected in (("", (None, None)), ("class dangerous\n", ("dangerous", None)),
+                               ('warning "Starts."\n', (None, "Starts.")),
+                               ('class "dangerous"\nwarning "Starts."\n', ("dangerous", "Starts."))):
+            with self.subTest(head=head):
+                text = 'module m {\n doc "M."\n' + head + link + out + "}"
+                (module,) = describe(text)
+                self.assertEqual((module.module_class, module.warning), expected)
+                self.assertEqual(module.args[0].sig, ("a", "optional", "link", "arming"))
+                self.assertEqual(module.outputs[0].sig, ("o", "arming"))
+        source = moddesc.generate_source("m.nfmod", [module], "m_md.h")
+        self.assertIn(".type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_ARMING }", source)
+        self.assertIn('{ .name = "o", .type = LK_TYPE_ARMING }', source)
+        for body, message in ((link, "Invalid type arming, expected one of float, bool, int"),
+                              (out, "Invalid type arming"), ("class dangerous\n", "Unknown node class"),
+                              ('warning "W."\n', "Unknown node warning")):
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    moddesc.parse_description("t.nfmod", HEADER_1 + 'module m {\n doc "M."\n' + body + "}", UNITS)
+                self.assertIn(message, str(cm.exception))
+        # Version 1 stays readable
+        self.assertEqual(len(moddesc.parse_description("t.nfmod", HEADER_1 + ADD_F, UNITS)), 1)
+
+    def test_version_2_rejected(self):
+        cases = {
+            "class risky": "Invalid class risky of module m, expected one of dangerous",
+            "class": "Expected one string, the class, after class",
+            "class dangerous\nclass dangerous": "Duplicate class",
+            "class dangerous x=1": "Expected only a string in class",
+            'warning "W."\nclass dangerous': "Invalid order in module m, expected doc, class, warning, arg, output",
+            'warning " "': "Empty warning",
+            "warning": "Expected one string, the text, after warning",
+            'warning "W." {\n doc "D."\n}': "Expected only a string in warning",
+            'warning "a\\nb"': "expected one line",
+            'arg a kind=const type=arming {\n doc "A."\n}': "Invalid type arming, expected one of float, bool, int",
+            'arg a kind=link type=arming quantity="1" {\n doc "A."\n}': "Invalid quantity for arming",
+            'arg a kind=link type=arming min=0 {\n doc "A."\n}': "Invalid min for arming",
+        }
+        for body, message in cases.items():
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe('module m {\n doc "M."\n' + body + "\n}")
+                self.assertIn(message, str(cm.exception))
+
     def test_free_variable(self):
         """An output that is a variable alone declares it, for the outputs before and after it."""
         free = 'output o type=float quantity="x" {\n doc "O."\n }\n'
@@ -292,10 +340,10 @@ class Descriptions(unittest.TestCase):
     def test_header(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_description("t.nfmod", ADD_F, UNITS)
-        self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
+        self.assertIn("Missing nodeflight-modules version=2 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.parse_description("t.nfmod", "nodeflight-modules version=2\n" + ADD_F, UNITS)
-        self.assertIn("Unsupported version 2", str(cm.exception))
+            moddesc.parse_description("t.nfmod", "nodeflight-modules version=3\n" + ADD_F, UNITS)
+        self.assertIn("Unsupported version 3, expected 1 or 2", str(cm.exception))
         # Errors of the KDL parser are errors of the description
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_description("t.nfmod", HEADER + "/* c */\n", UNITS)
@@ -446,7 +494,7 @@ class Peripherals(unittest.TestCase):
         self.assertIn("[moddesc error]: t.nfperiph:1: Missing nodeflight-peripherals version=1 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_description("t.nfmod", PP_HEADER + UART, UNITS)
-        self.assertIn("Missing nodeflight-modules version=1 first", str(cm.exception))
+        self.assertIn("Missing nodeflight-modules version=2 first", str(cm.exception))
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.parse_peripherals("t.nfperiph", "nodeflight-peripherals version=2\n" + UART)
         self.assertIn("Unsupported version 2", str(cm.exception))

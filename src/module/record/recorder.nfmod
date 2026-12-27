@@ -1,5 +1,5 @@
 // Module descriptions of recorder.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module recorder {
     doc "Records samples of a schedule on a disk, one file per recording: `/<disk>/rec/<number>.nfrec`, with the next number after the highest in the directory. Lines of `rec_f`, `rec_b` and `rec_i` name the values. The line holds all memory: the buffer, 12 bytes per channel and about 20 KB for its task and a write. The instance needs a name. See docs/configuration.md, section Recorders."

@@ -1,5 +1,5 @@
 // Module descriptions of gpio_out.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module gpio_out {
     doc "Sets a pin from a bool link on each run of a schedule, such as an LED or a relay. The pin is off from the load until the first run."

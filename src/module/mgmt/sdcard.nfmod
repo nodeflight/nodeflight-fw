@@ -1,5 +1,5 @@
 // Module descriptions of sdcard.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sdcard {
     doc "SD card on SPI, mounted under the instance name, which is required: `mod ext sdcard ...` gives /ext. The card initializes on the first access, with tries for up to 1 s. Standard capacity, SDHC and SDXC cards, read and written in blocks of 512 bytes."

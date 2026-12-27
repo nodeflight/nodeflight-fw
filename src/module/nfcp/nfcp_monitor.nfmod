@@ -1,5 +1,5 @@
 // Module descriptions of nfcp_monitor.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module monitor {
     doc "A buffer for streaming values to a host: samples up to `channels` module outputs and `var` parameters on one schedule at a time. The host picks the schedule and the values at run time, over any `nfcp` instance, with the NFCP class MONITOR; until then the module does nothing. The line holds all memory of the stream: the buffer, 8 bytes per channel and about 1.4 KB for its task. See docs/nfcp-specification.md, section 7.4."

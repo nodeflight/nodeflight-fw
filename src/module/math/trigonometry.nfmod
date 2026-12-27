@@ -1,5 +1,5 @@
 // Module descriptions of trigonometry.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sin_f {
     doc "Takes the sine of a float link on each run of a schedule. Fed by int_wrap_f, it generates a sine wave."

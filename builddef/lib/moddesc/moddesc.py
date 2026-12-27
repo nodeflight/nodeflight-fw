@@ -56,11 +56,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-FORMAT_VERSION = 1
+# Version 2 adds the link type arming, and class and warning of a module
+FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
-PP_FORMAT_VERSION = 1
+PP_FORMAT_VERSIONS = (1,)
 UNITS_FORMAT_NAME = "nodeflight-units"
-UNITS_FORMAT_VERSION = 1
+UNITS_FORMAT_VERSIONS = (1,)
 
 PERIPHERAL_TYPES = ("any", "gpio", "serial", "pwm", "spi")
 # The interface types a peripheral type implements: every type but `any`
@@ -70,6 +71,10 @@ PP_INTERFACE_TYPES = PERIPHERAL_TYPES[1:]
 RESOURCE_KINDS = ("pin", "dma")
 SCHEDULER_DIRS = ("in", "out")
 VALUE_TYPES = ("float", "bool", "int")
+# The types of links and outputs, by the version of the file: a permit to arm has no constant
+LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
+MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "arg", "output")}
+CLASSES = ("dangerous",)
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
 
 # The size of the argument array of md_init() in src/core/module.c, which takes it from module_index.h
@@ -117,6 +122,9 @@ class Module:
     doc: str
     args: List[Item]
     outputs: List[Item]
+    # One of CLASSES, and the text that a tool shows before the module is used; independent of each other
+    module_class: Optional[str] = None
+    warning: Optional[str] = None
 
 
 @dataclass
@@ -168,6 +176,8 @@ class _Validator:
     def __init__(self, path: str, quantities: Collection[str] = ()):
         self.path = path
         self.quantities = quantities
+        # Of the file, set by its header
+        self.version = 1
 
     def error(self, node: Node, message: str) -> NoReturn:
         raise ModdescError(f"{self.path}:{node.line}", message)
@@ -216,9 +226,9 @@ class _Validator:
 
     def quantity(self, node: Node, value_type: str) -> List[str]:
         """Validates the quantity of a value; returns its variables."""
-        if value_type == "bool":
+        if value_type in ("bool", "arming"):
             if "quantity" in node.props:
-                self.error(node, "Invalid quantity for bool")
+                self.error(node, f"Invalid quantity for {value_type}")
             return []
         if "quantity" not in node.props:
             self.error(node, f"Missing property quantity of {node.name}")
@@ -288,7 +298,7 @@ class _Validator:
         else:
             extra = ("default",) if kind == "const" else ()
             self.props(node, ("kind", "optional", "type", "quantity", "min", "max") + extra, ("type",))
-            type_name = self.string_prop(node, "type", VALUE_TYPES)
+            type_name = self.string_prop(node, "type", VALUE_TYPES if kind == "const" else LINK_TYPES[self.version])
             variables = self.quantity(node, type_name)
             self.range(node, type_name, kind == "const" and not optional)
         self.children(node, ("doc",))
@@ -298,24 +308,44 @@ class _Validator:
     def output(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
         self.props(node, ("type", "quantity", "min", "max"), ("type",))
-        type_name = self.string_prop(node, "type", VALUE_TYPES)
+        type_name = self.string_prop(node, "type", LINK_TYPES[self.version])
         variables = self.quantity(node, type_name)
         self.range(node, type_name, False)
         self.children(node, ("doc",))
         self.doc(node)
         return Item((name, type_name), node), variables
 
+    def module_text(self, node: Node, name: str) -> Optional[str]:
+        """Returns the string of the child `name` of a module, class or warning, or None without one."""
+        nodes = [c for c in node.children if c.name == name]
+        if not nodes:
+            return None
+        if len(nodes) > 1:
+            self.error(nodes[1], f"Duplicate {name}")
+        if nodes[0].props or nodes[0].children:
+            self.error(nodes[0], f"Expected only a string in {name}")
+        return self.one_arg(nodes[0], "text" if name == "warning" else "class")
+
     def module(self, node: Node) -> Module:
         name = self.name_arg(node)
         if node.props:
             self.error(node, f"Unknown property {next(iter(node.props))} of module")
-        self.children(node, ("doc", "arg", "output"))
+        allowed = MODULE_NODES[self.version]
+        self.children(node, allowed)
         self.doc(node)
-        rank = {"doc": 0, "arg": 1, "output": 2}
-        order = [rank[c.name] for c in node.children]
+        order = [allowed.index(c.name) for c in node.children]
         if order != sorted(order):
-            self.error(node, f"Invalid order in module {name}, expected doc, args, outputs")
-        module = Module(name, self.path, node.line, doc_text(node), [], [])
+            self.error(node, f"Invalid order in module {name}, expected {', '.join(allowed)}")
+        module_class = self.module_text(node, "class")
+        if module_class is not None and module_class not in CLASSES:
+            self.error(node, f"Invalid class {module_class} of module {name}, expected one of {', '.join(CLASSES)}")
+        warning = self.module_text(node, "warning")
+        if warning is not None and not warning.strip():
+            self.error(node, f"Empty warning of module {name}")
+        # Dialogs and diagnostics show it as it is
+        if warning is not None and any(ord(c) < 0x20 or ord(c) == 0x7F for c in warning):
+            self.error(node, f"Invalid warning of module {name}, expected one line without control characters")
+        module = Module(name, self.path, node.line, doc_text(node), [], [], module_class, warning)
         bound = set()
         out_vars = []
         for child in node.children:
@@ -345,19 +375,23 @@ class _Validator:
                     self.error(child, f"Unbound variable {var}")
         return module
 
-    def header(self, nodes: List[Node], name: str, version: int) -> Node:
+    def header(self, nodes: List[Node], name: str, versions: Sequence[int]) -> Node:
+        """Validates the header of a file; self.version becomes its version."""
+        newest = versions[-1]
         if not nodes or nodes[0].name != name:
             line = nodes[0].line if nodes else 1
-            raise ModdescError(f"{self.path}:{line}", f"Missing {name} version={version} first")
+            raise ModdescError(f"{self.path}:{line}", f"Missing {name} version={newest} first")
         header = nodes[0]
         if header.args or header.children or set(header.props) != {"version"}:
-            self.error(header, f"Expected {name} version={version}")
-        if header.props["version"] != version or isinstance(header.props["version"], bool):
-            self.error(header, f"Unsupported version {header.props['version']}, expected {version}")
+            self.error(header, f"Expected {name} version={newest}")
+        version = header.props["version"]
+        if not isinstance(version, int) or isinstance(version, bool) or version not in versions:
+            self.error(header, f"Unsupported version {version}, expected {' or '.join(map(str, versions))}")
+        self.version = version
         return header
 
     def document(self, nodes: List[Node]) -> List[Module]:
-        header = self.header(nodes, FORMAT_NAME, FORMAT_VERSION)
+        header = self.header(nodes, FORMAT_NAME, FORMAT_VERSIONS)
         modules = []
         for node in nodes[1:]:
             if node.name != "module":
@@ -386,7 +420,7 @@ class _Validator:
         return Unit(name, symbol, doc_text(node), node.line)
 
     def units_document(self, nodes: List[Node]) -> List[Unit]:
-        header = self.header(nodes, UNITS_FORMAT_NAME, UNITS_FORMAT_VERSION)
+        header = self.header(nodes, UNITS_FORMAT_NAME, UNITS_FORMAT_VERSIONS)
         units = []
         for node in nodes[1:]:
             if node.name != "unit":
@@ -445,7 +479,7 @@ class _Validator:
         return pp
 
     def pp_document(self, nodes: List[Node]) -> List[PeripheralType]:
-        header = self.header(nodes, PP_FORMAT_NAME, PP_FORMAT_VERSION)
+        header = self.header(nodes, PP_FORMAT_NAME, PP_FORMAT_VERSIONS)
         pps = []
         for node in nodes[1:]:
             if node.name != "peripheral":

@@ -1,5 +1,5 @@
 // Module descriptions of motion_mpu6500.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module motion_mpu6500 {
     doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, also that of the MPU-9250 and MPU-9255, without their magnetometer, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g, g standard gravity: ±78.45 m/s²."

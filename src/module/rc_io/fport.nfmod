@@ -1,5 +1,5 @@
 // Module descriptions of fport.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module fport {
     doc "FrSky FPort receiver on an inverted half-duplex serial port at 115200 baud. Decodes control frames into 16 analog and 2 digital channels; no telemetry."

@@ -1,5 +1,5 @@
 // Module descriptions of servo.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module servo {
     doc "Drives a servo with 50 Hz PWM: pulses of 1 ms to 2 ms, 1.5 ms until the first run."

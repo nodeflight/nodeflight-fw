@@ -1,5 +1,5 @@
 // Module descriptions of sim_in.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sim_in {
     doc "An input of a simulation, in place of a sensor or receiver, on the native target only. In batch mode the value is that of a channel of the input records, in interactive mode that of NFCP SIM SET_INPUT. See docs/simulation.md."

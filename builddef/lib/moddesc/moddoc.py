@@ -187,12 +187,28 @@ def category(path: str, root: str) -> str:
     return rel
 
 
+def class_text(module: Module) -> str:
+    """Returns the class and the warning of a module as a block quote, or an empty string without both."""
+    if module.warning is None:
+        return f"> Class `{module.module_class}`." if module.module_class else ""
+    label = f"**Warning** (class `{module.module_class}`):" if module.module_class else "**Warning:**"
+    return f"> {label} {module.warning}"
+
+
+def summary(module: Module) -> str:
+    return ("**Dangerous.** " if module.module_class == "dangerous" else "") + first_sentence(module.doc)
+
+
 def module_section(module: Module, root: str, units: Sequence[Unit]) -> List[str]:
     out = [
         f'#### <a id="{module_anchor(module.name)}"></a>`{module.name}`',
         "",
         module.doc,
         "",
+    ]
+    if class_text(module):
+        out += [class_text(module), ""]
+    out += [
         f"- Line: `{line_text(module)}`",
         f"- Source: `{source_path(module.path, root)}`",
         "",
@@ -227,7 +243,7 @@ def modules_section(modules: Sequence[Module], root: str, units: Sequence[Unit])
     categories: Dict[str, List[Module]] = {}
     for module in modules:
         categories.setdefault(category(module.path, root), []).append(module)
-    rows = [[f"[`{name}`](#{module_anchor(name)})", category(by_name[name].path, root), first_sentence(by_name[name].doc)]
+    rows = [[f"[`{name}`](#{module_anchor(name)})", category(by_name[name].path, root), summary(by_name[name])]
             for name in sorted(by_name)]
     out = ["### Quick reference", ""] + table(["Module", "Category", "Summary"], rows)
     for cat in sorted(categories):

@@ -1,5 +1,5 @@
 // Module descriptions of monitor.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module print_f {
     doc "Logs a float link on every n-th run of a schedule, as one line `<instance> <value>`; `-` names an unnamed instance. The value has 3 decimals, rounded to 0.001; a magnitude of 2^32 or more reads `ovf`, and an infinity or a NaN `inf` or `nan`, each with its sign. A line that finds the log queue full is dropped: the schedule never waits for the log."

@@ -1,5 +1,5 @@
 // Module descriptions of sim_out.c, see docs/module_description_format.md
-nodeflight-modules version=1
+nodeflight-modules version=2
 
 module sim_out {
     doc "A recorded value of a simulation, on the native target only. In batch mode each run of the schedule gives one sample in the record of the schedule, taken after its last module. In interactive mode the module does nothing: the host reads values with NFCP MONITOR. See docs/simulation.md."
