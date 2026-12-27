@@ -51,8 +51,7 @@ static int pwm_configure(
     if_pwm_t *iface,
     const if_pwm_cf_t *config);
 
-static uint32_t pwm_get_period_ticks(
-    const if_pwm_t *iface);
+static uint32_t pwm_get_period_ticks(const if_pwm_t *iface);
 
 static int pwm_send(
     if_pwm_t *iface,
