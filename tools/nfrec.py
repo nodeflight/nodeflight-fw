@@ -185,6 +185,7 @@ def decode(data):
         raise format_error("Duplicate channel name")
 
     layout = sample_struct(channels)
+    bools = [index for index, channel in enumerate(channels) if channel.type == "bool"]
     samples = []
     end = size + (len(data) - size) // layout.size * layout.size
     for number, time_us, *values in layout.iter_unpack(data[size:end]):
@@ -193,6 +194,8 @@ def decode(data):
                 raise format_error("Invalid time of first sample")
         elif not 1 <= (number - samples[-1].number) % 2**32 < 2**31:
             raise format_error(f"Invalid sample number {number}")
+        if any(values[index] > 1 for index in bools):
+            raise format_error(f"Invalid bool in sample {number}")
         samples.append(Sample(number, time_us, tuple(values)))
     return Record(channels, samples, schedule, period, decimation, build_id[:build_id_len], config_digest, param_digest)
 
@@ -253,9 +256,12 @@ def parse_time(text, column):
 
 def parse_value(text, type_name):
     try:
-        return float(text) if type_name == "float" else int(text)
+        value = float(text) if type_name == "float" else int(text)
     except ValueError as err:
         raise format_error(f"Invalid {type_name} {text!r}") from err
+    if type_name == "bool" and value not in (0, 1):
+        raise format_error(f"Invalid bool {text!r}, expected 0 or 1")
+    return value
 
 
 def read_csv(file, types):

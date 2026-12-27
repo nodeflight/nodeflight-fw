@@ -227,16 +227,22 @@ nfrec_status_t nfrec_decode_channel(
     return nfrec_get_name(channel->name, &src[NFREC_CHANNEL_FIXED], name_len);
 }
 
-void nfrec_decode_sample(
+nfrec_status_t nfrec_decode_sample(
     const uint8_t *src,
+    const lk_type_t *types,
     uint8_t channel_count,
     capture_sample_t *sample)
 {
+    nfrec_status_t status = NFREC_OK;
     uint8_t i;
 
     sample->number = nfrec_get_u32(src);
     sample->time_us = nfrec_get_u32(&src[4]);
     for (i = 0; i < channel_count; i++) {
         sample->values[i] = nfrec_get_u32(&src[8 + 4 * i]);
+        if (types[i] == LK_TYPE_BOOL && sample->values[i] > 1) {
+            status = NFREC_BAD_FIELD;
+        }
     }
+    return status;
 }

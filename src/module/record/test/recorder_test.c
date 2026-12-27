@@ -204,6 +204,7 @@ static enum greatest_test_res recorder_test_read(
 {
     recorder_test_record_t *rec = &recorder_test_rec;
     uint32_t sample[2 + UINT8_MAX];
+    lk_type_t types[4];
     uint32_t samples_at;
     uint32_t used;
     uint32_t pos;
@@ -219,13 +220,16 @@ static enum greatest_test_res recorder_test_read(
     ASSERT(rec->head.channel_count <= 4);
     for (i = 0; i < rec->head.channel_count; i++) {
         ASSERT_EQ(NFREC_OK, nfrec_decode_channel(&recorder_test_data[pos], len - pos, &rec->channels[i], &used));
+        types[i] = rec->channels[i].type;
         pos += used;
     }
     ASSERT_EQ_FMT(samples_at, pos, "%u");
     rec->count = 0;
     for (; len - pos >= nfrec_sample_size(rec->head.channel_count); pos += nfrec_sample_size(rec->head.channel_count)) {
         ASSERT(rec->count < RECORDER_TEST_SAMPLES_MAX);
-        nfrec_decode_sample(&recorder_test_data[pos], rec->head.channel_count, (capture_sample_t *) sample);
+        ASSERT_EQ(
+            NFREC_OK,
+            nfrec_decode_sample(&recorder_test_data[pos], types, rec->head.channel_count, (capture_sample_t *) sample));
         rec->samples[rec->count].number = sample[0];
         memcpy(rec->samples[rec->count].values, &sample[2], rec->head.channel_count * sizeof(uint32_t));
         ASSERT(rec->count > 0 || sample[1] == 0);

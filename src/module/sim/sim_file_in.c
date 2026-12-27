@@ -43,6 +43,8 @@ struct sim_file_in_s {
     const char *path;
     int fd;
     uint8_t channel_count;
+    /* Per channel its type: a file is malformed also by a value that no input takes */
+    lk_type_t *types;
     /* Per channel the input that it feeds, or NULL */
     sim_in_t **targets;
     /* The bytes from pos to len of the buffer are read from the file and not used */
@@ -128,12 +130,14 @@ static void sim_file_in_read_head(
     at = used;
 
     file->channel_count = head.channel_count;
+    file->types = rtos_malloc(head.channel_count * sizeof(lk_type_t));
     file->targets = rtos_malloc(head.channel_count * sizeof(sim_in_t *));
     for (i = 0; i < head.channel_count; i++) {
         used = sim_file_in_fill(file, NFREC_CHANNEL_SIZE_MAX);
         sim_file_in_check(file, nfrec_decode_channel(&file->buffer[file->pos], used, &channel, &used));
         file->pos += used;
         at += used;
+        file->types[i] = channel.type;
         file->targets[i] = sim_in_get_by_name(channel.name);
         if (file->targets[i] != NULL && channel.type != LK_TYPE_FLOAT) {
             sim_batch_fail(
@@ -154,6 +158,19 @@ static void sim_file_in_read_head(
 }
 
 /**
+ * Ends the process unless the values of the sample are OK
+ */
+static void sim_file_in_check_values(
+    const sim_file_in_t *file,
+    const capture_sample_t *sample,
+    nfrec_status_t status)
+{
+    if (status != NFREC_OK) {
+        sim_batch_fail("format error", "Invalid bool in sample %lu in %s", (unsigned long) sample->number, file->path);
+    }
+}
+
+/**
  * Reads the next sample; a sample that the end of the file cuts does not count
  */
 static void sim_file_in_read_sample(
@@ -162,18 +179,20 @@ static void sim_file_in_read_sample(
     capture_sample_t *sample = file->u.sample.sample;
     uint32_t size = nfrec_sample_size(file->channel_count);
     uint32_t last = sample->number;
+    nfrec_status_t status;
 
     if (sim_file_in_fill(file, size) < size) {
         file->tag = SIM_FILE_IN_END;
         return;
     }
-    nfrec_decode_sample(&file->buffer[file->pos], file->channel_count, sample);
+    status = nfrec_decode_sample(&file->buffer[file->pos], file->types, file->channel_count, sample);
     file->pos += size;
     file->u.sample.time_us += sample->time_us;
     /* The numbers rise, also across their wrap */
     if (sample->number - last - 1 >= INT32_MAX) {
         sim_batch_fail("format error", "Invalid sample number %lu in %s", (unsigned long) sample->number, file->path);
     }
+    sim_file_in_check_values(file, sample, status);
 }
 
 /**
@@ -184,15 +203,17 @@ static void sim_file_in_read_first(
 {
     uint32_t size = nfrec_sample_size(file->channel_count);
     capture_sample_t *sample = rtos_malloc(size);
+    nfrec_status_t status;
 
     if (sim_file_in_fill(file, size) < size) {
         sim_batch_fail("format error", "Missing sample in %s", file->path);
     }
-    nfrec_decode_sample(&file->buffer[file->pos], file->channel_count, sample);
+    status = nfrec_decode_sample(&file->buffer[file->pos], file->types, file->channel_count, sample);
     file->pos += size;
     if (sample->time_us != 0) {
         sim_batch_fail("format error", "Invalid time of first sample in %s", file->path);
     }
+    sim_file_in_check_values(file, sample, status);
     file->tag = SIM_FILE_IN_SAMPLE;
     file->u.sample.time_us = 0;
     file->u.sample.sample = sample;

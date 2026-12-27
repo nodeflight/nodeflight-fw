@@ -230,6 +230,19 @@ class BatchTest(SimTest):
                     file.write(data)
                 self.assert_failed(self.batch(SIM_IN=path, SIM_OUT=self.path("out")), f"[format error]: {error}")
 
+    def test_malformed_bool(self):
+        """A bool other than 0 and 1 makes a file malformed, also in a channel that no input takes."""
+        path = self.record("in.nfrec", [("setpoint",), ("armed", "bool")], [(0, 0.0, 0), (1000, 1.0, 1)])
+        with open(path, "rb") as file:
+            good = file.read()
+        self.assert_done(self.batch(SIM_IN=path, SIM_OUT=self.path("out")))
+        for number, end in ((0, len(good) - 16), (1, len(good))):
+            with self.subTest(number=number):
+                with open(path, "wb") as file:
+                    file.write(good[:end - 1] + b"\2" + good[end:])
+                self.assert_failed(self.batch(SIM_IN=path, SIM_OUT=self.path("out")),
+                                   f"[format error]: Invalid bool in sample {number} in {path}")
+
     def test_input_channels(self):
         bad = self.record("bool.nfrec", [("setpoint", "bool")], [(0, 1)])
         self.assert_failed(self.batch(SIM_IN=bad, SIM_OUT=self.path("out")),

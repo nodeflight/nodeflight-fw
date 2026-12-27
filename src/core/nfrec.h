@@ -157,8 +157,12 @@ nfrec_status_t nfrec_decode_channel(
 
 /**
  * Reads a sample from nfrec_sample_size() bytes; sample has room for channel_count values
+ *
+ * @param types value type per channel
+ * @return NFREC_BAD_FIELD for a bool other than 0 and 1; the sample is complete then too
  */
-void nfrec_decode_sample(
+nfrec_status_t nfrec_decode_sample(
     const uint8_t *src,
+    const lk_type_t *types,
     uint8_t channel_count,
     capture_sample_t *sample);

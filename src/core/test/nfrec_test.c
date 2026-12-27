@@ -52,6 +52,8 @@ static const nfrec_channel_t nfrec_test_channels[] = {
 };
 #define NFREC_TEST_CHANNEL_COUNT 3
 
+static const lk_type_t nfrec_test_types[NFREC_TEST_CHANNEL_COUNT] = {LK_TYPE_FLOAT, LK_TYPE_BOOL, LK_TYPE_INT};
+
 /* The words of a capture_sample_t with the values of the example */
 typedef uint32_t nfrec_test_sample_t[2 + NFREC_TEST_CHANNEL_COUNT];
 
@@ -142,7 +144,10 @@ TEST nfrec_test_decode(
         pos += used;
     }
     for (i = 0; i < 2; i++) {
-        nfrec_decode_sample(&nfrec_test_file[pos], NFREC_TEST_CHANNEL_COUNT, (capture_sample_t *) sample);
+        ASSERT_EQ(
+            NFREC_OK,
+            nfrec_decode_sample(
+                &nfrec_test_file[pos], nfrec_test_types, NFREC_TEST_CHANNEL_COUNT, (capture_sample_t *) sample));
         ASSERT_MEM_EQ(nfrec_test_samples[i], sample, sizeof(sample));
         pos += nfrec_sample_size(NFREC_TEST_CHANNEL_COUNT);
     }
@@ -203,6 +208,29 @@ static const nfrec_test_change_t nfrec_test_channel_changes[] = {
     {"name_long", 1, 1, {65}, NFREC_BAD_FIELD},
     {"name_nul", 3, 1, {0}, NFREC_BAD_FIELD},
 };
+
+/* The bool of the example is at offset 12; its float and int take any bits */
+static const nfrec_test_change_t nfrec_test_sample_changes[] = {
+    {"bool_false", 12, 4, {0, 0, 0, 0}, NFREC_OK},
+    {"bool_two", 12, 4, {0, 0, 0, 2}, NFREC_BAD_FIELD},
+    {"bool_high_byte", 12, 4, {1, 0, 0, 0}, NFREC_BAD_FIELD},
+    {"float_any", 8, 4, {0xff, 0xff, 0xff, 0xff}, NFREC_OK},
+    {"int_any", 16, 4, {0x80, 0, 0, 0}, NFREC_OK},
+};
+
+TEST nfrec_test_changed_sample(
+    const nfrec_test_change_t *change)
+{
+    uint8_t src[4 * (2 + NFREC_TEST_CHANNEL_COUNT)];
+    nfrec_test_sample_t sample;
+
+    memcpy(src, &nfrec_test_file[NFREC_TEST_SAMPLES], sizeof(src));
+    memcpy(&src[change->offset], change->bytes, change->len);
+    ASSERT_EQ(
+        change->status,
+        nfrec_decode_sample(src, nfrec_test_types, NFREC_TEST_CHANNEL_COUNT, (capture_sample_t *) sample));
+    PASS();
+}
 
 TEST nfrec_test_changed_head(
     const nfrec_test_change_t *change)
@@ -279,6 +307,10 @@ SUITE(nfrec_suite)
     for (i = 0; i < sizeof(nfrec_test_channel_changes) / sizeof(nfrec_test_channel_changes[0]); i++) {
         greatest_set_test_suffix(nfrec_test_channel_changes[i].name);
         RUN_TEST1(nfrec_test_changed_channel, &nfrec_test_channel_changes[i]);
+    }
+    for (i = 0; i < sizeof(nfrec_test_sample_changes) / sizeof(nfrec_test_sample_changes[0]); i++) {
+        greatest_set_test_suffix(nfrec_test_sample_changes[i].name);
+        RUN_TEST1(nfrec_test_changed_sample, &nfrec_test_sample_changes[i]);
     }
     RUN_TEST(nfrec_test_long_names);
 }

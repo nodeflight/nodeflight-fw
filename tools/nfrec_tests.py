@@ -107,6 +107,8 @@ class DecodeTest(unittest.TestCase):
                 (112, b"\0", "Invalid name"),
                 (114, b"\xff", "Invalid name, expected UTF-8"),
                 (HEADER + 4, b"\0\0\0\1", "Invalid time of first sample"),
+                (HEADER + 12, b"\0\0\0\2", "Invalid bool in sample 0"),
+                (HEADER + SAMPLE + 12, b"\1\0\0\0", "Invalid bool in sample 3"),
                 (HEADER + SAMPLE, b"\0\0\0\0", "Invalid sample number 0"),
                 (HEADER + SAMPLE, b"\x80\0\0\0", "Invalid sample number 2147483648")):
             with self.subTest(offset=offset, data=data):
@@ -185,6 +187,10 @@ class TableTest(unittest.TestCase):
             self.assertEqual(str(caught.exception), f"[format error]: {error}")
         with self.assertRaises(nfrec.RecordError):
             self.table("time_us,a\n0,1\n", {"b": "int"})
+        for text in ("2", "-1"):
+            with self.subTest(text=text), self.assertRaises(nfrec.RecordError) as caught:
+                self.table(f"time_us,a\n0,1\n1,{text}\n", {"a": "bool"})
+            self.assertEqual(str(caught.exception), f"[format error]: Invalid bool '{text}', expected 0 or 1, line 3")
 
 
 class CommandTest(unittest.TestCase):
