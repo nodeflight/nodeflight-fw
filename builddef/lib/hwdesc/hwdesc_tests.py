@@ -303,6 +303,13 @@ class Valid(unittest.TestCase):
         hw = hardware(text + CHIPS, "small")
         self.assertEqual([o.resource for o in hw.instances[-1].options][:2], ["pin_none", "pin_none"])
 
+    def test_dma_channels(self):
+        doc = FAMILY + CHIPS
+        more = doc.replace('dma name="dma_{unit}_{member}"', 'dma name="dma_{unit}_{member}" channels=64')
+        hw = hardware(more.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_1_3 channel=40"), "small")
+        uart2 = next(i for i in hw.instances if i.tag == "uart2")
+        self.assertIn(("dma_1_3", 40), [(o.resource, o.attr) for o in uart2.options])
+
     def test_split_with(self):
         text = FAMILY + CHIPS.replace("    with uart uart1 uart2\n", "    with uart uart1\n    with uart uart2\n")
         self.assertEqual(tags(hardware(text, "big"))[32:34], ["uart2", "uart1"])
@@ -360,6 +367,17 @@ class Rejected(unittest.TestCase):
             (doc.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_3_0 channel=4"), "Unknown resource dma_3_0"),
             (doc.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_1_3"), "Missing property channel"),
             (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 af=16"), "Invalid af 16, expected 0 to 15"),
+            (doc.replace("dma_tx dma_1_3 channel=4", "dma_tx dma_1_3 channel=40"),
+             "Invalid channel 40, expected 0 to 15"),
+            (doc.replace('dma name="dma_{unit}_{member}"', 'dma name="dma_{unit}_{member}" channels=64')
+                .replace("dma_tx dma_1_3 channel=4", "dma_tx dma_1_3 channel=64"),
+             "Invalid channel 64, expected 0 to 63"),
+            (doc.replace('dma name="dma_{unit}_{member}"', 'dma name="dma_{unit}_{member}" channels=0'),
+             "Invalid channels 0, expected 1 to 256"),
+            (doc.replace('dma name="dma_{unit}_{member}"', 'dma name="dma_{unit}_{member}" channels=257'),
+             "Invalid channels 257, expected 1 to 256"),
+            (doc.replace('pin name="pin_{unit}{member:02}"', 'pin name="pin_{unit}{member:02}" channels=16'),
+             "Unknown property channels of pin"),
             (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 complementary=#true"), "Missing property af"),
             (doc.replace("pin_tx pin_none", "pin_tx pin_none af=1"), "Unknown property af"),
             (doc.replace("pin_tx pin_a02 af=7", "pin_tx pin_a02 af=7\n        pin_tx pin_a02 af=8"),

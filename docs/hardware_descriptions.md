@@ -119,7 +119,7 @@ Children of `family`, the resource kinds first:
 | Node                    | Arguments                    | Properties                          | Children        |
 | ----------------------- | ---------------------------- | ----------------------------------- | --------------- |
 | `pin`                   | none                         | `name`                              | `units`s        |
-| `dma`                   | none                         | `name`                              | `units`s        |
+| `dma`                   | none                         | `name`, `channels`                  | `units`s        |
 | `<type>` (pin group)    | none                         | none                                | none            |
 | `<type>` (instance)     | tag, then storage arguments  | `variant`                           | options         |
 
@@ -166,6 +166,9 @@ Children of `chip`:
   A unit name is one letter `a`-`z` or digit, unique in the kind; a digit
   can be written as a number (`units 1 2`, `with dma 1 2`). `""` names the
   single unit of a kind whose names have no unit.
+- `channels` of `dma`, optional, is the number of request channels of the
+  DMA controllers, 1 to 256, 16 without it. It bounds the `channel` of a DMA
+  option.
 - `name` is the template of the resource names: `<kind>_{unit}<sep>{member}`
   or `<kind>_{member}`. `<sep>` is one ASCII punctuation character other
   than a brace, a quote or a backslash, or none. `{member}` writes the member in decimal,
@@ -210,7 +213,8 @@ Children of `chip`:
   - a pin: `af`, the alternate function, 0 to 15; without `af` the attribute
     is 0, a pin that the driver uses as GPIO. `complementary=#true` adds
     `0x0100`: the pin is the complementary output CHxN of a timer channel.
-  - a DMA stream: `channel`, 0 to 15, the request channel of the stream.
+  - a DMA stream: `channel`, the request channel of the stream, 0 to
+    `channels` - 1 of the `dma` node: 0 to 15 by default.
   - `pin_none`, `dma_none`: 0, no properties.
 - An option repeated with another attribute is an error, as the firmware
   takes the first. A repeat with the same attribute is accepted and kept.

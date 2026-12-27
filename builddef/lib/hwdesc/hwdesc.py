@@ -79,9 +79,12 @@ NUM_NONE = 0xffff
 NAME_TEMPLATE_RE = re.compile(r"([a-z]+)_(?:(\{unit\})([!#$%&()*+,\-./:;<=>?@\[\]^_`|~])?)?\{member(?::0([1-9]))?\}")
 # A unit name: one character, or "" for the single unit of a kind without {unit}
 UNIT_NAME_RE = re.compile(r"[a-z0-9]?")
-# The 4-bit fields of the attribute: the alternate function of a pin
-# (gpio.c), the channel of a DMA stream (DMA_SxCR_CHSEL)
+# The alternate function of a pin, a 4-bit field of the attribute (gpio.c)
 ATTR_FIELD_MAX = 15
+# The request channels of a DMA controller, property channels of the dma node:
+# without it 16, the values of the 4-bit field DMA_SxCR_CHSEL, at most 256
+DMA_CHANNELS_DEFAULT = 16
+DMA_CHANNELS_MAX = 256
 # Bit of the attribute of a pin option: the complementary output CHxN of a
 # timer channel (timer.c)
 ATTR_COMPLEMENTARY = 0x0100
@@ -204,6 +207,14 @@ class ResourceKind:
     def bits(self) -> int:
         """Returns the bits of the kind in the claims: every number below NUM_NONE of the family."""
         return sum(u.members for u in self.units)
+
+
+@dataclass(frozen=True)
+class DmaKind(ResourceKind):
+    """The kind dma: channels is the number of request channels of its controllers, so the attribute of an option is
+    0 to channels - 1."""
+
+    channels: int
 
 
 def _c_char(c: str) -> str:
@@ -532,10 +543,10 @@ class _Validator:
             self.error(node, f"Invalid {key} {value}, expected 1 to {maximum}")
         return value
 
-    def field(self, node: Node, key: str) -> int:
+    def field(self, node: Node, key: str, maximum: int) -> int:
         value = node.props[key]
-        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= ATTR_FIELD_MAX:
-            self.error(node, f"Invalid {key} {value}, expected 0 to {ATTR_FIELD_MAX}")
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+            self.error(node, f"Invalid {key} {value}, expected 0 to {maximum}")
         return value
 
     def header(self, nodes: List[Node]) -> None:
@@ -571,7 +582,7 @@ class _Validator:
     def kind(self, node: Node) -> ResourceKind:
         if node.args:
             self.error(node, f"Unexpected argument of {node.name}")
-        self.props(node, ("name",), ("name",))
+        self.props(node, ("name", "channels") if node.name == "dma" else ("name",), ("name",))
         template = self.string(node, "name")
         m = NAME_TEMPLATE_RE.fullmatch(template)
         if m is None or m.group(1) != node.name:
@@ -603,7 +614,13 @@ class _Validator:
             self.error(node, f"Invalid unit \"\" of {node.name}, expected a letter or a digit: name has {{unit}}")
         if num_base >= NUM_NONE:
             self.error(node, f"Invalid units of {node.name}, {num_base} members, expected fewer than {NUM_NONE}")
-        return ResourceKind(node.name, m.group(3) or "", int(m.group(4) or 1), tuple(units), node.line)
+        fields = (node.name, m.group(3) or "", int(m.group(4) or 1), tuple(units), node.line)
+        if node.name != "dma":
+            return ResourceKind(*fields)
+        channels = DMA_CHANNELS_DEFAULT
+        if "channels" in node.props:
+            channels = self.count(node, "channels", DMA_CHANNELS_MAX)
+        return DmaKind(*fields, channels)
 
     def ptype(self, node: Node) -> PpType:
         ptype = self.types.get(node.name)
@@ -631,9 +648,9 @@ class _Validator:
             return Option(node.name, resource, 0, node.line)
         if resource not in kind.places:
             self.error(node, f"Unknown resource {resource} in family")
-        if kind.prefix == "pin":
+        if not isinstance(kind, DmaKind):
             self.props(node, ("af", "complementary"), ())
-            attr = self.field(node, "af") if "af" in node.props else 0
+            attr = self.field(node, "af", ATTR_FIELD_MAX) if "af" in node.props else 0
             if "complementary" in node.props:
                 flag = node.props["complementary"]
                 if not isinstance(flag, bool):
@@ -643,7 +660,7 @@ class _Validator:
                 attr |= ATTR_COMPLEMENTARY if flag else 0
             return Option(node.name, resource, attr, node.line)
         self.props(node, ("channel",), ("channel",))
-        return Option(node.name, resource, self.field(node, "channel"), node.line)
+        return Option(node.name, resource, self.field(node, "channel", kind.channels - 1), node.line)
 
     def instance(self, node: Node, ptype: PpType, kinds: Dict[str, ResourceKind]) -> Tuple[Instance, Union[str, None]]:
         """Returns an instance and its variant, or None when declared without."""
