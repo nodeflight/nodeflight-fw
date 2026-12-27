@@ -83,8 +83,9 @@ resources kind by kind, in the order of their names.
 
 From the same description the build writes `memory.ld` for an STM32 target:
 the `MEMORY` block of the chip, from the `flash` and `ram` nodes of its chip
-node, read by the link before `src/platform/stm32/linker/STM32.ld`. The last
-flash sector is the region `FLASH_L1CONF` of the internal disk `/int`.
+node, read by the link before `src/platform/stm32/linker/STM32.ld`. The
+region `FLASH_L1CONF` of the internal disk `/int` is the last flash sector, or
+the sectors of the size `l1conf` of the `flash` node.
 
 ### Table of module types
 

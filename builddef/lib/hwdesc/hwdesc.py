@@ -87,9 +87,9 @@ ATTR_FIELD_MAX = 15
 ATTR_COMPLEMENTARY = 0x0100
 # The ram node of this name is the region RAM: data, bss, heap and stack
 MAIN_RAM = "ram"
-# The regions of the flash: all sectors but the last hold the program, the
-# last one the internal disk /int. Per chip, not per deployment: the build
-# links before any deployment exists.
+# The regions of the flash: the sectors at its end hold the internal disk
+# /int, the sectors before them the program. Per chip, not per deployment: the
+# build links before any deployment exists.
 FLASH_APP = "FLASH_APP"
 FLASH_L1CONF = "FLASH_L1CONF"
 ADDRESS_END = 1 << 32
@@ -395,19 +395,21 @@ class Region:
 
 @dataclass(frozen=True)
 class Flash:
-    """The flash of a chip: its origin and the sizes of its sectors, in address order."""
+    """The flash of a chip: its origin, the sizes of its sectors in address order, and the number of sectors at its
+    end that hold /int, above 0 and below len(sectors)."""
 
     origin: int
     sectors: Tuple[int, ...]
+    int_sectors: int
     line: int
 
     @property
     def app(self) -> Region:
-        return Region(FLASH_APP, "rx", self.origin, sum(self.sectors[:-1]), self.line)
+        return Region(FLASH_APP, "rx", self.origin, sum(self.sectors[:-self.int_sectors]), self.line)
 
     @property
     def l1conf(self) -> Region:
-        return Region(FLASH_L1CONF, "rx", self.origin + sum(self.sectors[:-1]), self.sectors[-1], self.line)
+        return Region(FLASH_L1CONF, "rx", self.app.end, sum(self.sectors[-self.int_sectors:]), self.line)
 
 
 @dataclass(frozen=True)
@@ -546,6 +548,23 @@ class _Validator:
         version = header.props["version"]
         if version != FORMAT_VERSION or isinstance(version, bool):
             self.error(header, f"Unsupported version {version}, expected {FORMAT_VERSION}")
+
+    def int_sectors(self, node: Node, sectors: Tuple[int, ...]) -> int:
+        """Returns the number of sectors of /int: the shortest run at the end of `sectors` that adds up to the property
+        l1conf of the flash node, 1 without the property."""
+        if "l1conf" not in node.props:
+            return 1
+        size = self.size(node, "l1conf")
+        total = 0
+        count = 0
+        while total < size and count < len(sectors):
+            count += 1
+            total += sectors[-count]
+        if total != size:
+            self.error(node, f"Invalid l1conf {format_size(size)}, expected total of whole sectors at end of flash")
+        if count == len(sectors):
+            self.error(node, f"Invalid l1conf {format_size(size)}, expected at least one sector left for program")
+        return count
 
     # -- family --------------------------------------------------------------
 
@@ -777,7 +796,7 @@ class _Validator:
                     self.error(node, f"Duplicate flash node, also line {flash.line}")
                 if node.args:
                     self.error(node, "Unexpected argument of flash")
-                self.props(node, ("origin", "size", "sectors"), ("origin", "size", "sectors"))
+                self.props(node, ("origin", "size", "sectors", "l1conf"), ("origin", "size", "sectors"))
                 self.no_children(node)
                 size = self.size(node, "size")
                 try:
@@ -787,7 +806,7 @@ class _Validator:
                 if sum(sectors) != size:
                     self.error(node, f"Invalid sectors, total {format_size(sum(sectors))}, "
                                      f"expected size {format_size(size)}")
-                flash = Flash(self.address(node, "origin"), sectors, node.line)
+                flash = Flash(self.address(node, "origin"), sectors, self.int_sectors(node, sectors), node.line)
                 continue
             if len(node.args) != 1:
                 self.error(node, "Expected one name after ram")
@@ -1105,8 +1124,8 @@ def generate_memory(source: str, memory: MemoryMap) -> str:
     heads = [f"{r.name} ({r.attrs})" for r in regions]
     width = max(len(h) for h in heads)
     out = [f"/* {GENERATED} Source: {source} */", "",
-           "/* The regions of the chip. FLASH_APP holds the program, FLASH_L1CONF, the last flash sector, the",
-           " * internal disk /int. The linker script of the architecture follows on the link line. */",
+           "/* The regions of the chip. FLASH_APP holds the program, FLASH_L1CONF, whole sectors at the end of",
+           " * the flash, the internal disk /int. The linker script of the architecture follows on the link line. */",
            "MEMORY", "{"]
     for head, r in zip(heads, regions):
         out.append(f"{head:<{width}} : ORIGIN = {r.origin:#010x}, LENGTH = {format_size(r.length)}")

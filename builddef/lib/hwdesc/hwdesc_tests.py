@@ -649,6 +649,29 @@ class Memory(unittest.TestCase):
             ("FLASH_L1CONF", "rx", 0x080c0000, 256 * 1024),
         ])
 
+    def test_l1conf(self):
+        flash = 'sectors="16K*4 64K 128K*3"'
+        small = FLASH_FAMILY.replace('size="512K" ' + flash, 'size="256K" sectors="2K*128"')
+
+        def flash_regions(text):
+            return regions(chip(text, "one").memory)[1:]
+
+        # The last sector without l1conf
+        self.assertEqual(flash_regions(small), [
+            ("FLASH_APP", "rx", 0x08000000, 254 * 1024),
+            ("FLASH_L1CONF", "rx", 0x0803f800, 2 * 1024),
+        ])
+        # A run of sectors
+        self.assertEqual(flash_regions(small.replace('"2K*128"', '"2K*128" l1conf="64K"')), [
+            ("FLASH_APP", "rx", 0x08000000, 192 * 1024),
+            ("FLASH_L1CONF", "rx", 0x08030000, 64 * 1024),
+        ])
+        # Sectors of different sizes, all but the first
+        self.assertEqual(flash_regions(FLASH_FAMILY.replace(flash, flash + ' l1conf="496K"')), [
+            ("FLASH_APP", "rx", 0x08000000, 16 * 1024),
+            ("FLASH_L1CONF", "rx", 0x08004000, 496 * 1024),
+        ])
+
     def test_host(self):
         text = """
             nodeflight-hardware version=1
@@ -696,6 +719,15 @@ class Memory(unittest.TestCase):
              "t.nfchip:9: Invalid sector count '0' in '16K*0'"),
             (doc.replace('sectors="16K*4 64K 128K*3"', 'sectors="512K"'), "Invalid sectors '512K', expected at least two"),
             (doc.replace('size="512K" sectors', 'size=512 sectors'), "t.nfchip:9: Expected string for size"),
+            (doc.replace(one_flash, one_flash + ' l1conf="64Q"'),
+             "t.nfchip:9: Invalid size '64Q', expected <n>, <n>K or <n>M, n above 0"),
+            (doc.replace(one_flash, one_flash + ' l1conf=131072'), "t.nfchip:9: Expected string for l1conf"),
+            (doc.replace(one_flash, one_flash + ' l1conf="192K"'),
+             "t.nfchip:9: Invalid l1conf 192K, expected total of whole sectors at end of flash"),
+            (doc.replace(one_flash, one_flash + ' l1conf="1M"'),
+             "t.nfchip:9: Invalid l1conf 1M, expected total of whole sectors at end of flash"),
+            (doc.replace(one_flash, one_flash + ' l1conf="512K"'),
+             "t.nfchip:9: Invalid l1conf 512K, expected at least one sector left for program"),
             (doc.replace('ram ram2 origin=0x2004c000', 'ram ram2 origin=0x2004b000'),
              "t.nfchip:16: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000"),
             (doc.replace('ram ram_tcm origin=0x20000000 size="64K"', 'ram ram_tcm origin=0x20000000 size="68K"'),

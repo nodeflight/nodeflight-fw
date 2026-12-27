@@ -144,7 +144,7 @@ Children of `chip`:
 | `with dma`              | units                        | none                        |
 | `with <type>`, pin group | units of `pin`              | none                        |
 | `with <type>`           | tags                         | `<tag>=<variant>`           |
-| `flash`                 | none                         | `origin`, `size`, `sectors` |
+| `flash`                 | none                         | `origin`, `size`, `sectors`, `l1conf` |
 | `ram`                   | name                         | `origin`, `size`            |
 
 ### Resources
@@ -302,11 +302,16 @@ chip stm32f746xg family=stm32f7xx {
 - `sectors` lists the sector sizes of the flash in address order, from the
   flash chapter of the reference manual; `<size>*<count>` repeats a size.
   `size` is the size of the flash in the datasheet; the sectors add up to it.
-- The flash makes two regions: `FLASH_APP`, every sector but the last, holds
-  the program; `FLASH_L1CONF`, the last sector, holds the internal disk
-  `/int` (the symbols `__l1conf_start` and `__l1conf_end` of `STM32.ld`).
-  The region of `/int` belongs to the chip, not to the deployment, so the
-  build links without one.
+- The flash makes two regions: `FLASH_APP` holds the program;
+  `FLASH_L1CONF`, the sectors at the end of the flash, holds the internal
+  disk `/int` (the symbols `__l1conf_start` and `__l1conf_end` of
+  `STM32.ld`). The region of `/int` belongs to the chip, not to the
+  deployment, so the build links without one.
+- `l1conf`, optional, is the size of `/int`, for a flash whose last sector
+  is too small for the disk: `l1conf="128K"` takes the last 32 sectors of
+  `sectors="4K*512"`. The size is the total of whole sectors at the end of
+  the flash, and leaves at least one sector for the program. Without
+  `l1conf`, `/int` is the last sector.
 - A `ram` node makes the region of its name in capitals: `ram` is `RAM`,
   `ram_tcm` is `RAM_TCM`, `ram2` is `RAM2`. The names are lowercase C
   identifiers. `ram` is required: `STM32.ld` places data, bss, heap and the
@@ -316,8 +321,8 @@ chip stm32f746xg family=stm32f7xx {
 | Node             | Region          | Attributes | Origin                 | Length                 |
 | ---------------- | --------------- | ---------- | ---------------------- | ---------------------- |
 | `ram <name>`     | `<NAME>`        | `xrw`      | `origin`               | `size`                 |
-| `flash`          | `FLASH_APP`     | `rx`       | `origin`               | all sectors but the last |
-| `flash`          | `FLASH_L1CONF`  | `rx`       | after `FLASH_APP`      | the last sector        |
+| `flash`          | `FLASH_APP`     | `rx`       | `origin`               | the sectors before `FLASH_L1CONF` |
+| `flash`          | `FLASH_L1CONF`  | `rx`       | after `FLASH_APP`      | `l1conf`, or the last sector |
 
 The `ram` regions come first, in the order of the description, then the
 flash regions: the order of the hand-written scripts that `memory.ld`
