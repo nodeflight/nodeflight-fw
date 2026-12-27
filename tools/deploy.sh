@@ -5,7 +5,7 @@
 # the deployment, deployments/<name>, or its name. An STM32 is flashed over
 # ST-LINK, an nRF52840 over J-Link (tools/flash_nrf52.py). ST_SERIAL or
 # PROBE_SERIAL selects the ST-LINK or the J-Link by its serial number when
-# several are connected.
+# several are connected. Any other target is refused before the build.
 
 set -e
 
@@ -18,10 +18,23 @@ if [ -z "$NAME" ] || [ ! -f "deployments/$NAME/$NAME.pbb" ]; then
     exit 1
 fi
 
+TARGET=$(sed -n 's/^ *target = "\(.*\)";.*/\1/p' "deployments/$NAME/$NAME.pbb")
+case "$TARGET" in
+    stm32* | nrf52840) ;;
+    rp235*)
+        echo "[usage error]: No flashing of $TARGET, see docs/pico2.md" >&2
+        exit 1
+        ;;
+    *)
+        echo "[usage error]: No flashing of target '$TARGET'" >&2
+        exit 1
+        ;;
+esac
+
 ./configure.sh
 ninja "out/$NAME/flash.hex"
 
-if grep -q '^ *target = "nrf52840";' "deployments/$NAME/$NAME.pbb"; then
+if [ "$TARGET" = nrf52840 ]; then
     exec python3 -I tools/flash_nrf52.py "out/$NAME/flash.hex"
 fi
 

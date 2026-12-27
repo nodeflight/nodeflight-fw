@@ -129,7 +129,7 @@ PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
 
 The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
 
-`tools/deploy.sh` does not cover the RP2350, which has not run on hardware and takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
+`tools/deploy.sh` refuses the RP2350, which has not run on hardware and takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
 
 ### Board check
 

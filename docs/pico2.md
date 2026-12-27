@@ -38,7 +38,7 @@ If the drive stays, or the board does not start, copy the file again: on revisio
 
 To enter the boot loader again, repeat step 2. With USB connected, hold BOOTSEL and connect RUN (header pin 30) to ground for a moment instead. The boot loader is in ROM and starts whatever the flash holds, so a faulty program does not lock the board.
 
-`tools/deploy.sh` does not cover this board.
+`tools/deploy.sh` refuses this board.
 
 ### No writes to OTP
 
