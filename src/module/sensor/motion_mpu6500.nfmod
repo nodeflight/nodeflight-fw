@@ -2,7 +2,7 @@
 nodeflight-modules version=1
 
 module motion_mpu6500 {
-    doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g, g standard gravity: ±78.45 m/s²."
+    doc "InvenSense MPU-6500 gyroscope and accelerometer on SPI, also that of the MPU-9250 and MPU-9255, without their magnetometer, read at 8 kHz on its data ready interrupt. Ranges ±2000 °/s and ±8 g, g standard gravity: ±78.45 m/s²."
     arg spi kind=peripheral type=spi {
         doc "SPI bus of the sensor: 1 MHz while it starts, then up to 20 MHz."
     }
@@ -13,7 +13,7 @@ module motion_mpu6500 {
         doc "Interrupt pin of the sensor, active low."
     }
     arg schedule kind=scheduler dir=out {
-        doc "Schedule triggered after each sample. Nominal period 125 µs. Not triggered while the sensor does not answer as an MPU-6500."
+        doc "Schedule triggered after each sample. Nominal period 125 µs. Not triggered while the sensor does not answer as one of these chips."
     }
     output gyro_x type=float quantity="angle/time" {
         doc "Angular rate about the x axis of the sensor."

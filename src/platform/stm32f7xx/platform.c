@@ -27,12 +27,12 @@
 
 /*
  * The clocks, the same on the F722, F745, F746 and F765: SYSCLK 216 MHz from the main PLL on the HSE of 8 MHz
- * (HSE_VALUE of stm32.pbb): the MCO of the ST-LINK on the NUCLEO boards, a crystal on flight controllers. VCO input 1 MHz (PLLM 8), VCO 432 MHz (PLLN 432), PLLP 2, PLLQ 9 for 48 MHz. AHB 216 MHz, APB1 54 MHz,
- * APB2 108 MHz, the maximum (RM0431 rev 5, 5.3.3, page 148; RM0385 rev 9, 5.3.3, page 151). These need the
- * over-drive mode: without it 45 and 90 MHz (DS11532 rev 9, 6.3.1, table 17, page 109, also the PPRE cautions of
- * RM0410 rev 5, 5.3.3, page 170). Above 180 MHz the over-drive mode is required, and 210 to 216 MHz at 2.7 to 3.6 V
- * takes 7 wait states (RM0431 rev 5, 3.3.2, table 5, page 71; RM0385 rev 9, 3.3.2, table 5, page 80; RM0410 rev 5,
- * 3.3.2, table 7, page 91).
+ * (HSE_VALUE of stm32.pbb): the MCO of the ST-LINK on the NUCLEO boards, a crystal on flight controllers. VCO input
+ * 1 MHz (PLLM 8), VCO 432 MHz (PLLN 432), PLLP 2, PLLQ 9 for 48 MHz. AHB 216 MHz, APB1 54 MHz, APB2 108 MHz, the
+ * maximum (RM0431 rev 5, 5.3.3, page 148; RM0385 rev 9, 5.3.3, page 151). These need the over-drive mode: without it
+ * 45 and 90 MHz (DS11532 rev 9, 6.3.1, table 17, page 109, also the PPRE cautions of RM0410 rev 5, 5.3.3, page 170).
+ * Above 180 MHz the over-drive mode is required, and 210 to 216 MHz at 2.7 to 3.6 V takes 7 wait states (RM0431 rev 5,
+ * 3.3.2, table 5, page 71; RM0385 rev 9, 3.3.2, table 5, page 80; RM0410 rev 5, 3.3.2, table 7, page 91).
  */
 #define PLATFORM_LATENCY LL_FLASH_LATENCY_7
 

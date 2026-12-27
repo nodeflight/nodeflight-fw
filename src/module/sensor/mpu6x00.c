@@ -30,6 +30,7 @@
 
 #include <stddef.h>
 #include <math.h>
+#include <string.h>
 
 #include "core/log.h"
 #include "module/sensor/mpu6x00.h"
@@ -42,8 +43,9 @@
 #define MPU6X00_SAMPLE_RATE 8000
 
 /*
- * Output scales of the configured ranges, by full scale over the 16-bit range. The datasheet gives the accelerometer
- * sensitivity in LSB/g (4096 LSB/g at ±8 g, PS-MPU-6500A-01 rev 1.1, page 10, and PS-MPU-6000A-00 rev 3.4, page 13) without a value of g: standard gravity.
+ * Output scales of the configured ranges, by full scale over the 16-bit range. The datasheets give the accelerometer
+ * sensitivity in LSB/g without a value of g: standard gravity. It is 4096 LSB/g at ±8 g (PS-MPU-6500A-01 rev 1.1,
+ * page 10; PS-MPU-6000A-00 rev 3.4, page 13).
  */
 #define MPU6X00_STANDARD_GRAVITY 9.80665f
 #define MPU6X00_ACCEL_SCALE      (8.0f * MPU6X00_STANDARD_GRAVITY / 32768.0f)
@@ -235,7 +237,7 @@ static bool mpu6x00_startup(
     vTaskDelay(pdMS_TO_TICKS(100));
 
     *who_am_i = mpu6x00_transfer_reg(mpu, MPU6X00_REG_READ | MPU6X00_REG_WHO_AM_I, 0);
-    if (*who_am_i != mpu->chip->who_am_i) {
+    if (memchr(mpu->chip->who_am_i, *who_am_i, mpu->chip->who_am_i_count) == NULL) {
         return false;
     }
 
@@ -294,7 +296,7 @@ void mpu6x00_task(
     /* Without its chip the module never triggers the schedule, but it finds a chip that gets power later */
     while (!mpu6x00_startup(mpu, &who_am_i)) {
         if (!reported) {
-            log_println("[sensor error]: Unknown chip 0x%02x, expected 0x%02x", who_am_i, mpu->chip->who_am_i);
+            log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
             reported = true;
         }
         vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));

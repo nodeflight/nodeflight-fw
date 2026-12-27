@@ -37,9 +37,13 @@ static const mpu6x00_reg_t motion_mpu6000_config[] = {
     {MPU6X00_REG_CONFIG, 0x00},
 };
 
+/* [bf], [px4] */
+static const uint8_t motion_mpu6000_who_am_i[] = {0x68};
+
 static const mpu6x00_chip_t motion_mpu6000_chip = {
-    /* [bf], [px4] */
-    .who_am_i = 0x68,
+    .name = "MPU-6000",
+    .who_am_i = motion_mpu6000_who_am_i,
+    .who_am_i_count = sizeof(motion_mpu6000_who_am_i),
     .config = motion_mpu6000_config,
     .config_count = sizeof(motion_mpu6000_config) / sizeof(motion_mpu6000_config[0]),
     /* -521 LSB at 35 °C ([ps] 6.3, page 14) */

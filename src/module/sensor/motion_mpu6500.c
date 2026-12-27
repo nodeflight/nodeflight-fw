@@ -33,8 +33,17 @@ static const mpu6x00_reg_t motion_mpu6500_config[] = {
     {MPU6500_REG_LP_ACCEL_ODR, 0x0b},
 };
 
+/*
+ * The MPU-6500, and the MPU-9250 and MPU-9255, which carry it beside a magnetometer: Linux drives the three with the
+ * same registers, configuration and temperature scale (drivers/iio/imu/inv_mpu6050/inv_mpu_core.c, hw_info). The
+ * documents of the latter two were not at hand.
+ */
+static const uint8_t motion_mpu6500_who_am_i[] = {0x70, 0x71, 0x73};
+
 static const mpu6x00_chip_t motion_mpu6500_chip = {
-    .who_am_i = 0x70,
+    .name = "MPU-6500",
+    .who_am_i = motion_mpu6500_who_am_i,
+    .who_am_i_count = sizeof(motion_mpu6500_who_am_i),
     .config = motion_mpu6500_config,
     .config_count = sizeof(motion_mpu6500_config) / sizeof(motion_mpu6500_config[0]),
     /* 0 LSB at 21 °C (PS-MPU-6500A-01 rev 1.1, table 3, page 12) */

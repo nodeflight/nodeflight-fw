@@ -226,13 +226,13 @@ static enum greatest_test_res mpu6x00_test_motion(
     PASS();
 }
 
-/* 340 LSB: 1.02 °C above the 21 °C of the MPU-6500 */
+/* An MPU-9250, which carries an MPU-6500. 340 LSB: 1.02 °C above 21 °C */
 TEST mpu6x00_test_6500(
     void)
 {
     const mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[0];
 
-    ASSERT(mpu6x00_test_create(&mpu6x00_test_sensors[0], "motion_mpu6500", "a", 0x70));
+    ASSERT(mpu6x00_test_create(&mpu6x00_test_sensors[0], "motion_mpu6500", "a", 0x71));
     ASSERT(mpu6x00_test_wait("a.accel_x"));
     CHECK_CALL(mpu6x00_test_motion("a"));
     ASSERT_IN_RANGE(22.0184f, mpu6x00_test_output("a.temperature"), 1e-3f);

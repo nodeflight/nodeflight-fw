@@ -40,8 +40,11 @@ typedef struct mpu6x00_reg_s {
 } mpu6x00_reg_t;
 
 typedef struct mpu6x00_chip_s {
-    /* The value of the register WHO_AM_I */
-    uint8_t who_am_i;
+    /* For the log */
+    const char *name;
+    /* The values of the register WHO_AM_I that the module accepts */
+    const uint8_t *who_am_i;
+    uint8_t who_am_i_count;
     /* Written after the reset, before the registers that the chips have in common; the first one ends the sleep mode */
     const mpu6x00_reg_t *config;
     uint8_t config_count;
