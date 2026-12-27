@@ -19,7 +19,10 @@
 #include "stm32.h"
 #include "core/peripheral.h"
 #include "core/resource.h"
+#include "core/config.h"
 #include "core/interface_types.h"
+#include "core/log.h"
+#include "lib/clkdiv.h"
 #include "platform/stm32/resource/dma.h"
 #include "platform/stm32/peripheral/timer.h"
 #include "platform/stm32/resource/gpio.h"
@@ -78,16 +81,32 @@ int timer_init(
 /**
  * Sets up the counter, which the channels of a timer share: the first configure sets it, a later channel needs the same
  * clock and period
+ *
+ * The clock is the closest one that the prescaler has. The log shows the rate that results.
+ *
+ * @param wanted_hz Periods per second that the caller wants, for the log
  */
 static int timer_configure_main_block(
     timer_if_t *if_pwm,
     uint32_t clock_hz,
-    uint32_t period_ticks)
+    uint32_t period_ticks,
+    uint32_t wanted_hz)
 {
     timer_t *timer = if_pwm->timer;
+    uint32_t source_hz = stm32_timer_clock_hz(if_pwm->def.reg);
+    uint32_t divider;
+    uint64_t rate_centihz;
 
     if (timer->reg != NULL) {
-        return (timer->clock_hz == clock_hz && timer->period_ticks == period_ticks) ? 0 : -1;
+        if (timer->clock_hz != clock_hz || timer->period_ticks != period_ticks) {
+            cf_error("Other rate on tim%d", if_pwm->def.timer_id + 1);
+            return -1;
+        }
+        return 0;
+    }
+    if (!clkdiv_nearest(source_hz, clock_hz, &divider)) {
+        cf_error("Rate too low for timer");
+        return -1;
     }
 
     timer->reg = if_pwm->def.reg;
@@ -97,7 +116,7 @@ static int timer_configure_main_block(
     LL_TIM_Init(
         timer->reg,
         &(LL_TIM_InitTypeDef) {
-            .Prescaler = (stm32_timer_clock_hz(timer->reg) / timer->clock_hz) - 1,
+            .Prescaler = divider - 1,
             .CounterMode = LL_TIM_COUNTERMODE_UP,
             .Autoreload = timer->period_ticks - 1,
             .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
@@ -105,6 +124,14 @@ static int timer_configure_main_block(
         });
     LL_TIM_EnableCounter(timer->reg);
     LL_TIM_EnableARRPreload(timer->reg);
+
+    rate_centihz = clkdiv_rate_centihz(source_hz, divider, period_ticks);
+    log_println(
+        "[timer]: tim%d rate %lu.%02lu Hz, wanted %lu",
+        if_pwm->def.timer_id + 1,
+        (unsigned long) (rate_centihz / 100),
+        (unsigned long) (rate_centihz % 100),
+        (unsigned long) wanted_hz);
     return 0;
 }
 
@@ -193,7 +220,11 @@ static int timer_configure_cyclic(
 {
     bool has_pin = !if_rs_is_none(&if_pwm->header.header.rscs[TIMER_ARG_PIN]);
 
-    if (timer_configure_main_block(if_pwm, config->u.cyclic.clock_hz, config->u.cyclic.period_ticks) < 0 ||
+    if (timer_configure_main_block(
+            if_pwm,
+            config->u.cyclic.clock_hz,
+            config->u.cyclic.period_ticks,
+            config->u.cyclic.clock_hz / config->u.cyclic.period_ticks) < 0 ||
         timer_configure_buffer(if_pwm, PWM_MODE_CYCLIC, config->u.cyclic.pulses_count) < 0) {
         return -1;
     }
@@ -245,7 +276,7 @@ static int timer_configure_burst(
     if (period_ticks < 2 || period_ticks > UINT16_MAX) {
         return -1;
     }
-    if (timer_configure_main_block(if_pwm, clock_hz, period_ticks) < 0 ||
+    if (timer_configure_main_block(if_pwm, clock_hz, period_ticks, config->u.burst.frequency_hz) < 0 ||
         timer_configure_buffer(if_pwm, PWM_MODE_BURST, config->u.burst.pulses_count + 1) < 0) {
         return -1;
     }

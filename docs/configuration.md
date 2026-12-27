@@ -215,6 +215,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
 | `Edge inputs >8`         | `mod`: nRF52840: 8 other pins hold the edge interrupt channels                 |
+| `Rate too low for timer` | `sch_timer`: STM32: the prescaler of the timer has no divider for the rate     |
+| `Other rate on tim<n>`   | `sch_timer`, `servo`, `dshot`: STM32: a channel of the timer has another rate  |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
@@ -443,6 +445,18 @@ mod - gpio_out led slow user.out false
 ```
 
 The last word of both is `active_low`: `true` for a pin whose low level means on. `gpio_out` drives the pin to its off level from the load until the first run of the schedule, so an active-low relay does not switch on at the start. Until the load reaches the `mod` line, the pin is an input and floats; an external resistor holds a relay off in that time. `gpio_in` takes the pull resistor of the chip as `none`, `up` or `down`. It has no interrupt and no debouncing: it misses a pulse between two runs, and a bouncing contact shows as it is at each run.
+
+## Timers of the STM32
+
+The channels of a timer share its clock and its period, so all of them have the same rate. The first `mod` line on a timer sets the rate. The timer runs at the closest rate that its prescaler has, and the log shows it:
+
+```
+[timer]: tim4 rate 6967.74 Hz, wanted 7000
+```
+
+`sch_timer` counts 1000 ticks per period. With a timer clock of 216 MHz, 1000, 2000, 4000 and 8000 Hz are exact; 7000 Hz is 0.5 % low, 16000 Hz 3.6 % low. The nominal period of the schedule is the wanted one, so integrators and filters are off by the difference.
+
+A rate that is too low for the prescaler, below 4 Hz at 216 MHz, stops the load with `Rate too low for timer`. For a slow schedule, below about 10 Hz, divide a faster one with `sch_decim`.
 
 ## PWM units of the nRF52840
 
