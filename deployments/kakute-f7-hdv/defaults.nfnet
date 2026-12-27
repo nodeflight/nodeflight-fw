@@ -1,0 +1,33 @@
+# Defaults of the Holybro Kakute F7 HDV: the `per` lines of the hardware on
+# the board. A later `per` line with the same tag replaces a default.
+#
+# The modules are application configuration on the card, for example:
+#
+#   sch gyro 4
+#   mod motion motion_mpu6000 motion_spi motion_cs motion_int gyro
+#   sch radio 2
+#   mod rx crsf rc radio 250
+#   mod - servo motor_1 gyro <module>.<output>
+
+begin defaults 0.1
+
+# MPU-6000, turned by 270 degrees clockwise on the board: its axes are not
+# those of the board
+
+per motion_cs gpio_e04 pin_e04
+per motion_int gpio_e01 pin_e01
+per motion_spi spi4 pin_e02 pin_e06 pin_e05 dma_2_4 dma_2_3
+
+# Radio receiver on UART6
+
+per rc uart6 pin_c06 pin_c07 dma_none dma_none
+
+# Motor outputs 1 to 4. No motor protocol exists: `servo` gives pulses of 1 to
+# 2 ms at 50 Hz
+
+per motor_1 tim3_ch3 pin_b00 dma_none
+per motor_2 tim3_ch4 pin_b01 dma_none
+per motor_3 tim1_ch1 pin_e09 dma_none
+per motor_4 tim1_ch2 pin_e11 dma_none
+
+end defaults

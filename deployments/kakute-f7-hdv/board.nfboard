@@ -1,0 +1,14 @@
+// Board metadata of the Holybro Kakute F7 HDV, see docs/board_metadata.md
+nodeflight-board version=1
+name "Kakute F7 HDV"
+vendor "Holybro"
+target "stm32f745xg"
+
+nfcp "ser_usb"
+log "uart_log"
+log "usb_log"
+disk "int" kind="int"
+disk "ext" kind="sdcard"
+usb-msc "int"
+usb-msc "ext"
+chain "/ext/nf/main.nfnet"
