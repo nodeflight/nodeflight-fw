@@ -57,6 +57,9 @@ CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "nodeflight", "stm32
 CHIPS_DIR = os.path.join("data", "chips")
 DEFAULT_FAMILIES = os.path.join(REPO, "src", "platform", "stm32*", "*.nfchip")
 PERIPHERAL_TYPES = os.path.join(REPO, "src", "**", "*.nfperiph")
+# Platforms name their peripheral types independently: those of another platform are not of an STM32 target
+PLATFORM_FILES = os.path.join(REPO, "src", "platform", "*")
+STM32_FILES = os.path.join(REPO, "src", "platform", "stm32*")
 
 EXIT_CLEAN = 0
 EXIT_DIFFERENT = 1
@@ -724,9 +727,11 @@ def render(report: ChipReport) -> List[str]:
 # ---------------------------------------------------------------------------
 
 def load_types() -> Dict[str, hwdesc.PpType]:
-    """Reads every peripheral type description of the tree."""
+    """Reads the peripheral type descriptions of the tree, without those of other platforms than the STM32."""
     paths = []
     for path in sorted(glob.glob(PERIPHERAL_TYPES, recursive=True)):
+        if fnmatch.fnmatch(path, PLATFORM_FILES) and not fnmatch.fnmatch(path, STM32_FILES):
+            continue
         with open(path, encoding="utf-8") as f:
             if re.search(r"^nodeflight-peripherals\b", f.read(), re.MULTILINE):
                 paths.append(path)
