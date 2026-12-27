@@ -108,27 +108,34 @@
             false => app.l1conf.img ++ app.l1conf.hex;
         };
 
+        # The targets that are built: every target of targets.pbb but test,
+        # whose objects only the unit tests link
+        built = [ |(t, _)| t for targets if |(t, _)| t != "test" ];
+
+        # The paths of descriptions { path }, each once
+        unique_paths = |entries| [
+            |(_, path)| path
+            for { |e| (pb.rebase { path = e.path; base = repo; }, e.path) for entries }
+        ];
+
+        # The module descriptions of every built target. pb gates them per
+        # target, and the module reference lists every module type of the source
+        # tree.
+        module_descriptions = unique_paths (
+            lib.tk.flatten [ |t| (lib.combine (firmware_mods t)).moddesc.src for built ]
+        );
+
         # The tests in Python; those of the simulation run the native program
         py_tests = include "${cwd}/tests.pbb" {
             repo;
             lib;
             sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
+            stm32_peripherals = unique_paths (lib.tk.flatten [
+                |t| (lib.combine (firmware_mods t)).moddesc.peripherals
+                for built
+                if |t| pb.matches "stm32*" t
+            ]);
         };
-
-        # The targets that are built: every target of targets.pbb but test,
-        # whose objects only the unit tests link
-        built = [ |(t, _)| t for targets if |(t, _)| t != "test" ];
-
-        # The module descriptions of every built target, each once, by its
-        # path. pb gates them per target, and the module reference lists every
-        # module type of the source tree.
-        module_descriptions = [
-            |(_, path)| path
-            for {
-                |e| (pb.rebase { path = e.path; base = repo; }, e.path)
-                for lib.tk.flatten [ |t| (lib.combine (firmware_mods t)).moddesc.src for built ]
-            }
-        ];
 
         # The documentation of docs/ in out/docs/, with the module reference
         # generated from the module descriptions
