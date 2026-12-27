@@ -1,0 +1,11 @@
+// Peripheral type of pwm.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral pwm type=pwm {
+    doc "One channel of a PWM unit of the nRF52 as a pulse output, one pulse width per period. The channels of one unit share its clock rate and period. The clock rate is 16 MHz divided by a power of two, down to 125 kHz, with 3 to 32767 ticks per period. No bursts, as `dshot` needs."
+    // PWM_DEF(unit, channel): pwm_units[] of pwm.c is indexed by unit, from 0
+    unit storage=1 first=0
+    arg pin kind=pin {
+        doc "Output pin, or `pin_none` for a periodic tick without output, as `sch_timer` uses. The tick takes any clock rate whose period is a whole number of ticks of one of the hardware clocks."
+    }
+}
