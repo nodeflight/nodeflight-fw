@@ -230,6 +230,108 @@ TEST arming_gate_test_random(
     PASS();
 }
 
+/**
+ * Lets the schedule of the gate stand still, with the inputs of the last run
+ */
+static void arming_gate_test_dropout(
+    uint32_t ms)
+{
+    rtos_delay(rtos_ms_to_ticks(ms));
+}
+
+/* The schedule stops shorter than a permit lives: the consumers have not stopped, and the gate stays armed */
+TEST arming_gate_test_dropout_short(
+    const arming_gate_test_t *test)
+{
+    int i;
+
+    ASSERT(arming_gate_test_goto(test, ARMED));
+    /* Together longer than the life of a permit: each run issues a new one */
+    for (i = 0; i < 4; i++) {
+        arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
+        ASSERT(arming_is_valid(test->out));
+        ASSERT_EQ(1, arming_gate_test_step(test, ARM));
+    }
+    PASS();
+}
+
+/* The schedule stops longer: the consumers have stopped, and start again only after the whole sequence */
+TEST arming_gate_test_dropout_long(
+    const arming_gate_test_t *test)
+{
+    static const unsigned int held[] = {ARM, PRE | ARM, PRE, PROHIBIT | PRE | ARM};
+    unsigned int i;
+
+    for (i = 0; i < sizeof(held) / sizeof(held[0]); i++) {
+        ASSERT(arming_gate_test_goto(test, ARMED));
+        arming_gate_test_dropout(ARMING_LIFETIME_MS);
+        ASSERT_FALSE(arming_is_valid(test->out));
+        ASSERT_EQ(0, arming_gate_test_step(test, held[i]));
+        /* Pre-arm alone is not enough, both inputs have to go off */
+        ASSERT_EQ(0, arming_gate_test_step(test, PRE));
+        ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+        ASSERT_EQ(0, arming_gate_test_step(test, 0));
+        ASSERT_EQ(0, arming_gate_test_step(test, PRE));
+        ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+    }
+
+    /* Switched off in the meantime: the first run counts as the start of the sequence */
+    ASSERT(arming_gate_test_goto(test, ARMED));
+    arming_gate_test_dropout(ARMING_LIFETIME_MS);
+    ASSERT_EQ(0, arming_gate_test_step(test, 0));
+    ASSERT_EQ(0, arming_gate_test_step(test, PRE));
+    ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+    PASS();
+}
+
+/* Pre-armed and ready do not outlast it either: a switch that goes on in the meantime does not arm */
+TEST arming_gate_test_dropout_before_arming(
+    const arming_gate_test_t *test)
+{
+    ASSERT(arming_gate_test_goto(test, PRE_ARMED));
+    arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
+    ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+
+    ASSERT(arming_gate_test_goto(test, PRE_ARMED));
+    arming_gate_test_dropout(ARMING_LIFETIME_MS);
+    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+
+    ASSERT(arming_gate_test_goto(test, READY));
+    arming_gate_test_dropout(ARMING_LIFETIME_MS);
+    ASSERT_EQ(0, arming_gate_test_step(test, PRE));
+    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+    PASS();
+}
+
+/* An overwritten permit disarms the consumers only until the next run */
+TEST arming_gate_test_overwritten_permit(
+    const arming_gate_test_t *test)
+{
+    ASSERT(arming_gate_test_goto(test, ARMED));
+    arming_revoke((arming_permit_t *) test->out);
+    ASSERT_FALSE(arming_is_valid(test->out));
+    ASSERT_EQ(1, arming_gate_test_step(test, ARM));
+    PASS();
+}
+
+/* The limit, also where the tick count wraps between two runs */
+TEST arming_gate_test_late(
+    void)
+{
+    static const uint32_t last_runs[] = {0, 12345678, 0x7fffffff, 0xffffff38, 0xffffff9c, 0xffffffff};
+    uint32_t lifetime = (uint32_t) rtos_ms_to_ticks(ARMING_LIFETIME_MS);
+    unsigned int i;
+
+    for (i = 0; i < sizeof(last_runs) / sizeof(last_runs[0]); i++) {
+        ASSERT_FALSE(arming_gate_is_late(last_runs[i], last_runs[i]));
+        ASSERT_FALSE(arming_gate_is_late(last_runs[i], last_runs[i] + lifetime - 1));
+        ASSERT(arming_gate_is_late(last_runs[i], last_runs[i] + lifetime));
+        ASSERT(arming_gate_is_late(last_runs[i], last_runs[i] + UINT32_C(0x80000000)));
+    }
+    PASS();
+}
+
 static const arming_gate_state_t arming_gate_test_states[] = {
     ARMING_GATE_BLOCKED,
     ARMING_GATE_READY,
@@ -458,6 +560,11 @@ SUITE(arming_gate_suite)
     }
     RUN_TESTp(arming_gate_test_table, &test);
     RUN_TESTp(arming_gate_test_random, &test);
+    RUN_TESTp(arming_gate_test_dropout_short, &test);
+    RUN_TESTp(arming_gate_test_dropout_long, &test);
+    RUN_TESTp(arming_gate_test_dropout_before_arming, &test);
+    RUN_TESTp(arming_gate_test_overwritten_permit, &test);
+    RUN_TEST(arming_gate_test_late);
     RUN_TEST(arming_gate_test_bit_errors);
     RUN_TEST(arming_gate_test_wrong_values);
     RUN_TEST(arming_gate_test_to_bool);

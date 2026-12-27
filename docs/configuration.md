@@ -402,9 +402,11 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 | Failsafe while armed                                  | Disarmed. The whole sequence is needed again, also when the link comes back |
 | Throttle up while not armed                           | Not armed. Once armed, the throttle is free           |
 | The schedule `radio` stops                            | The permit ends after 200 ms                          |
+| The schedule `radio` runs again after 200 ms or more  | Not armed, from each step of the sequence. The whole sequence is needed again |
+| The schedule `radio` runs again after less than 200 ms | None                                                 |
 
 - `prohibit` has no default. A graph without a condition links a `var` that is false, which makes the choice visible.
-- The schedule of the gate runs more often than every 200 ms, else the permit ends between two runs. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
+- The schedule of the gate runs more often than every 200 ms, else the gate never arms. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
 - A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. They are of the class `dangerous`, carry a warning in their description, and write a line to the log at the load. Motors can start as soon as the netlist is loaded or a switch is found on. They suit a device that no one can get hurt by, or a test bench.

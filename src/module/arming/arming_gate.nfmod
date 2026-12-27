@@ -2,9 +2,9 @@
 nodeflight-modules version=2
 
 module arming_gate {
-    doc "Arms by a sequence: both switches off, then `pre_arm`, then `arm`. Gives a permit on each run of a schedule while armed. `arm` false or `prohibit` true disarms at the next run, and the whole sequence is needed again."
+    doc "Arms by a sequence: both switches off, then `pre_arm`, then `arm`. Gives a permit on each run of a schedule while armed. `arm` false or `prohibit` true disarms at the next run, and the whole sequence is needed again. The same holds after 200 ms or more without a run."
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that runs the gate. It has to run more often than every 200 ms, the life of a permit."
+        doc "Schedule that runs the gate. It has to run more often than every 200 ms, the life of a permit, or the gate never arms."
     }
     arg pre_arm kind=link type=bool {
         doc "Switch that prepares the arming. It has to be true before `arm` turns true, and has no effect once armed."
