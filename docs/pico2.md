@@ -1,6 +1,6 @@
 # Raspberry Pi Pico 2
 
-The deployment `pico2` runs NodeFlight on the Raspberry Pi Pico 2: target `rp2350a_4m`, an RP2350A with 4 MB of external flash. It builds and has not run on the board. The [board test](#board-test) below is the first run.
+The deployment `pico2` runs NodeFlight on the Raspberry Pi Pico 2: target `rp2350a_4m`, an RP2350A with 4 MB of external flash. It builds and has not run on hardware. The [board test](#board-test) below is the first run.
 
 ## Pins
 
@@ -122,7 +122,7 @@ python3 -I tools/nfcp_check.py --port /tmp/nodeflight-uart --deployment deployme
 
 ### Left for the OpenFC Lite
 
-The Pico 2 has the same core, clocks, USB, UART, SPI, DMA and PWM. The following of the deployment `openfc-lite` stays untested:
+The target `rp2354b` and the deployment `openfc-lite` build and have not run on hardware. The Pico 2 has the same core, clocks, USB, UART, SPI, DMA and PWM. The following of the deployment `openfc-lite` stays untested:
 
 - The target `rp2354b`: its internal flash and the map of 2 MB.
 - Pins 30 to 47, whose registers differ from those of pins 0 to 29: the motor outputs on GPIO30 and 31, and the SD card on GPIO42 to 46.

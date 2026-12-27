@@ -317,6 +317,7 @@ family rp2350 memory=flash {
     usb_vcp usb_vcp2 1
 }
 
+// The RP2354B of the QFN-80 package. Builds, not run on hardware
 chip rp2354b family=rp2350 {
     with pin ""
     with dma ""
@@ -336,7 +337,8 @@ chip rp2354b family=rp2350 {
 }
 
 // The RP2350A of the QFN-60 package (page 13, table 1) with the external flash of the Raspberry Pi Pico 2. The flash is
-// that of the board: another board with an RP2350A needs a chip node of its own for another size
+// that of the board: another board with an RP2350A needs a chip node of its own for another size.
+// Builds, not run on hardware
 chip rp2350a_4m family=rp2350 {
     // GPIO 0 to 29, which are pins of the package
     with pin "" members=30

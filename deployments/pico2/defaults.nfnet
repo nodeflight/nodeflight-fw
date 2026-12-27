@@ -1,5 +1,5 @@
 # Defaults of the Raspberry Pi Pico 2: `per` lines for pins of the header. The
-# SD card is set up in boot.nfnet.
+# SD card is set up in boot.nfnet. Builds, not run on hardware.
 # A later `per` line with the same tag replaces a default.
 
 begin defaults 0.1

@@ -133,9 +133,10 @@ in
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;
     stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
     nrf52840 = arm_target "nrf52" "nrf52840" cortex_m4;
-    # The RP2354B: the RP2350 in the package with 48 GPIO, with 2 MB of flash
+    # The RP2354B: the RP2350 in the package with 48 GPIO, with 2 MB of flash.
+    # Builds, not run on hardware
     rp2354b = rp2350_target "rp2354b";
     # The RP2350A: the package with 30 GPIO and external flash, here the 4 MB of
-    # the Raspberry Pi Pico 2
+    # the Raspberry Pi Pico 2. Builds, not run on hardware
     rp2350a_4m = rp2350_target "rp2350a_4m";
 }

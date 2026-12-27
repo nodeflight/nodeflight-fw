@@ -8,7 +8,7 @@ NodeFlight is a platform for building embedded generic control systems, using no
 
 Since NodeFlight is a platform for building control systems, it is recommended to look through the documentation prior to usage.
 
-Information about configuration and installation is available in the [NodeFlight compilation and installation](install.md) documentation. For the Raspberry Pi Pico 2, see [Raspberry Pi Pico 2](pico2.md).
+Information about configuration and installation is available in the [NodeFlight compilation and installation](install.md) documentation. For the Raspberry Pi Pico 2, which builds and has not run on hardware, see [Raspberry Pi Pico 2](pico2.md).
 
 ## Target platforms
 

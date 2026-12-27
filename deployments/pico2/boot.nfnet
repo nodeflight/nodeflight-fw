@@ -1,5 +1,5 @@
 # Raspberry Pi Pico 2: log on UART0 and a USB port, NFCP on USB, an optional
-# SD card on SPI0. Built, not run on the board.
+# SD card on SPI0. Builds, not run on hardware.
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 # The flashing and the wiring are in docs/pico2.md. GPIO23 (regulator) and
 # GPIO24 (VBUS sense) belong to the board and stay unused.

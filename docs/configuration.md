@@ -107,6 +107,8 @@ The nRF52840 has these peripherals. It has no `spi` and no `dma` resources, so i
 
 The pins are `pin_0_00` to `pin_0_31` and `pin_1_00` to `pin_1_15`, for P0.00 to P1.15. `gpio` offers all of them. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins that the product specification does not limit to signals of 10 kHz.
 
+The RP2350, targets `rp2354b` and `rp2350a_4m`, has these peripherals. Both targets build and have not run on hardware.
+
 | Peripheral type | Peripherals (RP2350)                  | Slots                                     |
 | --------------- | ------------------------------------- | ----------------------------------------- |
 | `uart`          | `uart0`, `uart1`                      | `tx`, `rx`                                |

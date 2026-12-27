@@ -1,5 +1,6 @@
 # Defaults of the OpenFC Lite: the `per` lines of the connectors and pads of
 # the board. The microSD card is set up in boot.nfnet.
+# Builds, not run on hardware.
 # A later `per` line with the same tag replaces a default.
 
 begin defaults 0.1

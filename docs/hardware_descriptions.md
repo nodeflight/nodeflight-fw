@@ -62,7 +62,7 @@ request, so the `channel` of a DMA option is the transfer request number. The
 flash has sectors of 4K, and `l1conf="128K"` sets the size of `/int`. A chip
 has `uart0`, `uart1`, `spi0`, `spi1`, the PWM channels `pwm0_a` ..
 `pwm11_b`, of which `rp2350a_4m` has those up to `pwm7_b`, gpio on every pin,
-and `usb_vcp` and `usb_vcp2`.
+and `usb_vcp` and `usb_vcp2`. Both chips build and have not run on hardware.
 
 ## File layout
 

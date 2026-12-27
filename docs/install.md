@@ -50,7 +50,7 @@ ninja docs
 
 ### Deployments
 
-A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfnet` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. `kakute-f7-hdv`, for the flight controller Holybro Kakute F7 HDV, builds but has not run on that board. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.nfboard`, which the build compares with `boot.nfnet` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
+A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfnet` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. `kakute-f7-hdv`, for the flight controller Holybro Kakute F7 HDV, builds but has not run on that board. `openfc-lite`, for the flight controller OpenFC Lite, and `pico2`, for the Raspberry Pi Pico 2, build but have not run on hardware. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.nfboard`, which the build compares with `boot.nfnet` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
 
 The default build writes to `out/<name>/`:
 - `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on a chip the region `FLASH_L1CONF`, the last flash sector of the chip or the sectors of `l1conf`, generated from its hardware description into `hwdesc/memory.ld`.
@@ -129,7 +129,7 @@ PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
 
 The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
 
-`tools/deploy.sh` does not cover the RP2350, which takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
+`tools/deploy.sh` does not cover the RP2350, which has not run on hardware and takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
 
 ### Board check
 

@@ -1,4 +1,5 @@
 // Board metadata of the OpenFC Lite, see docs/board_metadata.md
+// Builds, not run on hardware
 nodeflight-board version=1
 name "OpenFC Lite"
 vendor "OpenDrone"

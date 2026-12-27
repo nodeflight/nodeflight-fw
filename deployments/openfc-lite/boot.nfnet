@@ -1,5 +1,5 @@
 # OpenFC Lite, flight controller with an RP2354B: log on UART0 and a USB port,
-# NFCP on USB, microSD card. Built, not run on the board.
+# NFCP on USB, microSD card. Builds, not run on hardware.
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 # Pins: configs/ODRO/OPENFC_LITE/config.h of github.com/betaflight/config
 
