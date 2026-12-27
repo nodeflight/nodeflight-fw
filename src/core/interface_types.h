@@ -118,6 +118,14 @@ typedef struct if_serial_cf_s if_serial_cf_t;
  */
 #define IF_SERIAL_HAS_FRAME_DELIMITER 0x00000008
 
+/**
+ * The protocol has frames without a delimiter character, sent without pauses
+ *
+ * The serial backend may wait for a pause on the line, or for a nearly full buffer, before it wakes up the reader,
+ * instead of doing so per byte. rx_read may still return any part of a frame.
+ */
+#define IF_SERIAL_WAKE_ON_IDLE 0x00000010
+
 struct if_serial_cf_s {
     uint32_t baudrate;
     uint16_t tx_buf_size;

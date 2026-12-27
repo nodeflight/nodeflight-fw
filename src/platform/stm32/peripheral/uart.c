@@ -45,10 +45,12 @@
 #if defined(USART_ICR_ORECF)
 #define UART_FLAG_RXNE         LL_USART_ISR_RXNE
 #define UART_FLAG_TXE          LL_USART_ISR_TXE
+#define UART_FLAG_IDLE         LL_USART_ISR_IDLE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg, LL_USART_DMA_REG_DATA_TRANSMIT)
 #else
 #define UART_FLAG_RXNE         LL_USART_SR_RXNE
 #define UART_FLAG_TXE          LL_USART_SR_TXE
+#define UART_FLAG_IDLE         LL_USART_SR_IDLE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg)
 #endif
 
@@ -223,6 +225,9 @@ int uart_configure(
             (config->flags & IF_SERIAL_INVERTED_RX) ? LL_USART_RXPIN_LEVEL_INVERTED : LL_USART_RXPIN_LEVEL_STANDARD);
 #endif
         LL_USART_EnableIT_RXNE(if_uart->def.reg);
+        if (config->flags & IF_SERIAL_WAKE_ON_IDLE) {
+            LL_USART_EnableIT_IDLE(if_uart->def.reg);
+        }
     }
 
     NVIC_ClearPendingIRQ(if_uart->def.IRQn);
@@ -452,8 +457,8 @@ void uart_irqhandler(
         }
 
         /* Wakeup process if necessary */
-        should_wakeup = !(if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER);
-        if (!should_wakeup) {
+        should_wakeup = !(if_uart->config.flags & (IF_SERIAL_HAS_FRAME_DELIMITER | IF_SERIAL_WAKE_ON_IDLE));
+        if (if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER) {
             should_wakeup = (rx_byte == if_uart->config.frame_delimiter);
         }
         if (!should_wakeup) {
@@ -462,6 +467,21 @@ void uart_irqhandler(
             should_wakeup = remain < (if_uart->rx_buf_size / 4); /* If more than close to full, wakeup anyway */
         }
         if (should_wakeup && if_uart->rx_task != NULL) {
+            rtos_task_notify_from_isr(if_uart->rx_task, RTOS_NOTIFY_RX, 0);
+        }
+    }
+    /* After the RXNE branch, so the reader finds the last byte too */
+    if ((isr & UART_FLAG_IDLE) && (if_uart->config.flags & IF_SERIAL_WAKE_ON_IDLE)) {
+#if !defined(USART_ICR_ORECF)
+        /*
+         * Reading DR after SR clears IDLE (RM0090 rev 23, 30.6.1, page 1003); the RXNE branch has done so if it ran. A
+         * byte that completes between the two reads is lost: the handler would have to run one byte time after IDLE
+         */
+        if (!(isr & UART_FLAG_RXNE)) {
+            (void) LL_USART_ReceiveData8(if_uart->def.reg);
+        }
+#endif
+        if (if_uart->rx_task != NULL) {
             rtos_task_notify_from_isr(if_uart->rx_task, RTOS_NOTIFY_RX, 0);
         }
     }

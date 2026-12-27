@@ -86,7 +86,7 @@
 #define CRSF_NO_RSSI_DBM     -255.0f
 #define CRSF_NO_SNR          -128.0f
 
-/* 3 ms of a full line, while tasks of a higher priority run */
+/* 3 ms of a full line, while tasks of a higher priority run. The port wakes the task at the end of a frame, not per byte */
 #define CRSF_RX_BUFFER_SIZE 128
 /* Nothing is sent, but the port needs a buffer to drive the pin */
 #define CRSF_TX_BUFFER_SIZE 1
@@ -284,7 +284,7 @@ int crsf_init(
             .baudrate = CRSF_BAUDRATE,
             .tx_buf_size = CRSF_TX_BUFFER_SIZE,
             .rx_buf_size = CRSF_RX_BUFFER_SIZE,
-            .flags = 0,
+            .flags = IF_SERIAL_WAKE_ON_IDLE,
             .storage = crsf,
         });
 
