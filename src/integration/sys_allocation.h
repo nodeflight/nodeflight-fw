@@ -55,6 +55,7 @@
 #define SYS_ALLOCATION_MD_RECORDER "recorder", 768, 3
 #define SYS_ALLOCATION_MD_SDCARD   "sdcard", 256, 2
 #define SYS_ALLOCATION_MD_FPORT    "fport", 256, 7
+#define SYS_ALLOCATION_MD_CRSF     "crsf", 256, 7
 /* At the top of the schedule band, the priority of schedule offset 7 */
 #define SYS_ALLOCATION_MD_MPU6500 "mpu6500", 256, 15
 

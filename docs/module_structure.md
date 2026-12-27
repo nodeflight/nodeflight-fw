@@ -458,7 +458,7 @@ An init returns negative when `lk_register()` or `lk_request()` fails.
 
 A module that drives a schedule calls `sc_configure_source()` to set its
 period and `sc_trigger()` or `sc_trigger_from_isr()` to start each run.
-`motion_mpu6500.c` and `fport.c` do so from a task of their own, created with
+`motion_mpu6500.c`, `crsf.c` and `fport.c` do so from a task of their own, created with
 `RTOS_TASK_MODULE`, and register no client.
 
 ### Tasks and stack allocation
@@ -472,7 +472,7 @@ be NULL.
 | Macro                                                          | Entry                     | Task name               |
 | -------------------------------------------------------------- | ------------------------- | ----------------------- |
 | `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
-| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
+| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `CRSF`, `FPORT`, `MPU6500`) | `md <type> <instance>` |
 | `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
 A schedule runs at priority `SYS_ALLOCATION_SC_PRIORITY_BASE` (8) plus its
@@ -604,6 +604,7 @@ Schedule sources:
 | -------------------------------------- | ------------------------------------ |
 | `motion_mpu6500` (`src/module/sensor/`) | own task, after each IMU sample      |
 | `fport` (`src/module/rc_io/`)           | own task, after each received frame  |
+| `crsf` (`src/module/rc_io/`)            | own task, after each channel frame   |
 | `sch_sim` (`src/module/sim/`, native only) | driver task of the simulation, in simulated time |
 
 ## 6. Load sequence

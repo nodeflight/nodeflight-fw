@@ -18,6 +18,24 @@
 
 #include "lib/crc.h"
 
+uint8_t crc8(
+    const uint8_t *buf,
+    int len,
+    uint8_t iv,
+    uint8_t poly)
+{
+    uint8_t crc = iv;
+    int i;
+    int bit;
+    for (i = 0; i < len; i++) {
+        crc ^= buf[i];
+        for (bit = 0; bit < 8; bit++) {
+            crc = (uint8_t) ((crc & 0x80) ? (crc << 1) ^ poly : crc << 1);
+        }
+    }
+    return crc;
+}
+
 uint16_t crc16(
     const uint8_t *buf,
     int len,

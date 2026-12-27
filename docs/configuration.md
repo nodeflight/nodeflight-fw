@@ -279,6 +279,29 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 
 `@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A `var` line serves its own stage and the later ones; a stage may hold only `var` lines. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
+## Radio receivers
+
+A radio receiver is a module on a `serial` interface. It can trigger a schedule at each frame of channels:
+
+```
+per rc uart6 pin_g14 pin_g09 dma_none dma_none
+sch radio 2
+mod rx crsf rc radio 250
+```
+
+| Module  | Protocol | Serial port                                                | Outputs beside the channels and `failsafe`, `signal_loss` |
+| ------- | -------- | ---------------------------------------------------------- | --------------------------------------------------------- |
+| `crsf`  | CRSF, as of ExpressLRS and Crossfire receivers | 420000 baud, normal levels, one wire per direction | `link_quality`, `rssi_dbm`, `snr` |
+| `fport` | FrSky F.Port                                   | 115200 baud, inverted levels, half duplex          | `rssi`                            |
+
+`crsf` is not tested with a receiver yet.
+
+The channels, `failsafe` and `signal_loss` have the same names and scale in both modules, so a graph changes receiver with its `per` and `mod` line. `ch17` and `ch18` exist in `fport` only. The signal strength has a name per module, as its scale differs: `rssi` is a value from 0 to 255, `rssi_dbm` is in dBm.
+
+- `<frequency>` of `crsf` is the packet rate that the transmitter is set to, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule; the receiver does not tell its rate.
+- An ExpressLRS receiver sends nothing for a packet that it misses, and stops sending channels when the link is lost. `crsf` sets `signal_loss` after 100 ms without channels and `failsafe` after 1 s, and triggers the schedule every 100 ms in the meantime. The channels keep their last values, so the graph has to act on the two outputs. `fport` sets both after 50 ms without data, and takes them from the receiver otherwise.
+- ExpressLRS sends the link quality in `ch15` and the signal strength in `ch16`, unless its link has 16 channels.
+
 ## Schedule timing
 
 Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:

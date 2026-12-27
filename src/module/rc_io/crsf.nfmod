@@ -1,0 +1,78 @@
+// Module descriptions of crsf.c, see docs/module_description_format.md
+nodeflight-modules version=1
+
+module crsf {
+    doc "CRSF receiver, such as ExpressLRS, on a serial port with normal levels at 420000 baud. Decodes the channels and the link statistics; no telemetry. Not tested with a receiver."
+    arg serial kind=peripheral type=serial {
+        doc "Serial port of the receiver, with pins for RX and TX."
+    }
+    arg schedule kind=scheduler dir=out optional=#true {
+        doc "Schedule triggered by each channel frame, and every 100 ms without one. `-` triggers nothing."
+    }
+    arg frequency kind=const type=int quantity="1/time" min=1 {
+        doc "Nominal rate of the schedule in Hz, which sets its nominal period: the packet rate that the transmitter is set to. The module does not measure it."
+    }
+    output ch1 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 1. Raw values 192 to 1792, 1000 to 2000 us, map to -1 to 1; raw values outside give values outside, as the ends 172 and 1811 of ExpressLRS."
+    }
+    output ch2 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 2, as ch1."
+    }
+    output ch3 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 3, as ch1."
+    }
+    output ch4 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 4, as ch1."
+    }
+    output ch5 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 5, as ch1."
+    }
+    output ch6 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 6, as ch1."
+    }
+    output ch7 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 7, as ch1."
+    }
+    output ch8 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 8, as ch1."
+    }
+    output ch9 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 9, as ch1."
+    }
+    output ch10 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 10, as ch1."
+    }
+    output ch11 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 11, as ch1."
+    }
+    output ch12 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 12, as ch1."
+    }
+    output ch13 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 13, as ch1."
+    }
+    output ch14 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 14, as ch1."
+    }
+    output ch15 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 15, as ch1. ExpressLRS sends the link quality here, unless its link has 16 channels."
+    }
+    output ch16 type=float quantity="1" min=-1.0 max=1.0 {
+        doc "Channel 16, as ch1. ExpressLRS sends the signal strength here, unless its link has 16 channels."
+    }
+    output link_quality type=float quantity="1" min=0.0 max=100.0 {
+        doc "Received share of the packets to the receiver, in percent. 0 from start and at failsafe, until the next statistics frame."
+    }
+    output rssi_dbm type=float quantity="1" min=-255.0 max=0.0 {
+        doc "Signal strength at the active antenna of the receiver, in dBm. -255 from start and at failsafe, until the next statistics frame."
+    }
+    output snr type=float quantity="1" min=-128.0 max=127.0 {
+        doc "Signal to noise ratio at the receiver, in dB. -128 from start and at failsafe, until the next statistics frame."
+    }
+    output failsafe type=bool {
+        doc "True from start and after 1 s without a channel frame. The channels keep their last values."
+    }
+    output signal_loss type=bool {
+        doc "True from start and after 100 ms without a channel frame."
+    }
+}

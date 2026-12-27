@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks lib/crc.c: CRC-16 with the CCITT polynomial, initial value 0 (CRC-16/XMODEM).
+ * Checks lib/crc.c: CRC-16 with the CCITT polynomial, initial value 0 (CRC-16/XMODEM), and CRC-8/DVB-S2.
  */
 
 #include "lib/crc.h"
@@ -46,6 +46,20 @@ SUITE(crc16_ccitt)
     RUN_TEST(crc_test_empty);
 }
 
+/* 0xbc is the check value of CRC-8/DVB-S2 over "123456789" */
+TEST crc_test_crc8(
+    void)
+{
+    ASSERT_EQ_FMT(0xbc, crc8((const uint8_t *) "123456789", 9, 0, CRC8_POLY_DVB_S2), "0x%02x");
+    ASSERT_EQ_FMT(0x00, crc8(NULL, 0, 0, CRC8_POLY_DVB_S2), "0x%02x");
+    PASS();
+}
+
+SUITE(crc8_dvb_s2)
+{
+    RUN_TEST(crc_test_crc8);
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(
@@ -54,5 +68,6 @@ int main(
 {
     GREATEST_MAIN_BEGIN();
     RUN_SUITE(crc16_ccitt);
+    RUN_SUITE(crc8_dvb_s2);
     GREATEST_MAIN_END();
 }

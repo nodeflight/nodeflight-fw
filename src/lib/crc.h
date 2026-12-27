@@ -22,6 +22,15 @@
 
 #define CRC16_POLY_CCITT 0x1021
 
+/* x^8 + x^7 + x^6 + x^4 + x^2 + 1, also named CRC-8/DVB-S2 */
+#define CRC8_POLY_DVB_S2 0xd5
+
+uint8_t crc8(
+    const uint8_t *buf,
+    int len,
+    uint8_t iv,
+    uint8_t poly);
+
 uint16_t crc16(
     const uint8_t *buf,
     int len,
