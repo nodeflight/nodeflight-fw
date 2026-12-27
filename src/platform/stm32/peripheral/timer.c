@@ -142,6 +142,11 @@ int timer_configure(
                 .OCNIdleState = LL_TIM_OCIDLESTATE_LOW,
             });
 
+        /* A timer with a break input holds all its outputs off until MOE is set */
+        if (IS_TIM_BREAK_INSTANCE(if_pwm->def.reg)) {
+            LL_TIM_EnableAllOutputs(if_pwm->def.reg);
+        }
+
         gpio_configure_alternative(&rscs[TIMER_ARG_PIN], LL_GPIO_PULL_NO);
     }
 
