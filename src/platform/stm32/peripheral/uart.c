@@ -135,7 +135,8 @@ int uart_configure(
 #endif
 
     bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
-    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]);
+    /* A module that only sends, such as stdout, has no buffer for the bytes on a connected RX pin */
+    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 0;
 
     LL_USART_Init(
         if_uart->def.reg,
