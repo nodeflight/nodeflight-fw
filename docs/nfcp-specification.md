@@ -1050,7 +1050,7 @@ Response:
 | Offset | Size | Type   | Field  | Meaning                                                                |
 | ------ | ---- | ------ | ------ | ---------------------------------------------------------------------- |
 | 0      | 1    | `u8`   | status | Section 6                                                              |
-| 1      | tail | `data` | id     | STM32: the 12 bytes of the 96-bit unique ID, in address order. Native: empty |
+| 1      | tail | `data` | id     | STM32: the 12 bytes of the 96-bit unique ID, in address order. nRF52: the 8 bytes of the 64-bit device identifier, in address order. Native: empty |
 
 The chip ID identifies the board; the identity block identifies what it runs.
 

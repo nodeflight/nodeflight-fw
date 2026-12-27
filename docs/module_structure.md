@@ -81,7 +81,7 @@ The kinds are sorted by prefix, the instances by the name of their type
 and then in the order of the description. `rs_get_by_index()` numbers the
 resources kind by kind, in the order of their names.
 
-From the same description the build writes `memory.ld` for an STM32 target:
+From the same description the build writes `memory.ld` for an STM32 or nRF52 target:
 the `MEMORY` block of the chip, from the `flash` and `ram` nodes of its chip
 node, read by the link before `src/platform/cortex_m/linker/cortex_m.ld`. The
 region `FLASH_L1CONF` of the internal disk `/int` is the last flash sector, or
@@ -803,7 +803,7 @@ frequency from the source.
 
 | Macro                    | File                      | Purpose                                   | Arguments                                   |
 | ------------------------ | ------------------------- | ----------------------------------------- | ------------------------------------------- |
-| `UART_DEF` etc.          | `src/platform/stm32/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
+| `UART_DEF` etc.          | `src/platform/<arch>/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
 | `IF_GPIO` etc.           | `src/core/interface_types.h` | Cast an interface to its type          | interface pointer                           |
 | `RTOS_TASK_SYSTEM`       | `src/integration/rtos.h`  | Create a system task                      | id, handle, function, storage               |
 | `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, function, storage     |

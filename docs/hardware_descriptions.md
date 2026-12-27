@@ -21,6 +21,7 @@ family.
 | ----------- | ---------------------------------------- | -------------------------- |
 | `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.nfchip`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
 | `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.nfchip`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
+| `nrf52`     | `src/platform/nrf52/nrf52.nfchip`           | `nrf52840` |
 | `native`    | `src/platform/native/native.nfchip`         | `native` (targets `native` and `test`) |
 
 The STM32F7 description covers the lines F72x (`stm32f722xe`), F74x
@@ -42,6 +43,14 @@ is their system time. The F411 has no basic timers: its system time runs on
 TIM11, which has no instance on the F411 (`stm32f4xx/systime.h`). The F405
 declares its CCM RAM as `ram ram_ccm`, after `ram`; only the CPU reaches it,
 not the DMA, and nothing is placed there.
+
+The nRF52 description covers the `nrf52840`. It has the pins P0.00 to P1.15 and
+no `dma` kind: each peripheral has its own EasyDMA. A chip has `gpio` on every
+pin, `uart0`, `uart1`, the 16 channels `pwm0_ch0` to `pwm3_ch3`, `usb_vcp` and
+`usb_vcp2`. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins without the
+note "low frequency I/O" in the product specification, which limits a signal to
+10 kHz. `pin_rx` offers `pin_none` only. The timers have no instances; TIMER4
+is the system time. `/int` is the last 128K of the flash.
 
 ## File layout
 
@@ -338,7 +347,7 @@ The second error has the line of the instance.
 
 - `memory=flash`: from the flash of the chip. Each chip node has one `flash`
   node and `ram` nodes, from which the build generates `memory.ld`, the
-  `MEMORY` block of the link. `stm32f7xx.nfchip`.
+  `MEMORY` block of the link. `stm32f7xx.nfchip`, `nrf52.nfchip`.
 - `memory=host`: as a process of the build machine, placed by the default
   linker script of the host. The chip nodes have no `flash` or `ram` nodes.
   `native.nfchip`.
@@ -597,7 +606,7 @@ the chip lacks, fails the compile of `peripheral_index.c`.
 
 The generated files are written only when their content changes, and the
 rule has `restat`: a comment in the description recompiles and relinks
-nothing. The STM32 targets link with `link_depfile` (`builddef/targets.pbb`):
+nothing. The STM32 and nRF52 targets link with `link_depfile` (`builddef/targets.pbb`):
 the linker lists the scripts it read, and ninja links again when `memory.ld`
 changes. The link of lead-lib takes no other dependencies;
 `peripheral_index.o`, one of the objects of the link, comes from the same
@@ -626,10 +635,10 @@ in `peripherals` of `lib.lang.moddesc.mod`.
 
 The `.pbb` of the architecture links with the memory map through
 `lib.lang.hwdesc.link`, which names its linker script; `cortex_m.pbb`, for the
-architecture `stm32`:
+architectures `stm32` and `nrf52`:
 
 ```
-(lib.gate (|self| self.config.arch == "stm32")
+(lib.gate (|self| self.config.arch == "stm32" || self.config.arch == "nrf52")
     (lib.lang.hwdesc.link { script = "${cwd}/linker/cortex_m.ld"; })),
 ```
 
@@ -646,9 +655,10 @@ python3 builddef/lib/hwdesc/hwdesc_tests.py
 ## Adding a chip
 
 1. Add a target for it to `builddef/targets.pbb`; its name is the chip
-   name. The default build builds every target there but `test`. Add its
-   startup file and the define of its device header to
-   `vendor/stm32/stm32.pbb`.
+   name. The default build builds every target there but `test`. For an
+   STM32, add its startup file and the define of its device header to
+   `vendor/stm32/stm32.pbb`. For an nRF52, add its `system_<chip>.c` and
+   define to `vendor/nrf/nrfx.pbb`.
 2. Add `chip <name> family=<family>` to the description of the family, with
    `with` nodes for its ports, DMA controllers and instances, from its
    datasheet. Give `members` for a unit of which the chip has only the first
@@ -661,7 +671,7 @@ python3 builddef/lib/hwdesc/hwdesc_tests.py
    manual and its datasheet; note the document, revision and page in a
    comment.
 5. Run `./build.sh`.
-6. Run the check against stm32-data, see
+6. For an STM32, run the check against stm32-data, see
    [Checking against stm32-data](#checking-against-stm32-data), and resolve
    each difference from the datasheet or the reference manual.
 

@@ -96,9 +96,22 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 | `host_stdio`    | `host_stdio` (native only)                          | none                                      |
 | `host_socket`   | `host_socket` (native only)                         | none                                      |
 
+The nRF52840 has these peripherals. It has no `spi` and no `dma` resources, so it has no SD card, no `/ext`, and no motion sensor modules, which need an `spi`.
+
+| Peripheral type | Peripherals (nRF52840)        | Slots              |
+| --------------- | ----------------------------- | ------------------ |
+| `uart`          | `uart0`, `uart1`              | `pin_tx`, `pin_rx` |
+| `gpio`          | `gpio_0_00` to `gpio_1_15`    | `pin`              |
+| `pwm`           | `pwm0_ch0` to `pwm3_ch3`      | `pin`              |
+| `usb_vcp`       | `usb_vcp`, `usb_vcp2`         | none               |
+
+The pins are `pin_0_00` to `pin_0_31` and `pin_1_00` to `pin_1_15`, for P0.00 to P1.15. `gpio` offers all of them. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins that the product specification does not limit to signals of 10 kHz.
+
 The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
 
-The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line.
+The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line. The nRF52840 has no inverted levels either, and logs `[uart warning]: No inversion on nRF52, needs external inverter`.
+
+The UARTs of the nRF52840 transmit only: `pin_rx` takes `pin_none`. They run at 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 or 1000000 baud. Another rate logs `[uart error]: Unknown baud rate <n>`, and the port transmits nothing.
 
 An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interrupt with `dma_none` in both. One stream alone is rejected: `Need both dma or none`. On the STM32F4 the DMA reaches SRAM only, so a module that sends from a constant in flash needs the interrupt.
 
@@ -182,7 +195,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `USB pins busy`          | `usb_vcp`, `usb_msc`: a USB pin is claimed by another resource                 |
 | `Bad type <p>`           | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
-| `EXTI line <n> busy`     | `mod`: edge interrupt line `<n>` held by pin number `<n>` of another port      |
+| `EXTI line <n> busy`     | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
+| `Edge inputs >8`         | `mod`: nRF52840: 8 other pins hold the edge interrupt channels                 |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
@@ -296,6 +310,8 @@ mod rx crsf rc radio 250
 
 `crsf` is not tested with a receiver yet.
 
+The nRF52840 has no UART reception, so neither module receives on it. Its UARTs also have no rate of 420000 baud, which `crsf` asks for.
+
 The channels, `failsafe` and `signal_loss` have the same names and scale in both modules, so a graph changes receiver with its `per` and `mod` line. `ch1` to `ch16` are analog, of type `float`: full travel of the transmitter gives -1 to 1, the center 0. Travel that the transmitter extends beyond that is clamped. `ch17` and `ch18` exist in `fport` only; they are digital, of type `bool`. CRSF has no digital channel: ExpressLRS sends a switch as a number in an analog channel, also the arming switch in `ch5`. The signal strength has a name per module, as its scale differs: `rssi` is a value from 0 to 255, `rssi_dbm` is in dBm.
 
 - `<frequency>` of `crsf` is the packet rate that the transmitter is set to, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule; the receiver does not tell its rate.
@@ -317,6 +333,8 @@ mod arm and_b radio sw_arm.out link_ok.out
 ## Motors with DShot
 
 `dshot` drives one ESC on a timer channel with a pin and a DMA stream, with one frame on each run of its schedule. Rates are 300 and 600 kbit/s. The channels of one timer have the same rate.
+
+`dshot` does not run on the nRF52840, whose `pwm` has no bursts: `[pwm error]: No bursts`.
 
 **A throttle of 0 turns the motor**, at the lowest speed. Only `armed` false stops it. So a graph combines the arming switch with the state of the link, and never connects a switch alone:
 
@@ -360,6 +378,28 @@ mod - gpio_out led slow user.out false
 
 The last word of both is `active_low`: `true` for a pin whose low level means on. `gpio_out` drives the pin to its off level from the load until the first run of the schedule, so an active-low relay does not switch on at the start. Until the load reaches the `mod` line, the pin is an input and floats; an external resistor holds a relay off in that time. `gpio_in` takes the pull resistor of the chip as `none`, `up` or `down`. It has no interrupt and no debouncing: it misses a pulse between two runs, and a bouncing contact shows as it is at each run.
 
+## PWM units of the nRF52840
+
+The `pwm` peripherals of the nRF52840 are 4 units, `pwm0` to `pwm3`, of 4 channels each.
+
+- The channels of one unit share the clock and the period. A channel with another clock or period is rejected: `[pwm error]: Clock or period differs in unit <n>`.
+- A channel with a pin takes a clock of 16 MHz divided by 1, 2, 4, 8, 16, 32, 64 or 128, and a period of 3 to 32767 ticks. Nothing is rounded: another clock or period is rejected with `[pwm error]: Invalid clock <f> Hz, period <n>`.
+- A period holds one pulse. Bursts are rejected.
+
+`sch_timer` asks for a clock of 1000 × `<frequency>` and a period of 1000 ticks. A channel without a pin only has to match the period, on any of the clocks:
+
+| Pin of the channel | Rates of `sch_timer`, in Hz |
+| ------------------ | --------------------------- |
+| A pin              | 125, 250, 500, 1000, 2000, 4000, 8000, 16000 |
+| `pin_none`         | Each rate from 4 Hz that divides 16000000 without remainder, such as 4, 5, 50, 100, 400 or 1000. Not 1 to 3, 300 or 600 |
+
+```
+per tim_control pwm3_ch0 pin_none
+mod - sch_timer tim_control control 1000
+```
+
+Schedules with different rates need channels of different units.
+
 ## Schedule timing
 
 Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
@@ -402,6 +442,8 @@ A sample of n values takes 8 + 4 × n bytes of the buffer. The buffer holds the 
 A monitor that does not stream takes no execution time. A streaming one adds its sampling to each run of its schedule, and sends at a priority below every schedule.
 
 ## Recorders
+
+The nRF52840 has no disk that can be written, so it records nothing.
 
 A `recorder` line records samples of a schedule in files on a disk, without a host. The lines `rec_f`, `rec_b` and `rec_i` after it, in the same stage, add its channels: a `float`, a `bool` and an `int`, each a module output or a `var` parameter.
 
@@ -496,7 +538,7 @@ A FAT volume holds files of up to 4 GiB; a recording that reaches it ends with `
 
 ## Log over USB
 
-`usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4 and STM32F7. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments, and use the pins `pin_a11` and `pin_a12`. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
+`usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4, STM32F7 and nRF52840. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments. On the STM32 they use the pins `pin_a11` and `pin_a12`; the nRF52840 has dedicated USB pins. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
 
 The device numbers its interfaces in the order of registration, which is the order of the `per` lines (and `mod` lines of `usb_msc`) in `boot.nfnet`, whichever of `usb_vcp` and `usb_vcp2` a line names. Each port takes two interfaces, so on Linux the first port created is `/dev/serial/by-id/usb-NodeFlight_<target>_<id>-if00` and the second `-if02`; a `usb_msc` line after both has `-if04`. Swapping two lines swaps the suffixes, and the name of the interface (`NodeFlight port 1` or `2`) stays with the peripheral. The example keeps NFCP on `-if00` by creating it first:
 
@@ -509,7 +551,7 @@ mod - stdout usb_log
 
 A log alone on one port needs only the last two lines, with `usb_vcp`.
 
-Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each. The STM32F446 and STM32F7 have 5 of each beside EP0, which fits two ports and the disks. The STM32F405 and F411 have 3, so a second port is rejected there with `USB IN eps >3` ([Errors](#errors)): one port and the disks fit (3 IN endpoints), and two ports need 4.
+Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each. The STM32F446 and STM32F7 have 5 of each beside EP0, which fits two ports and the disks, as do the 7 of each of the nRF52840. The STM32F405 and F411 have 3, so a second port is rejected there with `USB IN eps >3` ([Errors](#errors)): one port and the disks fit (3 IN endpoints), and two ports need 4.
 
 `stdout` can be loaded several times, so a log over UART continues in parallel. Each log starts with the configuration line after its own `mod` line.
 
@@ -527,7 +569,7 @@ The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://p
 
 ## Disk over USB
 
-`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4 and STM32F7. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
+`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4, STM32F7 and nRF52840. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
 
 ```
 mod - usb_msc int
