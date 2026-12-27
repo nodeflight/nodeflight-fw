@@ -22,7 +22,7 @@ family.
 | `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.nfchip`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
 | `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.nfchip`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
 | `nrf52`     | `src/platform/nrf52/nrf52.nfchip`           | `nrf52840` |
-| `rp2350`    | `src/platform/rp2350/rp2350.nfchip`         | `rp2354b` |
+| `rp2350`    | `src/platform/rp2350/rp2350.nfchip`         | `rp2350a_4m`, `rp2354b` |
 | `native`    | `src/platform/native/native.nfchip`         | `native` (targets `native` and `test`) |
 
 The STM32F7 description covers the lines F72x (`stm32f722xe`), F74x
@@ -54,12 +54,15 @@ note "low frequency I/O" in the product specification, which limits a signal to
 is the system time. `/int` is the last 128K of the flash.
 
 The RP2350 description covers `rp2354b`, the RP2350 with 48 GPIO and 2 MB of
-flash in the package. The pins have no ports (`pin_00` .. `pin_47`). Each of
+flash in the package, and `rp2350a_4m`, the RP2350 with 30 GPIO and the 4 MB of
+external flash of the Raspberry Pi Pico 2. The pins have no ports (`pin_00` ..
+`pin_47`); `rp2350a_4m` has the first 30 (`with pin "" members=30`). Each of
 the 16 DMA channels (`dma_00` .. `dma_15`, `channels=64`) takes any transfer
 request, so the `channel` of a DMA option is the transfer request number. The
 flash has sectors of 4K, and `l1conf="128K"` sets the size of `/int`. A chip
 has `uart0`, `uart1`, `spi0`, `spi1`, the PWM channels `pwm0_a` ..
-`pwm11_b`, gpio on every pin, and `usb_vcp` and `usb_vcp2`.
+`pwm11_b`, of which `rp2350a_4m` has those up to `pwm7_b`, gpio on every pin,
+and `usb_vcp` and `usb_vcp2`.
 
 ## File layout
 

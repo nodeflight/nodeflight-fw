@@ -12,7 +12,7 @@ Following programs are required:
 Following programs are recommedned:
 - `arm-none-eabi-gdb` - debugger, not part of ATfE
 
-ATfE builds the firmware of the Arm targets: STM32, nRF52 and `rp2354b`. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
+ATfE builds the firmware of the Arm targets: STM32, nRF52 and RP2350. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
 
 For loading to a devboard, use an ARM programmer of choice. For ST-link, install:
 - `stlink` - programmer and debugger interface
@@ -129,7 +129,7 @@ PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
 
 The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
 
-`tools/deploy.sh` does not cover the RP2350.
+`tools/deploy.sh` does not cover the RP2350, which takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
 
 ### Board check
 

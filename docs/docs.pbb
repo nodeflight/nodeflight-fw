@@ -20,6 +20,7 @@
         "module_structure.md",
         "nfcp-specification.md",
         "peripheral_descriptions.md",
+        "pico2.md",
         "record_format.md",
         "simulation.md",
     ];

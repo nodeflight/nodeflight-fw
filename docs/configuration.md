@@ -121,11 +121,13 @@ The UARTs of the STM32F4 have no inverted levels: a module that asks for them, s
 
 The UARTs of the nRF52840 transmit only: `pin_rx` takes `pin_none`. They run at 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 or 1000000 baud. Another rate logs `[uart error]: Unknown baud rate <n>`, and the port transmits nothing.
 
+The RP2350A, target `rp2350a_4m`, has `gpio_00` to `gpio_29` and `pwm0_a` to `pwm7_b`.
+
 The UARTs of the RP2350 support inverted levels. They transfer by interrupt and take no DMA channel.
 
 The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share the clock rate and the period. The clock rate is 586 kHz to 150 MHz, the period at most 65536 ticks. `sch_timer` clocks its `pwm` peripheral at 1000 times its frequency, so the frequency is at least 586 Hz. The driver sends no bursts: `dshot` is rejected with `No bursts`.
 
-On RP2350 silicon revision A2, the internal pull-down does not pull a pin low (erratum RP2350-E9). Use an external pull-down of 8.2 kOhm or less.
+On RP2350 silicon revision A2, the internal pull-down does not pull a pin low (erratum RP2350-E9). Use an external pull-down of 8.2 kOhm or less. The log shows `[gpio warning]: No pull-down on A2, needs external 8.2 kOhm` when a module asks for the internal one.
 
 An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interrupt with `dma_none` in both. One stream alone is rejected: `Need both dma or none`. On the STM32F4 the DMA reaches SRAM only, so a module that sends from a constant in flash needs the interrupt.
 
