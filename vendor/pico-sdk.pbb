@@ -1,4 +1,4 @@
-|{ cwd, include, ... } { lib, ... }|
+|{ cwd, pb, ... } { lib, ... }|
 # The headers of the Pico SDK, for the RP2350: the register structs, the inline
 # functions on them, and the CMSIS device header RP2350.h. No source of the SDK
 # is compiled: src/platform/rp2350/sdk has the functions that TinyUSB calls,
@@ -27,12 +27,15 @@ let
         "rp2_common/pico_platform_sections/include",
     ];
 in
-lib.gate (|self| self.config.arch == "rp2350") (lib.lang.c.config {
-    # System headers: no warnings of -Wpedantic from them
-    cflags = [ |dir| "-isystem${cwd}/pico-sdk/src/${dir}" for dirs ];
-    defines = {
-        PICO_RP2350 = 1;
-        # Not the A package: the B package has 48 GPIO
-        PICO_RP2350A = 0;
-    };
-})
+lib.gate (|self| self.config.arch == "rp2350") (lib.merge [
+    (lib.lang.c.config {
+        # System headers: no warnings of -Wpedantic from them
+        cflags = [ |dir| "-isystem${cwd}/pico-sdk/src/${dir}" for dirs ];
+        defines = { PICO_RP2350 = 1; };
+    }),
+    # The package: A has 30 GPIO, B has 48
+    (lib.gate (|self| pb.matches "rp235?a*" self.config.variant)
+        (lib.lang.c.config { defines = { PICO_RP2350A = 1; }; })),
+    (lib.gate (|self| pb.matches "rp235?b*" self.config.variant)
+        (lib.lang.c.config { defines = { PICO_RP2350A = 0; }; })),
+])

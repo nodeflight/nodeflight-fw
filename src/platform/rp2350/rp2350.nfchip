@@ -334,3 +334,22 @@ chip rp2354b family=rp2350 {
     // SRAM0 to SRAM9, contiguous (2.2, page 28; 4.2, pages 311-312)
     ram ram origin=0x20000000 size="520K"
 }
+
+// The RP2350A of the QFN-60 package (page 13, table 1) with the external flash of the Raspberry Pi Pico 2. The flash is
+// that of the board: another board with an RP2350A needs a chip node of its own for another size
+chip rp2350a_4m family=rp2350 {
+    // GPIO 0 to 29, which are pins of the package
+    with pin "" members=30
+    with dma ""
+    with gpio ""
+    with uart uart0 uart1
+    with spi spi0 spi1
+    // Slices 8 to 11 exist, but have no pin on this package (12.5.2, page 974, table 1183)
+    with pwm pwm0_a pwm0_b pwm1_a pwm1_b pwm2_a pwm2_b pwm3_a pwm3_b
+    with pwm pwm4_a pwm4_b pwm5_a pwm5_b pwm6_a pwm6_b pwm7_a pwm7_b
+    with usb_vcp usb_vcp usb_vcp2
+
+    // W25Q32RV (Pico 2 datasheet, 2026-07-03, page 4), erased in sectors of 4 kB as that of the RP2354B
+    flash origin=0x10000000 size="4M" sectors="4K*1024" l1conf="128K"
+    ram ram origin=0x20000000 size="520K"
+}

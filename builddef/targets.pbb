@@ -67,6 +67,15 @@ let
     # A target of an STM32 chip
     stm32_target = |chip core| arm_target "stm32" chip core;
 
+    # A target of an RP2350, whose bootrom takes UF2 files over USB. The family ID
+    # is rp2350_arm_s, an image for the Arm cores in the Secure state (RP2350
+    # datasheet, 5.5.3, table 469)
+    rp2350_target = |chip self|
+    let
+        base = arm_target "rp2350" chip cortex_m33 self;
+    in
+    base // { outfmt = base.outfmt // { uf2_family = "0xe48bff59"; }; };
+
     # A target of the build machine, x86_64 Linux: nodeflight as a process on
     # the POSIX port of FreeRTOS, built by the host's gcc from PATH. The same
     # warnings as the Arm chips; its C library is the host's, so no
@@ -125,5 +134,8 @@ in
     stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
     nrf52840 = arm_target "nrf52" "nrf52840" cortex_m4;
     # The RP2354B: the RP2350 in the package with 48 GPIO, with 2 MB of flash
-    rp2354b = arm_target "rp2350" "rp2354b" cortex_m33;
+    rp2354b = rp2350_target "rp2354b";
+    # The RP2350A: the package with 30 GPIO and external flash, here the 4 MB of
+    # the Raspberry Pi Pico 2
+    rp2350a_4m = rp2350_target "rp2350a_4m";
 }
