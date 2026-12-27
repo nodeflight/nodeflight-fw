@@ -23,10 +23,11 @@
 
 #include "platform/platform.h"
 
+#include <stdbool.h>
+
 /*
- * The clocks, the same on the F722, F745, F746 and F765: SYSCLK 216 MHz from the main PLL on the HSE, which the
- * ST-LINK of the NUCLEO boards feeds with its 8 MHz MCO (HSE_VALUE of stm32.pbb) as an external clock, hence the
- * bypass. VCO input 1 MHz (PLLM 8), VCO 432 MHz (PLLN 432), PLLP 2, PLLQ 9 for 48 MHz. AHB 216 MHz, APB1 54 MHz,
+ * The clocks, the same on the F722, F745, F746 and F765: SYSCLK 216 MHz from the main PLL on the HSE of 8 MHz
+ * (HSE_VALUE of stm32.pbb): the MCO of the ST-LINK on the NUCLEO boards, a crystal on flight controllers. VCO input 1 MHz (PLLM 8), VCO 432 MHz (PLLN 432), PLLP 2, PLLQ 9 for 48 MHz. AHB 216 MHz, APB1 54 MHz,
  * APB2 108 MHz, the maximum (RM0431 rev 5, 5.3.3, page 148; RM0385 rev 9, 5.3.3, page 151). These need the
  * over-drive mode: without it 45 and 90 MHz (DS11532 rev 9, 6.3.1, table 17, page 109, also the PPRE cautions of
  * RM0410 rev 5, 5.3.3, page 170). Above 180 MHz the over-drive mode is required, and 210 to 216 MHz at 2.7 to 3.6 V
@@ -41,6 +42,12 @@
  * tables 44 and 23, pages 136 and 111).
  */
 #define PLATFORM_CLOCK_POLLS (UINT32_C(1) << 20)
+
+/*
+ * Polls for an external clock on OSC_IN before a crystal is tried, at least 16 ms: the ST-LINK may start its MCO after
+ * the chip at power-on. A board with a crystal starts later by this wait.
+ */
+#define PLATFORM_CLOCK_POLLS_BYPASS (UINT32_C(1) << 18)
 
 static void platform_clock_config(void);
 static void platform_cache_config(void);
@@ -98,22 +105,58 @@ static void platform_cache_config(
 }
 
 /*
- * Waits for (*reg & mask) == value, and stops at a breakpoint after PLATFORM_CLOCK_POLLS polls: a missing HSE (no
- * MCO from the ST-LINK) or a failed PLL or regulator stops here instead of hanging silently. Without a debugger the
- * breakpoint escalates to a HardFault. A debugger that resumes continues the wait. Not inlined: at -O3 the six inlined
- * waits take about 100 bytes more.
+ * Waits for (*reg & mask) == value, at most the number of polls. Not inlined: at -O3 the inlined waits take more code.
+ *
+ * @return true when the value is there
+ */
+static __attribute__((noinline)) bool platform_clock_poll(
+    const volatile uint32_t *reg,
+    uint32_t mask,
+    uint32_t value,
+    uint32_t polls)
+{
+    while ((*reg & mask) != value) {
+        if (--polls == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * Waits for (*reg & mask) == value, and stops at a breakpoint after PLATFORM_CLOCK_POLLS polls: a missing HSE or a
+ * failed PLL or regulator stops here instead of hanging silently. Without a debugger the breakpoint escalates to a
+ * HardFault. A debugger that resumes continues the wait.
  */
 static __attribute__((noinline)) void platform_clock_wait(
     const volatile uint32_t *reg,
     uint32_t mask,
     uint32_t value)
 {
-    uint32_t polls = PLATFORM_CLOCK_POLLS;
-    while ((*reg & mask) != value) {
-        if (--polls == 0) {
-            asm("bkpt 255");
-        }
+    while (!platform_clock_poll(reg, mask, value, PLATFORM_CLOCK_POLLS)) {
+        asm("bkpt 255");
     }
+}
+
+/*
+ * Starts the HSE, an external clock or a crystal: one firmware serves both kinds of boards. The external clock comes
+ * first. A crystal does not oscillate in bypass mode, so HSERDY stays clear, while the oscillator can take an external
+ * clock for a crystal. HSEBYP is written only while the HSE is off (RM0385 rev 9, 5.3.1, page 146).
+ */
+static void platform_hse_start(
+    void)
+{
+    LL_RCC_HSE_EnableBypass();
+    LL_RCC_HSE_Enable();
+    if (platform_clock_poll(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY, PLATFORM_CLOCK_POLLS_BYPASS)) {
+        return;
+    }
+
+    LL_RCC_HSE_Disable();
+    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, 0);
+    LL_RCC_HSE_DisableBypass();
+    LL_RCC_HSE_Enable();
+    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY);
 }
 
 /*
@@ -132,10 +175,7 @@ static void platform_clock_config(
 
     LL_PWR_SetRegulVoltageScaling(LL_PWR_REGU_VOLTAGE_SCALE1);
 
-    /* HSEBYP is written only while the HSE is off */
-    LL_RCC_HSE_EnableBypass();
-    LL_RCC_HSE_Enable();
-    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY);
+    platform_hse_start();
 
     LL_RCC_PLL_ConfigDomain_48M(LL_RCC_PLLSOURCE_HSE, LL_RCC_PLLM_DIV_8, 432, LL_RCC_PLLQ_DIV_9);
     MODIFY_REG(RCC->PLLCFGR, RCC_PLLCFGR_PLLP, LL_RCC_PLLP_DIV_2);
