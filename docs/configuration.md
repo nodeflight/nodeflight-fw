@@ -107,11 +107,25 @@ The nRF52840 has these peripherals. It has no `spi` and no `dma` resources, so i
 
 The pins are `pin_0_00` to `pin_0_31` and `pin_1_00` to `pin_1_15`, for P0.00 to P1.15. `gpio` offers all of them. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins that the product specification does not limit to signals of 10 kHz.
 
+| Peripheral type | Peripherals (RP2350)                  | Slots                                     |
+| --------------- | ------------------------------------- | ----------------------------------------- |
+| `uart`          | `uart0`, `uart1`                      | `tx`, `rx`                                |
+| `spi`           | `spi0`, `spi1`                        | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
+| `gpio`          | `gpio_00` to `gpio_47`                | `pin`                                     |
+| `pwm`           | `pwm0_a`, `pwm0_b` to `pwm11_b`       | `pin`                                     |
+| `usb_vcp`       | `usb_vcp`, `usb_vcp2`                 | none                                      |
+
 The resources each slot accepts are listed per peripheral in the hardware description of the family of the chip (`src/platform/*/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
 
 The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line. The nRF52840 has no inverted levels either, and logs `[uart warning]: No inversion on nRF52, needs external inverter`.
 
 The UARTs of the nRF52840 transmit only: `pin_rx` takes `pin_none`. They run at 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 or 1000000 baud. Another rate logs `[uart error]: Unknown baud rate <n>`, and the port transmits nothing.
+
+The UARTs of the RP2350 support inverted levels. They transfer by interrupt and take no DMA channel.
+
+The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share the clock rate and the period. The clock rate is 586 kHz to 150 MHz, the period at most 65536 ticks. `sch_timer` clocks its `pwm` peripheral at 1000 times its frequency, so the frequency is at least 586 Hz. The driver sends no bursts: `dshot` is rejected with `No bursts`.
+
+On RP2350 silicon revision A2, the internal pull-down does not pull a pin low (erratum RP2350-E9). Use an external pull-down of 8.2 kOhm or less.
 
 An `spi` transfers over DMA with both `dma_tx` and `dma_rx` given, and by interrupt with `dma_none` in both. One stream alone is rejected: `Need both dma or none`. On the STM32F4 the DMA reaches SRAM only, so a module that sends from a constant in flash needs the interrupt.
 
@@ -548,7 +562,7 @@ A FAT volume holds files of up to 4 GiB; a recording that reaches it ends with `
 
 ## Log over USB
 
-`usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4, STM32F7 and nRF52840. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments. On the STM32 they use the pins `pin_a11` and `pin_a12`; the nRF52840 has dedicated USB pins. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
+`usb_vcp` and `usb_vcp2` are two serial ports on the USB connector of the chip (CDC ACM), available on STM32F4, STM32F7, nRF52840 and RP2350. On the host each appears as a serial device, such as `/dev/ttyACM0` on Linux, with the interface name `NodeFlight port 1` (`usb_vcp`) and `NodeFlight port 2` (`usb_vcp2`). They take no arguments. On the STM32 they use the pins `pin_a11` and `pin_a12`; the nRF52840 and the RP2350 have dedicated USB pins, and the ports claim no pin resource. Each can be created once. The ports are independent: each has its own buffers and its own terminal state.
 
 The device numbers its interfaces in the order of registration, which is the order of the `per` lines (and `mod` lines of `usb_msc`) in `boot.nfnet`, whichever of `usb_vcp` and `usb_vcp2` a line names. Each port takes two interfaces, so on Linux the first port created is `/dev/serial/by-id/usb-NodeFlight_<target>_<id>-if00` and the second `-if02`; a `usb_msc` line after both has `-if04`. Swapping two lines swaps the suffixes, and the name of the interface (`NodeFlight port 1` or `2`) stays with the peripheral. The example keeps NFCP on `-if00` by creating it first:
 
@@ -561,7 +575,7 @@ mod - stdout usb_log
 
 A log alone on one port needs only the last two lines, with `usb_vcp`.
 
-Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each. The STM32F446 and STM32F7 have 5 of each beside EP0, which fits two ports and the disks, as do the 7 of each of the nRF52840. The STM32F405 and F411 have 3, so a second port is rejected there with `USB IN eps >3` ([Errors](#errors)): one port and the disks fit (3 IN endpoints), and two ports need 4.
+Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each. The STM32F446 and STM32F7 have 5 of each beside EP0, which fits two ports and the disks, as do the 7 of each of the nRF52840. The STM32F405 and F411 have 3, so a second port is rejected there with `USB IN eps >3` ([Errors](#errors)): one port and the disks fit (3 IN endpoints), and two ports need 4. The RP2350 has 15 of each, which fits two ports and the disks.
 
 `stdout` can be loaded several times, so a log over UART continues in parallel. Each log starts with the configuration line after its own `mod` line.
 
@@ -579,7 +593,7 @@ The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://p
 
 ## Disk over USB
 
-`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4, STM32F7 and nRF52840. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
+`usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4, STM32F7, nRF52840 and RP2350. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
 
 ```
 mod - usb_msc int

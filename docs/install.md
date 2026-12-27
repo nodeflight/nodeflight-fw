@@ -12,7 +12,7 @@ Following programs are required:
 Following programs are recommedned:
 - `arm-none-eabi-gdb` - debugger, not part of ATfE
 
-ATfE builds the firmware of the STM32 and nRF52 targets. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
+ATfE builds the firmware of the Arm targets: STM32, nRF52 and `rp2354b`. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
 
 For loading to a devboard, use an ARM programmer of choice. For ST-link, install:
 - `stlink` - programmer and debugger interface
@@ -26,6 +26,8 @@ The build uses lead-lib as a git submodule. Check out the submodules first:
 ```
 git submodule update --init
 ```
+
+The command is not recursive. `vendor/pico-sdk` supplies only headers to the RP2350 build, so its own submodules are not needed.
 
 To configure and compile all targets (generates `build.ninja` and `compile_commands.json`, then runs ninja):
 ```
@@ -88,7 +90,7 @@ python3 builddef/lib/moddesc/moddoc_tests.py
 
 ### Hardware descriptions
 
-Each family of chips has a hardware description `<family>.nfchip` in its platform directory, registered in the `.pbb` of the family with `lib.lang.hwdesc.mod` (`builddef/lib/hwdesc/`). The build generates the tables of the peripheral instances and resources of the target's chip from it: `hwdesc/peripheral_index.c` and `hwdesc/resource_index.c` in the build directory of the target; for an STM32 or nRF52 chip also `hwdesc/memory.ld`, the memory regions of the link, from the `flash` and `ram` nodes of the chip. The format and the checks are in [Hardware descriptions](hardware_descriptions.md). To run the tests of the generator:
+Each family of chips has a hardware description `<family>.nfchip` in its platform directory, registered in the `.pbb` of the family with `lib.lang.hwdesc.mod` (`builddef/lib/hwdesc/`). The build generates the tables of the peripheral instances and resources of the target's chip from it: `hwdesc/peripheral_index.c` and `hwdesc/resource_index.c` in the build directory of the target; for an Arm chip also `hwdesc/memory.ld`, the memory regions of the link, from the `flash` and `ram` nodes of the chip. The format and the checks are in [Hardware descriptions](hardware_descriptions.md). To run the tests of the generator:
 ```
 python3 builddef/lib/hwdesc/hwdesc_tests.py
 ```
@@ -126,6 +128,8 @@ PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
 ```
 
 The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
+
+`tools/deploy.sh` does not cover the RP2350.
 
 ### Board check
 

@@ -27,6 +27,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | STM32F411xE | builds, not run on hardware              |
 | STM32F446xE | builds, not run on hardware              |
 | nRF52840    | partial support                          |
+| RP2354B     | builds, not run on hardware              |
 
 # Documentation
 

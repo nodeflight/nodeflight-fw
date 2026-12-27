@@ -1,11 +1,11 @@
 # NodeFlight hardware descriptions
 
 Each family of chips has one hardware description: `stm32f7xx.nfchip` describes
-the STM32F7 chips, `native.nfchip` the host of the native target. A description
-gives the resources of the family (pins, DMA streams), every peripheral
-instance of every chip of the family with the resources each of its
-arguments accepts, and one node per chip that lists what the chip has and,
-in a family that runs from flash, its flash and RAM.
+the STM32F7 chips, `rp2350.nfchip` the RP2350 chips, `native.nfchip` the host
+of the native target. A description gives the resources of the family (pins,
+DMA streams), every peripheral instance of every chip of the family with the
+resources each of its arguments accepts, and one node per chip that lists what
+the chip has and, in a family that runs from flash, its flash and RAM.
 
 The descriptions are the source of the peripheral instances, the resources
 and the memory map of the firmware: the build generates the tables and the
@@ -22,6 +22,7 @@ family.
 | `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.nfchip`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
 | `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.nfchip`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
 | `nrf52`     | `src/platform/nrf52/nrf52.nfchip`           | `nrf52840` |
+| `rp2350`    | `src/platform/rp2350/rp2350.nfchip`         | `rp2354b` |
 | `native`    | `src/platform/native/native.nfchip`         | `native` (targets `native` and `test`) |
 
 The STM32F7 description covers the lines F72x (`stm32f722xe`), F74x
@@ -51,6 +52,14 @@ pin, `uart0`, `uart1`, the 16 channels `pwm0_ch0` to `pwm3_ch3`, `usb_vcp` and
 note "low frequency I/O" in the product specification, which limits a signal to
 10 kHz. `pin_rx` offers `pin_none` only. The timers have no instances; TIMER4
 is the system time. `/int` is the last 128K of the flash.
+
+The RP2350 description covers `rp2354b`, the RP2350 with 48 GPIO and 2 MB of
+flash in the package. The pins have no ports (`pin_00` .. `pin_47`). Each of
+the 16 DMA channels (`dma_00` .. `dma_15`, `channels=64`) takes any transfer
+request, so the `channel` of a DMA option is the transfer request number. The
+flash has sectors of 4K, and `l1conf="128K"` sets the size of `/int`. A chip
+has `uart0`, `uart1`, `spi0`, `spi1`, the PWM channels `pwm0_a` ..
+`pwm11_b`, gpio on every pin, and `usb_vcp` and `usb_vcp2`.
 
 ## File layout
 
@@ -374,8 +383,8 @@ chip stm32f746xg family=stm32f7xx {
 - The flash makes two regions: `FLASH_APP` holds the program;
   `FLASH_L1CONF`, the sectors at the end of the flash, holds the internal
   disk `/int` (the symbols `__l1conf_start` and `__l1conf_end` of
-  `cortex_m.ld`). The region of `/int` belongs to the chip, not to the
-  deployment, so the build links without one.
+  `cortex_m.ld` and `RP2350.ld`). The region of `/int` belongs to the chip, not
+  to the deployment, so the build links without one.
 - `l1conf`, optional, is the size of `/int`, for a flash whose last sector
   is too small for the disk: `l1conf="128K"` takes the last 32 sectors of
   `sectors="4K*512"`. The size is the total of whole sectors at the end of
@@ -383,9 +392,9 @@ chip stm32f746xg family=stm32f7xx {
   `l1conf`, `/int` is the last sector.
 - A `ram` node makes the region of its name in capitals: `ram` is `RAM`,
   `ram_tcm` is `RAM_TCM`, `ram2` is `RAM2`. The names are lowercase C
-  identifiers. `ram` is required: `cortex_m.ld` places data, bss, heap and the
-  stack in `RAM`. The other regions are declared for code that places
-  sections there; today none does.
+  identifiers. `ram` is required: `cortex_m.ld` and `RP2350.ld` place data, bss,
+  heap and the stack in `RAM`. The other regions are declared for code that
+  places sections there; today none does.
 
 | Node             | Region          | Attributes | Origin                 | Length                 |
 | ---------------- | --------------- | ---------- | ---------------------- | ---------------------- |
@@ -567,6 +576,7 @@ FLASH_L1CONF (rx) : ORIGIN = 0x08060000, LENGTH = 128K
 The link reads `memory.ld` and then the linker script of the architecture,
 `src/platform/cortex_m/linker/cortex_m.ld`, which places the sections into the
 regions: `-Wl,-T,<objdir>/hwdesc/memory.ld -Wl,-T,src/platform/cortex_m/linker/cortex_m.ld`.
+The RP2350 targets use `src/platform/rp2350/linker/RP2350.ld`.
 
 ## Build
 
@@ -606,7 +616,7 @@ the chip lacks, fails the compile of `peripheral_index.c`.
 
 The generated files are written only when their content changes, and the
 rule has `restat`: a comment in the description recompiles and relinks
-nothing. The STM32 and nRF52 targets link with `link_depfile` (`builddef/targets.pbb`):
+nothing. The Arm targets link with `link_depfile` (`builddef/targets.pbb`):
 the linker lists the scripts it read, and ninja links again when `memory.ld`
 changes. The link of lead-lib takes no other dependencies;
 `peripheral_index.o`, one of the objects of the link, comes from the same
@@ -635,7 +645,7 @@ in `peripherals` of `lib.lang.moddesc.mod`.
 
 The `.pbb` of the architecture links with the memory map through
 `lib.lang.hwdesc.link`, which names its linker script; `cortex_m.pbb`, for the
-architectures `stm32` and `nrf52`:
+architectures `stm32` and `nrf52` (`rp2350.pbb` names `linker/RP2350.ld`):
 
 ```
 (lib.gate (|self| self.config.arch == "stm32" || self.config.arch == "nrf52")

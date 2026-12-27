@@ -85,7 +85,8 @@ From the same description the build writes `memory.ld` for an STM32 or nRF52 tar
 the `MEMORY` block of the chip, from the `flash` and `ram` nodes of its chip
 node, read by the link before `src/platform/cortex_m/linker/cortex_m.ld`. The
 region `FLASH_L1CONF` of the internal disk `/int` is the last flash sector, or
-the sectors of the size `l1conf` of the `flash` node.
+the sectors of the size `l1conf` of the `flash` node. An RP2350 target gets
+`memory.ld` as well, read before `src/platform/rp2350/linker/RP2350.ld`.
 
 ### Table of module types
 
@@ -230,6 +231,8 @@ after the tag (`UART_DEF(UART4, 3)`); the type's init reads it through
 attribute. The STM32 code uses the attribute of a pin as the alternate
 function number (`rs->opt->attr & 0x0f` in
 `src/platform/stm32/resource/gpio.c`), and of a DMA stream as the channel.
+The RP2350 code uses the attribute of a pin as the function select, and of a
+DMA channel as the transfer request.
 
 ```kdl
 // src/platform/stm32f7xx/stm32f7xx.nfchip, trimmed
