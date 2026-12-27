@@ -77,4 +77,12 @@ per led4 gpio_0_16 pin_0_16
 mod button gpio_in button4 slow up true
 mod - gpio_out led4 slow button.out true
 
+# Two servo outputs on one PWM unit, on the pins P0.26 and P0.27: position and
+# its setpoint
+
+per servo_position pwm0_ch0 pin_0_26
+mod - servo servo_position slow position.out
+per servo_setpoint pwm0_ch1 pin_0_27
+mod - servo servo_setpoint slow @setpoint
+
 end control
