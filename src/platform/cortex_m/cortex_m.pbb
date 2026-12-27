@@ -8,6 +8,6 @@ lib.merge [
     })),
     # The architectures that place their image with this script. A chip with a
     # boot block has a linker script of its own.
-    (lib.gate (|self| self.config.arch == "stm32")
+    (lib.gate (|self| self.config.arch == "stm32" || self.config.arch == "nrf52")
         (lib.lang.hwdesc.link { script = "${cwd}/linker/cortex_m.ld"; })),
 ]

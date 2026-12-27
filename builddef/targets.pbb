@@ -122,4 +122,5 @@ in
     stm32f745xg = stm32_target "stm32f745xg" cortex_m7;
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;
     stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
+    nrf52840 = arm_target "nrf52" "nrf52840" cortex_m4;
 }

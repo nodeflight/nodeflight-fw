@@ -1,0 +1,30 @@
+// Hardware description of the nRF52 family, see docs/hardware_descriptions.md
+nodeflight-hardware version=1
+
+// Source: nRF52840 Product Specification v1.7 ("PS"). Pages are the printed page numbers.
+//
+// The family has no dma kind: each peripheral has an EasyDMA of its own, so there is no stream to claim.
+//
+// memory=flash: each chip has a flash node and ram nodes, from which the build
+// generates memory.ld, the MEMORY block of the link
+family nrf52 memory=flash {
+    // Resources pin_0_00 .. pin_0_31 and pin_1_00 .. pin_1_15 (P0.00 to P0.31, P1.00 to P1.15), and pin_none
+    pin name="pin_{unit}_{member:02}" {
+        units "0" members=32
+        units "1" members=16
+    }
+
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h
+    usb_vcp usb_vcp 0
+    usb_vcp usb_vcp2 1
+}
+
+chip nrf52840 family=nrf52 {
+    with pin 0 1
+    with usb_vcp usb_vcp usb_vcp2
+
+    // PS, 4.2.2, page 21: 256 pages of 4K. /int takes the last 32: one page is too small for the disk
+    flash origin=0x00000000 size="1M" sectors="4K*256" l1conf="128K"
+    // RAM0 to RAM8 are contiguous (PS, 4.2.1, page 21)
+    ram ram origin=0x20000000 size="256K"
+}
