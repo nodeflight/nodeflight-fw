@@ -55,8 +55,12 @@
 /* Least samples of the ring, as for the module `monitor` */
 #define RECORDER_SAMPLES_MIN 32
 
-/* Bytes of a write, at a multiple of its size in the file: whole sectors, which FatFs passes on as one transfer */
-#define RECORDER_CHUNK (4 * FF_MAX_SS)
+/*
+ * Bytes of a write, at a multiple of its size in the file: whole sectors, which FatFs passes on as one transfer per
+ * cluster. A card can block for longer than the ring lasts, and does so more often with small writes: one that lost
+ * a third of the samples at 192 kB/s with 2 KiB lost about 5 % with 16 KiB, and as many with 32 KiB
+ */
+#define RECORDER_CHUNK (32 * FF_MAX_SS)
 
 /* Longest time that a loss of power takes from the file, beside the time of a write */
 #define RECORDER_SYNC_MS 1000

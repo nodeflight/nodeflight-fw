@@ -379,9 +379,9 @@ Each line takes its memory from the heap at load, for good:
 | --------------------------------------------------- | -------------------------------------------- |
 | Ring                                                | `<buffer>`                                   |
 | `channels`                                          | 12 per channel, and twice the name of each used one |
-| Task with its stack, block for writes, bookkeeping   | About 5500, and 4 per channel above 14       |
+| Task with its stack, block for writes, bookkeeping   | About 19800, and 4 per channel above 14      |
 
-The ring holds the samples while the disk is busy: also at the start, while the task searches the directory and creates the file. An SD card can block a write for 250 ms, and an SDXC card for 500 ms. A sample of n channels takes 8 + 4 × n bytes, so the ring needs
+The ring holds the samples while the disk is busy: also at the start, while the task searches the directory and creates the file. The specification lets an SD card block a write for 250 ms, and an SDXC card for 500 ms; an SDHC card of 2015 blocked for up to 1.4 s, about every 20 s at 192 kB/s. A sample of n channels takes 8 + 4 × n bytes, so the ring needs
 
     buffer = (8 + 4 × n) × rate / decimation × delay
 
@@ -389,11 +389,11 @@ The ring holds the samples while the disk is busy: also at the start, while the 
 
 Give the `spi` of the card both DMA streams. With `dma_none`, an interrupt per byte of the card delays every schedule: on the NUCLEO-F722ZE, a schedule at 8 kHz lost 7 % of its runs during a recording, and none with DMA. The lost runs are no gap in the file, as the sample numbers count the runs that took place; the times of the samples show them.
 
-A recorder adds its sampling to each run of its schedule while it records. Its task writes blocks of 2 KiB at a priority below every schedule and above `nfcp`.
+A recorder adds its sampling to each run of its schedule while it records. Its task writes blocks of 16 KiB at a priority below every schedule and above `nfcp`.
 
 ### Loss of power and restart
 
-The task completes the file on the disk every 1 s. After a loss of power, an NFCP `MGMT RESET` or any other restart during a recording, the file holds the samples up to the last completion: it misses about the last 1 s, more by the time that the disk was busy. The restart does not close the file. The disk can keep a few blocks that no file uses.
+The task completes the file on the disk every 1 s. After a loss of power, an NFCP `MGMT RESET` or any other restart during a recording, the file holds the samples up to the last completion: it misses about the last 1 s, more by the time that the disk was busy. The size of the blocks for writes adds nothing to this: the completion also writes a block that is not full. The restart does not close the file. The disk can keep a few blocks that no file uses.
 
 ### USB export and other access
 

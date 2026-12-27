@@ -336,12 +336,12 @@ TEST recorder_test_file(
     *recorder_test_x = (float) first / 4;
     param_get_digest(digest);
     *recorder_test_n -= 1;
-    recorder_test_trigger(1000);
+    recorder_test_trigger(3000);
     *recorder_test_run = false;
     recorder_test_trigger(5);
-    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 1000 samples, 0 dropped\n", 1));
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 3000 samples, 0 dropped\n", 1));
 
-    CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 1000, first));
+    CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 3000, first));
     ASSERT_EQ(identity_get_build_id(&build_id), head->build_id_len);
     ASSERT_MEM_EQ(build_id, head->build_id, head->build_id_len);
     ASSERT_MEM_EQ(identity_get_config_digest(), head->config_digest, SHA256_SIZE);
@@ -532,11 +532,12 @@ TEST recorder_test_sync(
     ASSERT_GT(recorder_test_syncs, syncs);
     /* As after a reset now */
     CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 7, first));
-    recorder_test_trigger(300);
+    /* The rest of the chunk that the sync wrote a part of, and more */
+    recorder_test_trigger(2000);
     *recorder_test_run = false;
     recorder_test_trigger(1);
-    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 307 samples, 0 dropped\n", 1));
-    CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 307, first));
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 2007 samples, 0 dropped\n", 1));
+    CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 2007, first));
     PASS();
 }
 
@@ -560,7 +561,8 @@ TEST recorder_test_write_error(
     *recorder_test_run = true;
     recorder_test_trigger(10);
     recorder_test_write_mode = RECORDER_TEST_WRITE_FAIL;
-    recorder_test_trigger(500);
+    /* More than a chunk */
+    recorder_test_trigger(1000);
     CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, FR 1\n", 1));
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
     recorder_test_trigger(500);
