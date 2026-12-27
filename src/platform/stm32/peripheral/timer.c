@@ -34,16 +34,44 @@
 #include <stddef.h>
 
 #define TIMER_DMA_IRQ_PRIORITY 9
+#define TIMER_CHANNELS         4
+
+/* Pulses of width 0 at the end of a burst. The first is written while the last pulse of the burst runs. With a second
+ * one, the transfer is complete when the last pulse is over. */
+#define TIMER_BURST_END         1
+#define TIMER_BURST_CAPTURE_END 2
+
+/* Pulses that the counter counts while it captures: the longest time between two edges that is not ambiguous */
+#define TIMER_CAPTURE_PULSES 4
 
 typedef struct timer_s timer_t;
 
+typedef enum timer_use_e {
+    /* The counter keeps its period: PWM_MODE_CYCLIC and PWM_MODE_BURST */
+    TIMER_USE_OUTPUT = 0,
+    /* The counter has two periods in turn: PWM_MODE_BURST_CAPTURE */
+    TIMER_USE_CAPTURE
+} timer_use_t;
+
 /* Configuration of the timer main block. Multiple channels must use the same main block config */
 struct timer_s {
+    /* NULL until configured */
     TIM_TypeDef *reg;
     uint32_t clock_hz;
+    /* Of a pulse. While it captures, the counter runs for TIMER_CAPTURE_PULSES of them */
     uint32_t period_ticks;
 
-    timer_if_t *no_dma_channel[4];
+    timer_use_t use;
+    union {
+        struct {
+            timer_if_t *no_dma_channel[TIMER_CHANNELS];
+        } output;
+        struct {
+            timer_if_t *channels[TIMER_CHANNELS];
+            /* Channels in TIMER_LINE_SENDING */
+            uint8_t sending;
+        } capture;
+    } u;
 };
 
 static timer_t timers[PERIPHERAL_INDEX_TIMER_UNITS] = {0};
@@ -58,7 +86,15 @@ static int timer_send(
     if_pwm_t *iface,
     const uint32_t *widths);
 
+static int timer_receive(
+    if_pwm_t *iface,
+    uint32_t *widths);
+
 static void timer_update_values_cb(
+    const dma_stream_def_t *def,
+    void *storage);
+
+static void timer_burst_end_cb(
     const dma_stream_def_t *def,
     void *storage);
 
@@ -70,6 +106,7 @@ int timer_init(
     if_pwm->header.configure = timer_configure;
     if_pwm->header.get_period_ticks = timer_get_period_ticks;
     if_pwm->header.send = timer_send;
+    if_pwm->header.receive = timer_receive;
 
     if_pwm->def = *((const timer_def_t *) if_pwm->header.header.peripheral->storage);
     if_pwm->timer = &timers[if_pwm->def.timer_id];
@@ -80,7 +117,7 @@ int timer_init(
 
 /**
  * Sets up the counter, which the channels of a timer share: the first configure sets it, a later channel needs the same
- * clock and period
+ * use, clock and period
  *
  * The clock is the closest one that the prescaler has. The log shows the rate that results.
  *
@@ -88,6 +125,7 @@ int timer_init(
  */
 static int timer_configure_main_block(
     timer_if_t *if_pwm,
+    timer_use_t use,
     uint32_t clock_hz,
     uint32_t period_ticks,
     uint32_t wanted_hz)
@@ -98,6 +136,10 @@ static int timer_configure_main_block(
     uint64_t rate_centihz;
 
     if (timer->reg != NULL) {
+        if (timer->use != use) {
+            cf_error("Other mode on tim%d", if_pwm->def.timer_id + 1);
+            return -1;
+        }
         if (timer->clock_hz != clock_hz || timer->period_ticks != period_ticks) {
             cf_error("Other rate on tim%d", if_pwm->def.timer_id + 1);
             return -1;
@@ -112,6 +154,7 @@ static int timer_configure_main_block(
     timer->reg = if_pwm->def.reg;
     timer->clock_hz = clock_hz;
     timer->period_ticks = period_ticks;
+    timer->use = use;
 
     LL_TIM_Init(
         timer->reg,
@@ -138,26 +181,42 @@ static int timer_configure_main_block(
 /**
  * Allocates the buffer at the first configure. The heap has no free, so a later configure reuses the buffer and cannot
  * change its size or the mode
+ *
+ * @param buffer_count words of the buffer, pulses_count or more
  */
 static int timer_configure_buffer(
     timer_if_t *if_pwm,
     if_pwm_mode_t mode,
-    uint16_t pulses_count)
+    uint16_t pulses_count,
+    uint16_t buffer_count)
 {
     if (if_pwm->pulses != NULL) {
         return (if_pwm->mode == mode && if_pwm->pulses_count == pulses_count) ? 0 : -1;
     }
-    if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * pulses_count);
+    if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * buffer_count);
     if_pwm->pulses_count = pulses_count;
     if_pwm->mode = mode;
     return 0;
 }
 
+/* The pin is the complementary output CHxN of the channel */
+static bool timer_is_complementary(
+    const timer_if_t *if_pwm)
+{
+    return (if_pwm->header.header.rscs[TIMER_ARG_PIN].opt->attr & 0x0100) != 0;
+}
+
+/**
+ * @param polarity LL_TIM_OCPOLARITY_HIGH for a line that is low between the pulses, or LL_TIM_OCPOLARITY_LOW
+ * @param pull pull resistor of the pin, which the line has while it is released
+ */
 static void timer_configure_output(
-    timer_if_t *if_pwm)
+    timer_if_t *if_pwm,
+    uint32_t polarity,
+    uint32_t pull)
 {
     if_rs_t *pin = &if_pwm->header.header.rscs[TIMER_ARG_PIN];
-    bool chxn = (pin->opt->attr & 0x0100) != 0;
+    bool chxn = timer_is_complementary(if_pwm);
 
     LL_TIM_OC_Init(
         if_pwm->def.reg,
@@ -166,7 +225,7 @@ static void timer_configure_output(
             .OCMode = LL_TIM_OCMODE_PWM1,
             .CompareValue = 0,
             .OCState = chxn ? LL_TIM_OCSTATE_DISABLE : LL_TIM_OCSTATE_ENABLE,
-            .OCPolarity = LL_TIM_OCPOLARITY_HIGH,
+            .OCPolarity = polarity,
             .OCIdleState = LL_TIM_OCIDLESTATE_LOW,
             .OCNState = chxn ? LL_TIM_OCSTATE_ENABLE : LL_TIM_OCSTATE_DISABLE,
             .OCNPolarity = LL_TIM_OCPOLARITY_HIGH,
@@ -178,7 +237,7 @@ static void timer_configure_output(
         LL_TIM_EnableAllOutputs(if_pwm->def.reg);
     }
 
-    gpio_configure_alternative(pin, LL_GPIO_PULL_NO);
+    gpio_configure_alternative(pin, pull);
 }
 
 static void timer_configure_dma(
@@ -222,10 +281,12 @@ static int timer_configure_cyclic(
 
     if (timer_configure_main_block(
             if_pwm,
+            TIMER_USE_OUTPUT,
             config->u.cyclic.clock_hz,
             config->u.cyclic.period_ticks,
             config->u.cyclic.clock_hz / config->u.cyclic.period_ticks) < 0 ||
-        timer_configure_buffer(if_pwm, PWM_MODE_CYCLIC, config->u.cyclic.pulses_count) < 0) {
+        timer_configure_buffer(if_pwm, PWM_MODE_CYCLIC, config->u.cyclic.pulses_count, config->u.cyclic.pulses_count) <
+            0) {
         return -1;
     }
 
@@ -238,7 +299,7 @@ static int timer_configure_cyclic(
     }
 
     if (has_pin) {
-        timer_configure_output(if_pwm);
+        timer_configure_output(if_pwm, LL_TIM_OCPOLARITY_HIGH, LL_GPIO_PULL_NO);
     }
 
     if (if_pwm->dma != NULL && has_pin) {
@@ -256,37 +317,83 @@ static int timer_configure_cyclic(
         NVIC_EnableIRQ(if_pwm->def.irqn);
 
         /* register as to be updated statically */
-        if_pwm->timer->no_dma_channel[if_pwm->def.channel_id] = if_pwm;
+        if_pwm->timer->u.output.no_dma_channel[if_pwm->def.channel_id] = if_pwm;
     }
 
     return 0;
 }
 
+/**
+ * Sets up what both burst modes have
+ *
+ * @param pulses_count pulses of the burst with those of width 0 at its end
+ * @param buffer_count words of the buffer
+ * @param polarity as in timer_configure_output()
+ */
 static int timer_configure_burst(
     timer_if_t *if_pwm,
-    const if_pwm_cf_t *config)
+    if_pwm_mode_t mode,
+    uint32_t frequency_hz,
+    uint16_t pulses_count,
+    uint16_t buffer_count,
+    uint32_t polarity)
 {
+    bool capture = mode == PWM_MODE_BURST_CAPTURE;
     uint32_t clock_hz = stm32_timer_clock_hz(if_pwm->def.reg);
-    uint32_t period_ticks = (clock_hz + config->u.burst.frequency_hz / 2) / config->u.burst.frequency_hz;
+    uint32_t period_ticks = (clock_hz + frequency_hz / 2) / frequency_hz;
 
     if (if_pwm->dma == NULL || if_rs_is_none(&if_pwm->header.header.rscs[TIMER_ARG_PIN])) {
         return -1;
     }
     /* The counter runs at the full clock of the timer, without a prescaler, and has 16 bits */
-    if (period_ticks < 2 || period_ticks > UINT16_MAX) {
+    if (period_ticks < 2 || period_ticks > UINT16_MAX / (capture ? TIMER_CAPTURE_PULSES : 1)) {
         return -1;
     }
-    if (timer_configure_main_block(if_pwm, clock_hz, period_ticks, config->u.burst.frequency_hz) < 0 ||
-        timer_configure_buffer(if_pwm, PWM_MODE_BURST, config->u.burst.pulses_count + 1) < 0) {
+    if (timer_configure_main_block(
+            if_pwm, capture ? TIMER_USE_CAPTURE : TIMER_USE_OUTPUT, clock_hz, period_ticks, frequency_hz) < 0 ||
+        timer_configure_buffer(if_pwm, mode, pulses_count, buffer_count) < 0) {
         return -1;
     }
 
     /* The update event requests the DMA transfer and loads the compare register from its preload register. So the
      * transfer has a whole period to write the next width, and a pulse never changes while it is sent. */
     LL_TIM_CC_SetDMAReqTrigger(if_pwm->def.reg, LL_TIM_CCDMAREQUEST_UPDATE);
-    timer_configure_output(if_pwm);
+    timer_configure_output(if_pwm, polarity, capture ? LL_GPIO_PULL_UP : LL_GPIO_PULL_NO);
     LL_TIM_OC_EnablePreload(if_pwm->def.reg, if_pwm->def.channel);
     timer_configure_dma(if_pwm, LL_DMA_MODE_NORMAL);
+    return 0;
+}
+
+static int timer_configure_capture(
+    timer_if_t *if_pwm,
+    const if_pwm_cf_t *config)
+{
+    const if_pwm_burst_cf_t *burst = &config->u.burst_capture.burst;
+    uint16_t pulses_count = burst->pulses_count + TIMER_BURST_CAPTURE_END;
+    uint16_t edges_count = config->u.burst_capture.widths_count + 1;
+
+    /* A complementary output has no input. The buffer fits one configuration. */
+    if (timer_is_complementary(if_pwm) || if_pwm->pulses != NULL) {
+        return -1;
+    }
+    if (timer_configure_burst(
+            if_pwm,
+            PWM_MODE_BURST_CAPTURE,
+            burst->frequency_hz,
+            pulses_count,
+            pulses_count > edges_count ? pulses_count : edges_count,
+            LL_TIM_OCPOLARITY_LOW) < 0) {
+        return -1;
+    }
+
+    if_pwm->u.capture.line = TIMER_LINE_IDLE;
+    if_pwm->u.capture.edges_count = edges_count;
+    if_pwm->timer->u.capture.channels[if_pwm->def.channel_id] = if_pwm;
+
+    dma_enable_irq(if_pwm->dma, TIMER_DMA_IRQ_PRIORITY, if_pwm);
+    dma_set_transfer_complete_cb(if_pwm->dma, timer_burst_end_cb);
+    /* An error stops the stream too, and the other channels of the timer wait for the end of this burst */
+    dma_set_transfer_error_cb(if_pwm->dma, timer_burst_end_cb);
     return 0;
 }
 
@@ -303,10 +410,16 @@ static int timer_configure(
         return timer_configure_cyclic(if_pwm, config);
 
     case PWM_MODE_BURST:
-        return timer_configure_burst(if_pwm, config);
+        return timer_configure_burst(
+            if_pwm,
+            PWM_MODE_BURST,
+            config->u.burst.frequency_hz,
+            config->u.burst.pulses_count + TIMER_BURST_END,
+            config->u.burst.pulses_count + TIMER_BURST_END,
+            LL_TIM_OCPOLARITY_HIGH);
 
-    case PWM_MODE_BURST_CAPTURE: /* Not implemented */
-        break;
+    case PWM_MODE_BURST_CAPTURE:
+        return timer_configure_capture(if_pwm, config);
     }
     return -1;
 }
@@ -317,6 +430,145 @@ static uint32_t timer_get_period_ticks(
     return ((const timer_if_t *) iface)->timer->period_ticks;
 }
 
+/**
+ * Sets the period of the counter and starts it over
+ *
+ * The preload register of the period would else delay the change to the end of the running period.
+ */
+static void timer_restart_counter(
+    const timer_t *timer,
+    uint32_t period_ticks)
+{
+    LL_TIM_SetAutoReload(timer->reg, period_ticks - 1);
+    LL_TIM_GenerateEvent_UPDATE(timer->reg);
+}
+
+/**
+ * Drives the line high, from any state
+ *
+ * A capture leaves its time in the shadow of the compare register (RM0431 rev 5 page 630), which would send a pulse. So
+ * the output is forced to its idle level until the register is 0, without preload.
+ */
+static void timer_drive_line(
+    const timer_if_t *if_pwm)
+{
+    TIM_TypeDef *reg = if_pwm->def.reg;
+    uint32_t channel = if_pwm->def.channel;
+
+    /* The selection of input or output is only writable while the channel is off */
+    LL_TIM_CC_DisableChannel(reg, channel);
+    LL_TIM_IC_Config(reg, channel, 0);
+    LL_TIM_OC_SetMode(reg, channel, LL_TIM_OCMODE_FORCED_INACTIVE);
+    LL_TIM_OC_SetPolarity(reg, channel, LL_TIM_OCPOLARITY_LOW);
+    *(volatile uint32_t *) if_pwm->def.compare_reg = 0;
+    LL_TIM_CC_EnableChannel(reg, channel);
+    LL_TIM_OC_SetMode(reg, channel, LL_TIM_OCMODE_PWM1);
+    LL_TIM_OC_EnablePreload(reg, channel);
+}
+
+/* Turns the channel into an input for both edges; the pull-up of the pin holds the line high */
+static void timer_release_line(
+    const timer_if_t *if_pwm)
+{
+    TIM_TypeDef *reg = if_pwm->def.reg;
+    uint32_t channel = if_pwm->def.channel;
+
+    LL_TIM_CC_DisableChannel(reg, channel);
+    LL_TIM_OC_DisablePreload(reg, channel);
+    LL_TIM_IC_Config(
+        reg,
+        channel,
+        LL_TIM_ACTIVEINPUT_DIRECTTI | LL_TIM_ICPSC_DIV1 | LL_TIM_IC_FILTER_FDIV1_N8 | LL_TIM_IC_POLARITY_BOTHEDGE);
+    LL_TIM_CC_EnableChannel(reg, channel);
+}
+
+/**
+ * Starts the capture on the released channels, after the last burst on the timer. Called from the interrupt
+ *
+ * The channels turn together: they share the period of the counter and the event that requests the DMA transfers.
+ */
+static void timer_start_capture(
+    timer_t *timer)
+{
+    uint32_t requests = 0;
+    int i;
+
+    LL_TIM_CC_SetDMAReqTrigger(timer->reg, LL_TIM_CCDMAREQUEST_CC);
+    timer_restart_counter(timer, timer->period_ticks * TIMER_CAPTURE_PULSES);
+
+    for (i = 0; i < TIMER_CHANNELS; i++) {
+        timer_if_t *if_pwm = timer->u.capture.channels[i];
+
+        if (if_pwm == NULL || if_pwm->u.capture.line != TIMER_LINE_RELEASED) {
+            continue;
+        }
+        LL_DMA_SetDataTransferDirection(if_pwm->dma->reg, if_pwm->dma->stream, LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
+        LL_DMA_SetDataLength(if_pwm->dma->reg, if_pwm->dma->stream, if_pwm->u.capture.edges_count);
+        dma_clear_flags(if_pwm->dma);
+        LL_DMA_EnableStream(if_pwm->dma->reg, if_pwm->dma->stream);
+        if_pwm->u.capture.line = TIMER_LINE_CAPTURING;
+        requests |= timer_dma_request_bit(if_pwm);
+    }
+    SET_BIT(timer->reg->DIER, requests);
+}
+
+/**
+ * Ends the capture of a channel, if there is one. Called with interrupts masked
+ *
+ * @return the edges that are in the buffer
+ */
+static int timer_stop_capture(
+    timer_if_t *if_pwm)
+{
+    const dma_stream_def_t *dma = if_pwm->dma;
+
+    if (if_pwm->u.capture.line != TIMER_LINE_CAPTURING) {
+        return 0;
+    }
+    CLEAR_BIT(if_pwm->def.reg->DIER, timer_dma_request_bit(if_pwm));
+    LL_DMA_DisableStream(dma->reg, dma->stream);
+    /* A running transfer ends first */
+    while (LL_DMA_IsEnabledStream(dma->reg, dma->stream)) {
+    }
+    /* The stop sets the flag of a complete transfer, which would end the next burst at its start */
+    dma_clear_flags(dma);
+    if_pwm->u.capture.line = TIMER_LINE_IDLE;
+    return if_pwm->u.capture.edges_count - LL_DMA_GetDataLength(dma->reg, dma->stream);
+}
+
+/* Prepares a burst with capture. The first burst on the timer turns all its channels from receiving to sending */
+static void timer_prepare_burst_capture(
+    timer_if_t *if_pwm)
+{
+    timer_t *timer = if_pwm->timer;
+
+    rtos_critical_enter();
+    timer_stop_capture(if_pwm);
+    if (timer->u.capture.sending == 0) {
+        /* The other channels keep the edges that they have. Without a request, their streams stand still. */
+        CLEAR_BIT(timer->reg->DIER, TIM_DIER_CC1DE | TIM_DIER_CC2DE | TIM_DIER_CC3DE | TIM_DIER_CC4DE);
+        LL_TIM_CC_SetDMAReqTrigger(timer->reg, LL_TIM_CCDMAREQUEST_UPDATE);
+        timer_restart_counter(timer, timer->period_ticks);
+    }
+    timer->u.capture.sending++;
+    if_pwm->u.capture.line = TIMER_LINE_SENDING;
+    timer_drive_line(if_pwm);
+    rtos_critical_exit();
+
+    LL_DMA_SetDataTransferDirection(if_pwm->dma->reg, if_pwm->dma->stream, LL_DMA_DIRECTION_MEMORY_TO_PERIPH);
+}
+
+/* A burst is running, or its end is not handled yet */
+static bool timer_is_sending(
+    const timer_if_t *if_pwm)
+{
+    if (if_pwm->mode == PWM_MODE_BURST_CAPTURE) {
+        return if_pwm->u.capture.line == TIMER_LINE_SENDING;
+    }
+    /* The stream clears its enable bit after the last transfer */
+    return LL_DMA_IsEnabledStream(if_pwm->dma->reg, if_pwm->dma->stream);
+}
+
 static int timer_send(
     if_pwm_t *iface,
     const uint32_t *widths)
@@ -325,18 +577,26 @@ static int timer_send(
     const dma_stream_def_t *dma = if_pwm->dma;
     uint32_t request = timer_dma_request_bit(if_pwm);
     uint32_t *pulses = if_pwm->pulses;
-    int count = if_pwm->pulses_count - 1;
+    int count;
     int i;
 
-    /* The stream clears its enable bit after the last transfer */
-    if (pulses == NULL || if_pwm->mode != PWM_MODE_BURST || LL_DMA_IsEnabledStream(dma->reg, dma->stream)) {
+    if (pulses == NULL || if_pwm->mode == PWM_MODE_CYCLIC || timer_is_sending(if_pwm)) {
         return -1;
     }
+    if (if_pwm->mode == PWM_MODE_BURST_CAPTURE) {
+        timer_prepare_burst_capture(if_pwm);
+        count = if_pwm->pulses_count - TIMER_BURST_CAPTURE_END;
+    } else {
+        count = if_pwm->pulses_count - TIMER_BURST_END;
+    }
 
-    /* The last element stays 0, as rtos_malloc() left it: the line stays low after the burst. Copied by words: memcpy()
-     * of the C library copies bytes. */
+    /* Copied by words: memcpy() of the C library copies bytes */
     for (i = 0; i < count; i++) {
         pulses[i] = widths[i];
+    }
+    /* The line stays idle after the burst */
+    for (; i < if_pwm->pulses_count; i++) {
+        pulses[i] = 0;
     }
 
     /* The timer keeps a request that no transfer served. It is dropped by disabling the request: served late, it could
@@ -358,6 +618,56 @@ static int timer_send(
     return 0;
 }
 
+static int timer_receive(
+    if_pwm_t *iface,
+    uint32_t *widths)
+{
+    timer_if_t *if_pwm = (timer_if_t *) iface;
+    const uint32_t *edges = if_pwm->pulses;
+    uint32_t period_ticks;
+    int count;
+    int i;
+
+    if (edges == NULL || if_pwm->mode != PWM_MODE_BURST_CAPTURE || timer_is_sending(if_pwm)) {
+        return -1;
+    }
+
+    rtos_critical_enter();
+    count = timer_stop_capture(if_pwm);
+    rtos_critical_exit();
+    /* The count is read before the edges */
+    __DMB();
+
+    period_ticks = if_pwm->timer->period_ticks * TIMER_CAPTURE_PULSES;
+    for (i = 0; i < count - 1; i++) {
+        /* The counter wraps once at most between two edges that are closer than its period */
+        widths[i] = edges[i + 1] - edges[i] + (edges[i + 1] < edges[i] ? period_ticks : 0);
+    }
+    return i;
+}
+
+/* The transfer of a burst with capture is complete: its last pulse is over. Also called at the end of a capture that
+ * fills the buffer. */
+static void timer_burst_end_cb(
+    const dma_stream_def_t *def,
+    void *storage)
+{
+    timer_if_t *if_pwm = storage;
+    timer_t *timer = if_pwm->timer;
+
+    if (if_pwm->u.capture.line != TIMER_LINE_SENDING) {
+        return;
+    }
+    CLEAR_BIT(timer->reg->DIER, timer_dma_request_bit(if_pwm));
+    /* Each line is released at the end of its own burst: the ESC does not wait for the other channels */
+    timer_release_line(if_pwm);
+    if_pwm->u.capture.line = TIMER_LINE_RELEASED;
+    timer->u.capture.sending--;
+    if (timer->u.capture.sending == 0) {
+        timer_start_capture(timer);
+    }
+}
+
 static void timer_update_values_cb(
     const dma_stream_def_t *def,
     void *storage)
@@ -373,28 +683,28 @@ static void timer_irqhandler(
     uint32_t value;
 
     /* Two timers share an interrupt, and one of them may not be set up */
-    if (timer->reg != NULL && LL_TIM_IsActiveFlag_UPDATE(timer->reg)) {
+    if (timer->reg != NULL && timer->use == TIMER_USE_OUTPUT && LL_TIM_IsActiveFlag_UPDATE(timer->reg)) {
         LL_TIM_ClearFlag_UPDATE(timer->reg);
 
-        if_pwm = timer->no_dma_channel[0];
+        if_pwm = timer->u.output.no_dma_channel[0];
         if (if_pwm != NULL) {
             if_pwm->u.cyclic.update_values_cb(&value, if_pwm->u.cyclic.storage);
             LL_TIM_OC_SetCompareCH1(if_pwm->def.reg, value);
         }
 
-        if_pwm = timer->no_dma_channel[1];
+        if_pwm = timer->u.output.no_dma_channel[1];
         if (if_pwm != NULL) {
             if_pwm->u.cyclic.update_values_cb(&value, if_pwm->u.cyclic.storage);
             LL_TIM_OC_SetCompareCH2(if_pwm->def.reg, value);
         }
 
-        if_pwm = timer->no_dma_channel[2];
+        if_pwm = timer->u.output.no_dma_channel[2];
         if (if_pwm != NULL) {
             if_pwm->u.cyclic.update_values_cb(&value, if_pwm->u.cyclic.storage);
             LL_TIM_OC_SetCompareCH3(if_pwm->def.reg, value);
         }
 
-        if_pwm = timer->no_dma_channel[3];
+        if_pwm = timer->u.output.no_dma_channel[3];
         if (if_pwm != NULL) {
             if_pwm->u.cyclic.update_values_cb(&value, if_pwm->u.cyclic.storage);
             LL_TIM_OC_SetCompareCH4(if_pwm->def.reg, value);

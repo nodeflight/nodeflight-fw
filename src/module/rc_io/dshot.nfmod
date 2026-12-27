@@ -21,7 +21,7 @@ module dshot {
 }
 
 module dshot_bidir {
-    doc "Drives an ESC as `dshot`, with bidirectional DShot: the ESC answers each frame on the same wire with the speed of the motor. The ESC has to support it. No driver of this firmware captures the answer yet, so the module stops the load."
+    doc "Drives an ESC as `dshot`, with bidirectional DShot: the ESC answers each frame on the same wire with the speed of the motor. The ESC has to support it. Only the STM32 captures the answer; on other chips the module stops the load."
     arg pwm kind=peripheral type=pwm {
         doc "Timer channel of the signal, with a pin and a DMA stream. The other channels of the timer are free or drive `dshot_bidir` too, with the same rate and the same schedule."
     }

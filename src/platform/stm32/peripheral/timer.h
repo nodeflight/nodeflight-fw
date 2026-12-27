@@ -59,6 +59,25 @@ typedef struct timer_cyclic_s {
     void *storage;
 } timer_cyclic_t;
 
+typedef enum timer_line_e {
+    /* Nothing to receive: driven high until the first burst, released after receive() */
+    TIMER_LINE_IDLE = 0,
+    /* A burst is running */
+    TIMER_LINE_SENDING,
+    /* Released: an input, until the last burst on the timer is over */
+    TIMER_LINE_RELEASED,
+    /* An input whose edges the DMA stream stores */
+    TIMER_LINE_CAPTURING
+} timer_line_t;
+
+/* The state of PWM_MODE_BURST_CAPTURE */
+typedef struct timer_capture_s {
+    /* Written by send() and receive() and by the interrupt of the DMA stream, which only acts on TIMER_LINE_SENDING */
+    volatile timer_line_t line;
+    /* The first edge has no width before it, so one more than the widths that receive() returns */
+    uint16_t edges_count;
+} timer_capture_t;
+
 /* Defined here, not in timer.c: the generated timer_md.c takes its size */
 struct timer_if_s {
     if_pwm_t header;
@@ -68,7 +87,8 @@ struct timer_if_s {
     /* The main block of the timer, private to timer.c */
     struct timer_s *timer;
 
-    /* NULL until configured. In PWM_MODE_BURST, a width 0 follows the pulses of the burst */
+    /* NULL until configured. A burst ends with pulses of width 0, which pulses_count includes: one in PWM_MODE_BURST,
+     * two in PWM_MODE_BURST_CAPTURE, where the times of the captured edges replace the burst afterwards. */
     uint32_t *pulses;
     uint16_t pulses_count;
 
@@ -76,5 +96,6 @@ struct timer_if_s {
     if_pwm_mode_t mode;
     union {
         timer_cyclic_t cyclic;
+        timer_capture_t capture;
     } u;
 };

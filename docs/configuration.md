@@ -215,7 +215,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `EXTI line <n> busy`     | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
 | `Edge inputs >8`         | `mod`: nRF52840: 8 other pins hold the edge interrupt channels                 |
 | `Rate too low for timer` | `sch_timer`: STM32: the prescaler of the timer has no divider for the rate     |
-| `Other rate on tim<n>`   | `sch_timer`, `servo`, `dshot`: STM32: a channel of the timer has another rate  |
+| `Other rate on tim<n>`   | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: STM32: a channel of the timer has another rate  |
+| `Other mode on tim<n>`   | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
@@ -419,7 +420,7 @@ Limits:
 
 ### Speed of the motor
 
-`dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). **No driver captures the answer of the ESC yet, so a configuration with this module stops loading.**
+`dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). It is not tested with an ESC yet. The STM32 supports it, on a pin that is no complementary output (`CHxN`); on other chips a configuration with this module stops loading.
 
 ```
 mod m1 dshot_bidir motor_1 motor throttle.out gate.out 600 7
