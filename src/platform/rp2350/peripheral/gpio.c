@@ -19,19 +19,25 @@
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
+#include "core/log.h"
 #include "platform/rp2350/peripheral/gpio.h"
 #include "platform/rp2350/resource/gpio.h"
 
 #include "integration/rtos.h"
 
 #include "RP2350.h"
+#include "hardware/resets.h"
 #include "hardware/structs/io_bank0.h"
+#include "hardware/structs/sysinfo.h"
 
 /* All pages are of the RP2350 datasheet, edition 2026-11-19 */
 
 #define GPIO_EDGE_IRQ_PRIORITY 7
 
 #define GPIO_NUM_PINS 48
+
+/* CHIP_ID.REVISION of A2, the only revision with the erratum RP2350-E9 (C.1, page 1349; page 1358) */
+#define GPIO_REVISION_A2 2
 
 /* The registers of the interrupts have 4 events for each of 8 pins (INTR0, page 622) */
 #define GPIO_EVENT_REG(pin)         ((pin) / 8)
@@ -86,6 +92,19 @@ int gpio_init(
     return 0;
 }
 
+/* Warns of a pull-down that does not pull the pin low: resource/gpio.c has the details */
+static void gpio_check_pull(
+    if_gpio_pull_t pull)
+{
+    if (pull != GPIO_PULL_DOWN) {
+        return;
+    }
+    unreset_block_mask_wait_blocking(RESETS_RESET_SYSINFO_BITS);
+    if ((sysinfo_hw->chip_id & SYSINFO_CHIP_ID_REVISION_BITS) >> SYSINFO_CHIP_ID_REVISION_LSB == GPIO_REVISION_A2) {
+        log_println("[gpio warning]: No pull-down on A2, needs external 8.2 kOhm");
+    }
+}
+
 int gpio_if_configure(
     if_gpio_t *iface,
     const if_gpio_cf_t *config)
@@ -105,10 +124,12 @@ int gpio_if_configure(
         break;
 
     case GPIO_MODE_IN:
+        gpio_check_pull(config->u.in.pull);
         gpio_configure_in(pin, gpio_pull[config->u.in.pull]);
         break;
 
     case GPIO_MODE_IN_EDGE:
+        gpio_check_pull(config->u.in_edge.pull);
         gpio_configure_in(pin, gpio_pull[config->u.in_edge.pull]);
 
         st->edge_callback = config->u.in_edge.callback;
