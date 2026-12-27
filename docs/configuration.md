@@ -219,6 +219,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Other mode on tim<n>`   | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
+| `Bad cutoff, need > 0`   | `der_f`: `cutoff` is 0 or negative                                             |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
 | `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
@@ -313,6 +314,29 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 ```
 
 `@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A `var` line serves its own stage and the later ones; a stage may hold only `var` lines. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
+
+## Derivatives
+
+`der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in Hz, a constant:
+
+```
+mod rate der_f loop pos.out 50
+```
+
+The noise of the output depends on the cut-off frequency, and hardly on the rate of the schedule. A lower cut-off frequency gives less noise and more delay. Calculated for noise with a standard deviation of 0.01 at the input:
+
+| Schedule | Cut-off | Noise of a plain difference | Noise of `der_f` | Output after a step of 1, plain and `der_f` | Delay of a signal of 5 Hz |
+| -------- | ------- | --------------------------- | ---------------- | ------------------------------------------- | ------------------------- |
+| 1 kHz    | 20 Hz   | 14.1                        | 1.2              | 1000 and 118                                | 14.1 degrees              |
+| 1 kHz    | 50 Hz   | 14.1                        | 2.9              | 1000 and 270                                | 5.8 degrees               |
+| 1 kHz    | 100 Hz  | 14.1                        | 5.3              | 1000 and 467                                | 3.0 degrees               |
+| 8 kHz    | 100 Hz  | 113                         | 6.2              | 8000 and 604                                | 2.9 degrees               |
+
+- Choose the cut-off frequency well above the bandwidth of the control loop, and at most a fifth of the rate of the schedule.
+- In a controller, take the derivative of the measured value, not of the error. A step of the set point otherwise gives a peak at the output.
+- Where a sensor measures the rate itself, as a gyro does, use it in place of a derivative of the angle.
+- An angle that wraps gives a peak at the wrap: the module does not know the range of the angle.
+- For steeper filtering, put a low-pass before the module.
 
 ## Radio receivers
 

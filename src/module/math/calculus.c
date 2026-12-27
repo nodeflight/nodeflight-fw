@@ -21,6 +21,7 @@
 #include "core/link.h"
 #include "core/config.h"
 #include "module/math/calculus_md.h"
+#include "module/math/derivative.h"
 
 #include "integration/rtos.h"
 
@@ -29,6 +30,7 @@
 
 typedef struct integrate_s integrate_t;
 typedef struct integrate_wrap_s integrate_wrap_t;
+typedef struct derivative_client_s derivative_client_t;
 
 struct integrate_s {
     float *in;
@@ -42,6 +44,13 @@ struct integrate_wrap_s {
     float period_sec;
     float min;
     float max;
+};
+
+struct derivative_client_s {
+    const float *in;
+    float cutoff;
+    float out;
+    derivative_t der;
 };
 
 /* Common for all binary operations */
@@ -140,5 +149,48 @@ int calculus_int_wrap_f_init(
 
     sc_register_client(
         args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
+    return 0;
+}
+
+static void derivative_sch_init(
+    float period_sec,
+    void *storage)
+{
+    derivative_client_t *d = storage;
+
+    derivative_init(&d->der, period_sec, d->cutoff);
+}
+static void derivative_sch_run(
+    void *storage)
+{
+    derivative_client_t *d = storage;
+
+    d->out = derivative_run(&d->der, *d->in, d->out);
+}
+int calculus_der_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    derivative_client_t *d;
+    float cutoff = args[CALCULUS_DER_F_ARG_CUTOFF].const_float;
+
+    /* The negated compares reject a NaN */
+    if (!(cutoff > 0.0f) || !(cutoff <= FLT_MAX)) {
+        cf_error("Bad cutoff, need > 0");
+        return -1;
+    }
+
+    d = rtos_malloc(sizeof(derivative_client_t));
+    d->cutoff = cutoff;
+
+    if (lk_register(md, name, &d->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[CALCULUS_DER_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &d->in) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[CALCULUS_DER_F_ARG_SCHEDULE].sched, derivative_sch_init, derivative_sch_run, d);
     return 0;
 }

@@ -17,9 +17,9 @@
  */
 
 /*
- * Checks int_wrap_f through a configuration: the input is a parameter written between the runs of a schedule, the
- * output is read from the link. The schedule has a nominal period of 1 ms, so an input of 1000 is a step of 1. The tests
- * run in a task of the RTOS, as the schedule runs in tasks.
+ * Checks int_wrap_f and der_f through a configuration: the input is a parameter written between the runs of a
+ * schedule, the output is read from the link. The schedule has a nominal period of 1 ms, so an input of 1000 is a step
+ * of 1 for int_wrap_f. The tests run in a task of the RTOS, as the schedule runs in tasks.
  */
 
 #include "core/scheduler.h"
@@ -47,12 +47,13 @@ static uint32_t calculus_test_runs;
 
 /**
  * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input and the line
- * `mod w int_wrap_f <stage>_s @v <args>`; returns the result of the load
+ * `mod w <module> <stage>_s @v <args>`; returns the result of the load
  *
  * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
  */
-static int calculus_test_load(
+static int calculus_test_load_module(
     const char *stage,
+    const char *module,
     const char *args)
 {
     char cfg[256];
@@ -67,12 +68,13 @@ static int calculus_test_load(
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 2000000000 1000\n"
         "var v float 0\n"
-        "mod w int_wrap_f %s_s @v %s\n"
+        "mod w %s %s_s @v %s\n"
         "end %s\n",
         stage,
         stage,
         stage,
         stage,
+        module,
         stage,
         args,
         stage);
@@ -87,6 +89,13 @@ static int calculus_test_load(
     calculus_test_out = out;
     calculus_test_runs = 0;
     return calculus_test_sched != NULL ? 0 : -1;
+}
+
+static int calculus_test_load(
+    const char *stage,
+    const char *args)
+{
+    return calculus_test_load_module(stage, "int_wrap_f", args);
 }
 
 /**
@@ -228,7 +237,26 @@ TEST calculus_test_bad_range(
     PASS();
 }
 
-SUITE(calculus_wrap)
+/* The period of the schedule, the cut-off frequency and the link reach the filter, which derivative_test.c checks */
+TEST calculus_test_derivative(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("dr", "der_f", "20"));
+    ASSERT_EQ(0.0f, *calculus_test_out);
+    ASSERT_EQ(0.0f, calculus_test_run(5.0f));
+    ASSERT_IN_RANGE(118.1f, calculus_test_run(6.0f), 0.2f);
+    ASSERT_IN_RANGE(0.8819f * 118.1f, calculus_test_run(6.0f), 0.2f);
+    ASSERT_IN_RANGE(0.8819f * 118.1f, calculus_test_run(NAN), 0.2f);
+    ASSERT_IN_RANGE(0.7777f * 118.1f, calculus_test_run(6.0f), 0.2f);
+
+    ASSERT_EQ(-1, calculus_test_load_module("d0", "der_f", "0"));
+    ASSERT_STR_EQ("Bad cutoff, need > 0", identity_get_load_reason());
+    ASSERT_EQ(-1, calculus_test_load_module("dn", "der_f", "-20"));
+    ASSERT_STR_EQ("Bad cutoff, need > 0", identity_get_load_reason());
+    PASS();
+}
+
+SUITE(calculus_suite)
 {
     RUN_TEST(calculus_test_sum);
     RUN_TEST(calculus_test_start);
@@ -239,6 +267,7 @@ SUITE(calculus_wrap)
     RUN_TEST(calculus_test_hold);
     RUN_TEST(calculus_test_many_steps);
     RUN_TEST(calculus_test_bad_range);
+    RUN_TEST(calculus_test_derivative);
 }
 
 GREATEST_MAIN_DEFS();
@@ -250,7 +279,7 @@ static void calculus_test_task(
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
-    RUN_SUITE(calculus_wrap);
+    RUN_SUITE(calculus_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

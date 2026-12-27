@@ -16,3 +16,10 @@ symbol integral_wrap width=60 height=40 {
     curve -12.5 7 -13 12 -16 14 -19 11
     line 2 8 10 -8 10 8 18 -8 18 8
 }
+
+symbol derivative width=60 height=40 {
+    rectangle -30 -20 30 20 radius=4
+    text 0 -9 "d"
+    line -9 0 9 0
+    text 0 9 "dt"
+}

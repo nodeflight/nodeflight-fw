@@ -88,7 +88,7 @@ The drawing lies within the box in all four directions. A symbol of 60 by 40 wit
 - `text="<text>"`: a sign that stands at the port in place of its name, 1 to 16 characters. The sign belongs to the port: it moves with it to another side. The minus sign is `−` (U+2212).
 - `side=left|top|right|bottom`: the side of the port when a tool adds the block, for a block that faces right. Without it, the port is on its default side.
 
-An argument without `port`, and one without `text`, shows no name in the block.
+An argument without `port`, one without `text`, and an output show no name in the block.
 
 ## Build
 

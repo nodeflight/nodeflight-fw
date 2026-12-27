@@ -34,3 +34,20 @@ module int_wrap_f {
         doc "Sum of in * period over all runs, modulo max - min, in [min, max), from the last run. A step larger than the interval wraps more than once. The start value is 0 if min <= 0 < max, otherwise min."
     }
 }
+
+module der_f {
+    doc "Derivative of a float link over time, on each run of a schedule. A low-pass of first order filters the value before, since a derivative amplifies noise at high frequencies."
+    symbol derivative
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the derivative. Its nominal period, set by its source, is the time step."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to differentiate. A run with a NaN or an infinity is skipped: the output holds."
+    }
+    arg cutoff kind=const type=float quantity="1/time" min=0.0 {
+        doc "Cut-off frequency of the low-pass, above 0, or the load stops. At most a fifth of the rate of the schedule. A lower one gives less noise and more delay."
+    }
+    output out type=float quantity="x/time" {
+        doc "Derivative of the filtered value, from the last run; 0 before the first run and in it."
+    }
+}
