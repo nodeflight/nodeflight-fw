@@ -125,7 +125,7 @@ The RP2350A, target `rp2350a_4m`, has `gpio_00` to `gpio_29` and `pwm0_a` to `pw
 
 The UARTs of the RP2350 support inverted levels. They transfer by interrupt and take no DMA channel.
 
-The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share the clock rate and the period. The clock rate is 586 kHz to 150 MHz, the period at most 65536 ticks. `sch_timer` clocks its `pwm` peripheral at 1000 times its frequency, so the frequency is at least 586 Hz. The driver sends no bursts: `dshot` is rejected with `No bursts`.
+The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share the clock rate and the period. The clock rate is 586 kHz to 150 MHz, the period at most 65536 ticks. `sch_timer` clocks its `pwm` peripheral at 1000 times its frequency, so the frequency is at least 586 Hz. The driver sends no bursts: `dshot` and `dshot_bidir` are rejected with `No bursts`.
 
 On RP2350 silicon revision A2, the internal pull-down does not pull a pin low (erratum RP2350-E9). Use an external pull-down of 8.2 kOhm or less. The log shows `[gpio warning]: No pull-down on A2, needs external 8.2 kOhm` when a module asks for the internal one.
 
@@ -213,6 +213,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
 | `Edge inputs >8`         | `mod`: nRF52840: 8 other pins hold the edge interrupt channels                 |
+| `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
@@ -350,7 +351,7 @@ mod arm and_b radio sw_arm.out link_ok.out
 
 `dshot` drives one ESC on a timer channel with a pin and a DMA stream, with one frame on each run of its schedule. Rates are 300 and 600 kbit/s. The channels of one timer have the same rate.
 
-`dshot` does not run on the nRF52840, whose `pwm` has no bursts: `[pwm error]: No bursts`.
+`dshot` and `dshot_bidir` do not run on the nRF52840 and the RP2350, whose `pwm` has no bursts. The log shows `[pwm error]: No bursts` on the nRF52840, and a `[config error]` with `No bursts` on the RP2350.
 
 **A throttle of 0 turns the motor**, at the lowest speed. Only `armed` false stops it. So a graph combines the arming switch with the state of the link, and never connects a switch alone:
 

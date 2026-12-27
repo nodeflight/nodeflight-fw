@@ -110,7 +110,12 @@ int pwm_configure(
     uint32_t div;
     uint32_t top;
 
-    if (config->mode != PWM_MODE_CYCLIC) {
+    switch (config->mode) {
+    case PWM_MODE_CYCLIC:
+        break;
+
+    case PWM_MODE_BURST:
+    case PWM_MODE_BURST_CAPTURE:
         cf_error("No bursts");
         return -1;
     }
@@ -168,7 +173,7 @@ static uint32_t pwm_get_period_ticks(
     return pwm_hw->slice[((const pwm_if_t *) iface)->def.slice].top + 1;
 }
 
-/* configure() takes no PWM_MODE_BURST, so there is no burst to send */
+/* configure() takes neither PWM_MODE_BURST nor PWM_MODE_BURST_CAPTURE, so there is no burst to send */
 static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths)
