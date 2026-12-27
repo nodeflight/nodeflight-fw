@@ -1,6 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
-# Sensors: the MPU-6500 motion sensor.
+# Sensors: the MPU-6500 and MPU-6000 motion sensors, with their common part. The
+# unit test runs both modules on a sensor in memory.
 lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/motion_mpu6500.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["motion_mpu6500.nfmod",]; },
+    lib.lang.c.mod { src = ["${cwd}/motion_mpu6000.c", "${cwd}/motion_mpu6500.c", "${cwd}/mpu6x00.c",]; tests = ["${cwd}/test/mpu6x00_test.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["motion_mpu6000.nfmod", "motion_mpu6500.nfmod",]; },
 ]

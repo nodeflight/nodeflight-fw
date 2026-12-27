@@ -57,7 +57,7 @@
 #define SYS_ALLOCATION_MD_FPORT    "fport", 256, 7
 #define SYS_ALLOCATION_MD_CRSF     "crsf", 256, 7
 /* At the top of the schedule band, the priority of schedule offset 7 */
-#define SYS_ALLOCATION_MD_MPU6500 "mpu6500", 256, 15
+#define SYS_ALLOCATION_MD_MPU6X00 "mpu6x00", 256, 15
 
 /*
  * Schedule tasks, created by RTOS_TASK_SCHEDULE(), named "sc <name>".
