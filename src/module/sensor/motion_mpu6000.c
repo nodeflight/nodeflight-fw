@@ -17,9 +17,7 @@
  */
 
 /*
- * [ps] is PS-MPU-6000A-00 rev 3.4. The register map, RM-MPU-6000A-00, was not at hand: what is marked [bf] or [px4]
- * rests on the drivers of Betaflight (https://github.com/betaflight/betaflight at 2e1a9a9, accgyro_spi_mpu6000.c and
- * accgyro_mpu.h) and PX4 (https://github.com/PX4/PX4-Autopilot, InvenSense_MPU6000_registers.hpp).
+ * [ps] is PS-MPU-6000A-00 rev 3.4, the product specification, and [rm] RM-MPU-6000A-00 rev 4.0, the register map.
  */
 
 #include "module/sensor/motion_mpu6000_md.h"
@@ -27,17 +25,20 @@
 
 static const mpu6x00_reg_t motion_mpu6000_config[] = {
     /*
-     * No sleep, clock from the PLL with the x gyro: 1 % tolerance, the internal oscillator has 5 % ([ps] 6.6, page 17,
-     * and 7, page 30). Value 1: [bf]
+     * No sleep, clock from the PLL with the x gyro ([rm] 4.30, pages 41 and 42): 1 % tolerance, the internal oscillator
+     * has 5 % ([ps] 6.6, page 17, and 7, page 30)
      */
     {MPU6X00_REG_PWR_MGMT_1, 0x01},
-    /* I2C_IF_DIS, for a chip on SPI ([ps] page 33). Bit 4: [bf], [px4] */
+    /* I2C_IF_DIS: SPI in place of I2C ([rm] 4.29, pages 39 and 40; [ps] page 33) */
     {MPU6X00_REG_USER_CTRL, 0x10},
-    /* DLPF_CFG 0, the only value with 8 kHz ([ps] 6.6, page 17). 7 is reserved: [px4] */
+    /*
+     * DLPF_CFG 0: the gyroscope at 8 kHz; 7, the other value with 8 kHz, is reserved ([rm] 4.3, page 13). The
+     * accelerometer runs at 1 kHz, so each of its samples repeats 8 times ([rm] 4.2, page 12)
+     */
     {MPU6X00_REG_CONFIG, 0x00},
 };
 
-/* [bf], [px4] */
+/* [rm] 4.34, page 46 */
 static const uint8_t motion_mpu6000_who_am_i[] = {0x68};
 
 static const mpu6x00_chip_t motion_mpu6000_chip = {
@@ -46,7 +47,7 @@ static const mpu6x00_chip_t motion_mpu6000_chip = {
     .who_am_i_count = sizeof(motion_mpu6000_who_am_i),
     .config = motion_mpu6000_config,
     .config_count = sizeof(motion_mpu6000_config) / sizeof(motion_mpu6000_config[0]),
-    /* -521 LSB at 35 °C ([ps] 6.3, page 14) */
+    /* -521 LSB at 35 °C ([ps] 6.3, page 14); [rm] 4.19, page 31, rounds the offset to 36.53 °C */
     .temp_sensitivity = 340.0f,
     .temp_offset = 35.0f + 521.0f / 340.0f,
 };
