@@ -1,0 +1,20 @@
+# Defaults of the Raspberry Pi Pico 2: `per` lines for pins of the header. The
+# SD card is set up in boot.nfnet.
+# A later `per` line with the same tag replaces a default.
+
+begin defaults 0.1
+
+# UART1: TX GP4 (header pin 6), RX GP5 (header pin 7)
+
+per uart_ext uart1 pin_04 pin_05
+
+# PWM outputs on GP10 to GP13 (header pins 14 to 17). GP10 and GP11 share a
+# slice, and so do GP12 and GP13: the two outputs of a slice have the same
+# clock rate and period
+
+per pwm_out1 pwm5_a pin_10
+per pwm_out2 pwm5_b pin_11
+per pwm_out3 pwm6_a pin_12
+per pwm_out4 pwm6_b pin_13
+
+end defaults

@@ -1,0 +1,15 @@
+|{ cwd, ... }|
+# The Raspberry Pi Pico 2, a board with an RP2350A and 4 MB of flash, for the
+# tests of the RP2350 on hardware.
+# defaults.nfnet is on the internal disk; /ext/nf/main.nfnet of a card, if one
+# is connected, loads it and the application configuration.
+# board.nfboard is checked against boot.nfnet by the build.
+{
+    target = "rp2350a_4m";
+    board = true;
+    files = [
+        "${cwd}/boot.nfnet",
+        "${cwd}/defaults.nfnet",
+        "${cwd}/board.nfboard",
+    ];
+}

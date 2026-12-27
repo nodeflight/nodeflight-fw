@@ -1,0 +1,66 @@
+# Raspberry Pi Pico 2: log on UART0 and a USB port, NFCP on USB, an optional
+# SD card on SPI0. Built, not run on the board.
+# int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
+# The flashing and the wiring are in docs/pico2.md. GPIO23 (regulator) and
+# GPIO24 (VBUS sense) belong to the board and stay unused.
+
+begin boot 0.1
+
+# Log on UART0, GP0 (header pin 1). First, so the log shows the later lines
+
+per uart_log uart0 pin_00 pin_none
+mod - stdout uart_log
+
+# NFCP on the USB connector. nfcp_lock true blocks PARAM SET and MGMT RESET
+# until a hardware reset; test_kp serves the tests of PARAM
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+var test_kp float 0.5 0 2
+mod - nfcp ser_usb @nfcp_lock
+
+# Log on the second USB port, after NFCP so NFCP stays interface 0 (-if00)
+# and the log is -if02
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+
+# SD card, mounted as /ext: SCK GP18, MOSI GP19, MISO GP16, CS GP17. The
+# start does not need a card or a socket: the pull-up of MISO reads as no card
+
+per sdcard_cs gpio_17 pin_17
+per sdcard_spi spi0 pin_18 pin_19 pin_16 dma_00 dma_01
+
+mod ext sdcard sdcard_spi sdcard_cs
+
+# Disks over USB, LUN 0 int and LUN 1 ext. Both stay with the target until
+# NFCP FILE EXPORT
+
+mod - usb_msc int
+mod - usb_msc ext
+
+# Monitors for NFCP: up to 16 channels in 8 KiB for a fast schedule, up to 4
+# in 1 KiB for a slow one
+
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+
+# LED on GPIO25: blinks at 1 Hz while the schedules run, also without a card and
+# without a host. sch_timer needs 586 Hz or more, so sch_decim divides 1 kHz by
+# 500. The timer is a slice whose pins the log and the SD card take
+
+per led_timer pwm0_a pin_none
+per led gpio_25 pin_25
+
+sch led_tick 0
+sch led_blink 0
+mod - sch_timer led_timer led_tick 1000
+mod - sch_decim led_tick led_blink 500 2
+
+mod led_state not_b led_blink led_state.out
+mod - gpio_out led led_blink led_state.out false
+
+end boot
+
+# Load external configuration
+inc /ext/nf/main.nfnet
