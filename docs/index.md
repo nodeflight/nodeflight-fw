@@ -64,9 +64,6 @@ The system is in early stage. Functionality still intended to be added:
 
 - Out-of-tree modules, for application specific hardware, such as user interfaces
 
-# Contact
+# License
 
-Developed and designed by:
-- Max Sikström - max@pengi.se
-
-License: GNU GPL v3 - see [LICENSE.md](LICENSE.md) for more information
+GNU GPL v3 - see [LICENSE.md](LICENSE.md) for more information
