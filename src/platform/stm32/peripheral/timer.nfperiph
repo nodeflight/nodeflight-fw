@@ -9,6 +9,6 @@ peripheral timer type=pwm {
         doc "Output pin of the channel, CHx or CHxN by the instance, or `pin_none` for no output."
     }
     arg dma kind=dma {
-        doc "DMA stream that loads the pulse widths, or `dma_none` for one pulse width set by software."
+        doc "DMA stream that loads the pulse widths, or `dma_none` for one pulse width set by software. A module that sends bursts, such as `dshot`, needs a stream."
     }
 }

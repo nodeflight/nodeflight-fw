@@ -165,65 +165,86 @@ struct if_serial_s {
 typedef struct if_pwm_s if_pwm_t;
 typedef struct if_pwm_cf_s if_pwm_cf_t;
 
+typedef enum if_pwm_mode_e {
+    PWM_MODE_CYCLIC = 0,
+    PWM_MODE_BURST
+} if_pwm_mode_t;
+
+/* The mode of an output; the member of u in use follows from mode */
 struct if_pwm_cf_s {
-    /**
-     * Clock frequency
-     *
-     * The clock speed sets the resolution of the timer, as updates can only occur on clock ticks.
-     *
-     * For common servo output of 1-2ms pulse, 1000 steps, needs 1us resolution. Therefore frequency needs to be
-     * 1/1us = 1000000Hz
-     *
-     * For DSHOT600 with 600kbits/second, and one bit is a pulse either of 33% on, 67% off or 67%off and 33% on,
-     * gives a resolution of three ticks per bit, thus 1800000 Hz
-     */
-    uint32_t clock_hz; /**< clock-rate. For 1000 steps 1-2ms 50Hz pulses, 1MHz clock is required */
+    if_pwm_mode_t mode;
+    union {
+        /* PWM_MODE_CYCLIC: repeats a buffer of pulses without end, such as the pulse of a servo */
+        struct {
+            /**
+             * Ticks per second, the resolution of a pulse width: 1000 steps from 1 ms to 2 ms need 1 MHz
+             */
+            uint32_t clock_hz;
 
-    /**
-     * Number of ticks per pulse
-     *
-     * Sets the rate for how many ticks before restarting a pulse.
-     *
-     * For common servo output of 50Hz pulses and 1-2ms, based on a clock of 1Mhz, there is 20ms between pulses.
-     * Therefore 20000 ticks between pulses. The pulse width value would then be in the interval of 1000-2000
-     */
-    uint32_t period_ticks;
+            /**
+             * Ticks from the start of a pulse to the next: 20000 for 50 Hz pulses at a clock of 1 MHz
+             */
+            uint32_t period_ticks;
 
-    /**
-     * Number of pulses in a burst.
-     *
-     * For servo output, only single pulse width is repeated, and therefore num_pulses=1
-     *
-     * For DSHOT, one bit is coded per pulse and 16 bits: Therefore num_pulses=16
-     */
-    uint16_t pulses_count;
+            /**
+             * Pulses in the buffer. More than one needs DMA
+             */
+            uint16_t pulses_count;
 
-    /**
-     * Callback for updating pulse widths
-     *
-     * The function is called once every cycle, and is intended for fulling out one buffer.
-     *
-     * @param values array of pulse widths. Size specified in pulses_count
-     */
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
+            /**
+             * Fills the buffer with pulse widths in ticks; called from an interrupt, once per cycle of the buffer
+             *
+             * @param values pulses_count widths
+             */
+            void (*update_values_cb)(
+                uint32_t *values,
+                void *storage);
+            void *storage;
+        } cyclic;
 
-    /**
-     * Pointer to pass to the callbacks;
-     */
-    void *storage;
+        /* PWM_MODE_BURST: sends pulses once per send(), such as a DShot frame; the line is low in between. Needs DMA */
+        struct {
+            /**
+             * Pulses per second, at the resolution that the driver chooses, see get_period_ticks()
+             */
+            uint32_t frequency_hz;
+
+            /**
+             * Pulses of each burst
+             */
+            uint16_t pulses_count;
+        } burst;
+    } u;
 };
 
 struct if_pwm_s {
     if_header_t header;
 
     /**
-     * Configure PWM output
+     * Configures the output
+     *
+     * @return 0, or -1 if the hardware cannot serve the configuration
      */
     int (*configure)(
         if_pwm_t *iface,
         const if_pwm_cf_t *config);
+
+    /**
+     * Returns the ticks from the start of a pulse to the next, the unit of the pulse widths; valid after configure()
+     */
+    uint32_t (*get_period_ticks)(const if_pwm_t *iface);
+
+    /**
+     * Starts a burst, in PWM_MODE_BURST, and returns without waiting for its end
+     *
+     * A burst that follows without a pause joins the previous one: pulses of width 0 at its end keep the line low.
+     *
+     * @param widths the widths of the pulses in ticks, as many as configured, copied
+     * @return 0, or -1 while a burst is running
+     */
+    int (*send)(
+        if_pwm_t *iface,
+        const uint32_t *widths);
 };
 
 #define IF_PWM(_INTERFACE) ((if_pwm_t *) (_INTERFACE))

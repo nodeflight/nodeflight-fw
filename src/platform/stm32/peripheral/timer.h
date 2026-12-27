@@ -51,6 +51,14 @@ struct timer_def_s {
         .channel_id = _CH - 1,                                                                                \
     }
 
+/* The callback of PWM_MODE_CYCLIC, as in if_pwm_cf_t */
+typedef struct timer_cyclic_s {
+    void (*update_values_cb)(
+        uint32_t *values,
+        void *storage);
+    void *storage;
+} timer_cyclic_t;
+
 /* Defined here, not in timer.c: the generated timer_md.c takes its size */
 struct timer_if_s {
     if_pwm_t header;
@@ -60,11 +68,13 @@ struct timer_if_s {
     /* The main block of the timer, private to timer.c */
     struct timer_s *timer;
 
+    /* NULL until configured. In PWM_MODE_BURST, a width 0 follows the pulses of the burst */
     uint32_t *pulses;
     uint16_t pulses_count;
 
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
-    void *storage;
+    /* The member of u in use follows from mode; PWM_MODE_BURST has none */
+    if_pwm_mode_t mode;
+    union {
+        timer_cyclic_t cyclic;
+    } u;
 };

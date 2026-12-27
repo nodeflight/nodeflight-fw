@@ -71,11 +71,15 @@ int servo_init(
     status = servo->if_pwm->configure(
         servo->if_pwm,
         &(const if_pwm_cf_t) {
-            .clock_hz = PWM_CLOCK_HZ,
-            .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
-            .pulses_count = 1,
-            .update_values_cb = servo_new_values,
-            .storage = servo,
+            .mode = PWM_MODE_CYCLIC,
+            .u.cyclic =
+                {
+                    .clock_hz = PWM_CLOCK_HZ,
+                    .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
+                    .pulses_count = 1,
+                    .update_values_cb = servo_new_values,
+                    .storage = servo,
+                },
         });
     if (status != 0) {
         return -1;
