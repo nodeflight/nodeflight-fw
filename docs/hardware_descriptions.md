@@ -309,7 +309,7 @@ chip stm32f746xg family=stm32f7xx {
 - The flash makes two regions: `FLASH_APP` holds the program;
   `FLASH_L1CONF`, the sectors at the end of the flash, holds the internal
   disk `/int` (the symbols `__l1conf_start` and `__l1conf_end` of
-  `STM32.ld`). The region of `/int` belongs to the chip, not to the
+  `cortex_m.ld`). The region of `/int` belongs to the chip, not to the
   deployment, so the build links without one.
 - `l1conf`, optional, is the size of `/int`, for a flash whose last sector
   is too small for the disk: `l1conf="128K"` takes the last 32 sectors of
@@ -318,7 +318,7 @@ chip stm32f746xg family=stm32f7xx {
   `l1conf`, `/int` is the last sector.
 - A `ram` node makes the region of its name in capitals: `ram` is `RAM`,
   `ram_tcm` is `RAM_TCM`, `ram2` is `RAM2`. The names are lowercase C
-  identifiers. `ram` is required: `STM32.ld` places data, bss, heap and the
+  identifiers. `ram` is required: `cortex_m.ld` places data, bss, heap and the
   stack in `RAM`. The other regions are declared for code that places
   sections there; today none does.
 
@@ -500,8 +500,8 @@ FLASH_L1CONF (rx) : ORIGIN = 0x08060000, LENGTH = 128K
 ```
 
 The link reads `memory.ld` and then the linker script of the architecture,
-`src/platform/stm32/linker/STM32.ld`, which places the sections into the
-regions: `-Wl,-T,<objdir>/hwdesc/memory.ld -Wl,-T,src/platform/stm32/linker/STM32.ld`.
+`src/platform/cortex_m/linker/cortex_m.ld`, which places the sections into the
+regions: `-Wl,-T,<objdir>/hwdesc/memory.ld -Wl,-T,src/platform/cortex_m/linker/cortex_m.ld`.
 
 ## Build
 
@@ -568,11 +568,12 @@ family description. The peripheral types are those that the drivers register
 in `peripherals` of `lib.lang.moddesc.mod`.
 
 The `.pbb` of the architecture links with the memory map through
-`lib.lang.hwdesc.link`, which names its linker script; `stm32.pbb`, for the
-F4 and F7 families:
+`lib.lang.hwdesc.link`, which names its linker script; `cortex_m.pbb`, for the
+architecture `stm32`:
 
 ```
-(lib.lang.hwdesc.link { script = "${cwd}/linker/STM32.ld"; }),
+(lib.gate (|self| self.config.arch == "stm32")
+    (lib.lang.hwdesc.link { script = "${cwd}/linker/cortex_m.ld"; })),
 ```
 
 The target then gets `memory.ld`, and the link reads it and the script. A

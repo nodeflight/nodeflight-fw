@@ -1,10 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # What all STM32 chips share: the peripherals and resources on the LL
-# drivers with the descriptions of the peripheral types, the fault handlers,
-# the configuration of FreeRTOS, and the linker script linker/STM32.ld, which
-# places the sections into the regions of the memory map that the build
-# generates from the chip node of the family description, and the port of
-# src/usb.
+# drivers with the descriptions of the peripheral types, the configuration of
+# FreeRTOS, and the port of src/usb.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -14,7 +11,6 @@ lib.merge [
             "${cwd}/peripheral/uart.c",
             "${cwd}/resource/dma.c",
             "${cwd}/resource/gpio.c",
-            "${cwd}/fault_irq.c",
         ];
         inc = ["${cwd}",];
         defines = {
@@ -30,5 +26,4 @@ lib.merge [
     (lib.lang.c.mod {
         src = ["${cwd}/usb/usb_port.c",];
     }),
-    (lib.lang.hwdesc.link { script = "${cwd}/linker/STM32.ld"; }),
 ]

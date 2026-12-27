@@ -1,8 +1,9 @@
 /*
  * The linker script of the native target: an addition to the default script
  * of the host's linker, given with -Wl,-T,native.ld. It adds what
- * src/platform/stm32/linker/STM32.ld gives the core: the heap of FreeRTOS,
- * the region of the internal disk (l1conf), and the bounds of the build ID.
+ * src/platform/cortex_m/linker/cortex_m.ld gives the core: the heap of
+ * FreeRTOS, the region of the internal disk (l1conf), and the bounds of the
+ * build ID.
  */
 
 /*

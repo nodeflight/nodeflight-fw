@@ -1,0 +1,13 @@
+|{ cwd, include, ... } { lib, ... }|
+# What Cortex-M chips share: the fault handler, and the linker script
+# linker/cortex_m.ld, which places the sections into the regions of the memory
+# map that the build generates from the chip node of the family description.
+lib.merge [
+    (lib.gate (|self| self.config.arch != "native") (lib.lang.c.mod {
+        src = ["${cwd}/fault_irq.c",];
+    })),
+    # The architectures that place their image with this script. A chip with a
+    # boot block has a linker script of its own.
+    (lib.gate (|self| self.config.arch == "stm32")
+        (lib.lang.hwdesc.link { script = "${cwd}/linker/cortex_m.ld"; })),
+]
