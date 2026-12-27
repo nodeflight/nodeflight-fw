@@ -20,19 +20,12 @@
 #include "core/module.h"
 #include "core/scheduler.h"
 #include "lib/arming.h"
+#include "module/arming/arming_gate.h"
 #include "module/arming/arming_gate_md.h"
 
 #include "integration/rtos.h"
 
 typedef struct arming_gate_s arming_gate_t;
-
-typedef enum arming_gate_state_e {
-    /* The start: both switches have to be off once */
-    ARMING_GATE_BLOCKED = 0,
-    ARMING_GATE_READY,
-    ARMING_GATE_PRE_ARMED,
-    ARMING_GATE_ARMED
-} arming_gate_state_t;
 
 struct arming_gate_s {
     const bool *pre_arm;
@@ -43,13 +36,7 @@ struct arming_gate_s {
     arming_permit_t out;
 };
 
-/**
- * Returns the state after a run
- *
- * pre_arm and arm that turn true in the same run do not arm, as on a transmitter that is switched on with both switches
- * in the on position.
- */
-static arming_gate_state_t arming_gate_next(
+arming_gate_state_t arming_gate_next(
     arming_gate_state_t state,
     bool pre_arm,
     bool arm,
@@ -60,9 +47,6 @@ static arming_gate_state_t arming_gate_next(
     }
 
     switch (state) {
-    case ARMING_GATE_BLOCKED:
-        return (pre_arm || arm) ? ARMING_GATE_BLOCKED : ARMING_GATE_READY;
-
     case ARMING_GATE_READY:
         if (arm) {
             return ARMING_GATE_BLOCKED;
@@ -77,8 +61,11 @@ static arming_gate_state_t arming_gate_next(
 
     case ARMING_GATE_ARMED:
         return arm ? ARMING_GATE_ARMED : ARMING_GATE_BLOCKED;
+
+    case ARMING_GATE_BLOCKED:
+    default: /* A memory error */
+        return (pre_arm || arm) ? ARMING_GATE_BLOCKED : ARMING_GATE_READY;
     }
-    return ARMING_GATE_BLOCKED;
 }
 
 static void arming_gate_sched_init(

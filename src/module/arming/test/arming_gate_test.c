@@ -28,6 +28,7 @@
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "lib/prng.h"
+#include "module/arming/arming_gate.h"
 
 #include "greatest.h"
 
@@ -229,6 +230,81 @@ TEST arming_gate_test_random(
     PASS();
 }
 
+static const arming_gate_state_t arming_gate_test_states[] = {
+    ARMING_GATE_BLOCKED,
+    ARMING_GATE_READY,
+    ARMING_GATE_PRE_ARMED,
+    ARMING_GATE_ARMED,
+};
+#define STATES (sizeof(arming_gate_test_states) / sizeof(arming_gate_test_states[0]))
+
+/**
+ * Checks that a gate goes on from a wrong value as from blocked, with each combination of the inputs. So it needs the
+ * whole sequence, and gives no permit in the next run.
+ */
+static bool arming_gate_test_is_blocked(
+    uint32_t value)
+{
+    unsigned int inputs;
+
+    for (inputs = 0; inputs < 8; inputs++) {
+        arming_gate_state_t next = arming_gate_next(
+            (arming_gate_state_t) value, (inputs & PRE) != 0, (inputs & ARM) != 0, (inputs & PROHIBIT) != 0);
+
+        if (next != (inputs == 0 ? ARMING_GATE_READY : ARMING_GATE_BLOCKED)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* One, two or three wrong bits in each state */
+TEST arming_gate_test_bit_errors(
+    void)
+{
+    unsigned int i;
+    int a;
+    int b;
+    int c;
+
+    /* The whole word is the state, also where the compiler takes the smallest type for an enum */
+    ASSERT_EQ(sizeof(uint32_t), sizeof(arming_gate_state_t));
+    for (i = 0; i < STATES; i++) {
+        /* a == b == c is one wrong bit, a == b two */
+        for (a = 0; a < 32; a++) {
+            for (b = a; b < 32; b++) {
+                for (c = b; c < 32; c++) {
+                    uint32_t error = UINT32_C(1) << a | UINT32_C(1) << b | UINT32_C(1) << c;
+
+                    ASSERT(arming_gate_test_is_blocked((uint32_t) arming_gate_test_states[i] ^ error));
+                }
+            }
+        }
+    }
+    PASS();
+}
+
+/* Values that are in a memory by mistake */
+TEST arming_gate_test_wrong_values(
+    void)
+{
+    prng_t prng;
+    uint32_t i;
+
+    for (i = 0; i <= UINT16_MAX; i++) {
+        /* Small numbers, also negative or in the upper half, and repeated bytes and half-words */
+        ASSERT(arming_gate_test_is_blocked(i));
+        ASSERT(arming_gate_test_is_blocked(~i));
+        ASSERT(arming_gate_test_is_blocked(i << 16));
+        ASSERT(arming_gate_test_is_blocked(i << 16 | i));
+    }
+    prng_init(&prng, 2);
+    for (i = 0; i < 1000000; i++) {
+        ASSERT(arming_gate_test_is_blocked(prng_get(&prng)));
+    }
+    PASS();
+}
+
 /* The converter shows the permit, also that it expires when the schedule of its producer stops */
 TEST arming_gate_test_to_bool(
     void)
@@ -382,6 +458,8 @@ SUITE(arming_gate_suite)
     }
     RUN_TESTp(arming_gate_test_table, &test);
     RUN_TESTp(arming_gate_test_random, &test);
+    RUN_TEST(arming_gate_test_bit_errors);
+    RUN_TEST(arming_gate_test_wrong_values);
     RUN_TEST(arming_gate_test_to_bool);
     RUN_TEST(arming_gate_test_from_bool);
     RUN_TEST(arming_gate_test_example);
