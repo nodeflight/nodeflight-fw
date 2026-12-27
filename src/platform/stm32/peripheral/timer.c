@@ -372,7 +372,8 @@ static void timer_irqhandler(
     timer_if_t *if_pwm;
     uint32_t value;
 
-    if (LL_TIM_IsActiveFlag_UPDATE(timer->reg)) {
+    /* Two timers share an interrupt, and one of them may not be set up */
+    if (timer->reg != NULL && LL_TIM_IsActiveFlag_UPDATE(timer->reg)) {
         LL_TIM_ClearFlag_UPDATE(timer->reg);
 
         if_pwm = timer->no_dma_channel[0];
