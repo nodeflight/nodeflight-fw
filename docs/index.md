@@ -62,9 +62,7 @@ Configuration and remote control is done via the NFCP protocol. For more informa
 
 The system is in early stage. Functionality still intended to be added:
 
-- Signal flow configuration
 - Out-of-tree modules, for application specific hardware, such as user interfaces
-- named parameters to simplify configuration UI
 
 # Contact
 
