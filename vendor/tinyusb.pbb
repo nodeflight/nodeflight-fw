@@ -1,7 +1,8 @@
 |{ cwd, include, pb, ... } { lib, ... }|
-# TinyUSB, the USB device stack, with the driver of the controller of the chip
-# family: the Synopsys OTG core of the STM32F4 and STM32F7 chips, and the USBD
-# of the nRF52 chips. Its configuration, tusb_config.h, is in src/usb.
+# TinyUSB, the USB device stack, with the driver of the controller: the
+# Synopsys OTG core of the STM32F4 and STM32F7 chips, the USBD of the nRF52
+# chips, or the controller of the RP2350. Its configuration, tusb_config.h, is
+# in src/usb.
 let
     # The stack for the family `mcu` of TinyUSB (OPT_MCU_*), with the sources
     # `driver` of its directory src/portable
@@ -40,10 +41,18 @@ let
     ];
 
     dwc2 = ["synopsys/dwc2/dcd_dwc2.c", "synopsys/dwc2/dwc2_common.c",];
+    # The controller of the RP2040, which the RP2350 has too
+    rp2040 = ["raspberrypi/rp2040/dcd_rp2040.c", "raspberrypi/rp2040/rp2040_usb.c",];
 in
 lib.merge [
     (lib.gate (|self| pb.matches "stm32f4*" self.config.variant) (stack "OPT_MCU_STM32F4" dwc2)),
     (lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (stack "OPT_MCU_STM32F7" dwc2)),
     # The driver includes nrfx_clock.h, which the platform provides
     (lib.gate (|self| self.config.arch == "nrf52") (stack "OPT_MCU_NRF5X" ["nordic/nrf5x/dcd_nrf5x.c",])),
+    (lib.gate (|self| self.config.arch == "rp2350") (lib.merge [
+        (stack "OPT_MCU_RP2040" rp2040),
+        # hw_endpoint_get_by_addr() of dcd_rp2040.c is unused. The flag is of
+        # the target, not of the file.
+        (lib.lang.c.config { cflags = ["-Wno-unused-function",]; }),
+    ])),
 ]

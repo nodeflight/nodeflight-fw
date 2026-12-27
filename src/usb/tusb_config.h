@@ -24,6 +24,11 @@
  * CFG_TUSB_MCU is set by the build, per chip.
  */
 
+/* tusb_mcu.h places its interrupt path with __not_in_flash() of the Pico SDK, and usbd.c does not include it */
+#if CFG_TUSB_MCU == OPT_MCU_RP2040
+#include "pico.h"
+#endif
+
 #define CFG_TUSB_OS    OPT_OS_FREERTOS
 #define CFG_TUSB_DEBUG 0
 
