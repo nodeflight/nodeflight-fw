@@ -10,13 +10,13 @@ Since NodeFlight is a platform for building control systems, it is recommended t
 
 Information about configuration and installation is available in the [NodeFlight compilation and installation](install.md) documentation
 
-## Target plaforms
+## Target platforms
 
 NodeFlight is intended to be supported by multiple Cortex-M based systems, with hardware abstraction to make the system available for microcontrollers from multiple vendors.
 
 Performance may vary between microcontrollers, which may limit number of nodes, and update frequency.
 
-| Plaform   | Status                                   |
+| Platform  | Status                                   |
 | --------- | ---------------------------------------- |
 | stm32f722 | supported (primary development platform) |
 | stm32f746 | partial support                          |
@@ -54,18 +54,17 @@ The device reports the build ID of its firmware, the digest of the loaded config
 
 A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md), as have the files that a device records on its SD card: see [Recorders](configuration.md#recorders).
 
+## NFCP - NodeFlight Control Protocol
+
+Configuration and remote control is done via the NFCP protocol. For more information, see [NFCP specification](nfcp-specification.md).
+
 # To be designed
 
 The system is in early stage. Functionality still intended to be added:
 
 - Signal flow configuration
 - Out-of-tree modules, for application specific hardware, such as user interfaces
-- configuration protocol
 - named parameters to simplify configuration UI
-
-## NFCP - NodeFlight Control Protocol
-
-Configuration and remote control is done via the NFCP protocol. For more information, see [NFCP specification](nfcp-specification.md).
 
 # Contact
 

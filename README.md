@@ -11,13 +11,13 @@ Key features for NodeFlight:
   
 \* For practical reasons, it is recommended to have an SD card slot for configuration storage and logging, and a UART for configuration.
 
-## Target plaforms
+## Target platforms
 
 NodeFlight is intended to be supported by multiple Cortex-M based systems, with hardware abstraction to make the system available for microcontrollers from multiple vendors.
 
 Performance may vary between microcontrollers, which may limit number of nodes, and update frequency.
 
-| Plaform     | Status                                   |
+| Platform    | Status                                   |
 | ----------- | ---------------------------------------- |
 | STM32F722xE | supported (primary development platform) |
 | STM32F746xG | partial support                          |
