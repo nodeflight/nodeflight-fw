@@ -1,0 +1,30 @@
+|{ cwd, include, ... } { lib, ... }|
+# The MDK of nrfx, for the nRF52 chip of the target: the device headers, by
+# nrf.h, and SystemInit(), which holds the workarounds of the errata. The
+# drivers and the HAL of nrfx are not used. The headers of the Arm core are
+# CMSIS 6, in vendor/arm.
+#
+# These defines of SystemInit() stay unset, with and without the prefix NRF_
+# where both forms exist:
+#
+#   CONFIG_NFCT_PINS_AS_GPIOS   Writes UICR.NFCPINS
+#   CONFIG_GPIO_AS_PINRESET     Writes UICR.PSELRESET
+#   ENABLE_APPROTECT            Locks the debug port until the next reset
+#   ENABLE_SWO, ENABLE_TRACE    Take pins for the trace port
+#
+# The UICR is flash: a write to it stays through a reset and a new program,
+# until a full erase of the chip.
+let
+    mdk = "${cwd}/nrfx/bsp/stable/mdk";
+
+    # SystemInit() of a chip, system_<system>.c, and the define that selects it
+    # in the device headers
+    chip = |system define| lib.lang.c.mod {
+        src = ["${mdk}/system_${system}.c",];
+        defines = { |d| (d, 1) for [define] };
+    };
+in
+lib.merge [
+    (lib.gate (|self| self.config.arch == "nrf52") (lib.lang.c.mod { inc = [mdk,]; })),
+    (lib.gate (|self| self.config.variant == "nrf52840") (chip "nrf52840" "NRF52840_XXAA")),
+]

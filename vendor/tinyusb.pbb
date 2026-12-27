@@ -1,7 +1,7 @@
 |{ cwd, include, pb, ... } { lib, ... }|
 # TinyUSB, the USB device stack, with the driver of the controller of the chip
-# family: the Synopsys OTG core of the STM32F4 and STM32F7 chips. Its
-# configuration, tusb_config.h, is in src/usb.
+# family: the Synopsys OTG core of the STM32F4 and STM32F7 chips, and the USBD
+# of the nRF52 chips. Its configuration, tusb_config.h, is in src/usb.
 let
     # The stack for the family `mcu` of TinyUSB (OPT_MCU_*), with the sources
     # `driver` of its directory src/portable
@@ -44,4 +44,6 @@ in
 lib.merge [
     (lib.gate (|self| pb.matches "stm32f4*" self.config.variant) (stack "OPT_MCU_STM32F4" dwc2)),
     (lib.gate (|self| pb.matches "stm32f7*" self.config.variant) (stack "OPT_MCU_STM32F7" dwc2)),
+    # The driver includes nrfx_clock.h, which the platform provides
+    (lib.gate (|self| self.config.arch == "nrf52") (stack "OPT_MCU_NRF5X" ["nordic/nrf5x/dcd_nrf5x.c",])),
 ]

@@ -35,3 +35,6 @@
 [submodule "vendor/greatest"]
 	path = vendor/greatest
 	url = https://github.com/silentbicycle/greatest.git
+[submodule "vendor/nrf/nrfx"]
+	path = vendor/nrf/nrfx
+	url = https://github.com/NordicSemiconductor/nrfx.git
