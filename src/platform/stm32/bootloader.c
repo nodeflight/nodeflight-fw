@@ -110,7 +110,9 @@ bool platform_has_bootloader(
 void platform_reset_bootloader(
     void)
 {
-    /* platform_init() has enabled all bus clocks */
+    /* Also called during the clock setup, before platform_init() enables all bus clocks */
+    RCC->APB1ENR |= BOOTLOADER_MARKER_CLOCKS;
+    __DSB();
     bootloader_marker_write(BOOTLOADER_MARKER);
     NVIC_SystemReset();
 }

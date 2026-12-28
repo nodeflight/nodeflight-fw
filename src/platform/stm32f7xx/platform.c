@@ -206,12 +206,17 @@ static bool platform_hse_try(
  * Starts the HSE, a crystal or an external clock: one firmware serves both kinds of boards. The crystal mode comes
  * first, so a flight controller never uses the bypass. It also takes the MCO of the ST-LINK on the NUCLEO boards. The
  * data sheets do not specify an external clock without the bypass, so the bypass follows if the measurement fails.
- * Without a valid clock in either mode, it stops at a breakpoint, as platform_clock_wait() does.
+ * Without a valid clock in either mode, the ROM boot loader starts, so a board without a reachable boot button takes
+ * another firmware. The ROM needs the HSE for USB too, but detects its frequency (AN2606 rev 71, pages 239 and 241).
+ * With a debugger attached, it stops at the breakpoint instead.
  */
 static void platform_hse_start(
     void)
 {
     while (!platform_hse_try(0) && !platform_hse_try(RCC_CR_HSEBYP)) {
+        if (!(CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) && platform_has_bootloader()) {
+            platform_reset_bootloader();
+        }
         asm("bkpt 255");
     }
 }
