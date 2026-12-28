@@ -19,7 +19,14 @@
 #include "stm32.h"
 #include "systime.h"
 
-static volatile uint32_t systime_high = 0;
+#include "lib/counter.h"
+
+#include <stdbool.h>
+
+#define SYSTIME_BITS 16
+
+/* Counted by the update interrupt */
+static volatile uint32_t systime_overflows = 0;
 
 void systime_init(
     void)
@@ -39,19 +46,20 @@ void systime_init(
     NVIC_EnableIRQ(TIM7_IRQn);
 }
 
-uint32_t systime_get_runtime(
+uint64_t systime_get_us(
     void)
 {
-    volatile uint32_t high_bits;
-    volatile uint32_t low_bits;
+    uint32_t overflows;
+    uint32_t low;
+    bool pending;
 
-    /* if overflow while reading, the high bits should have changed. Then retry */
     do {
-        high_bits = systime_high;
-        low_bits = LL_TIM_GetCounter(TIM7);
-    } while (systime_high != high_bits);
+        overflows = systime_overflows;
+        low = LL_TIM_GetCounter(TIM7);
+        pending = LL_TIM_IsActiveFlag_UPDATE(TIM7);
+    } while (systime_overflows != overflows);
 
-    return low_bits | high_bits;
+    return counter_extend(overflows, low, pending, SYSTIME_BITS);
 }
 
 void TIM7_IRQHandler(
@@ -59,6 +67,6 @@ void TIM7_IRQHandler(
 {
     if (LL_TIM_IsActiveFlag_UPDATE(TIM7)) {
         LL_TIM_ClearFlag_UPDATE(TIM7);
-        systime_high += 0x00010000;
+        systime_overflows++;
     }
 }

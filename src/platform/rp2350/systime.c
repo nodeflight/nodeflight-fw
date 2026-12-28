@@ -31,9 +31,17 @@ void systime_init(
     reset_unreset_block_num_wait_blocking(RESET_TIMER0);
 }
 
-uint32_t systime_get_runtime(
+uint64_t systime_get_us(
     void)
 {
-    /* The raw register: a read of TIMELR latches TIMEHR (datasheet 12.8, page 1095) */
-    return timer0_hw->timerawl;
+    uint32_t high;
+    uint32_t low;
+
+    /* The raw registers: a read of TIMELR latches TIMEHR (datasheet 12.8, page 1095) */
+    do {
+        high = timer0_hw->timerawh;
+        low = timer0_hw->timerawl;
+    } while (timer0_hw->timerawh != high);
+
+    return (uint64_t) high << 32 | low;
 }

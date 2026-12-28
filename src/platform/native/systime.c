@@ -45,7 +45,7 @@ void systime_init(
     clock_gettime(CLOCK_MONOTONIC, &systime_start);
 }
 
-uint32_t systime_get_host(
+uint64_t systime_get_us(
     void)
 {
     struct timespec now;
@@ -54,13 +54,14 @@ uint32_t systime_get_host(
     clock_gettime(CLOCK_MONOTONIC, &now);
     us = (int64_t) (now.tv_sec - systime_start.tv_sec) * 1000000 + (now.tv_nsec - systime_start.tv_nsec) / 1000;
 
-    return (uint32_t) us;
+    return (uint64_t) us;
 }
 
 uint32_t systime_get_runtime(
     void)
 {
-    return (systime_time.source == SYSTIME_SIMULATED) ? (uint32_t) systime_time.u.simulated_us : systime_get_host();
+    return (systime_time.source == SYSTIME_SIMULATED) ? (uint32_t) systime_time.u.simulated_us
+                                                      : (uint32_t) systime_get_us();
 }
 
 uint64_t systime_get_tick_count(

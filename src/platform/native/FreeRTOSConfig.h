@@ -76,8 +76,7 @@
 #define configGENERATE_RUN_TIME_STATS        1
 #define configUSE_TRACE_FACILITY             1
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
-/* The type of systime_get_host() */
-#define configRUN_TIME_COUNTER_TYPE uint32_t
+#define configRUN_TIME_COUNTER_TYPE          uint32_t
 
 /*
  * The run time counter is the time of the host, also while the system time is
@@ -86,7 +85,7 @@
  * portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() itself, so the counter is given as
  * the alternative, which FreeRTOS uses first.
  */
-#define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = systime_get_host())
+#define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = (uint32_t) systime_get_us())
 
 /* Used by rtos_system_tick_count() of integration/rtos.h */
 #define configGET_SYSTEM_TICK_COUNT() systime_get_tick_count()

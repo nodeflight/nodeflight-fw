@@ -48,7 +48,7 @@ uint32_t systime_get_runtime(void);
  * The run time counter of FreeRTOS: the load of the tasks is in time of the
  * host, as a run takes no simulated time.
  */
-uint32_t systime_get_host(void);
+uint64_t systime_get_us(void);
 
 /**
  * Get the system time in ticks of FreeRTOS: its tick count, or the simulated

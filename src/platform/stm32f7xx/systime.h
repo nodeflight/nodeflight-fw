@@ -36,8 +36,20 @@
 void systime_init(void);
 
 /**
- * Get current runtime in microseconds since start
+ * Get current runtime in microseconds since start, without a wrap in the life of a device
+ *
+ * Callable from tasks and from interrupts of any priority, also with masked interrupts, as long as those are masked for
+ * less than half a period of the counter: 32 ms
+ */
+uint64_t systime_get_us(void);
+
+/**
+ * Get current runtime in microseconds since start, the lower 32 bits of systime_get_us()
  *
  * Wraps around after about 71 minutes (2^32 us)
  */
-uint32_t systime_get_runtime(void);
+static inline uint32_t systime_get_runtime(
+    void)
+{
+    return (uint32_t) systime_get_us();
+}
