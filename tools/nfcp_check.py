@@ -979,6 +979,11 @@ class Checker:
         lines = [line.split(" ") for line in self.stream.decode().splitlines()]
         return [(w[3], int(w[4])) for w in lines if w[0] == "mod" and w[2] == "sch_sim"]
 
+    def expected_pauses(self, schedule):
+        """Returns [(after, until)] in us of the `sch_sim_pause` lines of a schedule."""
+        lines = [line.split(" ") for line in self.stream.decode().splitlines()]
+        return [(int(w[4]), int(w[5])) for w in lines if w[0] == "mod" and w[2:4] == ["sch_sim_pause", schedule]]
+
     def sim_expect(self, op, payload, status, what):
         got = self.link.call(SIM, op, payload, ok=range(256))[0]
         if got != status:
@@ -1030,8 +1035,14 @@ class Checker:
             if streams:
                 link.stream = None
                 mon.stop(0)
-        # The runs due from now on and before the end
-        count = -(-end * frequency // 1000000) - -(-now * frequency // 1000000)
+
+        def due(start, stop):
+            """Returns the number of runs due from start on and before stop."""
+            return max(-(-stop * frequency // 1000000) - -(-start * frequency // 1000000), 0)
+
+        # The pauses do not overlap
+        count = due(now, end) - sum(due(max(after, now), min(until, end))
+                                    for after, until in self.expected_pauses(schedule))
         if stream.errors or stream.gaps or stream.samples != count:
             raise CheckError(f"{stream.samples} samples, {len(stream.gaps)} gaps, {len(stream.errors)} errors, "
                              f"expected {count}")

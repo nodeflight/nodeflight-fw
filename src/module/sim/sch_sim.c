@@ -30,15 +30,47 @@
 /* One run per microsecond, the resolution of the model time */
 #define SCH_SIM_FREQUENCY_MAX 1000000
 
+typedef struct sch_sim_pause_s sch_sim_pause_t;
+
+/* Skips the runs due from after_us on and before until_us */
+struct sch_sim_pause_s {
+    sch_sim_pause_t *next;
+    uint32_t after_us;
+    uint32_t until_us;
+};
+
 struct sch_sim_s {
     sch_sim_t *next;
     sc_t *sched;
     uint32_t frequency;
+    /* By rising time, without overlap */
+    sch_sim_pause_t *pauses;
+    /* Never in a pause */
     sch_sim_due_t due;
 };
 
 /* By falling priority of the schedule, equal ones in the order of their `mod` lines; only the loader adds one */
 static sch_sim_t *sch_sims;
+
+/**
+ * Moves the due time past the pauses that it is in; one pause can end where the next one starts
+ */
+static void sch_sim_skip_pauses(
+    sch_sim_t *sim)
+{
+    const sch_sim_pause_t *pause;
+    uint64_t due_us;
+
+    for (pause = sim->pauses; pause != NULL; pause = pause->next) {
+        due_us = sch_sim_get_due_us(sim);
+        if (due_us < pause->after_us) {
+            return;
+        }
+        if (due_us < pause->until_us) {
+            sch_sim_due_seek(&sim->due, sim->frequency, pause->until_us);
+        }
+    }
+}
 
 int sch_sim_init(
     const md_decl_t *md,
@@ -71,6 +103,48 @@ int sch_sim_init(
     return 0;
 }
 
+int sch_sim_sch_sim_pause_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    sc_t *sched = args[SCH_SIM_SCH_SIM_PAUSE_ARG_SCHEDULE].sched;
+    int32_t after_us = args[SCH_SIM_SCH_SIM_PAUSE_ARG_AFTER].const_int;
+    int32_t until_us = args[SCH_SIM_SCH_SIM_PAUSE_ARG_UNTIL].const_int;
+    sch_sim_t *sim = sch_sims;
+    sch_sim_pause_t **link;
+    sch_sim_pause_t *pause;
+
+    if (after_us < 0 || until_us <= after_us) {
+        cf_error("Pause %ld %ld, 0<=x<y", (long) after_us, (long) until_us);
+        return -1;
+    }
+    while (sim != NULL && sim->sched != sched) {
+        sim = sim->next;
+    }
+    if (sim == NULL) {
+        cf_error("No sch_sim %s", sc_get_name(sched));
+        return -1;
+    }
+
+    link = &sim->pauses;
+    while (*link != NULL && (*link)->until_us <= (uint32_t) after_us) {
+        link = &(*link)->next;
+    }
+    if (*link != NULL && (*link)->after_us < (uint32_t) until_us) {
+        cf_error("Pause %ld %ld overlaps", (long) after_us, (long) until_us);
+        return -1;
+    }
+    pause = rtos_malloc(sizeof(sch_sim_pause_t));
+    pause->after_us = (uint32_t) after_us;
+    pause->until_us = (uint32_t) until_us;
+    pause->next = *link;
+    *link = pause;
+
+    sch_sim_skip_pauses(sim);
+    return 0;
+}
+
 sch_sim_t *sch_sim_get_next(
     void)
 {
@@ -99,5 +173,6 @@ void sch_sim_run(
     sch_sim_t *sim)
 {
     sch_sim_due_advance(&sim->due, sim->frequency);
+    sch_sim_skip_pauses(sim);
     sc_trigger(sim->sched);
 }

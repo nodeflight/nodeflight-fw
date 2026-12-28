@@ -17,8 +17,8 @@
  */
 
 /*
- * The schedules that run in simulated time, one per `mod` line of `sch_sim`. The driver (sim.c, sim_batch.c) picks the
- * next due one, sets the simulated time and runs it.
+ * The schedules that run in simulated time, one per `mod` line of `sch_sim`, and their pauses, one per `mod` line of
+ * `sch_sim_pause`. The driver (sim.c, sim_batch.c) picks the next due one, sets the simulated time and runs it.
  */
 
 #pragma once
@@ -83,6 +83,22 @@ static inline uint64_t sch_sim_due_get_us(
 }
 
 /**
+ * Moves a due time to the first run at or after a time in microseconds
+ */
+static inline void sch_sim_due_seek(
+    sch_sim_due_t *due,
+    uint32_t frequency,
+    uint64_t time_us)
+{
+    due->sec = time_us / 1000000;
+    due->part = (uint32_t) ((time_us % 1000000 * frequency + 999999) / 1000000);
+    if (due->part == frequency) {
+        due->part = 0;
+        due->sec++;
+    }
+}
+
+/**
  * Returns the schedule with the earliest due time, of simultaneous ones that of the highest priority, of equal
  * priorities that of the first `mod` line; NULL without a `sch_sim`
  */
@@ -94,7 +110,7 @@ sch_sim_t *sch_sim_get_next(void);
 uint64_t sch_sim_get_due_us(const sch_sim_t *sim);
 
 /**
- * Runs a schedule once and moves its due time to the next run
+ * Runs a schedule once and moves its due time to the next run outside of its pauses
  *
  * Called by the driver, below the priority of every schedule: it returns once the schedule, and those that its modules
  * trigger, wait again.

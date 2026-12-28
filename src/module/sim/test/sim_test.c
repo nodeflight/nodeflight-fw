@@ -253,6 +253,28 @@ TEST sim_test_due_meets(
     PASS();
 }
 
+/* The first run at or after a time: each microsecond of the first 2 ms, and of the 2 ms before and after 1 s */
+TEST sim_test_due_seek(
+    uint32_t frequency)
+{
+    sch_sim_due_t expected = {0};
+    sch_sim_due_t due;
+    uint64_t time_us;
+
+    for (time_us = 0; time_us < 1002000; time_us++) {
+        /* An exact due time is before a time in microseconds if its value rounded down is */
+        while (sch_sim_due_get_us(&expected, frequency) < time_us) {
+            sch_sim_due_advance(&expected, frequency);
+        }
+        if (time_us < 2000 || time_us >= 998000) {
+            sch_sim_due_seek(&due, frequency, time_us);
+            ASSERT_EQ_FMT((unsigned long) expected.sec, (unsigned long) due.sec, "%lu");
+            ASSERT_EQ_FMT(expected.part, due.part, "%u");
+        }
+    }
+    PASS();
+}
+
 /* The driver starts with the first sch_sim, and waits for the end of the load, which the test sets */
 TEST sim_test_waits_for_load(
     void)
@@ -560,6 +582,18 @@ static const sim_test_line_t sim_test_lines[] = {
     {"freq_zero", "sch b1 0\nmod - sch_sim b1 0\n", "Freq 0, 1<=x<=1000000"},
     {"freq_high", "sch b2 0\nmod - sch_sim b2 1000001\n", "Freq 1000001, 1<=x<=1000000"},
     {"source", "sch b3 0\nmod - sch_sim b3 10\nmod - sch_sim b3 10\n", "Sch b3 has source"},
+    {"pause_order", "sch b12 0\nmod - sch_sim b12 10\nmod - sch_sim_pause b12 5 5\n", "Pause 5 5, 0<=x<y"},
+    {"pause_negative", "sch b13 0\nmod - sch_sim b13 10\nmod - sch_sim_pause b13 -1 5\n", "Pause -1 5, 0<=x<y"},
+    {"pause_source", "sch b14 0\nmod - sch_sim_pause b14 0 5\nmod - sch_sim b14 10\n", "No sch_sim b14"},
+    {"pause_overlap_before",
+     "sch b15 0\nmod - sch_sim b15 10\nmod - sch_sim_pause b15 5 9\nmod - sch_sim_pause b15 1 6\n",
+     "Pause 1 6 overlaps"},
+    {"pause_overlap_after",
+     "sch b16 0\nmod - sch_sim b16 10\nmod - sch_sim_pause b16 5 9\nmod - sch_sim_pause b16 8 12\n",
+     "Pause 8 12 overlaps"},
+    {"pause_overlap_around",
+     "sch b17 0\nmod - sch_sim b17 10\nmod - sch_sim_pause b17 5 9\nmod - sch_sim_pause b17 1 12\n",
+     "Pause 1 12 overlaps"},
     {"input", "sch b4 0\nmod a sim_in_f b4 setpoint\n", "Dup input setpoint"},
     {"input_name", "sch b5 0\nmod a sim_in_f b5 \"a b\"\n", "Bad channel name"},
     {"input_empty", "sch b6 0\nmod a sim_in_f b6 \"\"\n", "Bad channel name"},
@@ -591,6 +625,14 @@ SUITE(sim_due)
     RUN_TEST1(sim_test_due_times, 7);
     greatest_set_test_suffix("1000000");
     RUN_TEST1(sim_test_due_times, 1000000);
+    greatest_set_test_suffix("3000");
+    RUN_TEST1(sim_test_due_seek, 3000);
+    greatest_set_test_suffix("7");
+    RUN_TEST1(sim_test_due_seek, 7);
+    greatest_set_test_suffix("999999");
+    RUN_TEST1(sim_test_due_seek, 999999);
+    greatest_set_test_suffix("1000000");
+    RUN_TEST1(sim_test_due_seek, 1000000);
     greatest_set_test_suffix("start");
     RUN_TEST1(sim_test_due_meets, 0);
     greatest_set_test_suffix("year");

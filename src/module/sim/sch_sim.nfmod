@@ -10,3 +10,16 @@ module sch_sim {
         doc "Rate of the schedule in Hz. Sets the nominal period of the schedule to 1/frequency."
     }
 }
+
+module sch_sim_pause {
+    doc "Pauses a schedule of `sch_sim`: every run due in the pause is skipped. The due times after the pause stay, and time passes in the pause. A schedule can have several pauses, one line each, in any order and without overlap."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule to pause, with a `sch_sim` line before. The module does nothing on its runs."
+    }
+    arg after kind=const type=int quantity="1" min=0 {
+        doc "Start of the pause in simulated time, in microseconds. A run due at this time is skipped."
+    }
+    arg until kind=const type=int quantity="1" min=1 {
+        doc "End of the pause in simulated time, in microseconds, above `after`. A run due at this time takes place."
+    }
+}

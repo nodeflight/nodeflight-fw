@@ -308,6 +308,55 @@ class BatchTest(SimTest):
                 samples = nfrec.read(os.path.join(out, "radio.nfrec")).samples
                 self.assertEqual(max(sample.values[0] for sample in samples), armed)
 
+    def test_pause(self):
+        """The runs of a schedule at 3 kHz with pauses, and those of the schedules beside it and behind it."""
+        clock = self.record("in.nfrec", [("ms_a",), ("ms_b",), ("ms_c",)],
+                            [(1000 if i else 0, *[float(i)] * 3) for i in range(10)])
+        # Run 1 is due at 333.3 us, run 3 at 1000 us; the pauses of a case are not in the order of the times
+        for name, pauses in (("none", []), ("first_in", [(333, 1000)]), ("first_out", [(334, 1001)]),
+                             ("no_run", [(334, 666)]), ("until_first", [(100, 333)]),
+                             ("several", [(5000, 7000), (400, 2500), (2500, 3001)]), ("start", [(0, 4000)]),
+                             ("start_two", [(2000, 4000), (0, 2000)]), ("end", [(8000, 2147483647)]),
+                             ("all", [(0, 2147483647)])):
+            with self.subTest(name=name):
+                lines = "".join(f"mod - sch_sim_pause a {after} {until}\n" for after, until in pauses)
+                image = self.image("begin t 0.1\nsch a 1\nsch b 2\nsch c 3\n"
+                                   f"mod - sch_sim a 3000\n{lines}mod - sch_sim b 1000\nmod - sch_decim a c 3 1000\n"
+                                   "mod ms_a sim_in_f a ms_a\nmod ms_b sim_in_f b ms_b\n"
+                                   "mod ms_c sim_in_f c ms_c\n"
+                                   "mod - sim_out_f a ms_a ms_a.out\nmod - sim_out_f b ms_b ms_b.out\n"
+                                   "mod - sim_out_f c ms_c ms_c.out\nend t\n", name)
+                out = self.path("out_" + name)
+                self.assert_done(self.batch(image, 10000, SIM_IN=clock, SIM_OUT=out))
+                runs = [n for n in range(30)
+                        if not any(after * 3000 <= n * 1000000 < until * 3000 for after, until in pauses)]
+                for sched, due in (("a", [n * 1000000 // 3000 for n in runs]), ("b", range(0, 10000, 1000)),
+                                   ("c", [n * 1000000 // 3000 for n in runs[2::3]])):
+                    samples = nfrec.read(os.path.join(out, sched + ".nfrec")).samples
+                    # The input shows the time of each run, the record the times since its first sample
+                    self.assertEqual([sample.values[0] for sample in samples], [time_us // 1000 for time_us in due])
+                    self.assertEqual([sample.number for sample in samples], list(range(len(due))))
+                    self.assertEqual([sample.time_us for sample in samples],
+                                     [time_us - due[i - 1] if i else 0 for i, time_us in enumerate(due)])
+
+    def test_pause_arming(self):
+        """A pause of 200 ms or more between two runs of the gate is a dropout: it blocks until a new sequence."""
+        netlist = arming_example()[0]
+        path = self.record("in.nfrec", [(name, "bool") for name in ("pre_arm", "arm", "prohibit")],
+                           [(0, 0, 0, 0), (100000, 1, 0, 0), (100000, 1, 1, 0)])
+        watch = "sch watch 0\nmod - sch_sim watch 1000\nmod seen arming_to_bool watch gate.out\n" \
+                "mod - sim_out_b watch seen seen.out\n"
+        # The last run before the pause is at 0.29 s; the first one after it at 0.48 s or at 0.49 s
+        for until, changes in ((480000, [(0, 0, 0), (200, 200000, 1)]),
+                               (490000, [(0, 0, 0), (200, 200000, 1), (490, 490000, 0)])):
+            with self.subTest(until=until):
+                pause = f"mod - sch_sim_pause radio 300000 {until}\n"
+                image = self.image(netlist.replace("end arming", pause + watch + "end arming"), f"u{until}")
+                out = self.path(f"out{until}")
+                self.assert_done(self.batch(image, 1000000, SIM_IN=path, SIM_OUT=out))
+                samples = nfrec.read(os.path.join(out, "watch.nfrec")).samples
+                self.assertEqual(value_changes([(s.time_us, *s.values) for s in samples]), changes)
+
     def test_mixed_types(self):
         """Channels of both types in one input and one output, and an input before its first run."""
         image = self.image("begin t 0.1\nsch a 1\nsch b 2\nmod - sch_sim a 1000\nmod - sch_sim b 1000\n"
@@ -508,6 +557,20 @@ class InteractiveTest(SimTest):
         link.receive(0.2)
         self.assertEqual((link.stream.errors, link.stream.gaps, len(values)), ([], [], 100))
         self.assertEqual(value_changes(values), changes)
+
+    def test_pause(self):
+        """RUN_UNTIL reaches times in a pause, also with every run skipped, and the runs continue after it."""
+        self.start(image=self.image("begin t 0.1\nper console host_stdio\nmod - stdout console\n"
+                                    "per nfcp_ser host_socket\nvar lock bool false\nmod - nfcp nfcp_ser @lock\n"
+                                    "mod mon monitor 1 4096\nsch a 1\nmod - sch_sim a 1000\n"
+                                    "mod - sch_sim_pause a 0 5000\nmod dt time_diff_f a\nend t\n"))
+        link = self.link()
+        stream = self.monitor(link, "a", ["dt.out"])
+        for time_us, samples in ((2000, 0), (5000, 0), (5001, 1), (8000, 3)):
+            self.run_until(link, time_us)
+            link.receive(0.2)
+            self.assertEqual((self.state(link), stream.samples), ((time_us, 0), samples))
+        self.assertEqual((stream.gaps, stream.errors), ([], []))
 
     def test_slow_host(self):
         """A host that stops reading makes the simulation wait: no frame is lost."""

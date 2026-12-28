@@ -16,6 +16,7 @@ These modules, on the native target only, take the place of the hardware:
 | Line                                         | Function                                                     |
 | -------------------------------------------- | ------------------------------------------------------------ |
 | `mod - sch_sim <schedule> <frequency>`       | Drives a schedule in simulated time, 1 to 1000000 Hz         |
+| `mod - sch_sim_pause <schedule> <after> <until>` | Skips the runs of the schedule from `<after>` to `<until>`, in µs |
 | `mod <name> sim_in_f <schedule> <input>`     | A `float` input, in place of a sensor or receiver; output `out` |
 | `mod <name> sim_in_b <schedule> <input>`     | A `bool` input, such as a switch; output `out`               |
 | `mod - sim_out_f <schedule> <record> <link>` | A `float` that batch mode records on each run of the schedule |
@@ -40,6 +41,22 @@ The first `sch_sim` line makes the [model time](module_structure.md#model-time-a
 At time T, every run that is due before T is done, and none that is due at T or later. A value that an input gets at T applies to the runs from T on.
 
 An input reads 0, or false, until it gets its first value, holds each value until the next one (zero-order hold), and shows it at the next run of its schedule. The `mod` line of an input comes before the lines that use it on the same schedule.
+
+### Pauses
+
+`sch_sim_pause` stops a schedule for some time, for example to test the behaviour of a configuration when a receiver drops out. It follows the `sch_sim` line of its schedule:
+
+```
+mod - sch_sim loop 1000
+mod - sch_sim_pause loop 500000 800000
+```
+
+- A run that is due at time t is skipped if `<after>` <= t < `<until>`. Both are whole microseconds from 0 to 2147483647, about 2147 s, and t is the exact due time.
+- The due times after the pause stay: run n is due at n / `<frequency>` seconds, with or without a pause.
+- Time passes in the pause. Other `sch_sim` schedules run, and the simulation reaches its end time also when no run is left before it.
+- A schedule that `sch_decim` drives from the paused one gets no trigger in the pause.
+- A record has no sample for a skipped run. The sample numbers have no gap, and the time of the first sample after the pause covers the pause. The times of a record count from its first sample, so a pause that starts at 0 does not show in them.
+- A schedule can have several pauses, a line each, in any order. One can start at the end of another, but they do not overlap.
 
 ## Batch mode
 
@@ -74,7 +91,7 @@ A record of a device or of an earlier simulation is an input too. An input whose
 
 Each schedule with `sim_out_f` or `sim_out_b` lines gives one file, `<schedule>.nfrec`, with a channel per line. A record holds the samples of one schedule, as the runs of different schedules have times and numbers of their own. A byte of the schedule name other than a letter, a digit, `_`, `-` and `.` is written as `%` and two hexadecimal digits: `roll/rate` gives `roll%2frate.nfrec`.
 
-A sample is taken after the last module of the run. Every run gives a sample. An existing file is replaced; other files in the directory stay.
+A sample is taken after the last module of the run. Every run gives a sample; a run that a [pause](#pauses) skips gives none. An existing file is replaced; other files in the directory stay.
 
 ### Exit status and errors
 

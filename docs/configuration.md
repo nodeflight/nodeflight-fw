@@ -236,6 +236,9 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Channels ><n>`          | `rec_f`, `rec_b`, `rec_i`: the recorder has its `<n>` channels                 |
 | `Dup channel <name>`     | `rec_f`, `rec_b`, `rec_i`: the recorder has the channel `<name>`               |
 | `Freq <n>, 1<=x<=1000000` | `sch_sim`: frequency out of range                                             |
+| `Pause <x> <y>, 0<=x<y`  | `sch_sim_pause`: start below 0, or end not above the start                     |
+| `Pause <x> <y> overlaps` | `sch_sim_pause`: a pause of the schedule before overlaps                       |
+| `No sch_sim <name>`      | `sch_sim_pause`: no `sch_sim` line for schedule `<name>` before                |
 | `Bad channel name`       | `sim_in_f`, `sim_in_b`, `sim_out_f`, `sim_out_b`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e)  |
 | `Dup input <name>`       | `sim_in_f`, `sim_in_b`: input `<name>` defined before                                        |
 | `Dup record <name>`      | `sim_out_f`, `sim_out_b`: recorded value `<name>` defined before                              |
