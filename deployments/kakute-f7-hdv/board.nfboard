@@ -5,7 +5,6 @@ vendor "Holybro"
 target "stm32f745xg"
 
 nfcp "ser_usb"
-log "uart_log"
 log "usb_log"
 disk "int" kind="int"
 disk "ext" kind="sdcard"

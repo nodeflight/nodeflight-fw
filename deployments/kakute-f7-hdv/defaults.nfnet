@@ -6,7 +6,11 @@
 #   sch gyro 4
 #   mod motion motion_mpu6000 motion_spi motion_cs motion_int gyro
 #   sch radio 2
+#   per rc uart4 pin_a00 pin_a01 dma_none dma_none
 #   mod rx crsf rc radio 250
+#
+# The UARTs have no defaults: what they connect to depends on the aircraft.
+# The barometer, a BMP280 on I2C1 (PB6, PB7), has no driver.
 
 begin defaults 0.1
 
@@ -16,10 +20,6 @@ begin defaults 0.1
 per motion_cs gpio_e04 pin_e04
 per motion_int gpio_e01 pin_e01
 per motion_spi spi4 pin_e02 pin_e06 pin_e05 dma_2_4 dma_2_3
-
-# Radio receiver on UART6
-
-per rc uart6 pin_c06 pin_c07 dma_none dma_none
 
 # Motor outputs 1 to 4, each with a DMA stream for `dshot`. No module drives
 # them here: a graph for them needs the gate of docs/configuration.md, "Arming"

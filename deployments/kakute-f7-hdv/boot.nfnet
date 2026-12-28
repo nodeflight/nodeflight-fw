@@ -1,15 +1,11 @@
-# Holybro Kakute F7 HDV: log on UART1 and a USB port, NFCP on USB, SD card.
+# Holybro Kakute F7 HDV: NFCP and the log on USB, SD card.
 # Not run on that board. The pins are those of the Betaflight unified target
 # HBRO-KAKUTEF7HDV.
+# The configuration of /int holds what is on the board. What is wired to its
+# UARTs, such as a receiver, belongs to the project on the card (/ext).
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 
 begin boot 0.1
-
-# Log on UART1 TX, 1000000 baud. First, so the log shows the later lines, also
-# when USB does not start
-
-per uart_log uart1 pin_a09 pin_none dma_2_7 dma_none
-mod - stdout uart_log
 
 # NFCP on the USB connector. nfcp_lock true blocks PARAM SET and MGMT RESET
 # until a hardware reset
