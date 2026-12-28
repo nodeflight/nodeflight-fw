@@ -32,9 +32,20 @@
 struct sim_in_s {
     sim_in_t *next;
     const char *name;
-    /* Of the simulated world now; out holds what the module saw at the last run */
-    float value;
-    float out;
+    lk_type_t type;
+    /* value: of the simulated world now; out: what the module saw at the last run */
+    union {
+        /* LK_TYPE_FLOAT */
+        struct {
+            float value;
+            float out;
+        } f;
+        /* LK_TYPE_BOOL */
+        struct {
+            bool value;
+            bool out;
+        } b;
+    } u;
 };
 
 /* In the order of the `mod` lines; only the loader adds one */
@@ -46,42 +57,84 @@ static void sim_in_sch_init(
 {
 }
 
-static void sim_in_sch_run(
+static void sim_in_sch_run_f(
     void *storage)
 {
     sim_in_t *in = storage;
 
-    in->out = in->value;
+    in->u.f.out = in->u.f.value;
 }
 
-int sim_in_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args)
+static void sim_in_sch_run_b(
+    void *storage)
 {
-    const char *channel = args[SIM_IN_ARG_NAME].name;
-    sim_in_t **link = &sim_ins;
+    sim_in_t *in = storage;
+
+    in->u.b.out = in->u.b.value;
+}
+
+/**
+ * Allocates an input of a type, or returns NULL after reporting an error; its value and output are 0 or false
+ */
+static sim_in_t *sim_in_create(
+    const char *channel,
+    lk_type_t type)
+{
     sim_in_t *in;
 
     if (!sim_check_name(channel)) {
-        return -1;
+        return NULL;
     }
     if (sim_in_get_by_name(channel) != NULL) {
         cf_error("Dup input %s", channel);
-        return -1;
+        return NULL;
     }
 
     in = rtos_malloc(sizeof(sim_in_t));
     in->name = strops_dup(channel);
-    if (lk_register(md, name, &in->out) < 0) {
-        return -1;
-    }
-    sc_register_client(args[SIM_IN_ARG_SCHEDULE].sched, sim_in_sch_init, sim_in_sch_run, in);
+    in->type = type;
+    return in;
+}
 
+static void sim_in_add(
+    sim_in_t *in,
+    sc_t *sched,
+    sc_clinet_run_t run)
+{
+    sim_in_t **link = &sim_ins;
+
+    sc_register_client(sched, sim_in_sch_init, run, in);
     while (*link != NULL) {
         link = &(*link)->next;
     }
     *link = in;
+}
+
+int sim_in_sim_in_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    sim_in_t *in = sim_in_create(args[SIM_IN_SIM_IN_F_ARG_NAME].name, LK_TYPE_FLOAT);
+
+    if (in == NULL || lk_register(md, name, &in->u.f.out) < 0) {
+        return -1;
+    }
+    sim_in_add(in, args[SIM_IN_SIM_IN_F_ARG_SCHEDULE].sched, sim_in_sch_run_f);
+    return 0;
+}
+
+int sim_in_sim_in_b_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    sim_in_t *in = sim_in_create(args[SIM_IN_SIM_IN_B_ARG_NAME].name, LK_TYPE_BOOL);
+
+    if (in == NULL || lk_register(md, name, &in->u.b.out) < 0) {
+        return -1;
+    }
+    sim_in_add(in, args[SIM_IN_SIM_IN_B_ARG_SCHEDULE].sched, sim_in_sch_run_b);
     return 0;
 }
 
@@ -108,9 +161,30 @@ const char *sim_in_get_name(
     return in->name;
 }
 
-void sim_in_set_value(
+lk_type_t sim_in_get_type(
+    const sim_in_t *in)
+{
+    return in->type;
+}
+
+bool sim_in_set_float(
     sim_in_t *in,
     float value)
 {
-    in->value = value;
+    if (in->type != LK_TYPE_FLOAT) {
+        return false;
+    }
+    in->u.f.value = value;
+    return true;
+}
+
+bool sim_in_set_bool(
+    sim_in_t *in,
+    bool value)
+{
+    if (in->type != LK_TYPE_BOOL) {
+        return false;
+    }
+    in->u.b.value = value;
+    return true;
 }

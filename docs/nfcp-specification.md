@@ -316,7 +316,7 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | 6    | `BUSY`       | In use: a file is open, the configuration is loading, the USB host has the volume, another link has the monitor, the monitor streams, the simulation runs |
 | 7    | `NOT_OPEN`   | No file is open; the monitor is not open                                                      |
 | 8    | `RANGE`      | Offset, value, channel, count or time outside its range                                       |
-| 9    | `TYPE`       | Value type differs from the parameter's, or cannot be monitored                               |
+| 9    | `TYPE`       | Value type differs from that of the parameter or input, or cannot be monitored                               |
 | 10   | `CHECKSUM`   | The CRC-32 of a chunk does not match its data                                                 |
 | 11   | `IO`         | Storage error                                                                                 |
 | 12   | `FULL`       | Storage full                                                                                  |
@@ -1199,8 +1199,9 @@ Examples: E27 to E30.
 | -- | ----------- | ------------------------------------------------------------ |
 | 0  | `GET_STATE` | Simulated time, and whether the simulation runs              |
 | 1  | `RUN_UNTIL` | Run to a simulated time                                      |
-| 2  | `SET_INPUT` | Set the value of an input, by name                           |
+| 2  | `SET_INPUT` | Set the value of a float input, by name                      |
 | 3  | `REACHED`   | Information, device to host: the end of a run                |
+| 4  | `SET_INPUT_BOOL` | Set the value of a bool input, by name                  |
 
 At time T of the simulation, every run of a schedule that is due before T is done, and none that is due at T or later. The first run of each schedule is due at time 0. An input that is set at time T applies to the runs from T on.
 
@@ -1210,10 +1211,12 @@ The first of these conditions that holds gives the status:
 | ------------ | --------------------------------------------------------------------------- | ------------------------ |
 | `BUSY`       | The configuration loads (load state 0, section 8.4)                         | All                      |
 | `INVALID`    | The payload has another length than the operation defines                   | All                      |
+| `INVALID`    | The value is neither 0 nor 1                                                | `SET_INPUT_BOOL`         |
 | `NO_SESSION` | No session is open                                                          | `RUN_UNTIL`              |
 | `NOT_FOUND`  | The configuration has no simulated schedule                                 | `GET_STATE`, `RUN_UNTIL` |
-| `NOT_FOUND`  | No input has the name                                                       | `SET_INPUT`              |
-| `BUSY`       | The simulation runs                                                         | `RUN_UNTIL`, `SET_INPUT` |
+| `NOT_FOUND`  | No input has the name                                                       | `SET_INPUT`, `SET_INPUT_BOOL` |
+| `BUSY`       | The simulation runs                                                         | `RUN_UNTIL`, `SET_INPUT`, `SET_INPUT_BOOL` |
+| `TYPE`       | The input has another type                                                  | `SET_INPUT`, `SET_INPUT_BOOL` |
 | `RANGE`      | The time is before the current one                                          | `RUN_UNTIL`              |
 
 #### GET_STATE
@@ -1259,13 +1262,26 @@ Request:
 | Offset | Size | Type  | Field | Meaning                                       |
 | ------ | ---- | ----- | ----- | --------------------------------------------- |
 | 0      | 4    | `f32` | value | New value                                     |
-| 4      | tail | `str` | name  | Name of a `sim_in` line                       |
+| 4      | tail | `str` | name  | Name of a `sim_in_f` line                     |
 
 Response: status.
 
 The input holds the value until the next `SET_INPUT`, also after the end of the session. The value is 0 at the start.
 
 Examples: E49, E50.
+
+#### SET_INPUT_BOOL
+
+Request:
+
+| Offset | Size | Type  | Field | Meaning                                       |
+| ------ | ---- | ----- | ----- | --------------------------------------------- |
+| 0      | 4    | `u32` | value | New value, 0 or 1                             |
+| 4      | tail | `str` | name  | Name of a `sim_in_b` line                     |
+
+Response: status. As `SET_INPUT`, for a bool input. The value is false at the start.
+
+Examples: E60, E61.
 
 #### REACHED
 
@@ -1275,7 +1291,7 @@ Information, device to host.
 | ------ | ---- | ----- | ----- | --------------------------------------------- |
 | 0      | 8    | `u64` | time  | Simulated time, µs: that of the `RUN_UNTIL`   |
 
-The simulation stands still when the packet arrives, and accepts the next `RUN_UNTIL` and `SET_INPUT`. The device sends a monitor frame that is not full about 50 ms after the last one, in wall-clock time (section 7.4), so the last samples of a run can follow `REACHED`.
+The simulation stands still when the packet arrives, and accepts the next `RUN_UNTIL`, `SET_INPUT` and `SET_INPUT_BOOL`. The device sends a monitor frame that is not full about 50 ms after the last one, in wall-clock time (section 7.4), so the last samples of a run can follow `REACHED`.
 
 A `REACHED` that a host sends gets `INVALID_OPERATION` (section 5.8).
 
@@ -2064,6 +2080,26 @@ Frame:
 00 03 02 05 1c d9 f4 7e
 ```
 
+#### E60. SIM SET_INPUT_BOOL request, seq 29, `arm` true
+
+```
+Packet:
+1a 04 1d 00 00 00 01 61 72 6d
+CRC: fe b7
+Frame:
+1a 04 1d 00 00 00 01 61 72 6d fe b7 7e
+```
+
+#### E61. SIM SET_INPUT_BOOL response
+
+```
+Packet:
+1b 04 1d 00
+CRC: ac 57
+Frame:
+1b 04 1d 00 ac 57 7e
+```
+
 ## 11. Status in the firmware
 
 The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
@@ -2086,6 +2122,6 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 
 Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E59 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, `MGMT RESET` on E31 with and without a session, up to the restart, and `MGMT BOOTLOADER` on E56 with every result. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. It checks the stored reply with whole packets: repeated `MKDIR`, `RENAME`, `REMOVE` and `SESSION_ID` requests, what clears the stored reply, and what does not. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7 and a repeated `RUN_UNTIL`, and `tools/sim_tests.py` a client on the socket of a process.
+The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E61 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, `MGMT RESET` on E31 with and without a session, up to the restart, and `MGMT BOOTLOADER` on E56 with every result. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. It checks the stored reply with whole packets: repeated `MKDIR`, `RENAME`, `REMOVE` and `SESSION_ID` requests, what clears the stored reply, and what does not. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7 and a repeated `RUN_UNTIL`, and `tools/sim_tests.py` a client on the socket of a process.
 
 Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.

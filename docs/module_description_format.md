@@ -188,7 +188,7 @@ binds the variables anew.
 Each variable of an output appears in an argument of the module, or is the
 whole quantity of an output of the module, as `quantity="x"`. The order of the
 outputs does not matter. A variable that no argument has is free: its value is
-the quantity of what the output feeds. `sim_in` has the output `x`, so it
+the quantity of what the output feeds. `sim_in_f` has the output `x`, so it
 stands in for any sensor. The outputs of one module share a free variable, as
 `x` and `x/time`. Any other variable is the error `Unbound variable <letter>`.
 

@@ -45,7 +45,8 @@
 static const char nfcp_sim_test_cfg[] = "begin sim 0.1\n"
                                         "sch ctrl 1\n"
                                         "mod - sch_sim ctrl 1000\n"
-                                        "mod in sim_in ctrl setpoint\n"
+                                        "mod in sim_in_f ctrl setpoint\n"
+                                        "mod sw sim_in_b ctrl arm\n"
                                         "end sim\n";
 
 #define NFCP_SIM_TEST_PACKETS 64
@@ -220,6 +221,9 @@ static enum greatest_test_res nfcp_sim_test_session(
 /* 1.0 and a name */
 #define NFCP_SIM_TEST_INPUT(_name) "\x3f\x80\x00\x00" _name, 4 + sizeof(_name) - 1
 
+/* The last byte of a bool, as a string, and a name */
+#define NFCP_SIM_TEST_BOOL(_value, _name) "\0\0\0" _value _name, 4 + sizeof(_name) - 1
+
 TEST nfcp_sim_test_loading(
     void)
 {
@@ -230,7 +234,7 @@ TEST nfcp_sim_test_loading(
     PASS();
 }
 
-/* A configuration without sch_sim and sim_in */
+/* A configuration without sch_sim and inputs */
 TEST nfcp_sim_test_no_simulation(
     void)
 {
@@ -292,6 +296,47 @@ TEST nfcp_sim_test_input(
     PASS();
 }
 
+/* Each operation sets the inputs of its type only, and a refused value changes nothing */
+TEST nfcp_sim_test_input_bool(
+    void)
+{
+    lk_type_t type;
+    const float *setpoint = lk_find("in.out", &type);
+    const bool *arm = lk_find("sw.out", &type);
+
+    ASSERT_EQ(LK_TYPE_BOOL, type);
+    CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, "\0\0\0", 3, NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_sim_test_status(
+        NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x01", "arm2"), NFCP_STATUS_NOT_FOUND));
+    CHECK_CALL(
+        nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x01", "setpoint"), NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT, NFCP_SIM_TEST_INPUT("arm"), NFCP_STATUS_TYPE));
+    CHECK_CALL(nfcp_sim_test_run_until(2000, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(2000));
+    ASSERT(!*arm);
+    ASSERT(*setpoint == 1.0f);
+
+    CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x01", "arm"), NFCP_STATUS_OK));
+    ASSERT(!*arm);
+    CHECK_CALL(nfcp_sim_test_run_until(3000, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(3000));
+    ASSERT(*arm);
+
+    /* Neither 2 nor a float is a bool: the input stays true */
+    CHECK_CALL(
+        nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x02", "arm"), NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_INPUT("arm"), NFCP_STATUS_INVALID));
+    CHECK_CALL(nfcp_sim_test_run_until(4000, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(4000));
+    ASSERT(*arm);
+
+    CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x00", "arm"), NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_run_until(5000, NFCP_STATUS_OK));
+    CHECK_CALL(nfcp_sim_test_reached(5000));
+    ASSERT(!*arm);
+    PASS();
+}
+
 /* Sent anew after its run, RUN_UNTIL gives OK and REACHED again; an earlier time is out of range */
 TEST nfcp_sim_test_repeat(
     void)
@@ -325,6 +370,8 @@ TEST nfcp_sim_test_busy(
     CHECK_CALL(nfcp_sim_test_run_until(NFCP_SIM_TEST_DAY, NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_sim_test_run_until(0, NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT, NFCP_SIM_TEST_INPUT("setpoint"), NFCP_STATUS_BUSY));
+    CHECK_CALL(
+        nfcp_sim_test_status(NFCP_CLS_SIM_OP_SET_INPUT_BOOL, NFCP_SIM_TEST_BOOL("\x01", "arm"), NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_sim_test_status(NFCP_CLS_SIM_OP_GET_STATE, "", 0, NFCP_STATUS_OK));
     ASSERT_EQ(1, nfcp_sim_test_resp[9]);
 
@@ -412,6 +459,7 @@ SUITE(nfcp_sim_loaded)
     RUN_TEST(nfcp_sim_test_invalid);
     RUN_TEST(nfcp_sim_test_no_session);
     RUN_TEST(nfcp_sim_test_input);
+    RUN_TEST(nfcp_sim_test_input_bool);
     RUN_TEST(nfcp_sim_test_repeat);
     RUN_TEST(nfcp_sim_test_busy);
     RUN_TEST(nfcp_sim_test_stored_reply);

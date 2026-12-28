@@ -59,12 +59,12 @@ static const char sim_test_cfg[] = "begin sim 0.1\n"
                                    "mod - sch_sim odd 3000\n"
                                    "mod - sch_sim fast 1000\n"
                                    "mod - sch_decim fast slow 10 100\n"
-                                   "mod in sim_in fast setpoint\n"
-                                   "mod in_rare sim_in rare other\n"
+                                   "mod in sim_in_f fast setpoint\n"
+                                   "mod in_rare sim_in_f rare other\n"
                                    "mod err sub_f fast in.out y.out\n"
                                    "mod u mul_f fast err.out @kp\n"
                                    "mod y int_f fast u.out\n"
-                                   "mod - sim_out fast y y.out\n"
+                                   "mod - sim_out_f fast y y.out\n"
                                    "mod dt time_diff_f odd\n"
                                    "var pre bool false\n"
                                    "var arm bool false\n"
@@ -369,7 +369,7 @@ TEST sim_test_step_response(
 
     CHECK_CALL(sim_test_align());
     ASSERT(*sim_test_y == 0.0f);
-    ASSERT_EQ(SIM_STATUS_OK, sim_set_input(sim_in_get_by_name("setpoint"), 1.0f));
+    ASSERT_EQ(SIM_STATUS_OK, sim_set_input_float(sim_in_get_by_name("setpoint"), 1.0f));
     CHECK_CALL(sim_test_run_until(sim_get_time_us() + 1000000));
     for (i = 0; i < sim_test_run_count; i++) {
         if (sim_test_runs[i].sched == SIM_TEST_FAST) {
@@ -379,7 +379,7 @@ TEST sim_test_step_response(
         }
     }
     ASSERT_EQ(1000, n);
-    /* sim_out gives the same value */
+    /* sim_out_f gives the same value */
     ASSERT_EQ(sim_test_y, sim_out_get_value_ptr(sim_out_get_next(NULL)));
     PASS();
 }
@@ -397,7 +397,7 @@ TEST sim_test_input_holds(
     start = sim_get_time_us();
     /* Past the run at the start of the second */
     CHECK_CALL(sim_test_run_until(start + 1));
-    ASSERT_EQ(SIM_STATUS_OK, sim_set_input(in, 3.0f));
+    ASSERT_EQ(SIM_STATUS_OK, sim_set_input_float(in, 3.0f));
     ASSERT(*sim_test_in_rare == 0.0f);
 
     CHECK_CALL(sim_test_run_until(start + 500000));
@@ -533,7 +533,7 @@ TEST sim_test_busy_and_stop(
     sim_test_run_count = 0;
     ASSERT_EQ(SIM_STATUS_OK, sim_run_until(end, sim_test_reached, &owner));
     ASSERT_EQ(SIM_STATUS_BUSY, sim_run_until(end, sim_test_reached, &owner));
-    ASSERT_EQ(SIM_STATUS_BUSY, sim_set_input(sim_in_get_by_name("setpoint"), 0.0f));
+    ASSERT_EQ(SIM_STATUS_BUSY, sim_set_input_float(sim_in_get_by_name("setpoint"), 0.0f));
     sim_stop(NULL);
     rtos_delay(5);
     ASSERT(sim_is_running());
@@ -560,10 +560,14 @@ static const sim_test_line_t sim_test_lines[] = {
     {"freq_zero", "sch b1 0\nmod - sch_sim b1 0\n", "Freq 0, 1<=x<=1000000"},
     {"freq_high", "sch b2 0\nmod - sch_sim b2 1000001\n", "Freq 1000001, 1<=x<=1000000"},
     {"source", "sch b3 0\nmod - sch_sim b3 10\nmod - sch_sim b3 10\n", "Sch b3 has source"},
-    {"input", "sch b4 0\nmod a sim_in b4 setpoint\n", "Dup input setpoint"},
-    {"input_name", "sch b5 0\nmod a sim_in b5 \"a b\"\n", "Bad channel name"},
-    {"input_empty", "sch b6 0\nmod a sim_in b6 \"\"\n", "Bad channel name"},
-    {"record", "sch b7 0\nmod a sim_in b7 z\nmod - sim_out b7 y a.out\n", "Dup record y"},
+    {"input", "sch b4 0\nmod a sim_in_f b4 setpoint\n", "Dup input setpoint"},
+    {"input_name", "sch b5 0\nmod a sim_in_f b5 \"a b\"\n", "Bad channel name"},
+    {"input_empty", "sch b6 0\nmod a sim_in_f b6 \"\"\n", "Bad channel name"},
+    {"input_types", "sch b8 0\nmod a sim_in_b b8 setpoint\n", "Dup input setpoint"},
+    {"input_bool", "sch b9 0\nmod a sim_in_b b9 sw\nmod b sim_in_f b9 sw\n", "Dup input sw"},
+    {"input_bool_name", "sch b10 0\nmod a sim_in_b b10 \"a b\"\n", "Bad channel name"},
+    {"record_types", "sch b11 0\nmod a sim_in_b b11 z2\nmod - sim_out_b b11 y a.out\n", "Dup record y"},
+    {"record", "sch b7 0\nmod a sim_in_f b7 z\nmod - sim_out_f b7 y a.out\n", "Dup record y"},
 };
 
 TEST sim_test_bad_line(

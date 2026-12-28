@@ -157,15 +157,24 @@ void sim_stop(
     rtos_critical_exit();
 }
 
-sim_status_t sim_set_input(
+sim_status_t sim_set_input_float(
     sim_in_t *in,
     float value)
 {
     if (sim_is_running()) {
         return SIM_STATUS_BUSY;
     }
-    sim_in_set_value(in, value);
-    return SIM_STATUS_OK;
+    return sim_in_set_float(in, value) ? SIM_STATUS_OK : SIM_STATUS_TYPE;
+}
+
+sim_status_t sim_set_input_bool(
+    sim_in_t *in,
+    bool value)
+{
+    if (sim_is_running()) {
+        return SIM_STATUS_BUSY;
+    }
+    return sim_in_set_bool(in, value) ? SIM_STATUS_OK : SIM_STATUS_TYPE;
 }
 
 /**

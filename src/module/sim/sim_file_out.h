@@ -17,7 +17,7 @@
  */
 
 /*
- * An output record of the batch mode: one file per schedule with a `sim_out`, `<directory>/<schedule>.nfrec`. A record
+ * An output record of the batch mode: one file per schedule with a `sim_out_f` or `sim_out_b`, `<directory>/<schedule>.nfrec`. A record
  * holds the samples of one schedule, as the runs of different schedules have times and numbers of their own.
  *
  * Only the driver uses the files. A file that cannot be written ends the process.

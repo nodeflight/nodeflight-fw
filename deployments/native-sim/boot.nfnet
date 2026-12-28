@@ -24,15 +24,15 @@ sch slow 1
 mod - sch_sim control 1000
 mod - sch_sim slow 50
 
-mod in_setpoint sim_in control setpoint
+mod in_setpoint sim_in_f control setpoint
 mod error sub_f control in_setpoint.out position.out
 mod speed mul_f control error.out @test_kp
 mod position int_f control speed.out
 
-mod - sim_out control setpoint in_setpoint.out
-mod - sim_out control position position.out
+mod - sim_out_f control setpoint in_setpoint.out
+mod - sim_out_f control position position.out
 
 mod slow_error sub_f slow in_setpoint.out position.out
-mod - sim_out slow error slow_error.out
+mod - sim_out_f slow error slow_error.out
 
 end boot

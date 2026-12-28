@@ -17,11 +17,15 @@
  */
 
 /*
- * The inputs of a simulation, one per `mod` line of `sim_in`. The value comes from a record (sim_file_in.c) or from
- * the host (sim_set_input()), and the module takes it over at each run of its schedule.
+ * The inputs of a simulation, one per `mod` line of `sim_in_f` or `sim_in_b`. The value comes from a record (sim_file_in.c) or from
+ * the host (sim_set_input_float(), sim_set_input_bool()), and the module takes it over at each run of its schedule.
  */
 
 #pragma once
+
+#include "core/link.h"
+
+#include <stdbool.h>
 
 typedef struct sim_in_s sim_in_t;
 
@@ -38,8 +42,24 @@ sim_in_t *sim_in_get_by_name(const char *name);
 const char *sim_in_get_name(const sim_in_t *in);
 
 /**
- * Sets the value that the output takes at the next run of the schedule
+ * Returns LK_TYPE_FLOAT or LK_TYPE_BOOL
  */
-void sim_in_set_value(
+lk_type_t sim_in_get_type(const sim_in_t *in);
+
+/**
+ * Sets the value that the output of a `sim_in_f` takes at the next run of the schedule
+ *
+ * @return false for an input of another type, which stays as it is
+ */
+bool sim_in_set_float(
     sim_in_t *in,
     float value);
+
+/**
+ * Sets the value that the output of a `sim_in_b` takes at the next run of the schedule
+ *
+ * @return false for an input of another type, which stays as it is
+ */
+bool sim_in_set_bool(
+    sim_in_t *in,
+    bool value);

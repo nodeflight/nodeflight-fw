@@ -36,7 +36,7 @@ argument is free: it is the quantity of what the output feeds.
   quantity, and the output has it too.
 - `int_f` has `x` on its input and `x*time` on its output: the integral of
   an `angle/time` is an `angle`.
-- `sim_in` has `x` on its output only: it stands in for a sensor of any
+- `sim_in_f` has `x` on its output only: it stands in for a sensor of any
   quantity.
 
 ### Integer values

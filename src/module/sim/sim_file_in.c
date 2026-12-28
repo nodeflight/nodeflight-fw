@@ -45,7 +45,7 @@ struct sim_file_in_s {
     uint8_t channel_count;
     /* Per channel its type: a file is malformed also by a value that no input takes */
     lk_type_t *types;
-    /* Per channel the input that it feeds, or NULL */
+    /* Per channel the input that it feeds, of the same type, or NULL */
     sim_in_t **targets;
     /* The bytes from pos to len of the buffer are read from the file and not used */
     uint32_t pos;
@@ -139,9 +139,13 @@ static void sim_file_in_read_head(
         at += used;
         file->types[i] = channel.type;
         file->targets[i] = sim_in_get_by_name(channel.name);
-        if (file->targets[i] != NULL && channel.type != LK_TYPE_FLOAT) {
+        if (file->targets[i] != NULL && channel.type != sim_in_get_type(file->targets[i])) {
             sim_batch_fail(
-                "config error", "Invalid type of channel %s in %s, expected float", channel.name, file->path);
+                "config error",
+                "Invalid type of channel %s in %s, expected %s",
+                channel.name,
+                file->path,
+                sim_in_get_type(file->targets[i]) == LK_TYPE_BOOL ? "bool" : "float");
         }
     }
     if (at > samples) {
@@ -277,9 +281,14 @@ static void sim_file_in_apply(
     uint32_t i;
 
     for (i = 0; i < file->channel_count; i++) {
-        if (file->targets[i] != NULL) {
+        if (file->targets[i] == NULL) {
+            continue;
+        }
+        if (file->types[i] == LK_TYPE_BOOL) {
+            sim_in_set_bool(file->targets[i], values[i] != 0);
+        } else {
             memcpy(&value, &values[i], sizeof(value));
-            sim_in_set_value(file->targets[i], value);
+            sim_in_set_float(file->targets[i], value);
         }
     }
 }

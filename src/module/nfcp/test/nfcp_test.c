@@ -794,6 +794,32 @@ static int nfcp_test_e50(
                      });
 }
 
+static int nfcp_test_e60(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_SET_INPUT_BOOL, true, false, 29);
+    return len + nfcp_cls_sim_pkt_input_bool_req_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_input_bool_req_t) {
+                         .value = 1,
+                         .name = "arm",
+                         .name_len = 3,
+                     });
+}
+
+static int nfcp_test_e61(
+    uint8_t *buf)
+{
+    int len = nfcp_set_header(buf, NFCP_CLS_SIM, NFCP_CLS_SIM_OP_SET_INPUT_BOOL, true, true, 29);
+    return len + nfcp_cls_sim_pkt_status_pack(
+                     &buf[len],
+                     NFCP_MAX_PACKET_LENGTH - len,
+                     &(const nfcp_cls_sim_pkt_status_t) {
+                         .status = NFCP_STATUS_OK,
+                     });
+}
+
 static int nfcp_test_e51(
     uint8_t *buf)
 {
@@ -1054,6 +1080,8 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E57", "03 05 1c 00", "03 05 1c 00 36 32 7e", nfcp_test_e57},
     {"E58", "03 05 1c 03", "03 05 1c 03 06 51 7e", nfcp_test_e58},
     {"E59", "00 03 02 05 1c", "00 03 02 05 1c d9 f4 7e", nfcp_test_e59},
+    {"E60", "1a 04 1d 00 00 00 01 61 72 6d", "1a 04 1d 00 00 00 01 61 72 6d fe b7 7e", nfcp_test_e60},
+    {"E61", "1b 04 1d 00", "1b 04 1d 00 ac 57 7e", nfcp_test_e61},
 };
 
 /**

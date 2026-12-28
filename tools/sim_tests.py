@@ -26,8 +26,10 @@ Run from the root of the repository, after a build, with:
 """
 
 import hashlib
+import io
 import math
 import os
+import re
 import signal
 import socket
 import struct
@@ -54,6 +56,27 @@ MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
 TIMEOUT = 30
 
 SIM, MONITOR = nfcp_check.SIM, nfcp_check.MONITOR
+
+
+def arming_example():
+    """Returns the netlist, the input table and the expected (number, time_us, armed) of docs/simulation.md."""
+    with open(os.path.join(ROOT, "docs", "simulation.md"), encoding="utf-8") as file:
+        text = file.read().split("## Example: arming sequence\n")[1].split("\n## ")[0]
+    netlist = re.search(r"^```\n(begin .*?)^```$", text, re.DOTALL | re.MULTILINE).group(1)
+    table = re.search(r"^```csv\n(.*?)^```$", text, re.DOTALL | re.MULTILINE).group(1)
+    changes = [tuple(map(int, row)) for row in re.findall(r"^\| (\d+) +\| (\d+) +\| (\d+) +\|", text, re.MULTILINE)]
+    return netlist, table, changes
+
+
+def value_changes(samples):
+    """Returns (number, time, values...) of the first sample and of each with other values than the one before."""
+    changes, time_us, last = [], 0, None
+    for number, (step, *values) in enumerate(samples):
+        time_us += step
+        if values != last:
+            changes.append((number, time_us, *values))
+        last = values
+    return changes
 
 
 class SimTest(unittest.TestCase):
@@ -172,9 +195,9 @@ class BatchTest(SimTest):
         """Channels from two records with other times, one with a channel of no input, one cut in its last sample."""
         image = self.image("begin t 0.1\nper console host_stdio\nmod - stdout console\n"
                            "sch a/b 1\nmod - sch_sim a/b 3000\n"
-                           "mod x sim_in a/b x\nmod y sim_in a/b y\n"
+                           "mod x sim_in_f a/b x\nmod y sim_in_f a/b y\n"
                            "mod dt time_diff_f a/b\n"
-                           "mod - sim_out a/b x x.out\nmod - sim_out a/b y y.out\nmod - sim_out a/b dt dt.out\n"
+                           "mod - sim_out_f a/b x x.out\nmod - sim_out_f a/b y y.out\nmod - sim_out_f a/b dt dt.out\n"
                            "end t\n")
         os.mkdir(self.path("in"))
         self.record("in/1.nfrec", [("other", "bool"), ("y",)], [(0, 1, 5.0), (400, 0, 6.0)])
@@ -256,6 +279,59 @@ class BatchTest(SimTest):
         self.assert_failed(self.batch(SIM_IN=self.path("in"), SIM_OUT=self.path("out")),
                            "[config error]: Duplicate channel setpoint in NODEFLIGHT_SIM_IN")
 
+    def test_arming_example(self):
+        """The example of the documentation; the other rows of its table would be further changes."""
+        netlist, table, changes = arming_example()
+        self.assertEqual(len(changes), 4)
+        with open(self.path("arming.csv"), "w", encoding="ascii") as file:
+            file.write(table)
+        subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "nfrec.py"), "from-csv", "--type", "pre_arm=bool",
+                        "--type", "arm=bool", "--type", "prohibit=bool", self.path("arming.csv"),
+                        self.path("arming.nfrec")], check=True)
+        self.assert_done(self.batch(self.image(netlist), 1000000, SIM_IN=self.path("arming.nfrec"),
+                                    SIM_OUT=self.path("out")))
+        record = nfrec.read(self.path("out", "radio.nfrec"))
+        self.assertEqual([(channel.name, channel.type) for channel in record.channels], [("armed", "bool")])
+        self.assertEqual(len(record.samples), 100)
+        self.assertEqual(value_changes([(s.time_us, *s.values) for s in record.samples]), changes)
+
+    def test_arming_slow_gate(self):
+        """Each period of a gate at 4 Hz is a dropout, longer than the life of a permit: the sequence never arms."""
+        netlist = arming_example()[0]
+        path = self.record("in.nfrec", [(name, "bool") for name in ("pre_arm", "arm", "prohibit")],
+                           [(0, 0, 0, 0), (1000000, 1, 0, 0), (1000000, 1, 1, 0)])
+        for frequency, armed in ((4, 0), (10, 1)):
+            with self.subTest(frequency=frequency):
+                image = self.image(netlist.replace("sch_sim radio 100", f"sch_sim radio {frequency}"), f"f{frequency}")
+                out = self.path(f"out{frequency}")
+                self.assert_done(self.batch(image, 3000000, SIM_IN=path, SIM_OUT=out))
+                samples = nfrec.read(os.path.join(out, "radio.nfrec")).samples
+                self.assertEqual(max(sample.values[0] for sample in samples), armed)
+
+    def test_mixed_types(self):
+        """Channels of both types in one input and one output, and an input before its first run."""
+        image = self.image("begin t 0.1\nsch a 1\nsch b 2\nmod - sch_sim a 1000\nmod - sch_sim b 1000\n"
+                           "mod x sim_in_f a x\nmod s sim_in_b a s\n"
+                           "mod - sim_out_b a s s.out\nmod - sim_out_f a x x.out\nmod - sim_out_b b early s.out\n"
+                           "end t\n")
+        path = self.record("in.nfrec", [("x",), ("s", "bool")], [(0, 0.5, 1), (1000, 1.5, 0), (1000, 2.5, 1)])
+        self.assert_done(self.batch(image, 4000, SIM_IN=path, SIM_OUT=self.path("out")))
+        record = nfrec.read(self.path("out", "a.nfrec"))
+        self.assertEqual([(channel.name, channel.type) for channel in record.channels], [("s", "bool"), ("x", "float")])
+        self.assertEqual([sample.values for sample in record.samples], [(1, 0.5), (0, 1.5), (1, 2.5), (1, 2.5)])
+        # b runs before a: it sees false first, then the value of the run before
+        early = nfrec.read(self.path("out", "b.nfrec"))
+        self.assertEqual([sample.values for sample in early.samples], [(0,), (1,), (0,), (1,)])
+
+    def test_bool_channel_type(self):
+        image = self.image(arming_example()[0])
+        for wrong in ("float", "int"):
+            with self.subTest(type=wrong):
+                path = self.record("in.nfrec", [("pre_arm", "bool"), ("arm", wrong), ("prohibit", "bool")],
+                                   [(0, 0, 1, 0)])
+                self.assert_failed(self.batch(image, SIM_IN=path, SIM_OUT=self.path("out")),
+                                   f"[config error]: Invalid type of channel arm in {path}, expected bool")
+
     def test_files(self):
         missing = self.path("missing.nfrec")
         self.assert_failed(self.batch(SIM_IN=missing, SIM_OUT=self.path("out")),
@@ -285,7 +361,13 @@ class BatchTest(SimTest):
         for name, netlist, error in (
                 ("line", f"begin t 0.1\n{log}mod - no_such_type\n{sim}end t\n", "Stop at /int/boot.nfnet:4: "),
                 ("after", f"begin t 0.1\n{log}{sim}mod - no_such_type\nend t\n", "Stop at /int/boot.nfnet:6: "),
-                ("link", f"begin t 0.1\n{log}{sim}mod - sim_out a x no.out\nend t\n", "Stop at end of stage t: "),
+                ("link", f"begin t 0.1\n{log}{sim}mod - sim_out_f a x no.out\nend t\n", "Stop at end of stage t: "),
+                ("float", f"begin t 0.1\n{log}{sim}mod x sim_in_b a x\nmod - sim_out_f a y x.out\nend t\n",
+                 "Stop at end of stage t: "),
+                ("bool", f"begin t 0.1\n{log}{sim}mod x sim_in_f a x\nmod - sim_out_b a y x.out\nend t\n",
+                 "Stop at end of stage t: "),
+                ("permit", f"begin t 0.1\n{log}{sim}mod x arming_always a\nmod - sim_out_b a y x.out\nend t\n",
+                 "Stop at end of stage t: "),
                 ("source", f"begin t 0.1\n{log}{sim}sch b 1\nend t\n", "Stop at end of stage t: "),
                 ("degraded", f"begin t 0.1\n{log}{sim}end t\nbegin u 0.1\nmod - no_such_type\nend u\n",
                  "Stop at /int/boot.nfnet:8: ")):
@@ -395,6 +477,37 @@ class InteractiveTest(SimTest):
         self.assertEqual((res.returncode, res.stderr), (0, b""))
         record = nfrec.read(self.path("out", "control.nfrec"))
         self.assertEqual(values, [(sample.time_us, *sample.values) for sample in record.samples])
+
+    def test_arming(self):
+        """The arming example, with the inputs from a host and the permit in a stream."""
+        netlist, table, changes = arming_example()
+        nfcp = "per nfcp_ser host_socket\nvar lock bool false\nmod - nfcp nfcp_ser @lock\nmod mon monitor 1 4096\n"
+        log = "per console host_stdio\nmod - stdout console\n"
+        self.start(image=self.image(netlist.replace("\n", "\n" + log + nfcp, 1)))
+        link = self.link()
+        values = []
+
+        class Recorder(nfcp_check.Stream):
+            def add(self, payload, size):
+                super().add(payload, size)
+                for at in range(nfcp_check.M_FRAME_HEAD, len(payload), self.sample_size):
+                    values.append(struct.unpack(">II", payload[at:at + self.sample_size]))
+
+        self.monitor(link, "radio", ["armed.out"])
+        link.stream = Recorder(0, 1)
+        types = {name: "bool" for name in ("pre_arm", "arm", "prohibit")}
+        steps = nfrec.read_csv(io.StringIO(table), types)
+        time_us = 0
+        for sample in steps.samples:
+            time_us += sample.time_us
+            if time_us:
+                self.run_until(link, time_us)
+            for channel, value in zip(steps.channels, sample.values):
+                link.call(SIM, nfcp_check.S_SET_INPUT_BOOL, struct.pack(">I", value) + channel.name.encode())
+        self.run_until(link, 1000000)
+        link.receive(0.2)
+        self.assertEqual((link.stream.errors, link.stream.gaps, len(values)), ([], [], 100))
+        self.assertEqual(value_changes(values), changes)
 
     def test_slow_host(self):
         """A host that stops reading makes the simulation wait: no frame is lost."""

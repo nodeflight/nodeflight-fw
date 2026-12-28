@@ -96,7 +96,7 @@ F_OPEN, F_CLOSE, F_RENAME, F_REMOVE, F_MKDIR = 2, 5, 6, 7, 8
 VTYPE = {"float": 1, "bool": 2, "int": 3}
 M_LIST, M_OPEN, M_SET_CHANNEL, M_START, M_STOP, M_FRAME = range(6)
 M_FREE, M_RUNNING = 0, 2
-S_GET_STATE, S_RUN_UNTIL, S_SET_INPUT, S_REACHED = range(4)
+S_GET_STATE, S_RUN_UNTIL, S_SET_INPUT, S_REACHED, S_SET_INPUT_BOOL = range(5)
 M_FRAME_HEAD = 5
 EXT_DIR = "/ext/nfcheck"
 EXT_SIZE = 20000
@@ -1001,6 +1001,8 @@ class Checker:
         self.sim_expect(S_GET_STATE, b"x", INVALID, "GET_STATE of 1 byte")
         self.sim_expect(S_RUN_UNTIL, b"\0" * 7, INVALID, "RUN_UNTIL of 7 bytes")
         self.sim_expect(S_SET_INPUT, b"\0\0\0\0no such input", NOT_FOUND, "SET_INPUT of unknown name")
+        self.sim_expect(S_SET_INPUT_BOOL, b"\0\0\0\0no such input", NOT_FOUND, "SET_INPUT_BOOL of unknown name")
+        self.sim_expect(S_SET_INPUT_BOOL, b"\0\0\0\2no such input", INVALID, "SET_INPUT_BOOL of 2")
         if now:
             self.sim_expect(S_RUN_UNTIL, struct.pack(">Q", now - 1), RANGE, "RUN_UNTIL of passed time")
         mon = Monitors(link)

@@ -147,6 +147,7 @@ static int nfcp_cls_sim_result(
         [SIM_STATUS_OK] = NFCP_STATUS_OK,
         [SIM_STATUS_BUSY] = NFCP_STATUS_BUSY,
         [SIM_STATUS_RANGE] = NFCP_STATUS_RANGE,
+        [SIM_STATUS_TYPE] = NFCP_STATUS_TYPE,
     };
 
     return nfcp_cls_sim_status(dst, status[result]);
@@ -201,6 +202,24 @@ static int nfcp_cls_sim_run_until_build(
     return nfcp_cls_sim_result(dst, result);
 }
 
+/**
+ * Returns the input of a name in a request, or NULL for an unknown one
+ */
+static sim_in_t *nfcp_cls_sim_get_input(
+    const char *req_name,
+    int len)
+{
+    nfrec_name_t name;
+
+    /* A 0x00 would end the name early, and match a shorter one */
+    if (len > NFREC_NAME_MAX || memchr(req_name, '\0', len) != NULL) {
+        return NULL;
+    }
+    memcpy(name, req_name, len);
+    name[len] = '\0';
+    return sim_in_get_by_name(name);
+}
+
 static int nfcp_cls_sim_set_input_build(
     nfcp_cls_sim_t *cls,
     uint8_t *dst,
@@ -208,22 +227,35 @@ static int nfcp_cls_sim_set_input_build(
     int req_len)
 {
     nfcp_cls_sim_pkt_input_req_t ireq;
-    nfrec_name_t name;
-    sim_in_t *in = NULL;
+    sim_in_t *in;
 
     if (nfcp_cls_sim_pkt_input_req_unpack(&ireq, req, req_len) < 0) {
         return nfcp_cls_sim_status(dst, NFCP_STATUS_INVALID);
     }
-    /* A 0x00 would end the name early, and match a shorter one */
-    if (ireq.name_len <= NFREC_NAME_MAX && memchr(ireq.name, '\0', ireq.name_len) == NULL) {
-        memcpy(name, ireq.name, ireq.name_len);
-        name[ireq.name_len] = '\0';
-        in = sim_in_get_by_name(name);
-    }
+    in = nfcp_cls_sim_get_input(ireq.name, ireq.name_len);
     if (in == NULL) {
         return nfcp_cls_sim_status(dst, NFCP_STATUS_NOT_FOUND);
     }
-    return nfcp_cls_sim_result(dst, sim_set_input(in, ireq.value));
+    return nfcp_cls_sim_result(dst, sim_set_input_float(in, ireq.value));
+}
+
+static int nfcp_cls_sim_set_input_bool_build(
+    nfcp_cls_sim_t *cls,
+    uint8_t *dst,
+    const uint8_t *req,
+    int req_len)
+{
+    nfcp_cls_sim_pkt_input_bool_req_t ireq;
+    sim_in_t *in;
+
+    if (nfcp_cls_sim_pkt_input_bool_req_unpack(&ireq, req, req_len) < 0 || ireq.value > 1) {
+        return nfcp_cls_sim_status(dst, NFCP_STATUS_INVALID);
+    }
+    in = nfcp_cls_sim_get_input(ireq.name, ireq.name_len);
+    if (in == NULL) {
+        return nfcp_cls_sim_status(dst, NFCP_STATUS_NOT_FOUND);
+    }
+    return nfcp_cls_sim_result(dst, sim_set_input_bool(in, ireq.value != 0));
 }
 
 /**
@@ -275,11 +307,15 @@ NFCP_CLS_SIM_HANDLER(
 NFCP_CLS_SIM_HANDLER(
     set_input,
     NFCP_CLS_SIM_OP_SET_INPUT)
+NFCP_CLS_SIM_HANDLER(
+    set_input_bool,
+    NFCP_CLS_SIM_OP_SET_INPUT_BOOL)
 
 const static nfcp_operation_t nfcp_cls_sim_ops[NFCP_CLS_SIM_NUM_OPS] = {
     [NFCP_CLS_SIM_OP_GET_STATE] = {.handler = nfcp_cls_sim_op_get_state, .handle_call = true},
     [NFCP_CLS_SIM_OP_RUN_UNTIL] = {.handler = nfcp_cls_sim_op_run_until, .handle_call = true},
     [NFCP_CLS_SIM_OP_SET_INPUT] = {.handler = nfcp_cls_sim_op_set_input, .handle_call = true},
+    [NFCP_CLS_SIM_OP_SET_INPUT_BOOL] = {.handler = nfcp_cls_sim_op_set_input_bool, .handle_call = true},
 };
 
 const nfcp_cls_t nfcp_cls_sim = {

@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The simulation, for the native target: the source of a schedule in
-# simulated time (sch_sim), the inputs and recorded values (sim_in,
-# sim_out), the driver task with its interactive mode (sim), and the batch
+# simulated time (sch_sim), the inputs and recorded values of the types float
+# and bool (sim_in, sim_out), the driver task with its interactive mode (sim), and the batch
 # mode with its input and output records (sim_batch, sim_file_in,
 # sim_file_out). The unit test runs loaded configurations in simulated time;
 # tools/sim_tests.py tests the modes on the process.

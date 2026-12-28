@@ -32,18 +32,20 @@ struct sim_out_s {
     sim_out_t *next;
     const char *name;
     sc_t *sched;
-    float *in;
+    /* LK_TYPE_FLOAT or LK_TYPE_BOOL, the type of the storage at in */
+    lk_type_t type;
+    void *in;
 };
 
 /* In the order of the `mod` lines; only the loader adds one */
 static sim_out_t *sim_outs;
 
-int sim_out_init(
-    const md_decl_t *md,
-    const char *name,
-    md_arg_t *args)
+static int sim_out_add(
+    const char *channel,
+    sc_t *sched,
+    lk_type_t type,
+    const char *value)
 {
-    const char *channel = args[SIM_OUT_ARG_NAME].name;
     sim_out_t **link = &sim_outs;
     sim_out_t *out;
 
@@ -59,12 +61,37 @@ int sim_out_init(
 
     out = rtos_malloc(sizeof(sim_out_t));
     out->name = strops_dup(channel);
-    out->sched = args[SIM_OUT_ARG_SCHEDULE].sched;
-    if (lk_request(args[SIM_OUT_ARG_VALUE].name, LK_TYPE_FLOAT, (void **) &out->in) < 0) {
+    out->sched = sched;
+    out->type = type;
+    if (lk_request(value, type, &out->in) < 0) {
         return -1;
     }
     *link = out;
     return 0;
+}
+
+int sim_out_sim_out_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return sim_out_add(
+        args[SIM_OUT_SIM_OUT_F_ARG_NAME].name,
+        args[SIM_OUT_SIM_OUT_F_ARG_SCHEDULE].sched,
+        LK_TYPE_FLOAT,
+        args[SIM_OUT_SIM_OUT_F_ARG_VALUE].name);
+}
+
+int sim_out_sim_out_b_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return sim_out_add(
+        args[SIM_OUT_SIM_OUT_B_ARG_NAME].name,
+        args[SIM_OUT_SIM_OUT_B_ARG_SCHEDULE].sched,
+        LK_TYPE_BOOL,
+        args[SIM_OUT_SIM_OUT_B_ARG_VALUE].name);
 }
 
 sim_out_t *sim_out_get_next(
@@ -85,7 +112,13 @@ sc_t *sim_out_get_schedule(
     return out->sched;
 }
 
-const float *sim_out_get_value_ptr(
+lk_type_t sim_out_get_type(
+    const sim_out_t *out)
+{
+    return out->type;
+}
+
+const void *sim_out_get_value_ptr(
     const sim_out_t *out)
 {
     return out->in;

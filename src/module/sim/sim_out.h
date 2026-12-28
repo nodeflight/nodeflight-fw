@@ -17,12 +17,13 @@
  */
 
 /*
- * The recorded values of a simulation, one per `mod` line of `sim_out`. The batch mode samples them on their schedule
+ * The recorded values of a simulation, one per `mod` line of `sim_out_f` or `sim_out_b`. The batch mode samples them on their schedule
  * (sim_file_out.c).
  */
 
 #pragma once
 
+#include "core/link.h"
 #include "core/scheduler.h"
 
 typedef struct sim_out_s sim_out_t;
@@ -37,6 +38,11 @@ const char *sim_out_get_name(const sim_out_t *out);
 sc_t *sim_out_get_schedule(const sim_out_t *out);
 
 /**
- * Returns the storage of the value; valid once the stage of the module has started
+ * Returns LK_TYPE_FLOAT or LK_TYPE_BOOL
  */
-const float *sim_out_get_value_ptr(const sim_out_t *out);
+lk_type_t sim_out_get_type(const sim_out_t *out);
+
+/**
+ * Returns the storage of the value, of the type of sim_out_get_type(); valid once the stage of the module has started
+ */
+const void *sim_out_get_value_ptr(const sim_out_t *out);

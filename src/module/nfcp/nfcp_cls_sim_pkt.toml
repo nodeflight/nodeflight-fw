@@ -36,3 +36,12 @@ field = [
     { name = "value", bytes = 4, type = "float" },
     { name = "name", type = "str" },
 ]
+
+# The request of SET_INPUT_BOOL
+[struct.input_bool_req]
+name = "nfcp_cls_sim_pkt_input_bool_req"
+field = [
+    # 0 or 1
+    { name = "value", bytes = 4, type = "uint" },
+    { name = "name", type = "str" },
+]

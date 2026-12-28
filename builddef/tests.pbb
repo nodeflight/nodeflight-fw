@@ -105,6 +105,8 @@ in
             "${repo}/tools/nfcp_check.py",
             "${repo}/tools/nfrec.py",
             "${repo}/deployments/native-sim/boot.nfnet",
+            # Holds the arming example that the test runs
+            "${repo}/docs/simulation.md",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim;
     },

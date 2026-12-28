@@ -214,6 +214,10 @@ EXAMPLES = [
      hdr(MGMT, 5, 28, True) + u8(3)),
     ("bootloader_unknown_info", "MGMT INVALID_OPERATION information packet, the reply of an older firmware to E56",
      hdr(MGMT, 3) + hdr(MGMT, 5, 28)),
+    ("sim_input_bool_req", "SIM SET_INPUT_BOOL request, seq 29, `arm` true",
+     hdr(SIM, 4, 29) + u32(1) + b"arm"),
+    ("sim_input_bool_resp", "SIM SET_INPUT_BOOL response",
+     hdr(SIM, 4, 29, True) + u8(0)),
 ]
 
 

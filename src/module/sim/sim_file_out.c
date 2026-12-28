@@ -154,7 +154,7 @@ static void sim_file_out_put_head(
         .decimation = 1,
         .channel_count = channel_count,
     };
-    nfrec_channel_t channel = {.type = LK_TYPE_FLOAT};
+    nfrec_channel_t channel;
     const uint8_t *build_id = NULL;
     const sim_out_t *out;
     uint8_t len = identity_get_build_id(&build_id);
@@ -171,9 +171,10 @@ static void sim_file_out_put_head(
 
     file->len += nfrec_encode_head(sim_file_out_reserve(file, NFREC_HEAD_SIZE_MAX), &head, channels_size);
     for (out = sim_file_out_next_value(sched, NULL); out != NULL; out = sim_file_out_next_value(sched, out)) {
+        channel.type = sim_out_get_type(out);
         strcpy(channel.name, sim_out_get_name(out));
         file->len += nfrec_encode_channel(sim_file_out_reserve(file, NFREC_CHANNEL_SIZE_MAX), &channel);
-        capture_set_channel(&file->capture, i++, LK_TYPE_FLOAT, sim_out_get_value_ptr(out));
+        capture_set_channel(&file->capture, i++, channel.type, sim_out_get_value_ptr(out));
     }
 }
 

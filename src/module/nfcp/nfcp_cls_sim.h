@@ -25,6 +25,7 @@ extern const nfcp_cls_t nfcp_cls_sim;
 #define NFCP_CLS_SIM_OP_GET_STATE 0
 #define NFCP_CLS_SIM_OP_RUN_UNTIL 1
 #define NFCP_CLS_SIM_OP_SET_INPUT 2
-#define NFCP_CLS_SIM_NUM_OPS      3
 /* Sent by the device only, so a received one is an unknown operation */
-#define NFCP_CLS_SIM_OP_REACHED 3
+#define NFCP_CLS_SIM_OP_REACHED        3
+#define NFCP_CLS_SIM_OP_SET_INPUT_BOOL 4
+#define NFCP_CLS_SIM_NUM_OPS           5

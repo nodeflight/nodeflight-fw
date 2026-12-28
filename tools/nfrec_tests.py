@@ -222,6 +222,14 @@ class CommandTest(unittest.TestCase):
                 res = self.run_tool("step", *args, "setpoint", record)
                 self.assertEqual((res.returncode, res.stderr), (0, ""))
                 self.assertEqual(self.run_tool("to-csv", record).stdout, "number,time_us,setpoint\n" + table)
+            for args, table in (((), "0,0,0\n1,200000,1\n"), (("--from", "1", "--to", "0"), "0,0,1\n1,200000,0\n")):
+                res = self.run_tool("step", "--type", "bool", "--at", "0.2", *args, "arm", record)
+                self.assertEqual((res.returncode, res.stderr), (0, ""))
+                self.assertEqual([channel.type for channel in nfrec.read(record).channels], ["bool"])
+                self.assertEqual(self.run_tool("to-csv", record).stdout, "number,time_us,arm\n" + table)
+            for value, end in (("2", ", expected 0 or 1"), ("0.5", ""), ("true", "")):
+                res = self.run_tool("step", "--type", "bool", "--to", value, "--at", "0.2", "arm", record)
+                self.assertEqual((res.returncode, res.stderr), (1, f"[format error]: Invalid bool '{value}'{end}\n"))
             for at in ("-1", "x", "5000"):
                 res = self.run_tool("step", "--at=" + at, "setpoint", record)
                 self.assertEqual((res.returncode, res.stderr.count("error]: ")), (1, 1))

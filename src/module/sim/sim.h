@@ -46,7 +46,9 @@ typedef enum sim_status_s {
     /* The simulation runs */
     SIM_STATUS_BUSY,
     /* The time has passed */
-    SIM_STATUS_RANGE
+    SIM_STATUS_RANGE,
+    /* The input has another type */
+    SIM_STATUS_TYPE
 } sim_status_t;
 
 /**
@@ -111,10 +113,19 @@ sim_status_t sim_run_until(
 void sim_stop(const void *storage);
 
 /**
- * Sets the value of an input from the current time on
+ * Sets the value of a float input from the current time on
  *
- * @return OK or BUSY
+ * @return OK, BUSY or TYPE
  */
-sim_status_t sim_set_input(
+sim_status_t sim_set_input_float(
     sim_in_t *in,
     float value);
+
+/**
+ * Sets the value of a bool input from the current time on
+ *
+ * @return OK, BUSY or TYPE
+ */
+sim_status_t sim_set_input_bool(
+    sim_in_t *in,
+    bool value);
