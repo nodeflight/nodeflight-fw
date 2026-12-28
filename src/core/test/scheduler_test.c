@@ -68,12 +68,17 @@ static void scheduler_test_tap_run(
     scheduler_test_call(*(const char *) storage);
 }
 
-/* Takes 3 ms */
+/*
+ * Takes 3 ms of the clock of the execution time, from its own start. The time from the start argument on can be 1 us
+ * more than the execution time: the schedule reads the model time first, and the clock can step before it reads that.
+ */
 static void scheduler_test_tap_slow(
     model_time_t start,
     void *storage)
 {
-    while (model_time_elapsed_us(model_time_now(), start) < 3000) {
+    uint32_t begin = rtos_time_us();
+
+    while (rtos_time_us() - begin < 3000) {
     }
 }
 
