@@ -711,7 +711,10 @@ time, once the load has ended.
 
 `sc_start()` fails, before any client initializes, when a schedule defined
 since the last start has no source (`period_sec < 0`); `cf_init()` records
-`identity_load_stop_clients("No period <name>")`. Otherwise it initializes
+`identity_load_stop_clients("No period <name>")`. It fails in the same way
+when a client rejects the period: a module sets a check with
+`sc_set_client_check()` for a constant whose limits depend on the period, as
+the source of the schedule can come after its `mod` line. Otherwise it initializes
 every client not initialized before, also those of a later stage in a running
 schedule, and marks the new schedules started. A schedule task runs only when
 its schedule is started, and only the first `clients_initialized` clients: the

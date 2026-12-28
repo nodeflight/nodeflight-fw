@@ -55,6 +55,15 @@ typedef void (*sc_clinet_init_t)(
 typedef void (*sc_clinet_run_t)(void *storage);
 
 /**
+ * Checks the settings of a client against the period of its schedule, before any client of the stage initializes
+ *
+ * @return NULL, or the reason that stops the load, of at most 30 characters
+ */
+typedef const char *(*sc_client_check_t)(
+    float period_sec,
+    const void *storage);
+
+/**
  * Observes a run of a schedule, after its last client; never blocks, see sc_remove_tap()
  *
  * @param start start of the run
@@ -85,6 +94,14 @@ sc_client_t *sc_register_client(
     sc_clinet_init_t init,
     sc_clinet_run_t run,
     void *storage);
+
+/**
+ * Sets a check of a client, for settings whose limits depend on the period. The period is not known at the `mod` line:
+ * the source of the schedule can come on a later line. Called with the client just registered.
+ */
+void sc_set_client_check(
+    sc_client_t *client,
+    sc_client_check_t check);
 
 sc_t *sc_get(const char *name);
 
@@ -168,7 +185,8 @@ void sc_trigger(sc_t *scheduler);
 /**
  * Starts the schedules defined since the last start, at the end of a configuration stage
  *
- * Fails, before any client initializes, if one of these schedules has no period source. Otherwise initializes every
+ * Fails, before any client initializes, if one of these schedules has no period source, or if the check of a new client
+ * fails (sc_set_client_check()). Otherwise initializes every
  * client not yet initialized, also the clients that joined a schedule started before, and starts the new schedules.
  * A schedule runs only the clients initialized before the run; the links are connected before (lk_connect()), so the
  * clients need no checks of their links at run time.

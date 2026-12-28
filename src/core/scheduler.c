@@ -40,6 +40,8 @@ typedef struct sc_client_pool_s sc_client_pool_t;
 struct sc_client_s {
     sc_clinet_init_t init;
     sc_clinet_run_t run;
+    /* NULL without a check */
+    sc_client_check_t check;
     void *storage;
 };
 
@@ -334,9 +336,44 @@ void sc_trigger(
     rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
 }
 
+void sc_set_client_check(
+    sc_client_t *client,
+    sc_client_check_t check)
+{
+    client->check = check;
+}
+
+/**
+ * Runs the checks of the clients of a schedule that are not yet initialized; returns the first reason, or NULL
+ */
+static const char *sc_check_clients(
+    const sc_t *sched)
+{
+    const sc_client_pool_t *pool;
+    const char *reason;
+    int cur_client = 0;
+    int i;
+
+    for (pool = sched->clients; pool != NULL; pool = pool->next) {
+        for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
+            const sc_client_t *cli = &pool->clients[i];
+
+            if (cur_client >= sched->clients_initialized && cli->check != NULL) {
+                reason = cli->check(sched->period_sec, cli->storage);
+                if (reason != NULL) {
+                    return reason;
+                }
+            }
+            cur_client++;
+        }
+    }
+    return NULL;
+}
+
 int sc_start(
     char *reason)
 {
+    const char *failed;
     sc_t *sched;
     sc_client_pool_t *pool;
     int cur_client;
@@ -352,6 +389,12 @@ int sc_start(
         if (!sched->started && sched->period_sec < 0.0f) {
             /* No module of the configuration drives the schedule */
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
+            rtos_mutex_give(sc_mutex);
+            return -1;
+        }
+        failed = sc_check_clients(sched);
+        if (failed != NULL) {
+            tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s, sch %s", failed, sched->name);
             rtos_mutex_give(sc_mutex);
             return -1;
         }
