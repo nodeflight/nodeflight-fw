@@ -121,7 +121,9 @@ The resources each slot accepts are listed per peripheral in the hardware descri
 
 The UARTs of the STM32F4 have no inverted levels: a module that asks for them, such as `fport`, gets a port with normal levels, and the log shows `[uart warning]: No inversion on F4, needs external inverter` once per configure. The receiver needs an external inverter on the line. The nRF52840 has no inverted levels either, and logs `[uart warning]: No inversion on nRF52, needs external inverter`.
 
-The UARTs of the nRF52840 transmit only: `pin_rx` takes `pin_none`. They run at 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 or 1000000 baud. Another rate logs `[uart error]: Unknown baud rate <n>`, and the port transmits nothing.
+`uart0` of the nRF52840 receives, `uart1` only transmits: its `pin_rx` takes `pin_none`. `uart0` offers the same pins for `pin_rx` as for `pin_tx`. A port without a reader transmits by DMA. When a module reads from `uart0`, the port transfers each byte by interrupt in both directions, and uses TIMER3 to find the end of a frame. The interrupt then takes 15 % of the CPU for a continuous stream at 420000 baud, and 2.5 % for the channel frames of `crsf` at 250 Hz.
+
+The baud rate of the nRF52840 is 16 MHz divided by a whole number, from 1200 to 1000000 baud. The product specification lists 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 and 1000000 baud. The port takes other rates as well, with the closest divisor, and logs the result: `[uart warning]: Unlisted baud rate 420000, runs at 421052`. Nordic does not specify these rates; 420000 baud is measured on an nRF52840-DK. A rate outside the range logs `[uart error]: Unknown baud rate <n>`, and the port transfers nothing.
 
 The RP2350A, target `rp2350a_4m`, has `gpio_00` to `gpio_29` and `pwm0_a` to `pwm7_b`.
 
@@ -447,7 +449,7 @@ mod rx crsf rc radio 250
 
 `crsf` is tested with an ExpressLRS receiver at 250 Hz (2026-12-28).
 
-The nRF52840 has no UART reception, so neither module receives on it. Its UARTs also have no rate of 420000 baud, which `crsf` asks for.
+`crsf` also runs on `uart0` of the nRF52840, tested with generated frames at 250 and 1000 Hz (2026-12-28). `fport` does not receive there: the UART has no inverted levels and no half duplex.
 
 The channels, `failsafe` and `signal_loss` have the same names and scale in both modules, so a graph changes receiver with its `per` and `mod` line. `ch1` to `ch16` are analog, of type `float`: full travel of the transmitter gives -1 to 1, the center 0. Travel that the transmitter extends beyond that is clamped. `ch17` and `ch18` exist in `fport` only; they are digital, of type `bool`. CRSF has no digital channel: ExpressLRS sends a switch as a number in an analog channel, also the arming switch in `ch5`. The signal strength has a name per module, as its scale differs: `rssi` is a value from 0 to 255, `rssi_dbm` is in dBm.
 

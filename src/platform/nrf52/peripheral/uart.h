@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "core/interface_types.h"
+#include "lib/serial_rx.h"
 #include "platform/nrf52/peripheral/uart_md.h"
 
 #include "integration/rtos.h"
@@ -30,6 +31,15 @@
 
 typedef struct uart_def_s uart_def_t;
 typedef struct uart_if_s uart_if_t;
+
+/* The register block that is in use. The UART and the UARTE of a unit share their registers */
+typedef enum uart_mode_e {
+    UART_MODE_OFF = 0,
+    /* UARTE: transmission by EasyDMA, no reception */
+    UART_MODE_DMA,
+    /* UART: both directions by an interrupt per byte */
+    UART_MODE_IRQ
+} uart_mode_t;
 
 struct uart_def_s {
     NRF_UARTE_Type *reg;
@@ -47,19 +57,32 @@ struct uart_def_s {
  * Defined here, not in uart.c: the generated uart_md.c takes its size
  *
  * One task at a time writes and waits for the end of transmission (tx_write, tx_wait_done); the callers serialize, as
- * the NFCP TX mutex does
+ * the NFCP TX mutex does. One task at a time reads.
  */
 struct uart_if_s {
     if_serial_t header;
+    uart_mode_t mode;
 
     /*
      * The task that waits for the end of the transmission, NULL otherwise. Volatile, as tx_busy: the task sets it
      * before it checks tx_busy, which the interrupt handler clears before it reads tx_task
      */
     rtos_task_t *volatile tx_task;
-    /* From the start of a transmission until the transmitter has stopped; the EasyDMA reads tx_buf meanwhile */
+    /* From the start of a transmission until the last byte is on the wire; the hardware or the handler reads tx_buf */
     volatile bool tx_busy;
     /* The width of TXD.MAXCNT (nRF52840 PS v1.7, 6.34.9.32, page 531) */
     uint16_t tx_buf_size;
     uint8_t *tx_buf;
+
+    /* The buffer stays from the first configure on; the rest is in use with UART_MODE_IRQ only */
+    struct {
+        /* The bytes of tx_buf to send, and those that are in TXD or out */
+        uint16_t tx_count;
+        uint16_t tx_pos;
+        /* The task of the last rx_read; set before it checks the ring */
+        rtos_task_t *volatile rx_task;
+        serial_rx_t rx;
+        /* Errors of the receiver (ERRORSRC), for the debugger; wraps */
+        uint32_t rx_errors;
+    } irq;
 };

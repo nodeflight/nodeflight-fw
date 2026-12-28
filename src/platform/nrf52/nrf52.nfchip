@@ -21,7 +21,8 @@ family nrf52 memory=flash {
 
     // uart <tag> <reg> <id> <irq>: UART_DEF(reg, id, irq) of uart.h, the register block, its index and its interrupt.
     // A UART reaches every pin. pin_tx offers those without the note "low frequency I/O", which limits the signal to
-    // 10 kHz (PS, 7.1.1, table 145, page 580). pin_rx: no reception yet
+    // 10 kHz (PS, 7.1.1, table 145, page 580), and so does pin_rx. Only uart0 receives: it is also a UART without DMA,
+    // which hands over each byte (PS, 6.33.5, page 504). uart1 is a UARTE only
     uart uart0 NRF_UARTE0 0 UART0_UARTE0_IRQn {
         pin_tx pin_none
         pin_tx pin_0_00
@@ -53,6 +54,33 @@ family nrf52 memory=flash {
         pin_tx pin_1_09
 
         pin_rx pin_none
+        pin_rx pin_0_00
+        pin_rx pin_0_01
+        pin_rx pin_0_04
+        pin_rx pin_0_05
+        pin_rx pin_0_06
+        pin_rx pin_0_07
+        pin_rx pin_0_08
+        pin_rx pin_0_11
+        pin_rx pin_0_12
+        pin_rx pin_0_13
+        pin_rx pin_0_14
+        pin_rx pin_0_15
+        pin_rx pin_0_16
+        pin_rx pin_0_17
+        pin_rx pin_0_18
+        pin_rx pin_0_19
+        pin_rx pin_0_20
+        pin_rx pin_0_21
+        pin_rx pin_0_22
+        pin_rx pin_0_23
+        pin_rx pin_0_24
+        pin_rx pin_0_25
+        pin_rx pin_0_26
+        pin_rx pin_0_27
+        pin_rx pin_1_00
+        pin_rx pin_1_08
+        pin_rx pin_1_09
     }
     uart uart1 NRF_UARTE1 1 UARTE1_IRQn {
         pin_tx pin_none

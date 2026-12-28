@@ -2,13 +2,13 @@
 nodeflight-peripherals version=1
 
 peripheral uart type=serial {
-    doc "UART of the nRF52, 8 data bits, no parity, 1 stop bit, for transmission only. The hardware has a fixed set of baud rates, from 1200 to 1000000."
+    doc "UART of the nRF52, 8 data bits, no parity, 1 stop bit, normal levels, 1200 to 1000000 baud. The rate is 16 MHz divided by a whole number."
     // UART_DEF(reg, id, irq): uart_ifs[] of uart.c is indexed by id, from 0
     unit storage=2 first=0
     arg pin_tx kind=pin {
         doc "TX pin, or `pin_none` for no transmission."
     }
     arg pin_rx kind=pin {
-        doc "RX pin. Reception is not implemented; give `pin_none`."
+        doc "RX pin, or `pin_none` for no reception. Only `uart0` receives. With an RX pin, a module that reads makes the port transfer each byte by interrupt, in both directions; otherwise it transmits by DMA."
     }
 }
