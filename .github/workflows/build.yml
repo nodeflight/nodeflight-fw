@@ -1,0 +1,73 @@
+name: build
+
+# Builds and tests every change. ./build.sh is the build of docs/install.md: it
+# configures, builds every target, deployment and the documentation, runs the
+# unit tests, and exits with 1 when one of them failed. This workflow installs
+# the tools that the build needs beyond the ones of the runner, and leaves the
+# version of the Arm Toolchain for Embedded to tools/atfe.sh, which configure.sh
+# verifies by its checksum.
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  # The targets of the chips build the submodules. The checkout is
+                  # not recursive: vendor/pico-sdk supplies only headers, so its
+                  # own submodules are not needed (docs/install.md).
+                  submodules: true
+
+            - name: Install pb
+              env:
+                  DEB: lead-build_0.9.1-1_amd64.deb
+                  SHA256: ee88a3c48eceb532a6b8224e6246cb216d1792bf03f4e5ef41fecbd26ef3090b
+              run: |
+                  curl -fsSL -o "$RUNNER_TEMP/$DEB" \
+                      "https://github.com/lead-build/lead-build/releases/download/v0.9.1/$DEB"
+                  echo "$SHA256  $RUNNER_TEMP/$DEB" | sha256sum -c -
+                  dpkg-deb -x "$RUNNER_TEMP/$DEB" "$HOME/lead-build"
+                  echo "$HOME/lead-build/usr/bin" >> "$GITHUB_PATH"
+
+            - name: Install ninja
+              run: |
+                  python3 -m venv "$RUNNER_TEMP/ninja"
+                  "$RUNNER_TEMP/ninja/bin/pip" install --disable-pip-version-check ninja==1.13.2
+                  echo "$RUNNER_TEMP/ninja/bin" >> "$GITHUB_PATH"
+
+            - name: Install mtools
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends mtools
+
+            - name: Cache the Arm Toolchain for Embedded
+              uses: actions/cache@v4
+              with:
+                  path: assets
+                  key: atfe-${{ runner.os }}-${{ hashFiles('tools/atfe.sh') }}
+
+            - name: Build and test
+              run: ./build.sh
+
+            - name: Check the formatting
+              run: |
+                  source tools/atfe.sh
+                  PATH="$PWD/$ATFE_DIR/bin:$PATH" ./tools/format_all.sh --check
+
+            - name: Upload the test report
+              if: always()
+              uses: actions/upload-artifact@v5
+              with:
+                  name: test-report
+                  path: test_report.log
+                  if-no-files-found: ignore
