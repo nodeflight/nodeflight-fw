@@ -862,7 +862,7 @@ The device checks a request in this order and answers with the first status that
 | `BUSY`       | `SET_CHANNEL`                    | The monitor streams                                                                   |
 | `BUSY`       | `START`                          | The monitor streams another number of channels                                        |
 | `RANGE`      | `OPEN`, `SET_CHANNEL`, `START`   | Decimation 0; channel at or after the channels of the monitor; number of channels 0, or a channel below it not set |
-| `TYPE`       | `SET_CHANNEL`                    | The output has the value type `arming`, which has no value                            |
+| `TYPE`       | `SET_CHANNEL`                    | The output has the value type `arming` or is a vector: neither has a value (section 8.1) |
 
 #### LIST
 
@@ -1308,6 +1308,7 @@ Example: E53.
 | 2    | `bool`  | `u32`: 0 is false, 1 is true                             |
 | 3    | `int`   | `i32`: two's complement, big-endian                      |
 | 4    | `arming` | A permit to arm. No value: not a type of `PARAM` or `MONITOR` |
+| 0x82 to 0x90 | vector | 0x80 plus the size: 2 to 16 `float` numbers on one link. No value: not a type of `PARAM` or `MONITOR` |
 
 A `value` field has 4 bytes for every type, so each packet keeps one layout. For example, 1.5 is `3f c0 00 00`, −7 is `ff ff ff f9`, true is `00 00 00 01`.
 

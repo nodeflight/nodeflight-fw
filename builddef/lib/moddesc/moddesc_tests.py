@@ -353,6 +353,42 @@ class Descriptions(unittest.TestCase):
                     describe('module m {\n doc "M."\n' + body + "\n}")
                 self.assertIn(message, str(cm.exception))
 
+    def test_size(self):
+        """A float vector on a link and on an output, and the C type that the firmware compares."""
+        arg = 'arg c kind=link type=float quantity="time" {} {{\n doc "C."\n}}\n'
+        out = 'output o type=float quantity="time" {} {{\n doc "O."\n}}\n'
+        module = 'module m {{\n doc "M."\n{}}}'
+        for size in (2, 16):
+            with self.subTest(size=size):
+                (m,) = describe(module.format(arg.format(f"size={size} optional=#true") + out.format(f"size={size}")))
+                self.assertEqual(m.args[0].sig, ("c", "optional", "link", f"float[{size}]"))
+                self.assertEqual(m.outputs[0].sig, ("o", f"float[{size}]"))
+                source = moddesc.generate_source("m.nfmod", [m], "m_md.h")
+                self.assertIn(f".type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT_VECTOR({size}) }}", source)
+                self.assertIn(f'{{ .name = "o", .type = LK_TYPE_FLOAT_VECTOR({size}) }}', source)
+        cases = {
+            arg.format("size=1"): "Invalid size 1, expected 2 to 16",
+            out.format("size=17"): "Invalid size 17, expected 2 to 16",
+            out.format("size=4.0"): "Expected integer for size",
+            out.format("size=#true"): "Expected integer for size",
+            arg.format('size="4"'): "Expected integer for size",
+            arg.format("size=4 downsample=#true"): "Invalid downsample beside size",
+            arg.format("size=4 min=0"): "Invalid min for float[4]",
+            out.format("size=4 max=1.0"): "Invalid max for float[4]",
+            'arg a kind=link type=int quantity="1" size=4 {\n doc "A."\n}\n': "Invalid size for int",
+            "output o type=arming size=4 {\n doc \"O.\"\n}\n": "Invalid size for arming",
+            'arg a kind=const type=float quantity="1" size=4 {\n doc "A."\n}\n': "Unknown property size",
+            "arg a kind=scheduler dir=in size=4 {\n doc \"A.\"\n}\n": "Unknown property size",
+        }
+        for body, message in cases.items():
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(module.format(body))
+                self.assertIn(message, str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.nfmod", HEADER_1 + module.format(out.format("size=4")), UNITS)
+        self.assertIn("Unknown property size", str(cm.exception))
+
     def test_free_variable(self):
         """An output that is a variable alone declares it, for the outputs before and after it."""
         free = 'output o type=float quantity="x" {\n doc "O."\n }\n'

@@ -38,6 +38,7 @@ static const lk_named_type_t link_test_outputs[] = {
     {.name = "out", .type = LK_TYPE_FLOAT},
     {.name = "ok", .type = LK_TYPE_BOOL},
     {.name = "count", .type = LK_TYPE_INT},
+    {.name = "coef", .type = LK_TYPE_FLOAT_VECTOR(4)},
     LK_NULL_TYPE,
 };
 static const md_decl_t link_test_md = {.name = "test", .outputs = link_test_outputs};
@@ -47,6 +48,7 @@ typedef struct {
     float out;
     bool ok;
     int32_t count;
+    float coef[4];
 } link_test_storage_t;
 
 static link_test_storage_t link_test_a;
@@ -64,6 +66,8 @@ TEST link_test_find_output(
     ASSERT_EQ(LK_TYPE_BOOL, type);
     ASSERT_EQ(&link_test_a.count, lk_find("a.count", &type));
     ASSERT_EQ(LK_TYPE_INT, type);
+    ASSERT_EQ(link_test_a.coef, lk_find("a.coef", &type));
+    ASSERT_EQ(LK_TYPE_FLOAT_VECTOR(4), type);
     /* A name that starts with the name of another instance, and one with levels */
     ASSERT_EQ(&link_test_ab.out, lk_find("ab.out", &type));
     ASSERT_EQ(LK_TYPE_FLOAT, type);
@@ -145,12 +149,47 @@ TEST link_test_connect(
     PASS();
 }
 
+TEST link_test_connect_vector(
+    void)
+{
+    static const struct {
+        const char *name;
+        lk_type_t type;
+    } bad[] = {
+        {"a.coef", LK_TYPE_FLOAT_VECTOR(3)},
+        {"a.coef", LK_TYPE_FLOAT_VECTOR(5)},
+        {"a.coef", LK_TYPE_FLOAT},
+        {"a.out", LK_TYPE_FLOAT_VECTOR(4)},
+    };
+    char reason[IDENTITY_REASON_SIZE];
+    char expected[IDENTITY_REASON_SIZE];
+    float *coef = NULL;
+    size_t i;
+
+    ASSERT_EQ(0, lk_request("a.coef", LK_TYPE_FLOAT_VECTOR(4), (void **) &coef));
+    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(link_test_a.coef, coef);
+
+    coef = NULL;
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, (void **) &coef));
+        ASSERT_EQ(-1, lk_connect(reason));
+        snprintf(expected, sizeof(expected), "Bad type %s", bad[i].name);
+        ASSERT_STR_EQ(expected, reason);
+        ASSERT_EQ(NULL, coef);
+    }
+    /* A parameter is one value */
+    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_FLOAT_VECTOR(4), (void **) &coef));
+    PASS();
+}
+
 SUITE(link_test_suite)
 {
     RUN_TEST(link_test_find_output);
     RUN_TEST(link_test_find_param);
     RUN_TEST(link_test_find_unknown);
     RUN_TEST(link_test_connect);
+    RUN_TEST(link_test_connect_vector);
 }
 
 GREATEST_MAIN_DEFS();
@@ -165,10 +204,16 @@ static void link_test_task(
     lk_init();
     param_init();
     if (param_define(3, kp) < 0 || param_define(3, armed) < 0 ||
-        lk_register(&link_test_md, "a", &link_test_a.out, &link_test_a.ok, &link_test_a.count) < 0 ||
-        lk_register(&link_test_md, "ab", &link_test_ab.out, &link_test_ab.ok, &link_test_ab.count) < 0 ||
-        lk_register(&link_test_md, "ctrl/roll", &link_test_level.out, &link_test_level.ok, &link_test_level.count) <
+        lk_register(&link_test_md, "a", &link_test_a.out, &link_test_a.ok, &link_test_a.count, link_test_a.coef) < 0 ||
+        lk_register(&link_test_md, "ab", &link_test_ab.out, &link_test_ab.ok, &link_test_ab.count, link_test_ab.coef) <
             0 ||
+        lk_register(
+            &link_test_md,
+            "ctrl/roll",
+            &link_test_level.out,
+            &link_test_level.ok,
+            &link_test_level.count,
+            link_test_level.coef) < 0 ||
         lk_register(&link_test_md_none, "none") < 0) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);

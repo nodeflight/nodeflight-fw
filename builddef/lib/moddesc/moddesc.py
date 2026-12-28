@@ -58,7 +58,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, and class, warning and symbol of a module
+# Version 2 adds the link type arming, the size of a link, and class, warning and symbol of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -77,6 +77,10 @@ SCHEDULER_DIRS = ("in", "out")
 VALUE_TYPES = ("float", "bool", "int")
 # The types of links and outputs, by the version of the file: a permit to arm has no constant
 LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
+# The elements of a float vector, the size of a link or an output. The type byte of NFCP holds up to 127
+VECTOR_SIZE_MIN = 2
+VECTOR_SIZE_MAX = 16
+SIZE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("size",)}
 MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
@@ -117,7 +121,7 @@ class ModdescError(Exception):
 @dataclass
 class Item:
     """An argument, sig (name, mode, kind, type), or an output, sig (name, type), and its validated node, which
-    holds the properties and the doc that the firmware does not contain."""
+    holds the properties and the doc that the firmware does not contain. The type of a vector is `float[<size>]`."""
 
     sig: Tuple[str, ...]
     node: Node
@@ -334,6 +338,22 @@ class _Validator:
         if not 0 < value < math.inf:
             self.error(node, f"Invalid rate {value}, expected more than 0")
 
+    def link_type(self, node: Node) -> str:
+        """Validates the type and the size of a link or an output; returns float[<size>] for a vector."""
+        type_name = self.string_prop(node, "type", LINK_TYPES[self.version])
+        if "size" not in node.props:
+            return type_name
+        if type_name != "float":
+            self.error(node, f"Invalid size for {type_name}")
+        if node.props.get("downsample", False):
+            self.error(node, "Invalid downsample beside size")
+        size = node.props["size"]
+        if isinstance(size, bool) or not isinstance(size, int):
+            self.error(node, "Expected integer for size")
+        if not VECTOR_SIZE_MIN <= size <= VECTOR_SIZE_MAX:
+            self.error(node, f"Invalid size {size}, expected {VECTOR_SIZE_MIN} to {VECTOR_SIZE_MAX}")
+        return f"{type_name}[{size}]"
+
     def arg(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
         if "kind" not in node.props:
@@ -353,9 +373,9 @@ class _Validator:
             self.props(node, ("kind", "optional"), ())
             type_name = "-"
         else:
-            extra = ("default",) if kind == "const" else ("downsample",)
+            extra = ("default",) if kind == "const" else ("downsample",) + SIZE_PROPS[self.version]
             self.props(node, ("kind", "optional", "type", "quantity", "min", "max") + extra, ("type",))
-            type_name = self.string_prop(node, "type", VALUE_TYPES if kind == "const" else LINK_TYPES[self.version])
+            type_name = self.string_prop(node, "type", VALUE_TYPES) if kind == "const" else self.link_type(node)
             variables = self.quantity(node, type_name)
             self.range(node, type_name, kind == "const" and not optional)
             self.bool_prop(node, "downsample")
@@ -365,8 +385,8 @@ class _Validator:
 
     def output(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
-        self.props(node, ("type", "quantity", "min", "max"), ("type",))
-        type_name = self.string_prop(node, "type", LINK_TYPES[self.version])
+        self.props(node, ("type", "quantity", "min", "max") + SIZE_PROPS[self.version], ("type",))
+        type_name = self.link_type(node)
         variables = self.quantity(node, type_name)
         self.range(node, type_name, False)
         self.children(node, ("doc",))
@@ -822,6 +842,9 @@ def c_subtype(kind: str, type_name: str) -> str:
     if kind == "scheduler":
         return "SC_DIR_" + type_name.upper()
     if kind in ("link", "const"):
+        vector = re.fullmatch(r"float\[(\d+)\]", type_name)
+        if vector:
+            return f"LK_TYPE_FLOAT_VECTOR({vector[1]})"
         return "LK_TYPE_" + type_name.upper()
     return "0"
 

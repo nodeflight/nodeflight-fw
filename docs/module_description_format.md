@@ -66,7 +66,7 @@ source tree: the copies in `modules/` are flat.
 | `nodeflight-modules` | none        | `version=2`      | none                        |
 | `module`             | name        | none             | `doc`, `class`, `warning`, `symbol`s, then `arg`s, then `output`s |
 | `arg`                | name        | by kind, below   | `doc`                       |
-| `output`             | name        | `type`, `quantity`, `min`, `max` | `doc`       |
+| `output`             | name        | `type`, `size`, `quantity`, `min`, `max` | `doc`       |
 | `doc`                | text        | none             | none                        |
 | `class`              | `dangerous` | none             | none                        |
 | `warning`            | text        | none             | none                        |
@@ -92,8 +92,8 @@ source tree: the copies in `modules/` are flat.
 - `symbol` names the shape that tools draw for the module, optional: see
   [Symbol format](symbol_format.md).
 
-Version 1 of the format has no `class`, no `warning`, no `symbol` and no type `arming`; they
-are errors there. The generator reads both versions.
+Version 1 of the format has no `class`, no `warning`, no `symbol`, no `size` and no type `arming`;
+they are errors there. The generator reads both versions.
 
 ## Kinds and structural types
 
@@ -126,12 +126,34 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | ------------ | -------------------------------------------------------------------- |
 | `peripheral` | `kind`, `type`, `optional`                                           |
 | `scheduler`  | `kind`, `dir`, `rate`, `optional`                                    |
-| `link`       | `kind`, `type`, `quantity`, `min`, `max`, `downsample`, `optional`   |
+| `link`       | `kind`, `type`, `size`, `quantity`, `min`, `max`, `downsample`, `optional` |
 | `const`      | `kind`, `type`, `quantity`, `min`, `max`, `default`, `optional`      |
 | `string`     | `kind`, `optional`                                                   |
 
 `kind`, `type` and `dir` are required where listed. Any other property is an
 error.
+
+### Vectors
+
+`size=<n>` on a `link` argument or an output with `type=float` makes it a vector:
+2 to 16 numbers on one link, such as the coefficients of a filter.
+
+```kdl
+output coef type=float size=4 quantity="notch_coef" {
+    doc "Coefficients for notch_apply_f: S, C, k and m."
+}
+```
+
+- Without `size`, a link is one value. `size=1` is an error.
+- The structural type is `LK_TYPE_FLOAT_VECTOR(<n>)`. The size is part of it, so
+  the firmware connects only equal sizes.
+- `quantity` is that of each number. `min`, `max` and `downsample` do not go with
+  `size`.
+- A constant and a `var` have no size, so `@<var>` does not fit a vector. A
+  monitor, a recorder and a simulation do not read one.
+- The module that reads a vector runs on the schedule of the module that writes
+  it. On another schedule it could read a half updated vector. The firmware does
+  not check this; host tools do.
 
 ## Rates
 
