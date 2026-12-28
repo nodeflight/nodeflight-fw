@@ -456,6 +456,10 @@ static const config_test_fail_t config_test_fails[] = {
      "mod p arming_always fs_a\nmod r recorder fs_a int 1 4096 1 -\nmod - rec_b r p.out\nend f2\n",
      IDENTITY_LOAD_STOP_LINK,
      "Bad type p.out"},
+    {"vector record",
+     "mod c notch_coef_f fs_a @k 0.3 0.5\nmod v recorder fs_a int 1 4096 1 -\nmod - rec_f v c.coef\nend f2\n",
+     IDENTITY_LOAD_STOP_LINK,
+     "Bad type c.coef"},
     {"bool as arming",
      "mod b threshold_f fs_a @k 0 0\nmod - arming_to_bool fs_a b.out\nend f2\n",
      IDENTITY_LOAD_STOP_LINK,
@@ -478,8 +482,9 @@ TEST config_test_fail(
     const float *z;
     char *at;
 
-    /* A schedule of its own per load */
-    snprintf(sched, sizeof(sched), "fs_%d", count++);
+    /* A schedule of its own per load, with a name of the length of fs_a: fs_A to fs_Z. A client of a failed stage stays in
+     * it and initializes in a later load, so its constants fit the period of 1 s */
+    snprintf(sched, sizeof(sched), "fs_%c", 'A' + count++);
     snprintf(
         text,
         sizeof(text),

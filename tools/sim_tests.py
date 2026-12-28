@@ -426,6 +426,32 @@ class BatchTest(SimTest):
                 self.assertRegex(res.stderr, rf"\A\[load error\]: {error}[^\n]+\n\Z")
         self.assert_failed(self.batch(IMAGE_LOG_ONLY), "[config error]: Missing module sch_sim")
 
+    def test_filter_limits(self):
+        """The limits of the filters that depend on the period of the schedule, 1 ms, stop the load at the end of the
+        stage; also where the source of the schedule comes after the filter. A vector connects to its own size only."""
+        log = "per console host_stdio\nmod - stdout console\n"
+        head = f"begin t 0.1\n{log}sch a 1\nvar w float 1\nmod v sim_in_f a v\n"
+        tail = "mod - sch_sim a 1000\nend t\n"
+        for i, (line, reason) in enumerate((
+                ("mod f lowpass_f a v.out 2830", "Cutoff too high, sch a"),
+                ("mod f highpass_f a v.out 0.09", "Cutoff too low, sch a"),
+                ("mod f lowpass2_f a v.out 2830", "Cutoff too high, sch a"),
+                ("mod f notch_f a v.out 2830 30", "Frequency too high, sch a"),
+                ("mod f notch_f a v.out 100 0.09", "Width too low, sch a"),
+                ("mod f bandpass_f a v.out 100 2830", "Width too high, sch a"),
+                ("mod f lowpass_coef_f a @w 0.09", "Min too low, sch a"),
+                ("mod f highpass_coef_f a @w 2830", "Min too high, sch a"),
+                ("mod f lowpass2_coef_f a @w 0.09", "Min too low, sch a"),
+                ("mod f notch_coef_f a @w 0.09 50", "Width too low, sch a"),
+                ("mod f bandpass_coef_f a @w 30 2830", "Min too high, sch a"),
+                ("mod f lowpass2_coef_f a @w 50\nmod g notch_apply_f a v.out f.coef", "Bad type f.coef"),
+                ("mod f lowpass2_coef_f a @w 50\nmod g lowpass_apply_f a v.out f.coef", "Bad type f.coef"),
+                ("mod f lowpass_f a v.out 50\nmod g notch_apply_f a v.out f.out", "Bad type f.out"),
+                ("mod f notch_coef_f a @w 30 50\nmod - sim_out_f a y f.coef", "Bad type f.coef"))):
+            with self.subTest(line=line):
+                res = self.batch(self.image(f"{head}{line}\n{tail}", f"f{i}"), SIM_OUT=self.path("out"))
+                self.assert_failed(res, f"[load error]: Stop at end of stage t: {reason}")
+
     def test_unknown_disk(self):
         """An include from a disk that no driver registered stops the load at line 0 of the file."""
         res = self.batch(self.image("inc /foo/x.nfnet\n"), SIM_OUT=self.path("out"))

@@ -221,7 +221,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Other mode on tim<n>`   | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
-| `Bad cutoff, need > 0`   | `der_f`: `cutoff` is 0 or negative                                             |
+| `Bad <word>, need > 0`   | `der_f` and the [filters](filters.md): `cutoff`, `frequency`, `width` or `min` is 0, negative or not finite |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
 | `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
@@ -252,14 +252,14 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Vars >65535`            | `var`: 65535 parameters defined before                                         |
 | `Range <value>`          | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>`   |
 
-`[link error]` lines come from links: during a `mod` line for a source or a link name, at the `end` of a stage for the resolution of its links. The resolution logs every link of the stage that fails; the first is the reason of the load status, `load: stop link: <reason>`, and the stage does not start. A schedule of the stage that no module drives stops the load after the links, as `load: stop sch: No period <name>`. After a started stage, both read `load: degraded, stop ...`.
+`[link error]` lines come from links: during a `mod` line for a source or a link name, at the `end` of a stage for the resolution of its links. The resolution logs every link of the stage that fails; the first is the reason of the load status, `load: stop link: <reason>`, and the stage does not start. A schedule of the stage that no module drives stops the load after the links, as `load: stop sch: No period <name>`. A [filter](filters.md#limits) whose frequency does not fit the period of its schedule stops it there too, such as `load: stop sch: Cutoff too high, sch <name>`. After a started stage, both read `load: degraded, stop ...`.
 
 | Message                      | Meaning                                               |
 | ---------------------------- | ----------------------------------------------------- |
 | `Bad name <name>`            | Link name not of the form `<module>.<output>`         |
 | `Dup source <name>`          | Instance name `<name>` registered before              |
 | `Unknown <module>.<output>`  | No instance `<module>`, or no output `<output>` of it |
-| `Bad type <module>.<output>` | Output type differs from the type of the argument     |
+| `Bad type <module>.<output>` | Output type differs from the type of the argument, or the size of a vector |
 | `Unknown @<name>`            | No `var` line `<name>` before the `mod` line          |
 | `Bad type @<name>`           | Parameter type differs from the type of the argument  |
 
@@ -429,7 +429,7 @@ The noise of the output depends on the cut-off frequency, and hardly on the rate
 - In a controller, take the derivative of the measured value, not of the error. A step of the set point otherwise gives a peak at the output.
 - Where a sensor measures the rate itself, as a gyro does, use it in place of a derivative of the angle.
 - An angle that wraps gives a peak at the wrap: the module does not know the range of the angle.
-- For steeper filtering, put a low-pass before the module.
+- For steeper filtering, put a low-pass before the module, see [Filters](filters.md).
 - A run with a NaN or an infinity at the input is skipped, and the next step counts as one period. While runs are skipped, the slope reads too high: about 1.28 times with 22 % of them skipped.
 
 ## Radio receivers

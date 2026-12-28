@@ -1,0 +1,50 @@
+// Module descriptions of lowpass.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module lowpass_f {
+    doc "Low-pass of first order with a fixed frequency. Falls by 20 dB per decade above the cut-off frequency."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the filter. Its nominal period, set by its source, is the time step."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to filter. A run with a NaN or an infinity is skipped: the output holds."
+    }
+    arg cutoff kind=const type=float quantity="angle/time" {
+        doc "Cut-off frequency at -3 dB, in rad/s. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    }
+    output out type=float quantity="x" {
+        doc "Filtered value, from the last run; 0 before the first. The first finite value passes unchanged."
+    }
+}
+
+module lowpass_coef_f {
+    doc "Computes the coefficients of lowpass_apply_f from a frequency that moves, in each run and with the same operations for every value. One instance serves several lowpass_apply_f, such as the axes of a gyro."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that computes the coefficients. Its period is the time step of the filter, so each lowpass_apply_f runs at the same rate."
+    }
+    arg cutoff kind=link type=float quantity="angle/time" {
+        doc "Cut-off frequency at -3 dB, in rad/s. Limited to min and to 0.45 of the rate of the schedule. A NaN or an infinity counts as the last finite value."
+    }
+    arg min kind=const type=float quantity="angle/time" {
+        doc "Lowest frequency, in rad/s, also from the load until the first run. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    }
+    output coef type=float quantity="lowpass_coef" {
+        doc "Coefficients for lowpass_apply_f. Valid from the load on."
+    }
+}
+
+module lowpass_apply_f {
+    doc "Low-pass of first order with the coefficients of a lowpass_coef_f, for a frequency that moves. Falls by 20 dB per decade above the cut-off frequency."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the filter. The schedule of the lowpass_coef_f, or one with the same period, on a line after it."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to filter. A run with a NaN or an infinity is skipped: the output holds."
+    }
+    arg coef kind=link type=float quantity="lowpass_coef" {
+        doc "Coefficients, from lowpass_coef_f."
+    }
+    output out type=float quantity="x" {
+        doc "Filtered value, from the last run; 0 before the first. The first finite value passes unchanged."
+    }
+}

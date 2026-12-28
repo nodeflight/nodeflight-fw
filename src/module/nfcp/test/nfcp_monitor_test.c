@@ -71,6 +71,7 @@ static const char nfcp_monitor_test_cfg[] = "begin mon 0.1\n"
                                             "var n int 0\n"
                                             "mod sum add_f fast @kp @kp\n"
                                             "mod permit arming_always fast\n"
+                                            "mod notch notch_coef_f fast @kp 100 200\n"
                                             "mod mon_fast monitor 16 8192\n"
                                             "mod mon_slow monitor 4 1026\n"
                                             "mod - monitor 1 384\n"
@@ -561,6 +562,8 @@ TEST nfcp_monitor_test_channel_status(
     /* A permit to arm is no value; RANGE comes first */
     CHECK_CALL(nfcp_monitor_test_channel(a, 1, 0, "permit.out", NFCP_STATUS_TYPE));
     CHECK_CALL(nfcp_monitor_test_channel(a, 1, 4, "permit.out", NFCP_STATUS_RANGE));
+    /* Nor is a vector */
+    CHECK_CALL(nfcp_monitor_test_channel(a, 1, 0, "notch.coef", NFCP_STATUS_TYPE));
     CHECK_CALL(nfcp_monitor_test_start(a, 1, 1, NFCP_STATUS_RANGE));
     CHECK_CALL(
         nfcp_monitor_test_request(a, NFCP_CLS_MONITOR_OP_SET_CHANNEL, "\1\0", 2, "@n\0", 3, NFCP_STATUS_NOT_FOUND));

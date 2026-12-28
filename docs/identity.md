@@ -107,7 +107,7 @@ load: complete
 | `load: complete`                      | Load complete; every stage started                           |
 | `load: stop <file>:<line>: <reason>`  | Stopped at a rejected line                                   |
 | `load: stop link: <reason>`           | Stopped at the link resolution, e.g. `Unknown nosuch.out`    |
-| `load: stop sch: <reason>`            | Stopped at the schedules: `No period <schedule>`             |
+| `load: stop sch: <reason>`            | Stopped at the schedules: `No period <schedule>`, or a constant that does not fit the period, `Cutoff too high, sch <schedule>` |
 | `load: degraded, stop ...`            | A stop as above, after at least one started stage            |
 | `loaded stage: <name>`                | At the `end` of a stage, after its links and schedules started |
 | `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |

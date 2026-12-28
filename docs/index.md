@@ -55,6 +55,8 @@ The device reports the build ID of its firmware, the digest of the loaded config
 
 ## Simulation
 
+Low-pass, high-pass, notch and band-pass filters, with a fixed frequency or one that moves: see [Filters](filters.md).
+
 A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md), as have the files that a device records on its SD card: see [Recorders](configuration.md#recorders).
 
 ## NFCP - NodeFlight Control Protocol

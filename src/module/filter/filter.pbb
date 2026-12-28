@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# Filters of signals, each with a fixed frequency and as a pair for one that moves.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/bandpass.c", "${cwd}/filter_coef.c", "${cwd}/filter_input.c", "${cwd}/highpass.c", "${cwd}/lowpass.c", "${cwd}/lowpass2.c", "${cwd}/notch.c",];
+        tests = ["${cwd}/test/filter_coef_test.c", "${cwd}/test/filter_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["bandpass.nfmod", "highpass.nfmod", "lowpass.nfmod", "lowpass2.nfmod", "notch.nfmod",]; },
+]

@@ -16,3 +16,23 @@ unit angle symbol="rad" {
 unit acceleration symbol="m/s²" {
     doc "Acceleration, in metres per second squared."
 }
+
+unit lowpass_coef symbol="1" {
+    doc "Coefficients of lowpass_apply_f, from lowpass_coef_f. Without a unit."
+}
+
+unit highpass_coef symbol="1" {
+    doc "Coefficients of highpass_apply_f, from highpass_coef_f. Without a unit."
+}
+
+unit lowpass2_coef symbol="1" {
+    doc "Coefficients of lowpass2_apply_f, from lowpass2_coef_f. Without a unit."
+}
+
+unit notch_coef symbol="1" {
+    doc "Coefficients of notch_apply_f, from notch_coef_f. Without a unit."
+}
+
+unit bandpass_coef symbol="1" {
+    doc "Coefficients of bandpass_apply_f, from bandpass_coef_f. Without a unit."
+}
