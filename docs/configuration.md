@@ -402,7 +402,7 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 | Both switches turn on in the same run, such as a transmitter that is switched on with them on | Not armed until both have been off |
 | Failsafe while armed                                  | Disarmed. The whole sequence is needed again, also when the link comes back |
 | Throttle up while not armed                           | Not armed. Once armed, the throttle is free           |
-| The schedule `radio` stops                            | The permit ends after 200 ms                          |
+| The schedule `radio` stops                            | The permit ends after 200 ms. `dshot` sends stop from then on |
 | The schedule `radio` runs again after 200 ms or more  | Not armed, from each step of the sequence. The whole sequence is needed again |
 | The schedule `radio` runs again after less than 200 ms | None                                                 |
 
@@ -436,7 +436,7 @@ mod - dshot motor_1 motor throttle.out gate.out 600
 | No valid permit                                | Stop                                                         |
 | Valid permit                                   | Throttle: 0 gives the value 48 of DShot, 1 gives 2047        |
 | Valid permit, throttle NaN                     | Stop                                                         |
-| The schedule does not run                      | No frames. The ESC stops after its own timeout, 0.5 s with AM32 |
+| The schedule does not run                      | No frames. The ESC stops the motor by its own [failsafe](#failsafe-of-the-esc) |
 
 Limits:
 
@@ -445,6 +445,15 @@ Limits:
 - A gate that arms within the first 3 s lets the motor start at the end of them.
 - The permit covers `dshot` and `dshot_bidir` only. `servo` has no input for it, so an ESC on servo pulses is not protected.
 - `dshot` is not tested with an ESC yet. The commands of DShot are not supported.
+
+### Failsafe of the ESC
+
+An ESC that gets no frames stops the motor by itself, after 0.5 s with AM32. `dshot` and `dshot_bidir` rely on it: each run of the schedule sends one frame, the hardware repeats none, and a schedule that stops leaves the wire idle. For the ESC this is the same as a broken signal wire, which has to be safe too.
+
+- The device needs ESCs with this failsafe. The firmware cannot check it, and has no replacement for it.
+- Until the timeout of the ESC, the motor runs on with the last throttle.
+- Test it before the first flight, without propellers: the motor stops when the signal wire is disconnected while it runs.
+- The failsafe acts only when the frames end. While the schedule runs, `dshot` sends frames, and the permit decides between throttle and stop.
 
 ### Speed of the motor
 
