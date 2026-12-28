@@ -754,8 +754,29 @@ The owner of the file provides the list node, so opening allocates nothing. One
 mutex covers the check and the FatFs calls that depend on it. It is taken before
 the mutex of a volume, and never in a task of a schedule or above.
 
-`sc_task()` reads `systime_get_runtime()` (32-bit, microseconds on every
-target) before the clients and after the taps of a run. Each `sc_t` holds `runs`
+### Model time and RTOS time
+
+The firmware has two clocks. No value of one is a value of the other, and the
+compiler refuses to mix them: a model time is a struct, a number of ticks an
+integer.
+
+| | Model time | RTOS time |
+| --- | --- | --- |
+| Interface | `src/core/model_time.h` | `src/integration/rtos.h` |
+| Type | `model_time_t`, 64-bit microseconds | `rtos_tick_t`, and microseconds in 32 bits |
+| On a board | The microsecond counter of the chip | The tick of FreeRTOS, and the microsecond counter |
+| In a simulation | Set by the simulation, stands still during a run | The clock of the build machine |
+| Used for | When a schedule runs, its period, time stamps of samples, all that a module calculates from time, permits to arm | Waits and timeouts of tasks, delays for hardware, execution times and load, times in the log |
+
+A simulation can only speed up what follows the model time. A module that
+measures time from run to run takes `model_time_now()`. With `rtos_tick_count()`
+it would compile, and give results in a simulation that depend on the speed of
+the build machine.
+
+### Timing of a schedule
+
+`sc_task()` reads the model time and the RTOS time before the clients of a run,
+and the RTOS time after its taps. Each `sc_t` holds `runs`
 (saturating), and last and maximum of the execution time (from the first
 run) and of the period between the starts of two runs (from the second run).
 Unsigned 32-bit differences stay correct across the counter wrap for

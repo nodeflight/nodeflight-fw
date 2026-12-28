@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module sch_sim {
-    doc "Triggers a schedule at a fixed rate in simulated time, on the native target only. The first `sch_sim` makes the system time simulated. Run n is due at n / frequency seconds, from run 0 at time 0, without drift; runs due at the same time go by the priority of their schedules, highest first. Nothing runs before the load has ended. See docs/simulation.md."
+    doc "Triggers a schedule at a fixed rate in simulated time, on the native target only. The first `sch_sim` makes the model time simulated. Run n is due at n / frequency seconds, from run 0 at time 0, without drift; runs due at the same time go by the priority of their schedules, highest first. Nothing runs before the load has ended. See docs/simulation.md."
     arg schedule kind=scheduler dir=out {
         doc "Schedule triggered at each due time."
     }

@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module time_diff_f {
-    doc "Measures the time between the runs of a schedule, from the microsecond counter of the system time."
+    doc "Measures the time between the runs of a schedule, in model time, with a resolution of 1 us."
     arg schedule kind=scheduler dir=in {
         doc "Schedule whose runs are measured."
     }

@@ -25,6 +25,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_model_time.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "lib/prng.h"
@@ -236,7 +237,7 @@ TEST arming_gate_test_random(
 static void arming_gate_test_dropout(
     uint32_t ms)
 {
-    rtos_delay(rtos_ms_to_ticks(ms));
+    test_model_time_wait(ms);
 }
 
 /* The schedule stops shorter than a permit lives: the consumers have not stopped, and the gate stays armed */
@@ -315,19 +316,22 @@ TEST arming_gate_test_overwritten_permit(
     PASS();
 }
 
-/* The limit, also where the tick count wraps between two runs */
+/* The limit, also where the milliseconds wrap between two runs */
 TEST arming_gate_test_late(
     void)
 {
+    /* In milliseconds */
     static const uint32_t last_runs[] = {0, 12345678, 0x7fffffff, 0xffffff38, 0xffffff9c, 0xffffffff};
-    uint32_t lifetime = (uint32_t) rtos_ms_to_ticks(ARMING_LIFETIME_MS);
+    const uint64_t lifetime = ARMING_LIFETIME_MS;
     unsigned int i;
 
     for (i = 0; i < sizeof(last_runs) / sizeof(last_runs[0]); i++) {
-        ASSERT_FALSE(arming_gate_is_late(last_runs[i], last_runs[i]));
-        ASSERT_FALSE(arming_gate_is_late(last_runs[i], last_runs[i] + lifetime - 1));
-        ASSERT(arming_gate_is_late(last_runs[i], last_runs[i] + lifetime));
-        ASSERT(arming_gate_is_late(last_runs[i], last_runs[i] + UINT32_C(0x80000000)));
+        model_time_t last_run = {.us = (uint64_t) last_runs[i] * 1000};
+
+        ASSERT_FALSE(arming_gate_is_late(last_run, last_run));
+        ASSERT_FALSE(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + lifetime * 1000 - 1}));
+        ASSERT(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + lifetime * 1000}));
+        ASSERT(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + UINT64_C(0x80000000) * 1000}));
     }
     PASS();
 }
@@ -434,7 +438,7 @@ TEST arming_gate_test_to_bool(
     ASSERT(arming_gate_test_run(sc_get("tb_s")));
     ASSERT(arming_gate_test_run(sched));
     ASSERT(*shown);
-    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+    test_model_time_wait(ARMING_LIFETIME_MS);
     ASSERT(arming_gate_test_run(sched));
     ASSERT_FALSE(*shown);
     ASSERT(arming_gate_test_run(sc_get("tb_s")));

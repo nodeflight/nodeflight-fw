@@ -19,40 +19,39 @@
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
-#include "module/signal/timebase.h"
+#include "core/model_time.h"
 #include "module/signal/timebase_md.h"
 
 #include "integration/rtos.h"
-#include "systime.h"
 
 typedef struct timebase_s timebase_t;
 
 /*
  * The mode is the step function: timebase_step_first() until the first run, then timebase_step_measure(). The first
  * run has nothing to measure from and keeps out, which sch_init sets to the nominal period, so the nominal period
- * needs no field of its own. The first step writes last_us before it switches, so last_us is valid whenever a step
+ * needs no field of its own. The first step writes last before it switches, so last is valid whenever a step
  * reads it.
  */
 struct timebase_s {
     void (*step)(
         timebase_t *tb,
-        uint32_t now_us);
+        model_time_t now);
     float out;
-    uint32_t last_us;
+    model_time_t last;
 };
 
 static void timebase_step_measure(
     timebase_t *tb,
-    uint32_t now_us)
+    model_time_t now)
 {
-    tb->out = timebase_elapsed_sec(now_us, tb->last_us);
-    tb->last_us = now_us;
+    tb->out = model_time_elapsed_sec(now, tb->last);
+    tb->last = now;
 }
 static void timebase_step_first(
     timebase_t *tb,
-    uint32_t now_us)
+    model_time_t now)
 {
-    tb->last_us = now_us;
+    tb->last = now;
     tb->step = timebase_step_measure;
 }
 
@@ -70,7 +69,7 @@ static void timebase_sch_run(
 {
     timebase_t *tb = storage;
 
-    tb->step(tb, systime_get_runtime());
+    tb->step(tb, model_time_now());
 }
 int timebase_time_diff_f_init(
     const md_decl_t *md,

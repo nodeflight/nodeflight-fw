@@ -9,7 +9,7 @@
 # configuration stages, the handover of a disk between FatFs and the USB host,
 # the protection of the files open for writing, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
-# the taps of a schedule, the capture of samples and the record format.
+# the model time, the taps of a schedule, the capture of samples and the record format.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -39,11 +39,14 @@ lib.merge [
             "${cwd}/test/disk_file_test.c",
             "${cwd}/test/interface_test.c",
             "${cwd}/test/link_test.c",
+            "${cwd}/test/model_time_test.c",
             "${cwd}/test/module_test.c",
             "${cwd}/test/nfrec_test.c",
             "${cwd}/test/scheduler_test.c",
         ];
     }),
     (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
+    # The native target has its own, which a simulation sets (platform/native/model_time.c)
+    (lib.gate (|self| self.config.arch != "native") (lib.lang.c.mod { src = ["${cwd}/model_time.c",]; })),
     (lib.lang.commit.mod { name = "identity_commit"; }),
 ]

@@ -49,9 +49,9 @@ static const arming_scramble_t arming_scrambles[2] = {
 
 static inline uint32_t arming_scramble(
     const arming_scramble_t *scramble,
-    uint32_t tick)
+    uint32_t ms)
 {
-    uint32_t x = tick ^ scramble->key;
+    uint32_t x = ms ^ scramble->key;
 
     x = (x ^ (x >> 16)) * scramble->factor_1;
     x = (x ^ (x >> 15)) * scramble->factor_2;
@@ -77,26 +77,28 @@ static inline uint32_t arming_unscramble(
 static bool arming_is_fresh(
     uint32_t word_0,
     uint32_t word_1,
-    uint32_t tick)
+    model_time_t now)
 {
-    uint32_t lifetime = (uint32_t) rtos_ms_to_ticks(ARMING_LIFETIME_MS);
+    uint32_t ms = model_time_get_ms(now);
 
-    return tick - arming_unscramble(&arming_scrambles[0], word_0) < lifetime &&
-           tick - arming_unscramble(&arming_scrambles[1], word_1) < lifetime;
+    return ms - arming_unscramble(&arming_scrambles[0], word_0) < ARMING_LIFETIME_MS &&
+           ms - arming_unscramble(&arming_scrambles[1], word_1) < ARMING_LIFETIME_MS;
 }
 
 void arming_issue_at(
     arming_permit_t *permit,
-    uint32_t tick)
+    model_time_t now)
 {
-    rtos_atomic_u32_store(&permit->words[0], arming_scramble(&arming_scrambles[0], tick));
-    rtos_atomic_u32_store(&permit->words[1], arming_scramble(&arming_scrambles[1], tick));
+    uint32_t ms = model_time_get_ms(now);
+
+    rtos_atomic_u32_store(&permit->words[0], arming_scramble(&arming_scrambles[0], ms));
+    rtos_atomic_u32_store(&permit->words[1], arming_scramble(&arming_scrambles[1], ms));
 }
 
 void arming_issue(
     arming_permit_t *permit)
 {
-    arming_issue_at(permit, (uint32_t) rtos_system_tick_count());
+    arming_issue_at(permit, model_time_now());
 }
 
 void arming_revoke(
@@ -108,9 +110,9 @@ void arming_revoke(
 
 bool arming_is_valid_at(
     const arming_permit_t *permit,
-    uint32_t tick)
+    model_time_t now)
 {
-    return arming_is_fresh(rtos_atomic_u32_load(&permit->words[0]), rtos_atomic_u32_load(&permit->words[1]), tick);
+    return arming_is_fresh(rtos_atomic_u32_load(&permit->words[0]), rtos_atomic_u32_load(&permit->words[1]), now);
 }
 
 bool arming_is_valid(
@@ -119,7 +121,7 @@ bool arming_is_valid(
     uint32_t word_0 = rtos_atomic_u32_load(&permit->words[0]);
     uint32_t word_1 = rtos_atomic_u32_load(&permit->words[1]);
 
-    /* The tick after the words: a producer that runs in between would otherwise issue in the future of the tick */
+    /* The time after the words: a producer that runs in between would otherwise issue in the future */
     rtos_compiler_barrier();
-    return arming_is_fresh(word_0, word_1, (uint32_t) rtos_system_tick_count());
+    return arming_is_fresh(word_0, word_1, model_time_now());
 }

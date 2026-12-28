@@ -76,7 +76,7 @@ static uint32_t capture_channel_word(
 static void capture_store(
     capture_run_t *run,
     uint32_t number,
-    uint32_t start_us)
+    model_time_t start)
 {
     const capture_channel_t *channels = run->buffer->channels;
     uint32_t head = run->head;
@@ -92,11 +92,11 @@ static void capture_store(
     rtos_compiler_barrier();
     sample = (capture_sample_t *) &run->buffer->ring[head];
     sample->number = number;
-    sample->time_us = start_us - run->last_us;
+    sample->time_us = (uint32_t) model_time_elapsed_us(start, run->last);
     for (i = 0; i < run->config.channel_count; i++) {
         sample->values[i] = capture_channel_word(&channels[i]);
     }
-    run->last_us = start_us;
+    run->last = start;
     rtos_compiler_barrier();
     run->head = next;
 
@@ -110,27 +110,27 @@ static void capture_store(
 }
 
 static void capture_tap(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
     capture_run_t *run = storage;
 
     if (--run->left == 0) {
         run->left = run->config.decimation;
-        capture_store(run, run->number++, start_us);
+        capture_store(run, run->number++, start);
     }
 }
 
 /* The first run of the schedule, which has no stored sample before it */
 static void capture_tap_first(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
     capture_run_t *run = storage;
 
-    run->last_us = start_us;
+    run->last = start;
     run->tap.run = capture_tap;
-    capture_tap(start_us, storage);
+    capture_tap(start, storage);
 }
 
 void capture_buffer_init(

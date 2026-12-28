@@ -30,6 +30,7 @@
 #pragma once
 
 #include "core/link.h"
+#include "core/model_time.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 
@@ -94,7 +95,7 @@ struct capture_run_s {
     /* Written by the schedule task: runs up to the next sample, its number, and the start of the last stored one */
     uint32_t left;
     uint32_t number;
-    uint32_t last_us;
+    model_time_t last;
     /*
      * Positions in the ring, in words: the next sample to write, moved by the schedule task, and the next to read, moved
      * by the reader. Equal for an empty ring, so one sample of the ring stays free.

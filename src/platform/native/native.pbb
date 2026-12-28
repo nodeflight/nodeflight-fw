@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The native target: nodeflight as a process on the build machine, on the
 # POSIX port of FreeRTOS. The platform (the internal disk from an image file,
-# random numbers and time of the host), the configuration of FreeRTOS, the
+# random numbers and time of the host), the model time that a simulation sets, the configuration of FreeRTOS, the
 # serial ports host_stdio on the standard output and host_socket on a Unix
 # socket, the pins host_pins, which the unit tests claim, with their
 # descriptions, the hardware description of the host with its one instance of
@@ -13,6 +13,7 @@ lib.merge [
             "${cwd}/host_pins.c",
             "${cwd}/host_socket.c",
             "${cwd}/host_stdio.c",
+            "${cwd}/model_time.c",
             "${cwd}/platform.c",
             "${cwd}/systime.c",
         ];

@@ -27,7 +27,7 @@
 
 #include <stddef.h>
 
-/* One run per microsecond, the resolution of the system time */
+/* One run per microsecond, the resolution of the model time */
 #define SCH_SIM_FREQUENCY_MAX 1000000
 
 struct sch_sim_s {

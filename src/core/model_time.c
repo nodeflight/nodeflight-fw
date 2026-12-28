@@ -16,19 +16,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#pragma once
+#include "core/model_time.h"
 
-#include <stdint.h>
+#include "systime.h"
 
-/**
- * Returns the time from last_us to now_us in seconds, two readings of systime_get_runtime()
- *
- * The unsigned difference stays correct across the wrap of the 32-bit counter. Below 2^24 us (16.7 s) the result is
- * exact to the microsecond; above, the float rounds it.
- */
-static inline float timebase_elapsed_sec(
-    uint32_t now_us,
-    uint32_t last_us)
+/* On a board. src/platform/native/model_time.c has the one of the native target, which a simulation sets. */
+model_time_t model_time_now(
+    void)
 {
-    return (float) (uint32_t) (now_us - last_us) * 1.0e-6f;
+    return (model_time_t) {.us = systime_get_us()};
 }

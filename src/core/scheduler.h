@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "core/model_time.h"
+
 #include <stdint.h>
 
 typedef struct sc_s sc_t;
@@ -26,7 +28,8 @@ typedef struct sc_timing_s sc_timing_t;
 typedef struct sc_tap_s sc_tap_t;
 
 /*
- * Timing of a schedule, from its start (sc_start()) on; durations in microseconds. A period needs two runs, an
+ * Timing of a schedule, from its start (sc_start()) on; durations in microseconds. The periods are in model time. The
+ * execution times are in time of the RTOS: what the code takes on the processor, also in a simulation. A period needs two runs, an
  * execution time one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71 minutes) or
  * more wraps.
  */
@@ -54,10 +57,10 @@ typedef void (*sc_clinet_run_t)(void *storage);
 /**
  * Observes a run of a schedule, after its last client; never blocks, see sc_remove_tap()
  *
- * @param start_us start of the run, from systime_get_runtime()
+ * @param start start of the run
  */
 typedef void (*sc_tap_run_t)(
-    uint32_t start_us,
+    model_time_t start,
     void *storage);
 
 /**

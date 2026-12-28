@@ -93,7 +93,7 @@ static volatile uint32_t crsf_test_runs;
 static volatile float crsf_test_run_ch1;
 
 static void crsf_test_tap_run(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
     crsf_test_run_ch1 = *crsf_test_ch[0];

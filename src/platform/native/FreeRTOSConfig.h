@@ -79,16 +79,13 @@
 #define configRUN_TIME_COUNTER_TYPE          uint32_t
 
 /*
- * The run time counter is the time of the host, also while the system time is
- * simulated: the simulated time stands still during the runs of the tasks.
+ * The run time counter is the time of the host, also in a simulation, whose
+ * time stands still during the runs of the tasks.
  * portmacro.h of the POSIX port defines portGET_RUN_TIME_COUNTER_VALUE() and
  * portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() itself, so the counter is given as
  * the alternative, which FreeRTOS uses first.
  */
 #define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = (uint32_t) systime_get_us())
-
-/* Used by rtos_system_tick_count() of integration/rtos.h */
-#define configGET_SYSTEM_TICK_COUNT() systime_get_tick_count()
 
 /* Co-routine related definitions. */
 #define configUSE_CO_ROUTINES           0

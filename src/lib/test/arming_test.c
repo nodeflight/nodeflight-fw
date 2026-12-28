@@ -18,7 +18,7 @@
 
 /*
  * Checks lib/arming.c: the life of a permit, and that wrong data is never a permit. A second implementation of the
- * scrambling gives the time that any word stands for, which shows for a pair of words whether a tick exists at which it
+ * scrambling gives the time that any word stands for, which shows for a pair of words whether a ms exists at which it
  * is valid.
  */
 
@@ -32,8 +32,8 @@
 #define ARMING_TEST_LIFETIME      200
 #define ARMING_TEST_COUNT(_array) (sizeof(_array) / sizeof((_array)[0]))
 
-/* Times of issue: around 0 and the wrap of the tick, and some between */
-static const uint32_t arming_test_ticks[] = {0, 1, 199, 200, 12345678, 0x7fffffff, 0x80000000, 0xffffff38, 0xffffffff};
+/* Times of issue: in milliseconds: around 0 and the wrap, and some between */
+static const uint32_t arming_test_times[] = {0, 1, 199, 200, 12345678, 0x7fffffff, 0x80000000, 0xffffff38, 0xffffffff};
 
 /* What memory holds: null, all ones, numbers, the fill patterns of FreeRTOS and of debuggers, a NaN and addresses */
 static const uint32_t arming_test_patterns[] = {
@@ -41,6 +41,12 @@ static const uint32_t arming_test_patterns[] = {
     0x80000000, 0xa5a5a5a5, 0xdeadbeef, 0xcccccccc, 0xcdcdcdcd, 0x55555555, 0xaaaaaaaa,
     0xfefefefe, 0x01010101, 0x20000000, 0x08000000, 0x10000000, 0x40000000, 0xe000e000,
 };
+
+static model_time_t arming_test_ms(
+    uint32_t ms)
+{
+    return (model_time_t) {.us = (uint64_t) ms * 1000};
+}
 
 static arming_permit_t arming_test_permit(
     uint32_t word_0,
@@ -55,11 +61,11 @@ static arming_permit_t arming_test_permit(
 
 static uint32_t arming_test_word(
     int index,
-    uint32_t tick)
+    uint32_t ms)
 {
     arming_permit_t permit;
 
-    arming_issue_at(&permit, tick);
+    arming_issue_at(&permit, arming_test_ms(ms));
     return rtos_atomic_u32_load(&permit.words[index]);
 }
 
@@ -109,7 +115,7 @@ static uint32_t arming_test_time(
     return arming_test_unshift(x, 16) ^ constants[index][0];
 }
 
-/* A tick at which both words are valid exists only if their times are less than the lifetime apart */
+/* A time at which both words are valid exists only if their times are less than the lifetime apart */
 static bool arming_test_is_ever_valid(
     uint32_t word_0,
     uint32_t word_1)
@@ -119,28 +125,28 @@ static bool arming_test_is_ever_valid(
     return difference < ARMING_TEST_LIFETIME || -difference < ARMING_TEST_LIFETIME;
 }
 
-/* Valid from the issue on for 200 ticks, across the wrap of the tick, and not before the issue */
+/* Valid from the issue on for 200 ms, across the wrap of the milliseconds, and not before the issue */
 TEST arming_test_life(
     void)
 {
     size_t i;
 
-    for (i = 0; i < ARMING_TEST_COUNT(arming_test_ticks); i++) {
-        uint32_t tick = arming_test_ticks[i];
+    for (i = 0; i < ARMING_TEST_COUNT(arming_test_times); i++) {
+        uint32_t ms = arming_test_times[i];
         arming_permit_t permit;
         uint32_t age;
 
-        arming_issue_at(&permit, tick);
+        arming_issue_at(&permit, arming_test_ms(ms));
         for (age = 0; age < 1000; age++) {
-            ASSERT_EQ(age < ARMING_TEST_LIFETIME, arming_is_valid_at(&permit, tick + age));
+            ASSERT_EQ(age < ARMING_TEST_LIFETIME, arming_is_valid_at(&permit, arming_test_ms(ms + age)));
         }
         for (age = 1; age < 1000; age++) {
-            ASSERT_FALSE(arming_is_valid_at(&permit, tick - age));
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms - age)));
         }
-        ASSERT_FALSE(arming_is_valid_at(&permit, tick + 0x80000000));
+        ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms + 0x80000000)));
 
         arming_revoke(&permit);
-        ASSERT_FALSE(arming_is_valid_at(&permit, tick));
+        ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms)));
     }
     PASS();
 }
@@ -155,14 +161,14 @@ TEST arming_test_torn(
     arming_permit_t permit = arming_test_permit(new_0, old_1);
 
     /* Refreshed: valid until the older word expires */
-    ASSERT(arming_is_valid_at(&permit, 1199));
-    ASSERT_FALSE(arming_is_valid_at(&permit, 1200));
-    ASSERT_FALSE(arming_is_valid_at(&permit, 1198));
+    ASSERT(arming_is_valid_at(&permit, arming_test_ms(1199)));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1200)));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1198)));
     /* Revoked: one word is enough, whichever */
     permit = arming_test_permit(0, old_1);
-    ASSERT_FALSE(arming_is_valid_at(&permit, 1000));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1000)));
     permit = arming_test_permit(old_0, 0);
-    ASSERT_FALSE(arming_is_valid_at(&permit, 1000));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1000)));
     PASS();
 }
 
@@ -175,14 +181,14 @@ TEST arming_test_reference(
 
     prng_init(&prng, 1);
     for (i = 0; i < 100000; i++) {
-        uint32_t tick = (i < (int) ARMING_TEST_COUNT(arming_test_ticks)) ? arming_test_ticks[i] : prng_get(&prng);
-        ASSERT_EQ_FMT(tick, arming_test_time(0, arming_test_word(0, tick)), "%08x");
-        ASSERT_EQ_FMT(tick, arming_test_time(1, arming_test_word(1, tick)), "%08x");
+        uint32_t ms = (i < (int) ARMING_TEST_COUNT(arming_test_times)) ? arming_test_times[i] : prng_get(&prng);
+        ASSERT_EQ_FMT(ms, arming_test_time(0, arming_test_word(0, ms)), "%08x");
+        ASSERT_EQ_FMT(ms, arming_test_time(1, arming_test_word(1, ms)), "%08x");
     }
     PASS();
 }
 
-/* No pair of patterns is valid at any tick */
+/* No pair of patterns is valid at any time */
 TEST arming_test_never_valid(
     void)
 {
@@ -195,9 +201,9 @@ TEST arming_test_never_valid(
         }
     }
     /* Also not a word of a permit beside itself, or the two words swapped */
-    for (i = 0; i < ARMING_TEST_COUNT(arming_test_ticks); i++) {
-        uint32_t word_0 = arming_test_word(0, arming_test_ticks[i]);
-        uint32_t word_1 = arming_test_word(1, arming_test_ticks[i]);
+    for (i = 0; i < ARMING_TEST_COUNT(arming_test_times); i++) {
+        uint32_t word_0 = arming_test_word(0, arming_test_times[i]);
+        uint32_t word_1 = arming_test_word(1, arming_test_times[i]);
 
         ASSERT(arming_test_is_ever_valid(word_0, word_1));
         ASSERT_FALSE(arming_test_is_ever_valid(word_0, word_0));
@@ -216,10 +222,10 @@ TEST arming_test_bits(
 
     prng_init(&prng, 2);
     for (trial = 0; trial < 1000; trial++) {
-        uint32_t tick = prng_get(&prng);
-        uint32_t expired = tick + ARMING_TEST_LIFETIME + prng_get(&prng) % 100000;
-        uint32_t word_0 = arming_test_word(0, tick);
-        uint32_t word_1 = arming_test_word(1, tick);
+        uint32_t ms = prng_get(&prng);
+        uint32_t expired = ms + ARMING_TEST_LIFETIME + prng_get(&prng) % 100000;
+        uint32_t word_0 = arming_test_word(0, ms);
+        uint32_t word_1 = arming_test_word(1, ms);
         int i;
         int k;
 
@@ -227,21 +233,21 @@ TEST arming_test_bits(
             uint32_t flip_0 = word_0 ^ (UINT32_C(1) << i);
             arming_permit_t permit = arming_test_permit(flip_0, word_1);
 
-            ASSERT_FALSE(arming_is_valid_at(&permit, tick));
-            ASSERT_FALSE(arming_is_valid_at(&permit, expired));
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms)));
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(expired)));
             permit = arming_test_permit(word_0, word_1 ^ (UINT32_C(1) << i));
-            ASSERT_FALSE(arming_is_valid_at(&permit, tick));
-            ASSERT_FALSE(arming_is_valid_at(&permit, expired));
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms)));
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(expired)));
             for (k = 0; k < 32; k++) {
                 permit = arming_test_permit(flip_0, word_1 ^ (UINT32_C(1) << k));
-                ASSERT_FALSE(arming_is_valid_at(&permit, expired));
+                ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(expired)));
             }
         }
     }
     PASS();
 }
 
-/* Random words at random ticks: each check has the chance 2.2e-15 */
+/* Random words at random times: each check has the chance 2.2e-15 */
 TEST arming_test_random(
     void)
 {
@@ -253,12 +259,12 @@ TEST arming_test_random(
         uint32_t word_0 = prng_get(&prng);
         arming_permit_t permit = arming_test_permit(word_0, prng_get(&prng));
 
-        ASSERT_FALSE(arming_is_valid_at(&permit, prng_get(&prng)));
+        ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(prng_get(&prng))));
     }
     PASS();
 }
 
-/* The versions that read the tick, which stands still before the scheduler starts */
+/* The versions that read the model time */
 TEST arming_test_now(
     void)
 {

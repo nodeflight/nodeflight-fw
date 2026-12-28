@@ -21,8 +21,9 @@
 
 #include "core/config.h"
 #include "core/identity.h"
+#include "core/model_time.h"
 #include "core/nfrec.h"
-#include "systime.h"
+#include "model_time_sim.h"
 
 #include <stddef.h>
 
@@ -57,7 +58,7 @@ static void sim_task(void *storage);
 void sim_start(
     void)
 {
-    systime_simulate();
+    model_time_simulate();
     if (sim_state.mode == SIM_MODE_OFF) {
         sim_state.mode = SIM_MODE_IDLE;
         RTOS_TASK_SYSTEM(SIM, &sim_driver, sim_task, NULL);
@@ -110,7 +111,7 @@ bool sim_is_running(
 uint64_t sim_get_time_us(
     void)
 {
-    return systime_get_simulated();
+    return model_time_now().us;
 }
 
 sim_status_t sim_run_until(
@@ -123,7 +124,7 @@ sim_status_t sim_run_until(
     rtos_critical_enter();
     if (sim_is_running()) {
         status = SIM_STATUS_BUSY;
-    } else if (time_us < systime_get_simulated()) {
+    } else if (time_us < model_time_now().us) {
         status = SIM_STATUS_RANGE;
     } else {
         sim_state.u.running.until_us = time_us;
@@ -147,7 +148,7 @@ void sim_stop(
     rtos_critical_enter();
     if (sim_state.mode == SIM_MODE_RUNNING && sim_state.u.running.storage == storage) {
         /* The time is that of the last run rounded down, so the runs due with it are before the end too */
-        end_us = systime_get_simulated() + 1;
+        end_us = model_time_now().us + 1;
         if (end_us < sim_state.u.running.until_us) {
             sim_state.u.running.until_us = end_us;
         }
@@ -185,9 +186,9 @@ static sch_sim_t *sim_advance(
     rtos_critical_enter();
     until_us = sim_state.u.running.until_us;
     if (due_us < until_us) {
-        systime_set_simulated(due_us);
+        model_time_set((model_time_t) {.us = due_us});
     } else {
-        systime_set_simulated(until_us);
+        model_time_set((model_time_t) {.us = until_us});
         reached = sim_state.u.running.reached;
         storage = sim_state.u.running.storage;
         sim_state.mode = SIM_MODE_IDLE;

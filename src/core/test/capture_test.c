@@ -26,7 +26,6 @@
 #include "core/capture.h"
 #include "core/identity.h"
 #include "integration/rtos.h"
-#include "systime.h"
 
 #include "greatest.h"
 
@@ -266,19 +265,19 @@ static uint32_t capture_test_time(
 TEST capture_test_times(
     void)
 {
-    uint32_t before;
-    uint32_t after_first;
-    uint32_t before_last;
-    uint32_t after;
+    model_time_t before;
+    model_time_t after_first;
+    model_time_t before_last;
+    model_time_t after;
     uint32_t sum = 0;
     uint32_t i;
 
     capture_test_start(capture_test_a, 1, CAPTURE_TEST_CHANNELS, 2);
     /* The time from the start to the first run does not count */
     rtos_delay(5);
-    before = systime_get_runtime();
+    before = model_time_now();
     capture_test_trigger(capture_test_a, 1);
-    after_first = systime_get_runtime();
+    after_first = model_time_now();
     rtos_delay(10);
     capture_test_trigger(capture_test_a, CAPTURE_TEST_CAPACITY + 3);
     ASSERT_EQ(0, capture_test_time());
@@ -288,14 +287,14 @@ TEST capture_test_times(
     }
     ASSERT_EQ(NULL, capture_peek(&capture_test_run));
     rtos_delay(10);
-    before_last = systime_get_runtime();
+    before_last = model_time_now();
     capture_test_trigger(capture_test_a, 1);
-    after = systime_get_runtime();
+    after = model_time_now();
     ASSERT_EQ(CAPTURE_TEST_CAPACITY + 4, capture_peek(&capture_test_run)->number);
     ASSERT_GTE(capture_peek(&capture_test_run)->time_us, 9000);
     sum += capture_test_time();
-    ASSERT_GTE(sum, before_last - after_first);
-    ASSERT_GTE(after - before, sum);
+    ASSERT_GTE(sum, model_time_elapsed_us(before_last, after_first));
+    ASSERT_GTE(model_time_elapsed_us(after, before), sum);
     capture_stop(&capture_test_run);
     PASS();
 }

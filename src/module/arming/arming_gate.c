@@ -33,8 +33,7 @@ struct arming_gate_s {
     const bool *prohibit;
 
     arming_gate_state_t state;
-    /* Tick count of the last run */
-    uint32_t last_run;
+    model_time_t last_run;
     arming_permit_t out;
 };
 
@@ -71,10 +70,11 @@ arming_gate_state_t arming_gate_next(
 }
 
 bool arming_gate_is_late(
-    uint32_t last_run,
-    uint32_t tick)
+    model_time_t last_run,
+    model_time_t now)
 {
-    return tick - last_run >= (uint32_t) rtos_ms_to_ticks(ARMING_LIFETIME_MS);
+    /* In whole milliseconds, as a permit counts: the gate must not go on once a permit from its last run has ended */
+    return model_time_get_ms(now) - model_time_get_ms(last_run) >= ARMING_LIFETIME_MS;
 }
 
 static void arming_gate_sched_init(
@@ -88,13 +88,13 @@ static void arming_gate_sched_run(
     void *storage)
 {
     arming_gate_t *gate = storage;
-    uint32_t tick = (uint32_t) rtos_system_tick_count();
+    model_time_t now = model_time_now();
 
     /* The last permit has ended: the consumers must not start again without a new sequence */
-    if (arming_gate_is_late(gate->last_run, tick)) {
+    if (arming_gate_is_late(gate->last_run, now)) {
         gate->state = ARMING_GATE_BLOCKED;
     }
-    gate->last_run = tick;
+    gate->last_run = now;
     gate->state = arming_gate_next(gate->state, *gate->pre_arm, *gate->arm, *gate->prohibit);
     if (gate->state == ARMING_GATE_ARMED) {
         arming_issue(&gate->out);
@@ -111,7 +111,7 @@ int arming_gate_init(
     arming_gate_t *gate = rtos_malloc(sizeof(arming_gate_t));
 
     gate->state = ARMING_GATE_BLOCKED;
-    gate->last_run = (uint32_t) rtos_system_tick_count();
+    gate->last_run = model_time_now();
     arming_revoke(&gate->out);
     if (lk_register(md, name, &gate->out) < 0 ||
         lk_request(args[ARMING_GATE_ARG_PRE_ARM].name, LK_TYPE_BOOL, (void **) &gate->pre_arm) < 0 ||

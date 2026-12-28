@@ -18,8 +18,9 @@
 
 #pragma once
 
+#include "core/model_time.h"
+
 #include <stdbool.h>
-#include <stdint.h>
 
 /*
  * The states of a gate. A memory error must not arm: two states, and a state and 0 or 0xffffffff, differ in 16 bits or
@@ -48,9 +49,8 @@ arming_gate_state_t arming_gate_next(
 /**
  * Returns true if the schedule of the gate has stood still for as long as a permit lives, so the gate has to block
  *
- * @param last_run tick count of the last run
- * @param tick     tick count now
+ * @param last_run time of the last run
  */
 bool arming_gate_is_late(
-    uint32_t last_run,
-    uint32_t tick);
+    model_time_t last_run,
+    model_time_t now);

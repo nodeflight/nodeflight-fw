@@ -408,6 +408,7 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 
 - `prohibit` has no default. A graph without a condition links a `var` that is false, which makes the choice visible.
 - The schedule of the gate runs more often than every 200 ms, else the gate never arms. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
+- The end of a permit relies on the microsecond counter of the chip. If it stood still while schedules run on, a permit would not end by itself, and only a disarm by the issuing module would stop the outputs.
 - A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. They are of the class `dangerous`, carry a warning in their description, and write a line to the log at the load. Motors can start as soon as the netlist is loaded or a switch is found on. They suit a device that no one can get hurt by, or a test bench.
@@ -519,7 +520,7 @@ fast                500     2124     2165        0        1
 | `exec`   | Last execution time, in microseconds         |
 | `max`    | Maximum of the column before it, since start |
 
-The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are differences of a 32-bit microsecond counter, valid below 2^32 us (about 71 minutes). In a [simulation](simulation.md) the periods are in simulated time and the execution times read 0.
+The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are valid below 2^32 us (about 71 minutes). In a [simulation](simulation.md) the periods are in simulated time, and the execution times are those of the build machine.
 
 ## Monitors
 

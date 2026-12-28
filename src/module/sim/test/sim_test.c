@@ -38,7 +38,6 @@
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
-#include "systime.h"
 
 #include "greatest.h"
 
@@ -128,7 +127,7 @@ static volatile uint64_t sim_test_reached_us;
 static volatile int sim_test_reached_count;
 
 static void sim_test_tap(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
     sim_test_run_t *run;
@@ -136,7 +135,7 @@ static void sim_test_tap(
     if (sim_test_run_count < SIM_TEST_RUNS_MAX) {
         run = &sim_test_runs[sim_test_run_count];
         run->sched = (uint8_t) ((sc_tap_t *) storage - sim_test_taps);
-        run->time_us = systime_get_simulated();
+        run->time_us = model_time_now().us;
         run->y = *sim_test_y;
         run->dt = *sim_test_dt;
         run->in_rare = *sim_test_in_rare;
@@ -266,7 +265,7 @@ TEST sim_test_waits_for_load(
     rtos_delay(20);
     ASSERT_EQ(0, sim_test_run_count);
     ASSERT_EQ(count, sim_test_reached_count);
-    ASSERT_EQ(0, systime_get_runtime());
+    ASSERT_EQ(0, model_time_now().us);
 
     identity_load_complete();
     CHECK_CALL(sim_test_wait(1, count));

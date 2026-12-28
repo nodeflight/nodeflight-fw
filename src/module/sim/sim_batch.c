@@ -25,7 +25,7 @@
 
 #include "core/identity.h"
 #include "integration/rtos.h"
-#include "systime.h"
+#include "model_time_sim.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -255,12 +255,12 @@ static void sim_batch_task(
         if (due_us >= batch->duration_us) {
             break;
         }
-        systime_set_simulated(due_us);
+        model_time_set((model_time_t) {.us = due_us});
         sim_file_in_advance_all(inputs, due_us);
         sch_sim_run(next);
         sim_file_out_drain_all(outputs);
     }
-    systime_set_simulated(batch->duration_us);
+    model_time_set((model_time_t) {.us = batch->duration_us});
     sim_file_out_close_all(outputs);
     sim_batch_exit(EXIT_SUCCESS);
 }

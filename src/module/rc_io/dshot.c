@@ -23,6 +23,7 @@
 #include "core/scheduler.h"
 #include "core/link.h"
 #include "core/log.h"
+#include "core/model_time.h"
 #include "lib/arming.h"
 #include "module/rc_io/dshot_frame.h"
 #include "module/rc_io/dshot_md.h"
@@ -65,7 +66,7 @@ struct dshot_s {
     union {
         /* DSHOT_STATE_START */
         struct {
-            rtos_tick_t since;
+            model_time_t since;
         } start;
     } u;
 
@@ -239,10 +240,10 @@ static uint16_t dshot_get_value(
 {
     if (dshot->state == DSHOT_STATE_READY) {
         dshot->state = DSHOT_STATE_START;
-        dshot->u.start.since = rtos_system_tick_count();
+        dshot->u.start.since = model_time_now();
     }
     if (dshot->state == DSHOT_STATE_START) {
-        if (rtos_system_tick_count() - dshot->u.start.since < rtos_ms_to_ticks(DSHOT_START_MS)) {
+        if (model_time_elapsed_us(model_time_now(), dshot->u.start.since) < DSHOT_START_MS * 1000) {
             return DSHOT_FRAME_STOP;
         }
         dshot->state = DSHOT_STATE_RUN;

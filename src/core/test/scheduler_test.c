@@ -24,7 +24,6 @@
 #include "core/scheduler.h"
 #include "core/identity.h"
 #include "integration/rtos.h"
-#include "systime.h"
 
 #include "greatest.h"
 
@@ -34,7 +33,7 @@
 
 /* The order of the calls: 'c' for a client, the name of a tap for a tap */
 static char scheduler_test_calls[32];
-static uint32_t scheduler_test_start_us;
+static model_time_t scheduler_test_start;
 
 static sc_t *scheduler_test_a;
 static sc_t *scheduler_test_b;
@@ -62,19 +61,19 @@ static void scheduler_test_client_run(
 }
 
 static void scheduler_test_tap_run(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
-    scheduler_test_start_us = start_us;
+    scheduler_test_start = start;
     scheduler_test_call(*(const char *) storage);
 }
 
 /* Takes 3 ms */
 static void scheduler_test_tap_slow(
-    uint32_t start_us,
+    model_time_t start,
     void *storage)
 {
-    while (systime_get_runtime() - start_us < 3000) {
+    while (model_time_elapsed_us(model_time_now(), start) < 3000) {
     }
 }
 
@@ -93,13 +92,13 @@ TEST scheduler_test_tap_order(
     void)
 {
     sc_tap_t x = {.run = scheduler_test_tap_run, .storage = "x"};
-    uint32_t before;
+    model_time_t before;
 
     ASSERT_STR_EQ("cc", scheduler_test_trigger(scheduler_test_a));
     sc_add_tap(scheduler_test_a, &x);
-    before = systime_get_runtime();
+    before = model_time_now();
     ASSERT_STR_EQ("ccx", scheduler_test_trigger(scheduler_test_a));
-    ASSERT(scheduler_test_start_us - before <= systime_get_runtime() - before);
+    ASSERT(before.us <= scheduler_test_start.us && scheduler_test_start.us <= model_time_now().us);
     /* The other schedule has no tap */
     ASSERT_STR_EQ("c", scheduler_test_trigger(scheduler_test_b));
     sc_remove_tap(scheduler_test_a, &x);

@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "core/model_time.h"
 #include "integration/rtos.h"
 
 #include <stdbool.h>
@@ -30,7 +31,9 @@
  * too. It protects against wrong data, such as a wrong pointer, memory that is overwritten or a value that no longer
  * changes. It does not protect against a producer that issues permits when it must not.
  *
- * The time is the system time, rtos_system_tick_count(): in a simulation, a permit ends in simulated time.
+ * The time is the model time, in a simulation the simulated one. The end of a permit relies on it: if the model time
+ * stood still while schedules run on, a permit would not end, and only its producer could disarm, with
+ * arming_revoke().
  */
 
 /* From the issue to the end of a permit: the longest time that consumers stay armed after their producer stops */
@@ -39,7 +42,7 @@
 /**
  * A permit, written by one producer and read by any number of consumers, without a lock
  *
- * Both words hold the time of issue in ticks, each scrambled in its own way, so each one checks the other. A struct,
+ * Both words hold the time of issue in milliseconds, each scrambled in its own way, so each one checks the other. A struct,
  * so that a bool or an integer does not convert to it. Zeroed memory, as from rtos_malloc(), is a null permit, which is
  * never valid.
  */
@@ -65,15 +68,15 @@ void arming_revoke(arming_permit_t *permit);
 bool arming_is_valid(const arming_permit_t *permit);
 
 /**
- * Issues a permit as arming_issue() does at a tick count
+ * Issues a permit as arming_issue() does at a given time
  */
 void arming_issue_at(
     arming_permit_t *permit,
-    uint32_t tick);
+    model_time_t now);
 
 /**
- * Returns what arming_is_valid() returns at a tick count
+ * Returns what arming_is_valid() returns at a given time
  */
 bool arming_is_valid_at(
     const arming_permit_t *permit,
-    uint32_t tick);
+    model_time_t now);

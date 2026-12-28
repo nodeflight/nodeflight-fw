@@ -17,9 +17,8 @@
  */
 
 /*
- * Checks time_diff_f: the first run through a configuration and the real system time, the wrap of the microsecond
- * counter through timebase_elapsed_sec(), as the native system time cannot be set. The tests run in a task of the
- * RTOS, as the schedule runs in tasks.
+ * Checks time_diff_f through a configuration, in the time of the host. The test runs in a task of the RTOS, as the
+ * schedule runs in tasks.
  */
 
 #include "core/scheduler.h"
@@ -27,7 +26,6 @@
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/test/test_disk.h"
-#include "module/signal/timebase.h"
 
 #include "integration/rtos.h"
 
@@ -84,24 +82,9 @@ TEST timebase_test_runs(
     PASS();
 }
 
-TEST timebase_test_elapsed(
-    void)
-{
-    ASSERT_EQ(0.0f, timebase_elapsed_sec(0x10, 0x10));
-    ASSERT_IN_RANGE(1.0f, timebase_elapsed_sec(1000000, 0), 1e-6f);
-    ASSERT_IN_RANGE(0.25f, timebase_elapsed_sec(1250000, 1000000), 1e-6f);
-    /* Across the wrap of the counter */
-    ASSERT_IN_RANGE(10.0e-6f, timebase_elapsed_sec(5, 0xfffffffbu), 1e-12f);
-    ASSERT_IN_RANGE(0.5f, timebase_elapsed_sec(400000, 0xfffffffbu - 99995), 1e-6f);
-    /* A reading before the previous one is a wrap too: almost 2^32 us */
-    ASSERT_IN_RANGE(4294.967f, timebase_elapsed_sec(0, 1), 1e-3f);
-    PASS();
-}
-
 SUITE(timebase_suite)
 {
     RUN_TEST(timebase_test_runs);
-    RUN_TEST(timebase_test_elapsed);
 }
 
 GREATEST_MAIN_DEFS();

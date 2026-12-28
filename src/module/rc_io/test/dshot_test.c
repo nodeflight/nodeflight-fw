@@ -29,6 +29,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_model_time.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "module/rc_io/dshot_frame.h"
@@ -329,7 +330,10 @@ TEST dshot_test_start(
 {
     dshot_test_pwm_t *one = &dshot_test_one_way;
     dshot_test_pwm_t *two = &dshot_test_two_way;
-    rtos_tick_t first;
+    model_time_t before;
+    model_time_t started;
+    int value_one;
+    int value_two;
 
     ASSERT_EQ(0, dshot_test_create(one, "da", 1000, true, 600, DSHOT_TEST_ONE_WAY));
     ASSERT_EQ(PWM_MODE_BURST, one->config.mode);
@@ -344,14 +348,25 @@ TEST dshot_test_start(
     ASSERT_EQ(0, one->sent);
     ASSERT_EQ(0, two->sent);
 
-    first = rtos_tick_count();
-    do {
-        ASSERT_EQ(0, dshot_test_run(one, 0.5f, true));
-        ASSERT_EQ(0, dshot_test_run(two, 0.5f, true));
-        rtos_delay(rtos_ms_to_ticks(100));
-        /* A pair of runs takes up to 80 ms here */
-    } while (rtos_tick_count() - first < rtos_ms_to_ticks(DSHOT_TEST_START_MS - 200));
-    rtos_delay(rtos_ms_to_ticks(400));
+    /* The first runs are after before and until started. Later runs count while the time since before is short of the
+     * start, however long the host took for them */
+    before = model_time_now();
+    ASSERT_EQ(0, dshot_test_run(one, 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(two, 0.5f, true));
+    started = model_time_now();
+    while (true) {
+        rtos_delay(rtos_ms_to_ticks(50));
+        value_one = dshot_test_run(one, 0.5f, true);
+        value_two = dshot_test_run(two, 0.5f, true);
+        if (model_time_elapsed_us(model_time_now(), before) >= DSHOT_TEST_START_MS * 1000) {
+            break;
+        }
+        ASSERT_EQ(0, value_one);
+        ASSERT_EQ(0, value_two);
+    }
+    while (model_time_elapsed_us(model_time_now(), started) < DSHOT_TEST_START_MS * 1000) {
+        rtos_delay(1);
+    }
     ASSERT_EQ(1048, dshot_test_run(one, 0.5f, true));
     ASSERT_EQ(1048, dshot_test_run(two, 0.5f, true));
     PASS();
@@ -371,7 +386,7 @@ TEST dshot_test_armed(
     /* The permit is not renewed: valid at first, then expired */
     ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
     ASSERT_EQ(2047, dshot_test_run_only(output));
-    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+    test_model_time_wait(ARMING_LIFETIME_MS);
     ASSERT_EQ(0, dshot_test_run_only(output));
 
     /* A running burst skips the frame, the next run sends again */

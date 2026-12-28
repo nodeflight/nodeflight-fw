@@ -50,7 +50,7 @@ typedef enum sim_status_s {
 } sim_status_t;
 
 /**
- * Makes the system time simulated, and starts the driver of the interactive mode unless a driver exists
+ * Makes the model time simulated, and starts the driver of the interactive mode unless a driver exists
  *
  * Called by the loader for each `sch_sim`.
  */

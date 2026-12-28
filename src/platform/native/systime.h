@@ -21,10 +21,7 @@
 #include <stdint.h>
 
 /**
- * System time of the native target
- *
- * The time of the host's monotonic clock, from the start of the program, or
- * the simulated time once systime_simulate() is called.
+ * The monotonic clock of the host, from the start of the program
  */
 
 /**
@@ -35,40 +32,17 @@
 void systime_init(void);
 
 /**
- * Get the system time in microseconds
- *
- * Wraps around after about 71 minutes.
- */
-uint32_t systime_get_runtime(void);
-
-/**
- * Get the time of the host's clock since systime_init in microseconds, also
- * while the system time is simulated
- *
- * The run time counter of FreeRTOS: the load of the tasks is in time of the
- * host, as a run takes no simulated time.
+ * Get the time of the host's clock since systime_init in microseconds
  */
 uint64_t systime_get_us(void);
 
 /**
- * Get the system time in ticks of FreeRTOS: its tick count, or the simulated
- * time rounded down once systime_simulate() is called
- */
-uint64_t systime_get_tick_count(void);
-
-/**
- * Make the system time simulated, from 0 on
+ * Get the lower 32 bits of systime_get_us()
  *
- * It stands still between calls of systime_set_simulated().
+ * Wraps around after about 71 minutes (2^32 us)
  */
-void systime_simulate(void);
-
-/**
- * Get the simulated time in microseconds; valid after systime_simulate()
- */
-uint64_t systime_get_simulated(void);
-
-/**
- * Set the simulated time in microseconds; valid after systime_simulate()
- */
-void systime_set_simulated(uint64_t time_us);
+static inline uint32_t systime_get_runtime(
+    void)
+{
+    return (uint32_t) systime_get_us();
+}

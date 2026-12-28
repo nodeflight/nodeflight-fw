@@ -344,21 +344,6 @@ static inline rtos_tick_t rtos_tick_count(
 }
 
 /**
- * Returns the system time in ticks: the simulated time in a simulation, else rtos_tick_count()
- *
- * For times between runs of schedules. Waits and timeouts of tasks are in real time, also in a simulation.
- */
-static inline rtos_tick_t rtos_system_tick_count(
-    void)
-{
-#ifdef configGET_SYSTEM_TICK_COUNT
-    return configGET_SYSTEM_TICK_COUNT();
-#else
-    return rtos_tick_count();
-#endif
-}
-
-/**
  * Converts milliseconds to ticks
  */
 static inline rtos_tick_t rtos_ms_to_ticks(
