@@ -17,9 +17,11 @@
  */
 
 #include "core/peripheral.h"
+#include "core/config.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
 #include "core/log.h"
+#include "lib/clkdiv.h"
 #include "platform/nrf52/peripheral/pwm.h"
 #include "platform/nrf52/resource/gpio.h"
 #include "peripheral_index.h"
@@ -40,7 +42,7 @@
 
 /* The clock before the prescaler, which divides it by 2^0 to 2^7 (6.17.5.16, page 272) */
 #define PWM_BASE_CLOCK_HZ 16000000UL
-#define PWM_MAX_PRESCALER PWM_PRESCALER_PRESCALER_DIV_128
+#define PWM_MAX_DIVIDER   128
 
 /* The range of COUNTERTOP (6.17.5.15, page 272) */
 #define PWM_MIN_COUNTERTOP 3
@@ -53,9 +55,8 @@
 #define PWM_FALLING_EDGE 0x8000
 
 typedef struct pwm_unit_s pwm_unit_t;
-typedef struct pwm_timing_s pwm_timing_t;
 
-/* Shared by the channels of a unit: the first configure sets the clock and the period */
+/* Shared by the channels of a unit: the first configure sets the rate */
 struct pwm_unit_s {
     /*
      * Sequence 0, one period long: a compare value per channel. The EasyDMA reads it between SEQSTART and SEQSTARTED,
@@ -64,18 +65,12 @@ struct pwm_unit_s {
      */
     uint16_t compare[PWM_NUM_CHANNELS];
 
-    /* 0 until the unit runs */
-    uint32_t clock_hz;
-    uint32_t period_ticks;
+    /* Wanted periods per second, 0 until the unit runs */
+    uint32_t frequency_hz;
+    clkdiv_t clkdiv;
 
     /* NULL until configured */
     pwm_if_t *channels[PWM_NUM_CHANNELS];
-};
-
-/* The values of the registers PRESCALER and COUNTERTOP */
-struct pwm_timing_s {
-    uint32_t prescaler;
-    uint32_t countertop;
 };
 
 /* In .bss: the EasyDMA reads RAM only */
@@ -114,57 +109,31 @@ int pwm_init(
     return 0;
 }
 
-static inline bool pwm_is_countertop(
-    uint32_t ticks)
-{
-    return ticks >= PWM_MIN_COUNTERTOP && ticks <= PWM_MAX_COUNTERTOP;
-}
-
 /**
- * Finds the registers for a clock and a period, without rounding
+ * Finds the closest rate of a unit: the smallest divider whose period fits. Each period of a larger divider is also one of
+ * a smaller divider, so none is closer
  *
- * An output needs the clock itself, the unit of its pulse widths. Without a pin, only the period has an effect, so
- * another clock serves that has the same period in whole ticks.
- *
- * @return false if the hardware does not have the clock or the period
+ * @return false if the hardware does not have the rate with that many ticks
  */
-static bool pwm_get_timing(
-    uint32_t clock_hz,
-    uint32_t period_ticks,
-    bool has_pin,
-    pwm_timing_t *timing)
+static bool pwm_find_rate(
+    uint32_t frequency_hz,
+    uint32_t period_ticks_min,
+    clkdiv_t *clkdiv)
 {
-    uint32_t prescaler;
-    uint64_t base_ticks;
+    uint32_t divider;
 
-    /* Also first choice without a pin: a channel with a pin can join the unit later */
-    for (prescaler = 0; prescaler <= PWM_MAX_PRESCALER; prescaler++) {
-        if ((PWM_BASE_CLOCK_HZ >> prescaler) == clock_hz && pwm_is_countertop(period_ticks)) {
-            *timing = (pwm_timing_t) {.prescaler = prescaler, .countertop = period_ticks};
+    for (divider = 1; divider <= PWM_MAX_DIVIDER; divider *= 2) {
+        const clkdiv_range_t range = {
+            .divider_min = divider,
+            .divider_max = divider,
+            .period_ticks_min = period_ticks_min > PWM_MIN_COUNTERTOP ? period_ticks_min : PWM_MIN_COUNTERTOP,
+            .period_ticks_max = PWM_MAX_COUNTERTOP,
+        };
+        if (clkdiv_find(PWM_BASE_CLOCK_HZ, frequency_hz, &range, clkdiv)) {
             return true;
         }
     }
-
-    if (has_pin || clock_hz == 0) {
-        return false;
-    }
-
-    base_ticks = (uint64_t) PWM_BASE_CLOCK_HZ * period_ticks;
-    if (base_ticks % clock_hz != 0) {
-        return false;
-    }
-    base_ticks /= clock_hz;
-    for (prescaler = 0; prescaler < PWM_MAX_PRESCALER && base_ticks > PWM_MAX_COUNTERTOP; prescaler++) {
-        if (base_ticks % 2 != 0) {
-            return false;
-        }
-        base_ticks /= 2;
-    }
-    if (base_ticks > PWM_MAX_COUNTERTOP || base_ticks < PWM_MIN_COUNTERTOP) {
-        return false;
-    }
-    *timing = (pwm_timing_t) {.prescaler = prescaler, .countertop = (uint32_t) base_ticks};
-    return true;
+    return false;
 }
 
 /* Enables a stopped unit with the pins of all its channels: PSEL is written while the unit is disabled (table 75, page
@@ -198,8 +167,7 @@ static inline void pwm_start_sequence(
 /* Starts a unit after its reset: counting up, without loops or shortcuts, so erratum 183 does not apply */
 static void pwm_start_unit(
     const pwm_def_t *def,
-    pwm_unit_t *unit,
-    const pwm_timing_t *timing)
+    pwm_unit_t *unit)
 {
     NRF_PWM_Type *reg = def->reg;
     uint32_t i;
@@ -208,8 +176,9 @@ static void pwm_start_unit(
         unit->compare[i] = PWM_FALLING_EDGE;
     }
 
-    reg->PRESCALER = timing->prescaler;
-    reg->COUNTERTOP = timing->countertop;
+    /* The register holds the power of 2 */
+    reg->PRESCALER = __builtin_ctz(unit->clkdiv.divider);
+    reg->COUNTERTOP = unit->clkdiv.period_ticks;
     reg->DECODER = (PWM_DECODER_LOAD_Individual << PWM_DECODER_LOAD_Pos) |
                    (PWM_DECODER_MODE_RefreshCount << PWM_DECODER_MODE_Pos);
     reg->SEQ[0].PTR = (uint32_t) unit->compare;
@@ -232,9 +201,11 @@ static int pwm_configure_cyclic(
     const pwm_def_t *def = pwm_get_def(if_pwm);
     pwm_unit_t *unit = &pwm_units[def->unit];
     pwm_if_t **slot = &unit->channels[def->channel];
-    uint32_t clock_hz = config->u.cyclic.clock_hz;
-    uint32_t period_ticks = config->u.cyclic.period_ticks;
-    pwm_timing_t timing;
+    uint32_t frequency_hz = config->u.cyclic.frequency_hz;
+    uint32_t period_ticks_min = config->u.cyclic.period_ticks_min;
+    bool starts = unit->frequency_hz == 0;
+    clkdiv_t clkdiv;
+    uint64_t rate_centihz;
     NRF_GPIO_Type *port;
     uint32_t mask;
     bool has_pin = gpio_get_pin(pwm_get_pin(if_pwm), &port, &mask);
@@ -245,13 +216,12 @@ static int pwm_configure_cyclic(
         log_println("[pwm error]: Pulse count %u, not 1", (unsigned) config->u.cyclic.pulses_count);
         return -1;
     }
-    if (!pwm_get_timing(clock_hz, period_ticks, has_pin, &timing)) {
-        log_println(
-            "[pwm error]: Invalid clock %lu Hz, period %lu", (unsigned long) clock_hz, (unsigned long) period_ticks);
+    if (!pwm_find_rate(frequency_hz, period_ticks_min, &clkdiv)) {
+        cf_error("No rate %lu on pwm%u", (unsigned long) frequency_hz, (unsigned) def->unit);
         return -1;
     }
-    if (unit->clock_hz != 0 && (unit->clock_hz != clock_hz || unit->period_ticks != period_ticks)) {
-        log_println("[pwm error]: Clock or period differs in unit %u", (unsigned) def->unit);
+    if (!starts && unit->frequency_hz != frequency_hz) {
+        cf_error("Other rate on pwm%u", (unsigned) def->unit);
         return -1;
     }
     /* Without a pin, no resource keeps a second `per` line from the same channel */
@@ -273,16 +243,26 @@ static int pwm_configure_cyclic(
     if_pwm->storage = config->u.cyclic.storage;
     if (*slot == NULL) {
         *slot = if_pwm;
-        if (unit->clock_hz == 0) {
-            unit->clock_hz = clock_hz;
-            unit->period_ticks = period_ticks;
-            pwm_start_unit(def, unit, &timing);
+        if (starts) {
+            unit->frequency_hz = frequency_hz;
+            unit->clkdiv = clkdiv;
+            pwm_start_unit(def, unit);
         } else if (has_pin) {
             /* Requests a stop at the end of a period, in which pwm_irqhandler() connects the pin */
             def->reg->INTENSET = PWM_INTENSET_STOPPED_Msk;
         }
     }
     rtos_critical_exit();
+
+    if (starts) {
+        rate_centihz = clkdiv_rate_centihz(PWM_BASE_CLOCK_HZ, &clkdiv);
+        log_println(
+            "[pwm]: pwm%u rate %lu.%02lu Hz, wanted %lu",
+            (unsigned) def->unit,
+            (unsigned long) (rate_centihz / 100),
+            (unsigned long) (rate_centihz % 100),
+            (unsigned long) frequency_hz);
+    }
     return 0;
 }
 
@@ -305,7 +285,7 @@ int pwm_configure(
 uint32_t pwm_get_period_ticks(
     const if_pwm_t *iface)
 {
-    return pwm_units[pwm_get_def((const pwm_if_t *) iface)->unit].period_ticks;
+    return pwm_units[pwm_get_def((const pwm_if_t *) iface)->unit].clkdiv.period_ticks;
 }
 
 int pwm_send(
@@ -326,8 +306,8 @@ static inline void pwm_update_values(
             uint32_t width = 0;
             if_pwm->update_values_cb(&width, if_pwm->storage);
             /* The compare value has 15 bits, a width 32 */
-            if (width > unit->period_ticks) {
-                width = unit->period_ticks;
+            if (width > unit->clkdiv.period_ticks) {
+                width = unit->clkdiv.period_ticks;
             }
             unit->compare[i] = PWM_FALLING_EDGE | width;
         }
@@ -349,7 +329,7 @@ static void pwm_set_stop_levels(
         /* A pin that waits for its connection stays low */
         if ((reg->PSEL.OUT[i] & PWM_PSEL_OUT_CONNECT_Msk) == 0 &&
             gpio_get_pin(pwm_get_pin(unit->channels[i]), &port, &mask)) {
-            gpio_set_value(port, mask, unit->compare[i] == (PWM_FALLING_EDGE | unit->period_ticks));
+            gpio_set_value(port, mask, unit->compare[i] == (PWM_FALLING_EDGE | unit->clkdiv.period_ticks));
         }
     }
 }

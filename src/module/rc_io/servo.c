@@ -30,16 +30,18 @@
 
 #include <stddef.h>
 
-#define PWM_CLOCK_HZ     1000000UL               /**< source clock frequency, ticks per second */
-#define PWM_FREQUENCY_HZ 50UL                    /**< pulses per second */
-#define PWM_MS           (PWM_CLOCK_HZ / 1000UL) /**< ticks per millisecond */
+#define SERVO_FREQUENCY_HZ     50
+#define SERVO_PERIOD_MS        (1000 / SERVO_FREQUENCY_HZ)
+#define SERVO_PERIOD_TICKS_MIN 20000 /**< steps of 1 us */
 
 typedef struct servo_s servo_t;
 
 struct servo_s {
     if_pwm_t *if_pwm;
 
-    /* Value for output buffer */
+    float ms_ticks;
+
+    /* Value for output buffer, in ticks */
     uint32_t raw_value;
 
     /* Source value */
@@ -68,14 +70,16 @@ int servo_init(
 
     servo->if_pwm = IF_PWM(args[SERVO_ARG_PWM_OUT].iface);
 
+    /* No pulse until the ticks are known */
+    servo->raw_value = 0;
     status = servo->if_pwm->configure(
         servo->if_pwm,
         &(const if_pwm_cf_t) {
             .mode = PWM_MODE_CYCLIC,
             .u.cyclic =
                 {
-                    .clock_hz = PWM_CLOCK_HZ,
-                    .period_ticks = (PWM_CLOCK_HZ / PWM_FREQUENCY_HZ),
+                    .frequency_hz = SERVO_FREQUENCY_HZ,
+                    .period_ticks_min = SERVO_PERIOD_TICKS_MIN,
                     .pulses_count = 1,
                     .update_values_cb = servo_new_values,
                     .storage = servo,
@@ -85,7 +89,8 @@ int servo_init(
         return -1;
     }
 
-    servo->raw_value = (3 * PWM_MS) / 2;
+    servo->ms_ticks = (float) servo->if_pwm->get_period_ticks(servo->if_pwm) / SERVO_PERIOD_MS;
+    servo->raw_value = (uint32_t) (1.5f * servo->ms_ticks);
 
     if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
         return -1;
@@ -124,6 +129,5 @@ void servo_sched_run(
     if (value > 1.0f) {
         value = 1.0f;
     }
-    value = (1.0f + value) / 2.0f;
-    servo->raw_value = PWM_MS + (uint32_t) (value * PWM_MS);
+    servo->raw_value = (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks);
 }

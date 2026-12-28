@@ -10,7 +10,7 @@ per uart_ext uart1 pin_04 pin_05
 
 # PWM outputs on GP10 to GP13 (header pins 14 to 17). GP10 and GP11 share a
 # slice, and so do GP12 and GP13: the two outputs of a slice have the same
-# clock rate and period
+# rate
 
 per pwm_out1 pwm5_a pin_10
 per pwm_out2 pwm5_b pin_11

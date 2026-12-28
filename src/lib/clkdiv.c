@@ -18,30 +18,58 @@
 
 #include "lib/clkdiv.h"
 
-bool clkdiv_nearest(
+bool clkdiv_find(
     uint32_t clock_hz,
-    uint32_t wanted_hz,
-    uint32_t *divider)
+    uint32_t frequency_hz,
+    const clkdiv_range_t *range,
+    clkdiv_t *found)
 {
-    uint64_t nearest;
+    uint32_t wanted;
+    uint32_t divider;
+    uint64_t closest = UINT64_MAX;
 
-    if (wanted_hz == 0) {
+    if (frequency_hz == 0) {
         return false;
     }
-    nearest = ((uint64_t) clock_hz + wanted_hz / 2) / wanted_hz;
-    if (nearest > CLKDIV_MAX) {
-        return false;
+    wanted = (uint32_t) (((uint64_t) clock_hz + frequency_hz / 2) / frequency_hz);
+
+    /* Smaller dividers give a period above the maximum */
+    divider = wanted / range->period_ticks_max;
+    if (divider < range->divider_min) {
+        divider = range->divider_min;
     }
-    *divider = nearest == 0 ? 1 : (uint32_t) nearest;
-    return true;
+    for (; divider <= range->divider_max && closest != 0; divider++) {
+        uint32_t period_ticks = (uint32_t) (((uint64_t) wanted + divider / 2) / divider);
+        uint64_t product = (uint64_t) divider * period_ticks;
+        uint64_t error = product > wanted ? product - wanted : wanted - product;
+
+        if (period_ticks > range->period_ticks_max) {
+            continue;
+        }
+        if (period_ticks < range->period_ticks_min) {
+            break;
+        }
+        if (error < closest) {
+            closest = error;
+            *found = (clkdiv_t) {.divider = divider, .period_ticks = period_ticks};
+        }
+    }
+    return closest != UINT64_MAX;
+}
+
+bool clkdiv_is_in_range(
+    const clkdiv_t *clkdiv,
+    const clkdiv_range_t *range)
+{
+    return clkdiv->divider >= range->divider_min && clkdiv->divider <= range->divider_max &&
+           clkdiv->period_ticks >= range->period_ticks_min && clkdiv->period_ticks <= range->period_ticks_max;
 }
 
 uint64_t clkdiv_rate_centihz(
     uint32_t clock_hz,
-    uint32_t divider,
-    uint32_t period_ticks)
+    const clkdiv_t *clkdiv)
 {
-    uint64_t ticks = (uint64_t) divider * period_ticks;
+    uint64_t ticks = (uint64_t) clkdiv->divider * clkdiv->period_ticks;
 
     return ((uint64_t) clock_hz * 100 + ticks / 2) / ticks;
 }

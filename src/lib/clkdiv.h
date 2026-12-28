@@ -21,25 +21,46 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Largest divider of a prescaler with 16 bits that counts from 0 */
-#define CLKDIV_MAX UINT32_C(65536)
+/* A counter behind a clock divider: the divider, and the counts per period */
+typedef struct clkdiv_s {
+    uint32_t divider;
+    uint32_t period_ticks;
+} clkdiv_t;
+
+/* What the hardware has and the caller accepts, limits included. No minimum is 0 */
+typedef struct clkdiv_range_s {
+    uint32_t divider_min;
+    uint32_t divider_max;
+    uint32_t period_ticks_min;
+    uint32_t period_ticks_max;
+} clkdiv_range_t;
 
 /**
- * Finds the divider from 1 to CLKDIV_MAX closest to clock_hz / wanted_hz
+ * Finds the divider and the period whose product is closest to clock_hz / frequency_hz, rounded to an integer
  *
- * A rate above the clock gets the divider 1, the highest rate there is.
+ * Of several that are equally close, it takes the smallest divider, so the finest ticks. A search without an exact
+ * product tries each divider that fits: for the start, not for an interrupt.
  *
- * @return false if the rate is too low for the largest divider
+ * @param clock_hz clock before the divider
+ * @param frequency_hz wanted periods per second
+ * @return false if nothing in the range fits
  */
-bool clkdiv_nearest(
+bool clkdiv_find(
     uint32_t clock_hz,
-    uint32_t wanted_hz,
-    uint32_t *divider);
+    uint32_t frequency_hz,
+    const clkdiv_range_t *range,
+    clkdiv_t *found);
 
 /**
- * Returns the rate of a counter with period_ticks behind the divider, in 1/100 Hz, rounded
+ * Returns whether the divider and the period are within the range
+ */
+bool clkdiv_is_in_range(
+    const clkdiv_t *clkdiv,
+    const clkdiv_range_t *range);
+
+/**
+ * Returns the periods per second in 1/100 Hz, rounded
  */
 uint64_t clkdiv_rate_centihz(
     uint32_t clock_hz,
-    uint32_t divider,
-    uint32_t period_ticks);
+    const clkdiv_t *clkdiv);

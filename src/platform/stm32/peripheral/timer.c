@@ -36,6 +36,9 @@
 #define TIMER_DMA_IRQ_PRIORITY 9
 #define TIMER_CHANNELS         4
 
+/* The prescaler has 16 bits and counts from 0 */
+#define TIMER_DIVIDER_MAX UINT32_C(65536)
+
 /* Pulses of width 0 at the end of a burst. The first is written while the last pulse of the burst runs. With a second
  * one, the transfer is complete when the last pulse is over. */
 #define TIMER_BURST_END         1
@@ -57,9 +60,10 @@ typedef enum timer_use_e {
 struct timer_s {
     /* NULL until configured */
     TIM_TypeDef *reg;
-    uint32_t clock_hz;
-    /* Of a pulse. While it captures, the counter runs for TIMER_CAPTURE_PULSES of them */
-    uint32_t period_ticks;
+    /* Wanted periods per second */
+    uint32_t frequency_hz;
+    /* The period is that of a pulse. While it captures, the counter runs for TIMER_CAPTURE_PULSES of them */
+    clkdiv_t clkdiv;
 
     timer_use_t use;
     union {
@@ -117,22 +121,18 @@ int timer_init(
 
 /**
  * Sets up the counter, which the channels of a timer share: the first configure sets it, a later channel needs the same
- * use, clock and period
+ * use and rate, and a divider and a period in its range
  *
- * The clock is the closest one that the prescaler has. The log shows the rate that results.
- *
- * @param wanted_hz Periods per second that the caller wants, for the log
+ * The rate is the closest one that the prescaler and the period have. The log shows it.
  */
 static int timer_configure_main_block(
     timer_if_t *if_pwm,
     timer_use_t use,
-    uint32_t clock_hz,
-    uint32_t period_ticks,
-    uint32_t wanted_hz)
+    uint32_t frequency_hz,
+    const clkdiv_range_t *range)
 {
     timer_t *timer = if_pwm->timer;
     uint32_t source_hz = stm32_timer_clock_hz(if_pwm->def.reg);
-    uint32_t divider;
     uint64_t rate_centihz;
 
     if (timer->reg != NULL) {
@@ -140,41 +140,40 @@ static int timer_configure_main_block(
             cf_error("Other mode on tim%d", if_pwm->def.timer_id + 1);
             return -1;
         }
-        if (timer->clock_hz != clock_hz || timer->period_ticks != period_ticks) {
+        if (timer->frequency_hz != frequency_hz || !clkdiv_is_in_range(&timer->clkdiv, range)) {
             cf_error("Other rate on tim%d", if_pwm->def.timer_id + 1);
             return -1;
         }
         return 0;
     }
-    if (!clkdiv_nearest(source_hz, clock_hz, &divider)) {
-        cf_error("Rate too low for timer");
+    if (!clkdiv_find(source_hz, frequency_hz, range, &timer->clkdiv)) {
+        cf_error("No rate %lu on tim%d", (unsigned long) frequency_hz, if_pwm->def.timer_id + 1);
         return -1;
     }
 
     timer->reg = if_pwm->def.reg;
-    timer->clock_hz = clock_hz;
-    timer->period_ticks = period_ticks;
+    timer->frequency_hz = frequency_hz;
     timer->use = use;
 
     LL_TIM_Init(
         timer->reg,
         &(LL_TIM_InitTypeDef) {
-            .Prescaler = divider - 1,
+            .Prescaler = timer->clkdiv.divider - 1,
             .CounterMode = LL_TIM_COUNTERMODE_UP,
-            .Autoreload = timer->period_ticks - 1,
+            .Autoreload = timer->clkdiv.period_ticks - 1,
             .ClockDivision = LL_TIM_CLOCKDIVISION_DIV1,
             .RepetitionCounter = 0,
         });
     LL_TIM_EnableCounter(timer->reg);
     LL_TIM_EnableARRPreload(timer->reg);
 
-    rate_centihz = clkdiv_rate_centihz(source_hz, divider, period_ticks);
+    rate_centihz = clkdiv_rate_centihz(source_hz, &timer->clkdiv);
     log_println(
         "[timer]: tim%d rate %lu.%02lu Hz, wanted %lu",
         if_pwm->def.timer_id + 1,
         (unsigned long) (rate_centihz / 100),
         (unsigned long) (rate_centihz % 100),
-        (unsigned long) wanted_hz);
+        (unsigned long) frequency_hz);
     return 0;
 }
 
@@ -282,9 +281,13 @@ static int timer_configure_cyclic(
     if (timer_configure_main_block(
             if_pwm,
             TIMER_USE_OUTPUT,
-            config->u.cyclic.clock_hz,
-            config->u.cyclic.period_ticks,
-            config->u.cyclic.clock_hz / config->u.cyclic.period_ticks) < 0 ||
+            config->u.cyclic.frequency_hz,
+            &(const clkdiv_range_t) {
+                .divider_min = 1,
+                .divider_max = TIMER_DIVIDER_MAX,
+                .period_ticks_min = config->u.cyclic.period_ticks_min,
+                .period_ticks_max = UINT16_MAX,
+            }) < 0 ||
         timer_configure_buffer(if_pwm, PWM_MODE_CYCLIC, config->u.cyclic.pulses_count, config->u.cyclic.pulses_count) <
             0) {
         return -1;
@@ -339,18 +342,21 @@ static int timer_configure_burst(
     uint32_t polarity)
 {
     bool capture = mode == PWM_MODE_BURST_CAPTURE;
-    uint32_t clock_hz = stm32_timer_clock_hz(if_pwm->def.reg);
-    uint32_t period_ticks = (clock_hz + frequency_hz / 2) / frequency_hz;
 
     if (if_pwm->dma == NULL || if_rs_is_none(&if_pwm->header.header.rscs[TIMER_ARG_PIN])) {
         return -1;
     }
     /* The counter runs at the full clock of the timer, without a prescaler, and has 16 bits */
-    if (period_ticks < 2 || period_ticks > UINT16_MAX / (capture ? TIMER_CAPTURE_PULSES : 1)) {
-        return -1;
-    }
     if (timer_configure_main_block(
-            if_pwm, capture ? TIMER_USE_CAPTURE : TIMER_USE_OUTPUT, clock_hz, period_ticks, frequency_hz) < 0 ||
+            if_pwm,
+            capture ? TIMER_USE_CAPTURE : TIMER_USE_OUTPUT,
+            frequency_hz,
+            &(const clkdiv_range_t) {
+                .divider_min = 1,
+                .divider_max = 1,
+                .period_ticks_min = 2,
+                .period_ticks_max = UINT16_MAX / (capture ? TIMER_CAPTURE_PULSES : 1),
+            }) < 0 ||
         timer_configure_buffer(if_pwm, mode, pulses_count, buffer_count) < 0) {
         return -1;
     }
@@ -427,7 +433,7 @@ static int timer_configure(
 static uint32_t timer_get_period_ticks(
     const if_pwm_t *iface)
 {
-    return ((const timer_if_t *) iface)->timer->period_ticks;
+    return ((const timer_if_t *) iface)->timer->clkdiv.period_ticks;
 }
 
 /**
@@ -494,7 +500,7 @@ static void timer_start_capture(
     int i;
 
     LL_TIM_CC_SetDMAReqTrigger(timer->reg, LL_TIM_CCDMAREQUEST_CC);
-    timer_restart_counter(timer, timer->period_ticks * TIMER_CAPTURE_PULSES);
+    timer_restart_counter(timer, timer->clkdiv.period_ticks * TIMER_CAPTURE_PULSES);
 
     for (i = 0; i < TIMER_CHANNELS; i++) {
         timer_if_t *if_pwm = timer->u.capture.channels[i];
@@ -548,7 +554,7 @@ static void timer_prepare_burst_capture(
         /* The other channels keep the edges that they have. Without a request, their streams stand still. */
         CLEAR_BIT(timer->reg->DIER, TIM_DIER_CC1DE | TIM_DIER_CC2DE | TIM_DIER_CC3DE | TIM_DIER_CC4DE);
         LL_TIM_CC_SetDMAReqTrigger(timer->reg, LL_TIM_CCDMAREQUEST_UPDATE);
-        timer_restart_counter(timer, timer->period_ticks);
+        timer_restart_counter(timer, timer->clkdiv.period_ticks);
     }
     timer->u.capture.sending++;
     if_pwm->u.capture.line = TIMER_LINE_SENDING;
@@ -638,7 +644,7 @@ static int timer_receive(
     /* The count is read before the edges */
     __DMB();
 
-    period_ticks = if_pwm->timer->period_ticks * TIMER_CAPTURE_PULSES;
+    period_ticks = if_pwm->timer->clkdiv.period_ticks * TIMER_CAPTURE_PULSES;
     for (i = 0; i < count - 1; i++) {
         /* The counter wraps once at most between two edges that are closer than its period */
         widths[i] = edges[i + 1] - edges[i] + (edges[i + 1] < edges[i] ? period_ticks : 0);

@@ -127,7 +127,7 @@ The RP2350A, target `rp2350a_4m`, has `gpio_00` to `gpio_29` and `pwm0_a` to `pw
 
 The UARTs of the RP2350 support inverted levels. They transfer by interrupt and take no DMA channel.
 
-The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share the clock rate and the period. The clock rate is 586 kHz to 150 MHz, the period at most 65536 ticks. `sch_timer` clocks its `pwm` peripheral at 1000 times its frequency, so the frequency is at least 586 Hz. The driver sends no bursts: `dshot` and `dshot_bidir` are rejected with `No bursts`.
+The two channels of an RP2350 PWM slice, `pwm<n>_a` and `pwm<n>_b`, share their rate, see [Rates of timers](#rates-of-timers). The driver sends no bursts: `dshot` and `dshot_bidir` are rejected with `No bursts`.
 
 On RP2350 silicon revision A2, the internal pull-down does not pull a pin low (erratum RP2350-E9). Use an external pull-down of 8.2 kOhm or less. The log shows `[gpio warning]: No pull-down on A2, needs external 8.2 kOhm` when a module asks for the internal one.
 
@@ -214,8 +214,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Resource busy <r>`      | `mod`: resource `<r>` is claimed by an interface created before                |
 | `EXTI line <n> busy`     | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
 | `Edge inputs >8`         | `mod`: nRF52840: 8 other pins hold the edge interrupt channels                 |
-| `Rate too low for timer` | `sch_timer`: STM32: the prescaler of the timer has no divider for the rate     |
-| `Other rate on tim<n>`   | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: STM32: a channel of the timer has another rate  |
+| `No rate <f> on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: the timer cannot run at `<f>` Hz |
+| `Other rate on <timer>`  | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: a channel of the timer has another rate |
 | `Other mode on tim<n>`   | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
@@ -571,28 +571,35 @@ mod - gpio_out led slow user.out false
 
 The last word of both is `active_low`: `true` for a pin whose low level means on. `gpio_out` drives the pin to its off level from the load until the first run of the schedule, so an active-low relay does not switch on at the start. Until the load reaches the `mod` line, the pin is an input and floats; an external resistor holds a relay off in that time. `gpio_in` takes the pull resistor of the chip as `none`, `up` or `down`. It has no interrupt and no debouncing: it misses a pulse between two runs, and a bouncing contact shows as it is at each run.
 
-## Timers of the STM32
+## Rates of timers
 
-The channels of a timer share its clock and its period, so all of them have the same rate. The first `mod` line on a timer sets the rate. The timer runs at the closest rate that its prescaler has, and the log shows it:
+The channels of a timer share its clock and its period, so all of them have the same rate. That holds for the timers of the STM32, the PWM units of the nRF52840 and the PWM slices of the RP2350. The first `mod` line on a timer sets the rate, and a line with another rate stops the load with `Other rate on <timer>`.
+
+The timer runs at the closest rate that its divider and its counter have, and the log shows it:
 
 ```
-[timer]: tim4 rate 6967.74 Hz, wanted 7000
+[timer]: tim4 rate 7000.03 Hz, wanted 7000
 ```
 
-`sch_timer` counts 1000 ticks per period. With a timer clock of 216 MHz, 1000, 2000, 4000 and 8000 Hz are exact; 7000 Hz is 0.5 % low, 16000 Hz 3.6 % low. The nominal period of the schedule is the wanted one, so integrators and filters are off by the difference.
+| Chip     | Log line and `<timer>` | Lowest rate                       |
+| -------- | ---------------------- | --------------------------------- |
+| STM32    | `[timer]`, `tim<n>`    | 1 Hz                              |
+| nRF52840 | `[pwm]`, `pwm<n>`      | 4 Hz                              |
+| RP2350   | `[pwm]`, `pwm<n>`      | 9 Hz                              |
 
-A rate that is too low for the prescaler, below 4 Hz at 216 MHz, stops the load with `Rate too low for timer`. For a slow schedule, below about 10 Hz, divide a faster one with `sch_decim`.
+`sch_timer` gets a rate within 0.5 % of the wanted one. The error grows with the rate: up to 1 kHz it is below 0.01 %. The nominal period of the schedule is the wanted one, so integrators and filters are off by the difference.
+
+A rate that the timer does not have stops the load with `No rate <f> on <timer>`. For a slow schedule, below about 10 Hz, divide a faster one with `sch_decim`.
 
 ## PWM units of the nRF52840
 
 The `pwm` peripherals of the nRF52840 are 4 units, `pwm0` to `pwm3`, of 4 channels each.
 
-- The channels of one unit share the clock and the period. A channel with another clock or period is rejected: `[pwm error]: Clock or period differs in unit <n>`.
-- A channel with a pin takes a clock of 16 MHz divided by 1, 2, 4, 8, 16, 32, 64 or 128, and a period of 3 to 32767 ticks. Nothing is rounded: another clock or period is rejected with `[pwm error]: Invalid clock <f> Hz, period <n>`.
+- The clock is 16 MHz divided by 1, 2, 4, 8, 16, 32, 64 or 128, and the period 3 to 32767 ticks. The driver takes the smallest divider whose period fits: 300 Hz is 16 MHz / 2 / 26667, 4 millionths low.
 - A period holds one pulse. Bursts are rejected.
 - `servo` runs on it. Its unit then has a period of 20 ms, so `sch_timer` needs another unit.
 
-`sch_timer` runs at a rate that the unit has exactly; another rate is rejected. With `pin_none`, these are the rates from 4 Hz that divide 16000000 without remainder, such as 50, 100, 400 or 1000 Hz, but not 300 Hz. With a pin, only 125 Hz times a power of two, up to 16000 Hz.
+`sch_timer` takes a channel without a pin:
 
 ```
 per tim_control pwm3_ch0 pin_none

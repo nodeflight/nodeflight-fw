@@ -196,14 +196,15 @@ struct if_pwm_cf_s {
         /* PWM_MODE_CYCLIC: repeats a buffer of pulses without end, such as the pulse of a servo */
         struct {
             /**
-             * Ticks per second, the resolution of a pulse width: 1000 steps from 1 ms to 2 ms need 1 MHz
+             * Pulses per second. The driver takes the closest rate that it has, and logs it
              */
-            uint32_t clock_hz;
+            uint32_t frequency_hz;
 
             /**
-             * Ticks from the start of a pulse to the next: 20000 for 50 Hz pulses at a clock of 1 MHz
+             * Least ticks from the start of a pulse to the next, for the resolution of the widths: 20000 for steps of
+             * 1 us at 50 Hz. get_period_ticks() returns the ticks that the driver chose
              */
-            uint32_t period_ticks;
+            uint32_t period_ticks_min;
 
             /**
              * Pulses in the buffer. More than one needs DMA
@@ -211,7 +212,8 @@ struct if_pwm_cf_s {
             uint16_t pulses_count;
 
             /**
-             * Fills the buffer with pulse widths in ticks; called from an interrupt, once per cycle of the buffer
+             * Fills the buffer with pulse widths in ticks; called from an interrupt, once per cycle of the buffer. The
+             * calls start before configure() returns
              *
              * @param values pulses_count widths
              */

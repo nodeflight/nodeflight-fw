@@ -36,12 +36,14 @@
 #include <stdlib.h>
 
 static int sch_test_configure_calls;
+static if_pwm_cf_t sch_test_configured;
 
 static int sch_test_configure(
     if_pwm_t *iface,
     const if_pwm_cf_t *config)
 {
     sch_test_configure_calls++;
+    sch_test_configured = *config;
     return 0;
 }
 
@@ -76,6 +78,8 @@ TEST sch_test_timer_refuses(
     /* The location of cf_error() stays from the load of the first test */
     ASSERT_EQ(0, sch_timer_init(NULL, NULL, args));
     ASSERT_EQ(1, sch_test_configure_calls);
+    ASSERT_EQ(PWM_MODE_CYCLIC, sch_test_configured.mode);
+    ASSERT_EQ(100, sch_test_configured.u.cyclic.frequency_hz);
     ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args));
     /* The timer is left alone when the schedule refuses */
     ASSERT_EQ(1, sch_test_configure_calls);

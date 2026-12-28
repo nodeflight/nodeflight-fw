@@ -46,16 +46,16 @@ mod mon_fast monitor 16 8192
 mod mon_slow monitor 4 1024
 
 # LED on GPIO25: blinks at 1 Hz while the schedules run, also without a card and
-# without a host. sch_timer needs 586 Hz or more, so sch_decim divides 1 kHz by
-# 500. The timer is a slice whose pins the log and the SD card take
+# without a host. A slice runs at 9 Hz or more, so sch_decim divides 10 Hz by 5.
+# The timer is a slice whose pins the log and the SD card take
 
 per led_timer pwm0_a pin_none
 per led gpio_25 pin_25
 
 sch led_tick 0
 sch led_blink 0
-mod - sch_timer led_timer led_tick 1000
-mod - sch_decim led_tick led_blink 500 2
+mod - sch_timer led_timer led_tick 10
+mod - sch_decim led_tick led_blink 5 2
 
 mod led_state not_b led_blink led_state.out
 mod - gpio_out led led_blink led_state.out false

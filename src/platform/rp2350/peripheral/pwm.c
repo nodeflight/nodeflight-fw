@@ -20,6 +20,8 @@
 #include "core/config.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
+#include "core/log.h"
+#include "lib/clkdiv.h"
 #include "platform/rp2350/peripheral/pwm.h"
 #include "platform/rp2350/resource/gpio.h"
 #include "peripheral_index.h"
@@ -44,8 +46,8 @@
 #define PWM_DIV16_MIN UINT32_C(16)
 #define PWM_DIV16_MAX UINT32_C(4096)
 
-/* TOP + 1 of the 16-bit counter */
-#define PWM_PERIOD_MAX UINT32_C(0x10000)
+/* TOP + 1 of the 16-bit counter. One less than it has, so CC can hold a width of the whole period, a constant high */
+#define PWM_PERIOD_MAX UINT32_C(0xffff)
 
 static int pwm_configure(
     if_pwm_t *iface,
@@ -57,8 +59,14 @@ static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
 
-/* The configured channels of each slice. The interrupt handler reads it, NULL for a channel not in use */
-static pwm_if_t *volatile pwm_channels[PERIPHERAL_INDEX_PWM_UNITS][PWM_CHANNELS] = {0};
+typedef struct pwm_slice_s {
+    /* Wanted periods per second, 0 until the slice runs */
+    uint32_t frequency_hz;
+    /* The interrupt handler reads them, NULL for a channel not in use */
+    pwm_if_t *volatile channels[PWM_CHANNELS];
+} pwm_slice_t;
+
+static pwm_slice_t pwm_slices[PERIPHERAL_INDEX_PWM_UNITS];
 
 int pwm_init(
     if_header_t *iface)
@@ -75,29 +83,6 @@ int pwm_init(
     return 0;
 }
 
-/**
- * Finds the value of DIV for the count rate closest to clock_hz, within 1/32 of a cycle of clk_sys per count
- *
- * @return false if the rate is out of range
- */
-static bool pwm_calc_divider(
-    uint32_t clock_hz,
-    uint32_t *div)
-{
-    uint32_t div16;
-
-    if (clock_hz == 0 || clock_hz > SystemCoreClock) {
-        return false;
-    }
-    div16 = (SystemCoreClock * PWM_DIV16_MIN + clock_hz / 2) / clock_hz;
-    if (div16 > PWM_DIV16_MAX) {
-        return false;
-    }
-    /* INT is 0 for 256 (page 980), which the mask gives */
-    *div = div16 & (PWM_CH0_DIV_INT_BITS | PWM_CH0_DIV_FRAC_BITS);
-    return true;
-}
-
 int pwm_configure(
     if_pwm_t *iface,
     const if_pwm_cf_t *config)
@@ -105,9 +90,13 @@ int pwm_configure(
     pwm_if_t *pwm = (pwm_if_t *) iface;
     if_rs_t *rscs = pwm->header.header.rscs;
     pwm_slice_hw_t *reg = &pwm_hw->slice[pwm->def.slice];
-    pwm_if_t *volatile *channel = &pwm_channels[pwm->def.slice][pwm->def.channel];
-    uint32_t div;
-    uint32_t top;
+    pwm_slice_t *slice = &pwm_slices[pwm->def.slice];
+    pwm_if_t *volatile *channel = &slice->channels[pwm->def.channel];
+    uint32_t frequency_hz = config->u.cyclic.frequency_hz;
+    /* The divider is in 1/16, so the clock is too */
+    uint32_t clock_hz = SystemCoreClock * PWM_DIV16_MIN;
+    clkdiv_t clkdiv;
+    uint64_t rate_centihz;
 
     switch (config->mode) {
     case PWM_MODE_CYCLIC:
@@ -122,27 +111,40 @@ int pwm_configure(
         cf_error("Only one pulse per update");
         return -1;
     }
-    if (!pwm_calc_divider(config->u.cyclic.clock_hz, &div)) {
-        cf_error("Clock rate out of range");
+    if (slice->frequency_hz == 0) {
+        const clkdiv_range_t range = {
+            .divider_min = PWM_DIV16_MIN,
+            .divider_max = PWM_DIV16_MAX,
+            .period_ticks_min = config->u.cyclic.period_ticks_min,
+            .period_ticks_max = PWM_PERIOD_MAX,
+        };
+        if (!clkdiv_find(clock_hz, frequency_hz, &range, &clkdiv)) {
+            cf_error("No rate %lu on pwm%u", (unsigned long) frequency_hz, (unsigned) pwm->def.slice);
+            return -1;
+        }
+    } else if (slice->frequency_hz != frequency_hz || pwm_get_period_ticks(iface) < config->u.cyclic.period_ticks_min) {
+        cf_error("Other rate on pwm%u", (unsigned) pwm->def.slice);
         return -1;
     }
-    if (config->u.cyclic.period_ticks == 0 || config->u.cyclic.period_ticks > PWM_PERIOD_MAX) {
-        cf_error("Period out of range");
-        return -1;
-    }
-    top = config->u.cyclic.period_ticks - 1;
 
     /*
-     * The channels of a slice share its counter: the first configure sets it up, a later one needs the same divider and
-     * period. CC is 0 after the reset, a low output (12.5.2.2, page 977)
+     * The channels of a slice share its counter: the first configure sets it up, a later one needs the same rate.
+     * CC is 0 after the reset, a low output (12.5.2.2, page 977)
      */
-    if (!(reg->csr & PWM_CH0_CSR_EN_BITS)) {
-        reg->div = div;
-        reg->top = top;
+    if (slice->frequency_hz == 0) {
+        slice->frequency_hz = frequency_hz;
+        /* INT is 0 for 256 (page 980), which the mask gives */
+        reg->div = clkdiv.divider & (PWM_CH0_DIV_INT_BITS | PWM_CH0_DIV_FRAC_BITS);
+        reg->top = clkdiv.period_ticks - 1;
         reg->csr = PWM_CH0_CSR_EN_BITS;
-    } else if (reg->div != div || reg->top != top) {
-        cf_error("Clock or period differs in slice");
-        return -1;
+
+        rate_centihz = clkdiv_rate_centihz(clock_hz, &clkdiv);
+        log_println(
+            "[pwm]: pwm%u rate %lu.%02lu Hz, wanted %lu",
+            (unsigned) pwm->def.slice,
+            (unsigned long) (rate_centihz / 100),
+            (unsigned long) (rate_centihz % 100),
+            (unsigned long) frequency_hz);
     }
 
     /* The interrupt leaves the channel alone while its callback changes */
@@ -194,11 +196,11 @@ static inline void pwm_update_slice(
     uint32_t i;
 
     for (i = 0; i < PWM_CHANNELS; i++) {
-        pwm_if_t *pwm = pwm_channels[slice][i];
+        pwm_if_t *pwm = pwm_slices[slice].channels[i];
         if (pwm != NULL) {
             uint32_t value;
             pwm->update_values_cb(&value, pwm->storage);
-            /* A width of the period or more is a constant high, except at PWM_PERIOD_MAX, which CC cannot hold */
+            /* A width of the period or more is a constant high */
             if (value > UINT16_MAX) {
                 value = UINT16_MAX;
             }

@@ -24,7 +24,8 @@
 
 #include "integration/rtos.h"
 
-#define SCH_TIMER_PERIOD_TICKS 1000UL
+/* The period is rounded to a whole tick, so the rate is within 0.5 % */
+#define SCH_TIMER_PERIOD_TICKS_MIN 100
 
 typedef struct sch_timer_s sch_timer_t;
 
@@ -60,8 +61,8 @@ int sch_timer_init(
             .mode = PWM_MODE_CYCLIC,
             .u.cyclic =
                 {
-                    .clock_hz = SCH_TIMER_PERIOD_TICKS * args[SCH_TIMER_ARG_FREQUENCY].const_int,
-                    .period_ticks = SCH_TIMER_PERIOD_TICKS,
+                    .frequency_hz = args[SCH_TIMER_ARG_FREQUENCY].const_int,
+                    .period_ticks_min = SCH_TIMER_PERIOD_TICKS_MIN,
                     .pulses_count = 1,
                     .update_values_cb = sch_timer_trigger,
                     .storage = schtm,

@@ -4,12 +4,12 @@ nodeflight-modules version=2
 module sch_timer {
     doc "Triggers a schedule at a fixed rate from a hardware timer."
     arg timer kind=peripheral type=pwm {
-        doc "Timer that generates the rate, clocked at 1000 times frequency, with a period of 1000 ticks."
+        doc "Timer that generates the rate, with its pin as `pin_none`."
     }
     arg schedule kind=scheduler dir=out {
         doc "Schedule triggered on each timer period."
     }
     arg frequency kind=const type=int quantity="1/time" min=1 {
-        doc "Rate of the schedule in Hz. Sets the nominal period of the schedule to 1/frequency."
+        doc "Rate of the schedule in Hz. The timer runs at the closest rate that it has, within 0.5 %, and the log shows it. A rate that the timer does not have stops the load. The nominal period of the schedule is 1/frequency."
     }
 }
