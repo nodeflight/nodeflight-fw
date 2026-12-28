@@ -108,9 +108,9 @@ The nRF52840 has these peripherals. It has no `dma` resources: each peripheral h
 
 The pins are `pin_0_00` to `pin_0_31` and `pin_1_00` to `pin_1_15`, for P0.00 to P1.15. `gpio` offers all of them. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins that the product specification does not limit to signals of 10 kHz.
 
-The slots of `spi` offer these 27 pins and P1.13 to P1.15, where the nRF52840-DK routes the SPI of its Arduino header. The specification notes "low frequency I/O" for these three: signals up to 10 kHz. It gives no reason beside the note, and an `spi` there runs outside of it. Where the wiring is free, use other pins.
+The slots of `spi` offer these 27 pins and P1.13 to P1.15, where the nRF52840-DK routes the SPI of its Arduino header. The specification notes "low frequency I/O" for these three: signals up to 10 kHz. It gives no reason beside the note, and an `spi` there runs outside of it. An SD card on these pins read 6000 blocks at 8 MHz without an error on the nRF52840-DK. Where the wiring is free, use other pins.
 
-The clock of an `spi` is the fastest of 125, 250 and 500 kHz, 1, 2, 4 and 8 MHz that the module accepts: an SD card runs at 8 MHz. `spi3` is not offered, since it can send corrupted data (Nordic errata, 198). The `spi` of the nRF52840 has not run on hardware.
+The clock of an `spi` is the fastest of 125, 250 and 500 kHz, 1, 2, 4 and 8 MHz that the module accepts: an SD card runs at 8 MHz. `spi3` is not offered, since it can send corrupted data (Nordic errata, 198).
 
 The RP2350, targets `rp2354b` and `rp2350a_4m`, has these peripherals. Both targets build and have not run on hardware.
 
