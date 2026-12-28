@@ -259,6 +259,113 @@ TEST logic_test_select(
     PASS();
 }
 
+/* The output follows while the bool is true and keeps its value while it is false, a NaN and a -0 included */
+TEST logic_test_hold_f(
+    void)
+{
+    static const struct {
+        bool follow;
+        float in;
+        float out;
+    } steps[] = {
+        {false, 7.0f, 0.0f},
+        {true, 1.5f, 1.5f},
+        {true, -2.5f, -2.5f},
+        {false, 4.0f, -2.5f},
+        {false, NAN, -2.5f},
+        {true, -0.0f, -0.0f},
+        {false, 1.0f, -0.0f},
+        {true, NAN, NAN},
+        {false, 1.0f, NAN},
+        {true, INFINITY, INFINITY},
+        {false, 0.0f, INFINITY},
+        {true, 3.0f, 3.0f},
+    };
+    lk_type_t type;
+    const float *out;
+    bool *follow;
+    float *in;
+    unsigned int i;
+
+    ASSERT_EQ(
+        0,
+        logic_test_load(
+            "hf",
+            "var hf_follow bool true\n"
+            "var hf_in float 5\n"
+            "mod hf hold_f hf_s @hf_in @hf_follow\n"));
+    out = lk_find("hf.out", &type);
+    ASSERT(out != NULL && type == LK_TYPE_FLOAT);
+    ASSERT_EQ(0.0f, *out);
+    follow = (bool *) param_get_value_ptr(param_get("hf_follow"));
+    /* Parameters refuse a NaN, so the input is set through the pointer */
+    in = (float *) param_get_value_ptr(param_get("hf_in"));
+    for (i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        *follow = steps[i].follow;
+        *in = steps[i].in;
+        ASSERT(logic_test_run("hf_s"));
+        if (isnan(steps[i].out)) {
+            ASSERT(isnan(*out));
+        } else {
+            ASSERT_EQ(steps[i].out, *out);
+            ASSERT_EQ(signbit(steps[i].out) != 0, signbit(*out) != 0);
+        }
+    }
+    PASS();
+}
+
+/* The other types; the int has more digits than a float holds */
+TEST logic_test_hold_b_i(
+    void)
+{
+    static const struct {
+        bool follow;
+        bool in_b;
+        int32_t in_i;
+        bool out_b;
+        int32_t out_i;
+    } steps[] = {
+        {false, true, 5, false, 0},
+        {true, true, INT32_MAX, true, INT32_MAX},
+        {false, false, 1, true, INT32_MAX},
+        {true, false, INT32_MIN + 1, false, INT32_MIN + 1},
+        {false, true, 2, false, INT32_MIN + 1},
+    };
+    lk_type_t type;
+    const bool *out_b;
+    const int32_t *out_i;
+    bool *follow;
+    bool *in_b;
+    int32_t *in_i;
+    unsigned int i;
+
+    ASSERT_EQ(
+        0,
+        logic_test_load(
+            "hb",
+            "var hb_follow bool true\n"
+            "var hb_in bool true\n"
+            "var hi_in int 5\n"
+            "mod hb hold_b hb_s @hb_in @hb_follow\n"
+            "mod hi hold_i hb_s @hi_in @hb_follow\n"));
+    out_b = logic_test_link("hb.out");
+    out_i = lk_find("hi.out", &type);
+    ASSERT(out_b != NULL && out_i != NULL && type == LK_TYPE_INT);
+    ASSERT(!*out_b && *out_i == 0);
+    follow = (bool *) param_get_value_ptr(param_get("hb_follow"));
+    in_b = (bool *) param_get_value_ptr(param_get("hb_in"));
+    in_i = (int32_t *) param_get_value_ptr(param_get("hi_in"));
+    for (i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        *follow = steps[i].follow;
+        *in_b = steps[i].in_b;
+        *in_i = steps[i].in_i;
+        ASSERT(logic_test_run("hb_s"));
+        ASSERT_EQ(steps[i].out_b, *out_b);
+        ASSERT_EQ_FMT((long) steps[i].out_i, (long) *out_i, "%ld");
+    }
+    PASS();
+}
+
 /* Last: a load that stops ends the configuration */
 TEST logic_test_threshold_negative_hysteresis(
     void)
@@ -275,6 +382,8 @@ SUITE(logic_suite)
     RUN_TEST(logic_test_threshold);
     RUN_TEST(logic_test_threshold_no_hysteresis);
     RUN_TEST(logic_test_select);
+    RUN_TEST(logic_test_hold_f);
+    RUN_TEST(logic_test_hold_b_i);
     RUN_TEST(logic_test_threshold_negative_hysteresis);
 }
 

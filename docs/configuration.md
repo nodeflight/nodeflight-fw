@@ -356,6 +356,20 @@ The arguments after the schedule are `sel`, `on` and `off`. Here `sel` is `rx.fa
 - For more than two values, connect several modules in a row.
 - The module is no safety function: a motor stops by its permit, see [Arming](#arming), not by a value of 0.
 
+## Hold
+
+`hold_f` follows a value while a bool is true, and keeps the last value while it is false. `hold_b` and `hold_i` do the same for a bool and an int. Uses are the offset of a sensor, measured while a switch is on, and the last good value of a signal:
+
+```
+mod gyro_offset hold_f loop gyro_mean.out @calibrate
+mod gyro_x sub_f loop mpu.gyro_x gyro_offset.out
+```
+
+The arguments after the schedule are `in` and `follow`.
+
+- The value passes unchanged, a NaN included, and a NaN is kept like any other value.
+- Until `follow` has been true in a run, the output is 0 or false. The value is not stored: it is gone after a restart.
+
 ## Integrators
 
 `int_limit_f` integrates a value between two limits, for example for the I part of a controller. The gain and the limits are params here, so NFCP can tune them:

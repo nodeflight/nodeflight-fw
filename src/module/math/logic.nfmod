@@ -84,3 +84,54 @@ module select_f {
         doc "The chosen value unchanged, a NaN included, from the last run; 0 before the first. The other input has no effect, also if it is NaN."
     }
 }
+
+module hold_f {
+    doc "Follows a float link while a bool link is true, and keeps the last value while it is false, on each run of a schedule."
+    symbol hold
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the block."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to follow."
+    }
+    arg follow kind=link type=bool {
+        doc "True: the output is the input. False: the output keeps its value."
+    }
+    output out type=float quantity="x" {
+        doc "The input unchanged, a NaN included, from the last run with follow true; 0 before the first such run."
+    }
+}
+
+module hold_b {
+    doc "Follows a bool link while a bool link is true, and keeps the last value while it is false, on each run of a schedule."
+    symbol hold
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the block."
+    }
+    arg in kind=link type=bool {
+        doc "Value to follow."
+    }
+    arg follow kind=link type=bool {
+        doc "True: the output is the input. False: the output keeps its value."
+    }
+    output out type=bool {
+        doc "The input unchanged, from the last run with follow true; false before the first such run."
+    }
+}
+
+module hold_i {
+    doc "Follows an int link while a bool link is true, and keeps the last value while it is false, on each run of a schedule."
+    symbol hold
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the block."
+    }
+    arg in kind=link type=int quantity="x" {
+        doc "Value to follow."
+    }
+    arg follow kind=link type=bool {
+        doc "True: the output is the input. False: the output keeps its value."
+    }
+    output out type=int quantity="x" {
+        doc "The input unchanged, from the last run with follow true; 0 before the first such run."
+    }
+}

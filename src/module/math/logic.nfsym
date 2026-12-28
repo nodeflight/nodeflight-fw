@@ -13,3 +13,12 @@ symbol selection width=80 height=60 {
     port on text="on"
     port off text="off"
 }
+
+// A curve that ends at a point, and the value of that point kept
+symbol hold width=60 height=40 {
+    rectangle -30 -20 30 20 radius=4
+    curve -17 9 -11 9 -9 -6 -3 -6
+    circle -3 -6 radius=2
+    line -1 -6 17 -6
+    port follow side=bottom
+}

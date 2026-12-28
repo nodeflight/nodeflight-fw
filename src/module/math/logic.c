@@ -24,9 +24,13 @@
 
 #include "integration/rtos.h"
 
+#include <stdint.h>
+#include <string.h>
+
 typedef struct logic_s logic_t;
 typedef struct logic_threshold_s logic_threshold_t;
 typedef struct logic_select_s logic_select_t;
+typedef struct logic_hold_s logic_hold_t;
 
 struct logic_s {
     const bool *in[2];
@@ -48,6 +52,17 @@ struct logic_select_s {
     float out;
 };
 
+struct logic_hold_s {
+    const bool *follow;
+    /* Both of the type of the module: float for hold_f, bool for hold_b, int32_t for hold_i */
+    const void *in;
+    union {
+        float f;
+        bool b;
+        int32_t i;
+    } out;
+};
+
 /* logic_init() reads the arguments of all operations by the indices of and_b */
 _Static_assert(
     LOGIC_AND_B_ARG_B == LOGIC_AND_B_ARG_A + 1,
@@ -59,6 +74,16 @@ _Static_assert(
 _Static_assert(
     LOGIC_NOT_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_NOT_B_ARG_IN == LOGIC_AND_B_ARG_A,
     "not_b args as and_b");
+
+/* logic_hold_init() reads the arguments of all types by the indices of hold_f */
+_Static_assert(
+    LOGIC_HOLD_B_ARG_SCHEDULE == LOGIC_HOLD_F_ARG_SCHEDULE && LOGIC_HOLD_B_ARG_IN == LOGIC_HOLD_F_ARG_IN &&
+        LOGIC_HOLD_B_ARG_FOLLOW == LOGIC_HOLD_F_ARG_FOLLOW,
+    "hold_b args as hold_f");
+_Static_assert(
+    LOGIC_HOLD_I_ARG_SCHEDULE == LOGIC_HOLD_F_ARG_SCHEDULE && LOGIC_HOLD_I_ARG_IN == LOGIC_HOLD_F_ARG_IN &&
+        LOGIC_HOLD_I_ARG_FOLLOW == LOGIC_HOLD_F_ARG_FOLLOW,
+    "hold_i args as hold_f");
 
 static void logic_sch_init(
     float period_sec,
@@ -211,4 +236,82 @@ int logic_select_f_init(
 
     sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_select, s);
     return 0;
+}
+
+/**
+ * @param op    copies the input to the output, both of the type
+ * @param type  type of the input and the output
+ */
+static int logic_hold_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args,
+    sc_clinet_run_t op,
+    lk_type_t type)
+{
+    logic_hold_t *h;
+
+    h = rtos_malloc(sizeof(logic_hold_t));
+    /* 0 or false in each type */
+    memset(&h->out, 0, sizeof(h->out));
+
+    if (lk_register(md, name, &h->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[LOGIC_HOLD_F_ARG_IN].name, type, (void **) &h->in) < 0 ||
+        lk_request(args[LOGIC_HOLD_F_ARG_FOLLOW].name, LK_TYPE_BOOL, (void **) &h->follow) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[LOGIC_HOLD_F_ARG_SCHEDULE].sched, logic_sch_init, op, h);
+    return 0;
+}
+
+/* Op: follow or hold, for each type */
+static void logic_sch_run_hold_f(
+    void *storage)
+{
+    logic_hold_t *h = storage;
+    if (*h->follow) {
+        h->out.f = *(const float *) h->in;
+    }
+}
+int logic_hold_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return logic_hold_init(md, name, args, logic_sch_run_hold_f, LK_TYPE_FLOAT);
+}
+
+static void logic_sch_run_hold_b(
+    void *storage)
+{
+    logic_hold_t *h = storage;
+    if (*h->follow) {
+        h->out.b = *(const bool *) h->in;
+    }
+}
+int logic_hold_b_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return logic_hold_init(md, name, args, logic_sch_run_hold_b, LK_TYPE_BOOL);
+}
+
+static void logic_sch_run_hold_i(
+    void *storage)
+{
+    logic_hold_t *h = storage;
+    if (*h->follow) {
+        h->out.i = *(const int32_t *) h->in;
+    }
+}
+int logic_hold_i_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return logic_hold_init(md, name, args, logic_sch_run_hold_i, LK_TYPE_INT);
 }
