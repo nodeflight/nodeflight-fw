@@ -212,6 +212,18 @@ static bool recorder_check_args(
     return true;
 }
 
+/**
+ * Creates the directory if it is missing; the path holds its name
+ */
+static FRESULT recorder_make_dir(
+    const recorder_t *rec)
+{
+    FRESULT res = f_mkdir(rec->path);
+
+    /* Another recorder can have created it */
+    return (res == FR_EXIST) ? FR_OK : res;
+}
+
 int recorder_init(
     const md_decl_t *md,
     const char *name,
@@ -250,6 +262,15 @@ int recorder_init(
     path_size = rec->dir_len + RECORDER_NAME_SIZE;
     rec->path = rtos_malloc(path_size);
     tfp_snprintf(rec->path, path_size, "/%s/" RECORDER_DIR, dacc->name);
+
+    /*
+     * Here, since a card can take longer to create it than the ring lasts, which drops samples of the first recording.
+     * An error does not end the load: the start of a recording tries again, and logs it
+     */
+    if (disk_access_hold(dacc)) {
+        recorder_make_dir(rec);
+        disk_access_release(dacc);
+    }
 
     RTOS_TASK_MODULE(RECORDER, name, &rec->task, recorder_task, rec);
     sc_register_client(rec->sched, recorder_sch_init, recorder_sch_run, rec);
@@ -546,9 +567,8 @@ static __attribute__((noinline)) FRESULT recorder_next_number(
     rec->path[rec->dir_len] = '\0';
     res = f_opendir(&dir, rec->path);
     if (res == FR_NO_PATH) {
-        res = f_mkdir(rec->path);
-        /* Another recorder has created it meanwhile */
-        return (res == FR_EXIST) ? FR_OK : res;
+        /* Removed since the load, or the disk was not ready then */
+        return recorder_make_dir(rec);
     }
     while (res == FR_OK) {
         res = f_readdir(&dir, &fno);

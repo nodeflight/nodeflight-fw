@@ -694,7 +694,7 @@ A channel has the name of its link, `gyro.gyro_x` or `@gain`, of at most 64 byte
 
 ### Files
 
-Each recording is a file `/<disk>/rec/<number>.nfrec` in the [record format](record_format.md). The number has 5 digits and is one above the highest in the directory, so the order of the numbers is the order of the recordings, and the gap of a removed file stays. The directory is created if missing. After `99999.nfrec`, a start fails until that file is removed. The files have no useful time: the firmware has no clock.
+Each recording is a file `/<disk>/rec/<number>.nfrec` in the [record format](record_format.md). The number has 5 digits and is one above the highest in the directory, so the order of the numbers is the order of the recordings, and the gap of a removed file stays. The load creates the directory if it is missing: a card can take longer for this than the ring lasts. If the disk fails at that time, or the USB host has it, the load goes on, and the start of a recording creates the directory. After `99999.nfrec`, a start fails until that file is removed. The files have no useful time: the firmware has no clock.
 
 Read a file with NFCP `FILE`, over USB or from the card, and convert it on the host:
 

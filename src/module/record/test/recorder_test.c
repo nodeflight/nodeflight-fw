@@ -28,6 +28,7 @@
  */
 
 #include "core/capture.h"
+#include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_file.h"
 #include "core/identity.h"
@@ -682,7 +683,7 @@ static enum greatest_test_res recorder_test_load(
     int res = test_disk_load(content, strlen(content));
 
     /* The parameters of the first load stay in place, but the new load has a set of its own */
-    ASSERT_EQm(content, 0, res);
+    ASSERT_EQm(res == 0 ? content : identity_get_load_reason(), 0, res);
     PASS();
 }
 
@@ -709,7 +710,7 @@ TEST recorder_test_always(
         sc_trigger(sched);
     }
     rtos_delay(5);
-    ASSERT_EQ(FR_NO_PATH, f_stat("/int/rec/00001.nfrec", &(FILINFO) {0}));
+    ASSERT_EQ(FR_NO_FILE, f_stat("/int/rec/00001.nfrec", &(FILINFO) {0}));
 
     identity_load_complete();
     for (i = 0; i < 500; i++) {
@@ -733,6 +734,67 @@ TEST recorder_test_always(
     }
     CHECK_CALL(recorder_test_expect_log("", 0));
     CHECK_CALL(recorder_test_not_held());
+    PASS();
+}
+
+/* The load creates the directory, and keeps one that exists */
+TEST recorder_test_load_dir(
+    void)
+{
+    FILINFO fno;
+
+    ASSERT_EQ(FR_NO_FILE, f_stat("/int/rec", &fno));
+    CHECK_CALL(recorder_test_load(
+        "begin dir 0.1\n"
+        "sch dir 1\n"
+        "mod - sch_decim dir dir 2000000000 100\n"
+        "var off bool false\n"
+        "mod dir recorder dir int 1 384 1 @off\n"
+        "mod again recorder dir int 1 384 1 @off\n"
+        "end dir\n"));
+    ASSERT_EQ(FR_OK, f_stat("/int/rec", &fno));
+    ASSERT((fno.fattrib & AM_DIR) != 0);
+    CHECK_CALL(recorder_test_not_held());
+    PASS();
+}
+
+/* A disk that fails during the load does not stop it, and the start of a recording creates the directory */
+TEST recorder_test_load_dir_error(
+    void)
+{
+    static const char cfg[] = "begin late 0.1\n"
+                              "sch late 1\n"
+                              "mod - sch_decim late late 2000000000 100\n"
+                              "var n int 7\n"
+                              "var late bool false\n"
+                              "mod late recorder late int 1 384 1 @late\n"
+                              "mod - rec_i late @n\n"
+                              "end late\n";
+    lk_type_t type;
+    FILINFO fno;
+    sc_t *sched;
+    bool *run;
+    int res;
+
+    ASSERT_EQ(0, test_disk_file("/int/boot.nfnet", cfg, sizeof(cfg) - 1));
+    lk_init();
+    param_init();
+    identity_init();
+    recorder_test_write_mode = RECORDER_TEST_WRITE_FAIL;
+    res = cf_init("/int/boot.nfnet");
+    recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
+    ASSERT_EQ(0, res);
+    ASSERT_EQ(FR_NO_FILE, f_stat("/int/rec", &fno));
+    CHECK_CALL(recorder_test_expect_log("", 0));
+    CHECK_CALL(recorder_test_not_held());
+
+    sched = sc_get("late");
+    run = lk_find("@late", &type);
+    *run = true;
+    sc_trigger(sched);
+    *run = false;
+    sc_trigger(sched);
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 1 samples, 0 dropped\n", 1));
     PASS();
 }
 
@@ -918,6 +980,8 @@ SUITE(recorder_test_suite)
     RUN_TEST(recorder_test_protected);
     RUN_TEST(recorder_test_host_file);
     /* These load configurations of their own */
+    RUN_TEST(recorder_test_load_dir);
+    RUN_TEST(recorder_test_load_dir_error);
     RUN_TEST(recorder_test_always);
     RUN_TEST(recorder_test_degraded);
     RUN_TEST(recorder_test_errors);
