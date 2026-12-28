@@ -269,17 +269,34 @@ TEST arithmetic_test_clamp(
     PASS();
 }
 
-TEST arithmetic_test_clamp_invalid(
+/* min greater than max gives max, with the input below, between and above the limits */
+TEST arithmetic_test_clamp_crossed(
+    void)
+{
+    const float max = 0.4f;
+    const float min = nextafterf(max, 1.0f);
+
+    ASSERT_EQ(0, arithmetic_test_load("cc", "clamp_f", "@w @x"));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cc_s", -5.0f, 2.0f, -1.0f));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cc_s", 0.0f, 2.0f, -1.0f));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cc_s", 5.0f, 2.0f, -1.0f));
+    ASSERT_EQ(-INFINITY, arithmetic_test_eval("cc_s", 0.0f, INFINITY, -INFINITY));
+    /* One step of float, as a rounding error gives */
+    ASSERT(min > max);
+    ASSERT_EQ(max, arithmetic_test_eval("cc_s", 0.0f, min, max));
+    ASSERT_EQ(max, arithmetic_test_eval("cc_s", max, min, max));
+    ASSERT_EQ(max, arithmetic_test_eval("cc_s", min, min, max));
+    ASSERT_EQ(max, arithmetic_test_eval("cc_s", 1.0f, min, max));
+    PASS();
+}
+
+TEST arithmetic_test_clamp_nan(
     void)
 {
     ASSERT_EQ(0, arithmetic_test_load("ci", "clamp_f", "@w @x"));
-    /* Wrong order of the limits, with the input below, between and above them */
-    ASSERT(isnan(arithmetic_test_eval("ci_s", -5.0f, 2.0f, -1.0f)));
-    ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, 2.0f, -1.0f)));
-    ASSERT(isnan(arithmetic_test_eval("ci_s", 5.0f, 2.0f, -1.0f)));
-    ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, INFINITY, -INFINITY)));
     /* A NaN at the input or at one limit, also while the other limit applies */
     ASSERT(isnan(arithmetic_test_eval("ci_s", NAN, -1.0f, 2.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", NAN, 2.0f, -1.0f)));
     ASSERT(isnan(arithmetic_test_eval("ci_s", 5.0f, NAN, 2.0f)));
     ASSERT(isnan(arithmetic_test_eval("ci_s", -5.0f, -1.0f, NAN)));
     ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, NAN, NAN)));
@@ -292,7 +309,8 @@ SUITE(arithmetic_limits)
     RUN_TEST(arithmetic_test_min);
     RUN_TEST(arithmetic_test_max);
     RUN_TEST(arithmetic_test_clamp);
-    RUN_TEST(arithmetic_test_clamp_invalid);
+    RUN_TEST(arithmetic_test_clamp_crossed);
+    RUN_TEST(arithmetic_test_clamp_nan);
 }
 
 GREATEST_MAIN_DEFS();

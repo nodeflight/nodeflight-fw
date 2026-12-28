@@ -133,7 +133,7 @@ module clamp_f {
         doc "Upper limit. An infinity sets no limit."
     }
     output out type=float quantity="x" {
-        doc "in, or the limit that it exceeds. NaN if in, min or max is NaN, or if min is greater than max. From the last run; 0 before the first."
+        doc "in, or the limit that it exceeds. max if min is greater than max. NaN if in, min or max is NaN. From the last run; 0 before the first."
     }
 }
 

@@ -330,9 +330,10 @@ mod speed clamp_f loop wanted.out @speed_min @speed_max
 | An input or a limit is NaN              | NaN                        | NaN                 |
 | An input is an infinity                 | Compared like a number     | The limit on that side |
 | A limit is an infinity on its own side  | No such port               | No limit there      |
-| `min` greater than `max`                | No such port               | NaN                 |
+| `min` greater than `max`                | No such port               | `max`               |
 | Before the first run                    | 0                          | 0                   |
 
+- `clamp_f` equals `min_f(max_f(in, min), max)`. Limits that a graph calculates can cross by a rounding error; the output is then `max`, which differs from `min` by that error only.
 - The modules have no memory: the run after a NaN gives a value again when the inputs are valid.
 - A NaN stays visible until a module ends it. `dshot` stops the motor on a NaN, but `map_f` gives the lower end of its output interval, which can be a valid throttle. Put `map_f` before these modules, not behind them.
 - For more than two values, connect several modules in a row.

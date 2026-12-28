@@ -236,8 +236,9 @@ int arithmetic_max_f_init(
     return arith_init(md, name, args, arith_sch_run_max, 2);
 }
 
-/* Op: clamp. The compare of the limits is negated, so a NaN at a limit fails it as well. A NaN at the input fails the
- * other two and passes. Each input is read once, as in min. */
+/* Op: clamp, as min_f(max_f(in, min), max). The upper limit comes last and wins over min > max: limits that a graph
+ * calculates can cross by a rounding error, and that is no fault. The compares alone would drop a NaN at a limit. Each
+ * input is read once, as in min. */
 static void arith_sch_run_clamp(
     void *storage)
 {
@@ -246,15 +247,17 @@ static void arith_sch_run_clamp(
     float min = *c->min;
     float max = *c->max;
 
-    if (!(min <= max)) {
+    if (isnan(in) || isnan(min) || isnan(max)) {
         c->out = NAN;
-    } else if (in < min) {
-        c->out = min;
-    } else if (in > max) {
-        c->out = max;
-    } else {
-        c->out = in;
+        return;
     }
+    if (in < min) {
+        in = min;
+    }
+    if (in > max) {
+        in = max;
+    }
+    c->out = in;
 }
 int arithmetic_clamp_f_init(
     const md_decl_t *md,
