@@ -26,6 +26,7 @@
 
 typedef struct logic_s logic_t;
 typedef struct logic_threshold_s logic_threshold_t;
+typedef struct logic_select_s logic_select_t;
 
 struct logic_s {
     const bool *in[2];
@@ -38,6 +39,13 @@ struct logic_threshold_s {
     float hi;
     float lo;
     bool out;
+};
+
+struct logic_select_s {
+    const bool *sel;
+    const float *on;
+    const float *off;
+    float out;
 };
 
 /* logic_init() reads the arguments of all operations by the indices of and_b */
@@ -171,5 +179,36 @@ int logic_threshold_f_init(
     }
 
     sc_register_client(args[LOGIC_THRESHOLD_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_threshold, t);
+    return 0;
+}
+
+/* Op: selection. It copies and does not calculate: a sum weighted with 0 and 1 would let a NaN or an infinity at the
+ * other input through. */
+static void logic_sch_run_select(
+    void *storage)
+{
+    logic_select_t *s = storage;
+    s->out = *s->sel ? *s->on : *s->off;
+}
+int logic_select_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    logic_select_t *s;
+
+    s = rtos_malloc(sizeof(logic_select_t));
+    s->out = 0.0f;
+
+    if (lk_register(md, name, &s->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[LOGIC_SELECT_F_ARG_SEL].name, LK_TYPE_BOOL, (void **) &s->sel) < 0 ||
+        lk_request(args[LOGIC_SELECT_F_ARG_ON].name, LK_TYPE_FLOAT, (void **) &s->on) < 0 ||
+        lk_request(args[LOGIC_SELECT_F_ARG_OFF].name, LK_TYPE_FLOAT, (void **) &s->off) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_select, s);
     return 0;
 }

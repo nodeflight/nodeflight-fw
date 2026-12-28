@@ -64,3 +64,23 @@ module threshold_f {
         doc "True above level + hysteresis / 2, false below level - hysteresis / 2, unchanged between, from the last run; false before the first."
     }
 }
+
+module select_f {
+    doc "Passes one of two float links, chosen by a bool link, on each run of a schedule."
+    symbol selection
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the selection."
+    }
+    arg sel kind=link type=bool {
+        doc "Chooses the input: on if true, off if false."
+    }
+    arg on kind=link type=float quantity="x" {
+        doc "Value while sel is true."
+    }
+    arg off kind=link type=float quantity="x" {
+        doc "Value while sel is false."
+    }
+    output out type=float quantity="x" {
+        doc "The chosen value unchanged, a NaN included, from the last run; 0 before the first. The other input has no effect, also if it is NaN."
+    }
+}

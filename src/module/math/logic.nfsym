@@ -1,0 +1,15 @@
+// Symbols of logic.nfmod, see docs/symbol_format.md
+nodeflight-symbols version=1
+
+// A switch between two contacts
+symbol selection width=80 height=60 {
+    rectangle -40 -30 40 30 radius=4
+    origin 16 0
+    circle -10 -10 radius=2
+    circle -10 10 radius=2
+    circle 10 0 radius=2
+    line 8 -1 -8 -9
+    port sel side=bottom
+    port on text="on"
+    port off text="off"
+}

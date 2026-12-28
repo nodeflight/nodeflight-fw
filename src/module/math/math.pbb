@@ -5,5 +5,5 @@ lib.merge [
         tests = ["${cwd}/test/arithmetic_test.c", "${cwd}/test/calculus_test.c", "${cwd}/test/derivative_test.c", "${cwd}/test/logic_test.c", "${cwd}/test/trigonometry_test.c",];
     },
     lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod", "calculus.nfmod", "logic.nfmod", "trigonometry.nfmod",];
-        symbols = ["arithmetic.nfsym", "calculus.nfsym",]; },
+        symbols = ["arithmetic.nfsym", "calculus.nfsym", "logic.nfsym",]; },
 ]

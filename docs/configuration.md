@@ -339,6 +339,23 @@ mod speed clamp_f loop wanted.out @speed_min @speed_max
 - For more than two values, connect several modules in a row.
 - For limits that never change, `map_f` clips to constant ends.
 
+## Selection
+
+`select_f` passes one of two values, chosen by a bool: `on` while `sel` is true, `off` while it is false. Uses are manual and automatic operation, a value for a failsafe, and two sets of gains.
+
+```
+var speed_safe float 0
+mod speed_used select_f loop rx.failsafe @speed_safe speed.out
+```
+
+The arguments after the schedule are `sel`, `on` and `off`. Here `sel` is `rx.failsafe`, so `speed_safe` passes during a failsafe.
+
+- The chosen value passes unchanged, a NaN included. The other input has no effect, also if it is NaN.
+- The output changes at once with `sel`, which gives a step when the two values differ.
+- Before the first run, the output is 0, whatever `sel` is.
+- For more than two values, connect several modules in a row.
+- The module is no safety function: a motor stops by its permit, see [Arming](#arming), not by a value of 0.
+
 ## Derivatives
 
 `der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in Hz, a constant:

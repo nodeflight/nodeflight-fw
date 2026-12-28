@@ -200,6 +200,65 @@ TEST logic_test_threshold_no_hysteresis(
     PASS();
 }
 
+/* The chosen input passes unchanged; a NaN or an infinity at the other one has no effect */
+TEST logic_test_select(
+    void)
+{
+    static const struct {
+        bool sel;
+        float on;
+        float off;
+        float out;
+    } steps[] = {
+        {true, 1.5f, -2.5f, 1.5f},
+        {false, 1.5f, -2.5f, -2.5f},
+        {true, 3.0f, NAN, 3.0f},
+        {false, NAN, 4.0f, 4.0f},
+        {true, NAN, 4.0f, NAN},
+        {false, 3.0f, NAN, NAN},
+        {true, 3.0f, INFINITY, 3.0f},
+        {false, -INFINITY, 4.0f, 4.0f},
+        {true, INFINITY, 4.0f, INFINITY},
+        {false, 3.0f, -INFINITY, -INFINITY},
+        {true, -0.0f, 0.0f, -0.0f},
+    };
+    lk_type_t type;
+    const float *out;
+    bool *sel;
+    float *on;
+    float *off;
+    unsigned int i;
+
+    ASSERT_EQ(
+        0,
+        logic_test_load(
+            "se",
+            "var sel bool true\n"
+            "var on float 5\n"
+            "var off float 6\n"
+            "mod s select_f se_s @sel @on @off\n"));
+    out = lk_find("s.out", &type);
+    ASSERT(out != NULL && type == LK_TYPE_FLOAT);
+    ASSERT_EQ(0.0f, *out);
+    sel = (bool *) param_get_value_ptr(param_get("sel"));
+    /* Parameters refuse a NaN, so the inputs are set through the pointers */
+    on = (float *) param_get_value_ptr(param_get("on"));
+    off = (float *) param_get_value_ptr(param_get("off"));
+    for (i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        *sel = steps[i].sel;
+        *on = steps[i].on;
+        *off = steps[i].off;
+        ASSERT(logic_test_run("se_s"));
+        if (isnan(steps[i].out)) {
+            ASSERT(isnan(*out));
+        } else {
+            ASSERT_EQ(steps[i].out, *out);
+            ASSERT_EQ(signbit(steps[i].out) != 0, signbit(*out) != 0);
+        }
+    }
+    PASS();
+}
+
 /* Last: a load that stops ends the configuration */
 TEST logic_test_threshold_negative_hysteresis(
     void)
@@ -215,6 +274,7 @@ SUITE(logic_suite)
     RUN_TEST(logic_test_operations);
     RUN_TEST(logic_test_threshold);
     RUN_TEST(logic_test_threshold_no_hysteresis);
+    RUN_TEST(logic_test_select);
     RUN_TEST(logic_test_threshold_negative_hysteresis);
 }
 
