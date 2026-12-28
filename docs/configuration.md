@@ -428,7 +428,7 @@ mod rx crsf rc radio 250
 | `crsf`  | CRSF, as of ExpressLRS and Crossfire receivers | 420000 baud, normal levels, one wire per direction | `link_quality`, `rssi_dbm`, `snr` |
 | `fport` | FrSky F.Port                                   | 115200 baud, inverted levels, half duplex          | `rssi`                            |
 
-`crsf` is not tested with a receiver yet.
+`crsf` is tested with an ExpressLRS receiver at 250 Hz (2026-12-28).
 
 The nRF52840 has no UART reception, so neither module receives on it. Its UARTs also have no rate of 420000 baud, which `crsf` asks for.
 

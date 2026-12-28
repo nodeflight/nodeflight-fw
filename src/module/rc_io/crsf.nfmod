@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module crsf {
-    doc "CRSF receiver, such as ExpressLRS, on a serial port with normal levels at 420000 baud. Decodes the channels and the link statistics; no telemetry. Not tested with a receiver."
+    doc "CRSF receiver, such as ExpressLRS, on a serial port with normal levels at 420000 baud. Decodes the channels and the link statistics; no telemetry. Tested with an ExpressLRS receiver at 250 Hz (2026-12-28)."
     arg serial kind=peripheral type=serial {
         doc "Serial port of the receiver, with pins for RX and TX."
     }

@@ -16,18 +16,18 @@ NodeFlight is intended to be supported by multiple Cortex-M based systems, with 
 
 Performance may vary between microcontrollers, which may limit number of nodes, and update frequency.
 
-| Platform  | Status                                   |
-| --------- | ---------------------------------------- |
-| stm32f722 | supported (primary development platform) |
-| stm32f746 | partial support                          |
-| stm32f745 | builds, not run on hardware              |
-| stm32f765 | builds, not run on hardware              |
-| stm32f405 | builds, not run on hardware              |
-| stm32f411 | builds, not run on hardware              |
-| stm32f446 | builds, not run on hardware              |
-| nrf52840  | partial support                          |
-| rp2354b   | builds, not run on hardware              |
-| rp2350a   | builds, not run on hardware              |
+| Platform  | Status                                                                      |
+| --------- | --------------------------------------------------------------------------- |
+| stm32f722 | supported (primary development platform)                                    |
+| stm32f746 | partial support                                                             |
+| stm32f745 | partial support: motion sensor, motor outputs and SD card writes not tested |
+| stm32f765 | builds, not run on hardware                                                 |
+| stm32f405 | builds, not run on hardware                                                 |
+| stm32f411 | builds, not run on hardware                                                 |
+| stm32f446 | builds, not run on hardware                                                 |
+| nrf52840  | partial support                                                             |
+| rp2354b   | builds, not run on hardware                                                 |
+| rp2350a   | builds, not run on hardware                                                 |
 
 ## Building blocks
 
