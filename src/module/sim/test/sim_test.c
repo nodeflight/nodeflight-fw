@@ -33,9 +33,11 @@
 
 #include "core/identity.h"
 #include "core/link.h"
+#include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
+#include "lib/arming.h"
 #include "systime.h"
 
 #include "greatest.h"
@@ -65,6 +67,17 @@ static const char sim_test_cfg[] = "begin sim 0.1\n"
                                    "mod y int_f fast u.out\n"
                                    "mod - sim_out fast y y.out\n"
                                    "mod dt time_diff_f odd\n"
+                                   "var pre bool false\n"
+                                   "var arm bool false\n"
+                                   "var no bool false\n"
+                                   "sch half 4\n"
+                                   "mod - sch_sim half 2\n"
+                                   "mod always arming_always half\n"
+                                   "mod gate arming_gate fast @pre @arm @no\n"
+                                   "mod gate_half arming_gate half @pre @arm @no\n"
+                                   "mod armed_always arming_to_bool fast always.out\n"
+                                   "mod armed_gate arming_to_bool fast gate.out\n"
+                                   "mod armed_half arming_to_bool fast gate_half.out\n"
                                    "end sim\n";
 
 #define SIM_TEST_KP 5
@@ -91,6 +104,9 @@ typedef struct {
     float y;
     float dt;
     float in_rare;
+    bool armed_always;
+    bool armed_gate;
+    bool armed_half;
 } sim_test_run_t;
 
 #define SIM_TEST_RUNS_MAX 100000
@@ -103,6 +119,9 @@ static sc_tap_t sim_test_taps[SIM_TEST_SCHEDS];
 static const float *sim_test_y;
 static const float *sim_test_dt;
 static const float *sim_test_in_rare;
+static const bool *sim_test_armed_always;
+static const bool *sim_test_armed_gate;
+static const bool *sim_test_armed_half;
 
 /* The time of the last end of a run, and the number of them */
 static volatile uint64_t sim_test_reached_us;
@@ -121,6 +140,9 @@ static void sim_test_tap(
         run->y = *sim_test_y;
         run->dt = *sim_test_dt;
         run->in_rare = *sim_test_in_rare;
+        run->armed_always = *sim_test_armed_always;
+        run->armed_gate = *sim_test_armed_gate;
+        run->armed_half = *sim_test_armed_half;
     }
     sim_test_run_count++;
 }
@@ -409,6 +431,97 @@ TEST sim_test_run_until_range(
     PASS();
 }
 
+/* A permit that arming_always issues every 500 ms ends 200 ms after each issue, however fast the simulation computes */
+TEST sim_test_permit_ends(
+    void)
+{
+    uint32_t armed = 0;
+    uint32_t i;
+
+    CHECK_CALL(sim_test_align());
+    CHECK_CALL(sim_test_run_until(sim_get_time_us() + 10000000));
+    for (i = 0; i < sim_test_run_count; i++) {
+        if (sim_test_runs[i].sched == SIM_TEST_FAST) {
+            uint32_t age_ms = (uint32_t) (sim_test_runs[i].time_us / 1000 % 500);
+
+            /* fast runs before half, so it sees the permit from 1 ms on */
+            ASSERT_EQ_FMT((int) (age_ms > 0 && age_ms < ARMING_LIFETIME_MS), (int) sim_test_runs[i].armed_always, "%d");
+            armed += sim_test_runs[i].armed_always;
+        }
+    }
+    ASSERT_EQ(20 * (ARMING_LIFETIME_MS - 1), armed);
+    PASS();
+}
+
+/* A permit does not end while the simulation stands still */
+TEST sim_test_permit_pause(
+    void)
+{
+    uint64_t start;
+    uint32_t i;
+
+    CHECK_CALL(sim_test_align());
+    start = sim_get_time_us();
+    CHECK_CALL(sim_test_run_until(start + 100000));
+    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS + 100));
+    CHECK_CALL(sim_test_run_until(start + ARMING_LIFETIME_MS * 1000));
+    for (i = 0; i < sim_test_run_count; i++) {
+        ASSERT(sim_test_runs[i].armed_always);
+    }
+    ASSERT_GT(sim_test_run_count, 0);
+    PASS();
+}
+
+/**
+ * Sets the inputs of the gates and runs the simulation on
+ */
+static enum greatest_test_res sim_test_gate_step(
+    bool pre_arm,
+    bool arm,
+    uint32_t time_us)
+{
+    *(bool *) param_get_value_ptr(param_get("pre")) = pre_arm;
+    *(bool *) param_get_value_ptr(param_get("arm")) = arm;
+    CHECK_CALL(sim_test_run_until(sim_get_time_us() + time_us));
+    PASS();
+}
+
+/* A gate that runs every 1 ms stays armed over a pause of the simulation, which is no dropout of its schedule */
+TEST sim_test_gate_pause(
+    void)
+{
+    uint32_t i;
+
+    CHECK_CALL(sim_test_gate_step(false, false, 10000));
+    CHECK_CALL(sim_test_gate_step(true, false, 10000));
+    ASSERT_FALSE(*sim_test_armed_gate);
+    CHECK_CALL(sim_test_gate_step(true, true, 10000));
+    ASSERT(*sim_test_armed_gate);
+    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS + 100));
+    CHECK_CALL(sim_test_gate_step(true, true, 10000));
+    ASSERT_GT(sim_test_run_count, 0);
+    for (i = 0; i < sim_test_run_count; i++) {
+        ASSERT(sim_test_runs[i].armed_gate);
+    }
+    PASS();
+}
+
+/* A gate that runs every 500 ms never arms: each run is a dropout, also when the simulation computes it in less time */
+TEST sim_test_gate_dropout(
+    void)
+{
+    uint32_t i;
+
+    CHECK_CALL(sim_test_gate_step(false, false, 1000000));
+    CHECK_CALL(sim_test_gate_step(true, false, 1000000));
+    CHECK_CALL(sim_test_gate_step(true, true, 1000000));
+    for (i = 0; i < sim_test_run_count; i++) {
+        ASSERT_FALSE(sim_test_runs[i].armed_half);
+    }
+    CHECK_CALL(sim_test_gate_step(false, false, 1000));
+    PASS();
+}
+
 /* While it runs, the simulation refuses a run and an input; it stops for its starter only, without the end message */
 TEST sim_test_busy_and_stop(
     void)
@@ -491,6 +604,10 @@ SUITE(sim_run)
     RUN_TEST(sim_test_step_response);
     RUN_TEST(sim_test_input_holds);
     RUN_TEST(sim_test_run_until_range);
+    RUN_TEST(sim_test_permit_ends);
+    RUN_TEST(sim_test_permit_pause);
+    RUN_TEST(sim_test_gate_pause);
+    RUN_TEST(sim_test_gate_dropout);
     RUN_TEST(sim_test_busy_and_stop);
 }
 
@@ -525,6 +642,9 @@ static void sim_test_task(
     sim_test_y = lk_find("y.out", &type);
     sim_test_dt = lk_find("dt.out", &type);
     sim_test_in_rare = lk_find("in_rare.out", &type);
+    sim_test_armed_always = lk_find("armed_always.out", &type);
+    sim_test_armed_gate = lk_find("armed_gate.out", &type);
+    sim_test_armed_half = lk_find("armed_half.out", &type);
     for (i = 0; i < SIM_TEST_SCHEDS; i++) {
         sim_test_taps[i].run = sim_test_tap;
         sim_test_taps[i].storage = &sim_test_taps[i];

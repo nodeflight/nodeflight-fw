@@ -29,6 +29,8 @@
  * A permit is valid for a fixed time after its issue, so a producer that stops without a disarm disarms its consumers
  * too. It protects against wrong data, such as a wrong pointer, memory that is overwritten or a value that no longer
  * changes. It does not protect against a producer that issues permits when it must not.
+ *
+ * The time is the system time, rtos_system_tick_count(): in a simulation, a permit ends in simulated time.
  */
 
 /* From the issue to the end of a permit: the longest time that consumers stay armed after their producer stops */

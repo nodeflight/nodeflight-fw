@@ -88,6 +88,9 @@
  */
 #define portALT_GET_RUN_TIME_COUNTER_VALUE(dest) ((dest) = systime_get_host())
 
+/* Used by rtos_system_tick_count() of integration/rtos.h */
+#define configGET_SYSTEM_TICK_COUNT() systime_get_tick_count()
+
 /* Co-routine related definitions. */
 #define configUSE_CO_ROUTINES           0
 #define configMAX_CO_ROUTINE_PRIORITIES 1

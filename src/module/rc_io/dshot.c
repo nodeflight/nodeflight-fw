@@ -239,10 +239,10 @@ static uint16_t dshot_get_value(
 {
     if (dshot->state == DSHOT_STATE_READY) {
         dshot->state = DSHOT_STATE_START;
-        dshot->u.start.since = rtos_tick_count();
+        dshot->u.start.since = rtos_system_tick_count();
     }
     if (dshot->state == DSHOT_STATE_START) {
-        if (rtos_tick_count() - dshot->u.start.since < rtos_ms_to_ticks(DSHOT_START_MS)) {
+        if (rtos_system_tick_count() - dshot->u.start.since < rtos_ms_to_ticks(DSHOT_START_MS)) {
             return DSHOT_FRAME_STOP;
         }
         dshot->state = DSHOT_STATE_RUN;

@@ -88,7 +88,7 @@ static void arming_gate_sched_run(
     void *storage)
 {
     arming_gate_t *gate = storage;
-    uint32_t tick = (uint32_t) rtos_tick_count();
+    uint32_t tick = (uint32_t) rtos_system_tick_count();
 
     /* The last permit has ended: the consumers must not start again without a new sequence */
     if (arming_gate_is_late(gate->last_run, tick)) {
@@ -111,7 +111,7 @@ int arming_gate_init(
     arming_gate_t *gate = rtos_malloc(sizeof(arming_gate_t));
 
     gate->state = ARMING_GATE_BLOCKED;
-    gate->last_run = (uint32_t) rtos_tick_count();
+    gate->last_run = (uint32_t) rtos_system_tick_count();
     arming_revoke(&gate->out);
     if (lk_register(md, name, &gate->out) < 0 ||
         lk_request(args[ARMING_GATE_ARG_PRE_ARM].name, LK_TYPE_BOOL, (void **) &gate->pre_arm) < 0 ||

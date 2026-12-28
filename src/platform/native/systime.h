@@ -51,6 +51,12 @@ uint32_t systime_get_runtime(void);
 uint32_t systime_get_host(void);
 
 /**
+ * Get the system time in ticks of FreeRTOS: its tick count, or the simulated
+ * time rounded down once systime_simulate() is called
+ */
+uint64_t systime_get_tick_count(void);
+
+/**
  * Make the system time simulated, from 0 on
  *
  * It stands still between calls of systime_set_simulated().

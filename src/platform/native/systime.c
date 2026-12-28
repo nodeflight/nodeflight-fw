@@ -63,6 +63,13 @@ uint32_t systime_get_runtime(
     return (systime_time.source == SYSTIME_SIMULATED) ? (uint32_t) systime_time.u.simulated_us : systime_get_host();
 }
 
+uint64_t systime_get_tick_count(
+    void)
+{
+    return (systime_time.source == SYSTIME_SIMULATED) ? systime_time.u.simulated_us / (1000000 / configTICK_RATE_HZ)
+                                                      : xTaskGetTickCount();
+}
+
 void systime_simulate(
     void)
 {

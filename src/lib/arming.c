@@ -96,7 +96,7 @@ void arming_issue_at(
 void arming_issue(
     arming_permit_t *permit)
 {
-    arming_issue_at(permit, (uint32_t) rtos_tick_count());
+    arming_issue_at(permit, (uint32_t) rtos_system_tick_count());
 }
 
 void arming_revoke(
@@ -121,5 +121,5 @@ bool arming_is_valid(
 
     /* The tick after the words: a producer that runs in between would otherwise issue in the future of the tick */
     rtos_compiler_barrier();
-    return arming_is_fresh(word_0, word_1, (uint32_t) rtos_tick_count());
+    return arming_is_fresh(word_0, word_1, (uint32_t) rtos_system_tick_count());
 }
