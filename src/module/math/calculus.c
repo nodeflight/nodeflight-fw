@@ -23,6 +23,7 @@
 #include "module/filter/filter_coef.h"
 #include "module/math/calculus_md.h"
 #include "module/math/derivative.h"
+#include "module/math/integral.h"
 #include "module/math/limit.h"
 
 #include "integration/rtos.h"
@@ -37,13 +38,13 @@ typedef struct derivative_client_s derivative_client_t;
 
 struct integrate_s {
     float *in;
-    float out;
+    integral_t integral;
     float period_sec;
 };
 
 struct integrate_wrap_s {
     float *in;
-    float out;
+    integral_t integral;
     float period_sec;
     float min;
     float max;
@@ -58,7 +59,7 @@ struct integrate_limit_s {
     const float *max;
     float period_sec;
     /* Always finite, where out shows a NaN at a limit or at start */
-    float sum;
+    integral_t integral;
     float out;
 };
 
@@ -82,7 +83,7 @@ static void integrate_sch_run(
     void *storage)
 {
     integrate_t *integrate = storage;
-    integrate->out += integrate->period_sec * *integrate->in;
+    integral_add(&integrate->integral, integrate->period_sec * *integrate->in);
 }
 int calculus_int_f_init(
     const md_decl_t *md,
@@ -91,7 +92,7 @@ int calculus_int_f_init(
 {
     integrate_t *integrate = rtos_malloc(sizeof(integrate_t));
 
-    if (lk_register(md, name, &integrate->out) < 0) {
+    if (lk_register(md, name, &integrate->integral.sum) < 0) {
         return -1;
     }
     if (lk_request(args[CALCULUS_INT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &integrate->in) < 0) {
@@ -103,8 +104,8 @@ int calculus_int_f_init(
 }
 
 /* The sum stays in [min, max), so its rounding step is bounded by half an ulp of max: a phase from int_f grows without
- * bound on a single-precision FPU, and each addition rounds by up to half an ulp of the sum, about 0.001 rad per step of
- * 0.063 rad near 22600 rad. A step that makes the sum NaN, infinite or overflow holds the sum. */
+ * bound, and its output rounds by up to half an ulp of the sum, about 0.001 rad near 22600 rad. A step that makes the
+ * sum NaN, infinite or overflow holds the sum. */
 static void integrate_wrap_sch_init(
     float period_sec,
     void *storage)
@@ -116,8 +117,11 @@ static void integrate_wrap_sch_run(
     void *storage)
 {
     integrate_wrap_t *w = storage;
-    float y = w->out + w->period_sec * *w->in;
+    integral_t next = w->integral;
+    float y;
 
+    integral_add(&next, w->period_sec * *w->in);
+    y = next.sum;
     if (!(fabsf(y) <= FLT_MAX)) {
         return;
     }
@@ -133,8 +137,15 @@ static void integrate_wrap_sch_run(
         if (!(y < w->max)) {
             y = w->min;
         }
+        /* The lost part goes along. One that leads out of the interval is dropped: the sum would wrap back without a
+         * step */
+        next.sum = y;
+        integral_add(&next, 0.0f);
+        if (!(next.sum >= w->min && next.sum < w->max)) {
+            integral_set(&next, y);
+        }
     }
-    w->out = y;
+    w->integral = next;
 }
 int calculus_int_wrap_f_init(
     const md_decl_t *md,
@@ -154,9 +165,9 @@ int calculus_int_wrap_f_init(
     w = rtos_malloc(sizeof(integrate_wrap_t));
     w->min = min;
     w->max = max;
-    w->out = (min <= 0.0f && 0.0f < max) ? 0.0f : min;
+    integral_set(&w->integral, (min <= 0.0f && 0.0f < max) ? 0.0f : min);
 
-    if (lk_register(md, name, &w->out) < 0) {
+    if (lk_register(md, name, &w->integral.sum) < 0) {
         return -1;
     }
     if (lk_request(args[CALCULUS_INT_WRAP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &w->in) < 0) {
@@ -181,20 +192,25 @@ static void integrate_limit_sch_run(
     void *storage)
 {
     integrate_limit_t *l = storage;
-    float y = l->sum;
+    integral_t next = l->integral;
+    float y;
 
     if (*l->reset) {
-        y = l->start != NULL ? *l->start : 0.0f;
+        integral_set(&next, l->start != NULL ? *l->start : 0.0f);
     } else {
         float in = *l->in;
 
         if (isfinite(in)) {
-            y += l->period_sec * in;
+            integral_add(&next, l->period_sec * in);
         }
     }
-    y = limit_apply(y, *l->min, *l->max);
+    y = limit_apply(next.sum, *l->min, *l->max);
     if (isfinite(y)) {
-        l->sum = y;
+        /* At a limit, the sum is the limit, with nothing lost */
+        if (y != next.sum) {
+            integral_set(&next, y);
+        }
+        l->integral = next;
     }
     l->out = y;
 }

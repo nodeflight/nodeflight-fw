@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks int_wrap_f, int_limit_f and der_f through a configuration: the input is a parameter written between the runs of a
+ * Checks int_f, int_wrap_f, int_limit_f and der_f through a configuration: the input is a parameter written between the runs of a
  * schedule, the output is read from the link. The schedule has a nominal period of 1 ms, so an input of 1000 is a step
  * of 1 for the integrators. The tests run in a task of the RTOS, as the schedule runs in tasks.
  */
@@ -378,6 +378,128 @@ TEST calculus_test_limit_infinite(
     PASS();
 }
 
+/* A step of 1e-8, a third of the last digit of a sum from 0.25 to 0.5 */
+#define CALCULUS_TEST_SMALL 1e-5f
+
+/**
+ * Checks that ten small steps change a sum of 0.4 by their sum, which each alone does not
+ */
+static enum greatest_test_res calculus_test_small_steps(
+    void)
+{
+    float start = calculus_test_run(400.0f);
+    int i;
+
+    ASSERT_IN_RANGE(0.4f, start, CALCULUS_TEST_TOL);
+    ASSERT_EQ(start, calculus_test_run(CALCULUS_TEST_SMALL));
+    for (i = 1; i < 10; i++) {
+        calculus_test_run(CALCULUS_TEST_SMALL);
+    }
+    ASSERT_IN_RANGE(1e-7, (double) *calculus_test_out - (double) start, 2e-8);
+    PASS();
+}
+
+/* Each integrator keeps the steps that are too small for its sum */
+TEST calculus_test_small(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("si", "int_f", ""));
+    CHECK_CALL(calculus_test_small_steps());
+    ASSERT_EQ(0, calculus_test_load("sw", "0 4"));
+    CHECK_CALL(calculus_test_small_steps());
+    ASSERT_EQ(0, calculus_test_load_module("sl", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, 0.0f, -4.0f, 4.0f);
+    CHECK_CALL(calculus_test_small_steps());
+    PASS();
+}
+
+/* A skipped run keeps the lost part: two small steps change the sum, also with the skipped run between them */
+TEST calculus_test_small_skipped(
+    void)
+{
+    float start;
+
+    ASSERT_EQ(0, calculus_test_load("kw", "0 4"));
+    start = calculus_test_run(400.0f);
+    ASSERT_EQ(start, calculus_test_run(CALCULUS_TEST_SMALL));
+    ASSERT_EQ(start, calculus_test_run(NAN));
+    ASSERT_EQ(start, calculus_test_run(INFINITY));
+    ASSERT_GT(calculus_test_run(CALCULUS_TEST_SMALL), start);
+
+    ASSERT_EQ(0, calculus_test_load_module("kl", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, 0.0f, -4.0f, 4.0f);
+    start = calculus_test_run(400.0f);
+    ASSERT_EQ(start, calculus_test_run(CALCULUS_TEST_SMALL));
+    ASSERT_EQ(start, calculus_test_run(NAN));
+    calculus_test_limit(false, 0.0f, -4.0f, NAN);
+    ASSERT(isnan(calculus_test_run(0.0f)) && calculus_test_ran());
+    calculus_test_limit(false, 0.0f, -4.0f, 4.0f);
+    ASSERT_GT(calculus_test_run(CALCULUS_TEST_SMALL), start);
+    PASS();
+}
+
+/* A limit and a reset end the lost part: one small step after them does not change the sum */
+TEST calculus_test_small_cleared(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("cl", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, 0.3f, -4.0f, 4.0f);
+    calculus_test_run(400.0f);
+    calculus_test_run(CALCULUS_TEST_SMALL);
+    calculus_test_limit(false, 0.3f, -4.0f, 0.3f);
+    ASSERT_EQ(0.3f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.3f, -4.0f, 4.0f);
+    ASSERT_EQ(0.3f, calculus_test_run(CALCULUS_TEST_SMALL));
+
+    calculus_test_limit(true, 0.3f, -4.0f, 4.0f);
+    ASSERT_EQ(0.3f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.3f, -4.0f, 4.0f);
+    ASSERT_EQ(0.3f, calculus_test_run(CALCULUS_TEST_SMALL));
+    PASS();
+}
+
+/* The lost part goes along at a wrap: a step of 1e-7 shows in the sum near 0.5, not in that near 3.5 */
+TEST calculus_test_small_wrap(
+    void)
+{
+    double step;
+    double sum;
+
+    ASSERT_EQ(0, calculus_test_load("w1", "0 4"));
+    step = calculus_test_run(1000.0f);
+    ASSERT_EQ(0, calculus_test_load("w2", "0 4"));
+    sum = calculus_test_run(3500.0f);
+    ASSERT_EQ((float) sum, calculus_test_run(1e-4f));
+    ASSERT_IN_RANGE(sum + (double) 1e-7f + step - (double) 4.0f, (double) calculus_test_run(1000.0f), 4e-8);
+    PASS();
+}
+
+/* A sum just below max rounds up to it and restarts at min; the lost part does not take it back without a step */
+TEST calculus_test_small_bound(
+    void)
+{
+    float sum;
+
+    ASSERT_EQ(0, calculus_test_load("wb", "0 4"));
+    sum = calculus_test_run(3999.9f);
+    ASSERT_IN_RANGE(3.9999f, sum, CALCULUS_TEST_TOL);
+    ASSERT_EQ(0.0f, calculus_test_run((4.0f - sum - 9e-8f) * 1000.0f));
+    ASSERT_EQ(0.0f, calculus_test_run(0.0f));
+    PASS();
+}
+
+/* A NaN stays in the sum of int_f, and an infinity until the opposite one */
+TEST calculus_test_int_not_finite(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("ni", "int_f", ""));
+    ASSERT_EQ(INFINITY, calculus_test_run(INFINITY));
+    ASSERT_EQ(INFINITY, calculus_test_run(1.0f));
+    ASSERT(isnan(calculus_test_run(-INFINITY)) && calculus_test_ran());
+    ASSERT(isnan(calculus_test_run(1.0f)) && calculus_test_ran());
+    PASS();
+}
+
 /* The period of the schedule, the cut-off frequency and the link reach the filter, which derivative_test.c checks */
 TEST calculus_test_derivative(
     void)
@@ -414,6 +536,12 @@ SUITE(calculus_suite)
     RUN_TEST(calculus_test_limit_no_start);
     RUN_TEST(calculus_test_limit_nan);
     RUN_TEST(calculus_test_limit_infinite);
+    RUN_TEST(calculus_test_small);
+    RUN_TEST(calculus_test_small_skipped);
+    RUN_TEST(calculus_test_small_cleared);
+    RUN_TEST(calculus_test_small_wrap);
+    RUN_TEST(calculus_test_small_bound);
+    RUN_TEST(calculus_test_int_not_finite);
     RUN_TEST(calculus_test_derivative);
 }
 

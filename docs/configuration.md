@@ -421,6 +421,8 @@ The arguments after the schedule are `in`, `reset`, `start`, `min` and `max`. Ea
 
 `int_f` integrates without limits and without a reset, and a NaN at its input stays in the sum. `int_wrap_f` wraps its sum into an interval, for the phase of a wave.
 
+A `float` near 0.4 changes in steps of 3e-8, so an addition of less than half of that is lost. The three integrators keep what the rounding of the sum takes in a second `float`, and add it in the next run: a slow loop on a fast schedule integrates small errors as well. The output is the rounded sum. A reset of `int_limit_f` and a limit that applies clear the second `float`.
+
 ## Derivatives
 
 `der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in rad/s, a constant; 50 Hz are 314 rad/s:
@@ -482,6 +484,8 @@ mod light and_b radio sw_light.out link_ok.out
 ```
 
 `sw_light.out` is true above 0.1, false below -0.1 and unchanged between. A switch with three positions takes two instances, with the levels -0.5 and 0.5. The channels keep their last values when the link is lost, so a switch counts only together with `failsafe` or `signal_loss`: `light.out` is false during a failsafe. A bool does not arm a motor, see [Arming](#arming). All outputs are false before the first run of the schedule. The modules of a schedule run in the order of their `mod` lines, so a line after its inputs uses the values of the same run.
+
+A NaN at the input of `threshold_f` gives false. With a level below every valid value, the output tells whether a calculated value is a number: `mod x_ok threshold_f loop x.out -1000000 0` is false for a NaN, and also for an infinity below 0, but true for one above.
 
 ## Arming
 
