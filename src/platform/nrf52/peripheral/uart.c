@@ -73,9 +73,6 @@ static const uart_baudrate_t uart_baudrates[] = {
 #define UART_BAUDRATE_MAX 1000000
 #define UART_CLOCK_HZ     16000000
 
-/* The hardware ignores the bits of BAUDRATE below these: measured, all listed values have them clear */
-#define UART_BAUDRATE_USED_MASK 0xFFFFF000
-
 /*
  * Wakes the reader at a pause on the line, which has no event of its own. Counts microseconds from the last byte. Of
  * the timers, TIMER0 and RTC0 are left to a radio stack
@@ -142,15 +139,14 @@ int uart_init(
 /**
  * Returns the value of BAUDRATE for a baud rate, or 0 if the rate is out of range
  *
- * The hardware divides its clock by 2^32 / BAUDRATE, rounded down (measured from 1200 to 1000000 baud). Nordic does not
- * specify values outside of its list, so the log shows the rate that results.
+ * The hardware divides its clock by 2^32 / BAUDRATE, rounded down (measured from 1200 to 1000000 baud), so a rate that
+ * Nordic does not list gets the closest divisor.
  */
 static uint32_t uart_get_baudrate_value(
     uint32_t baudrate,
     uart_mode_t mode)
 {
     uint32_t divisor;
-    uint32_t value;
     size_t i;
 
     for (i = 0; i < sizeof(uart_baudrates) / sizeof(uart_baudrates[0]); i++) {
@@ -163,12 +159,7 @@ static uint32_t uart_get_baudrate_value(
     }
     divisor = (UART_CLOCK_HZ + baudrate / 2) / baudrate;
     /* 2^32 / (divisor + 0.5): in the middle of the values that round down to the closest divisor */
-    value = (uint32_t) ((1ULL << 33) / (2 * divisor + 1));
-    log_println(
-        "[uart warning]: Unlisted baud rate %lu, runs at %lu",
-        (unsigned long) baudrate,
-        (unsigned long) (UART_CLOCK_HZ / (uint32_t) ((1ULL << 32) / (value & UART_BAUDRATE_USED_MASK))));
-    return value;
+    return (uint32_t) ((1ULL << 33) / (2 * divisor + 1));
 }
 
 /**
@@ -282,8 +273,7 @@ int uart_configure(
     uint16_t rx_buf_size = if_uart->irq.rx.size;
 
     if (baudrate == 0) {
-        /* Not cf_error(), which records the end of the load: the modules load on without the port */
-        log_println("[uart error]: Unknown baud rate %lu", (unsigned long) config->baudrate);
+        log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
         return -1;
     }
     /* Before any register changes: a refused configure leaves the port as it is */
