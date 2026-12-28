@@ -125,13 +125,31 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | Kind         | Properties of `arg`                                                  |
 | ------------ | -------------------------------------------------------------------- |
 | `peripheral` | `kind`, `type`, `optional`                                           |
-| `scheduler`  | `kind`, `dir`, `optional`                                            |
-| `link`       | `kind`, `type`, `quantity`, `min`, `max`, `optional`                 |
+| `scheduler`  | `kind`, `dir`, `rate`, `optional`                                    |
+| `link`       | `kind`, `type`, `quantity`, `min`, `max`, `downsample`, `optional`   |
 | `const`      | `kind`, `type`, `quantity`, `min`, `max`, `default`, `optional`      |
 | `string`     | `kind`, `optional`                                                   |
 
 `kind`, `type` and `dir` are required where listed. Any other property is an
 error.
+
+## Rates
+
+Two properties tell a tool how a module relates to the rate of a schedule. The
+firmware does not check them.
+
+- `rate=<number>` on a `scheduler` argument with `dir=out` is the nominal rate
+  of the schedule in Hz, an integer or a float above 0. It is for a source
+  whose rate is fixed by the module, such as a sensor. A source that takes its
+  rate from a `const` argument has no `rate`.
+- `downsample=#true` on a `link` argument marks an input that is meant to read
+  single samples of a faster source, as `print_f` does. Without it, a tool
+  warns when the source of the link runs on a faster schedule than the module:
+  the values between two runs are lost, and faster changes appear as slower
+  ones.
+
+The input of a low-pass filter does not get `downsample`. On a slower schedule
+it reads single samples before it filters.
 
 ## Quantities
 
@@ -254,14 +272,15 @@ the target, at the path of `<file>.c` below it
   `const md_decl_t <file>_md_<module>`. A module without arguments or
   without outputs has NULL for the array.
 - `<file>_md.h`: per module, `extern const md_decl_t <file>_md_<module>;`,
-  the declaration of its init function, and the index of each argument in
-  `args[]`.
+  the declaration of its init function, the index of each argument in
+  `args[]`, and each `rate` as a float in Hz.
 
 | Name           | Module named as its file (`sch_decim` in `sch_decim.nfmod`) | Other module (`add_f` in `arithmetic.nfmod`) |
 | -------------- | ----------------------------------------------------------- | -------------------------------------------- |
 | Declaration    | `sch_decim_md_sch_decim`                                    | `arithmetic_md_add_f`                        |
 | Init function  | `sch_decim_init`                                            | `arithmetic_add_f_init`                      |
 | Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_A`                     |
+| Rate           | `FPORT_RATE_SCHEDULE`, in `fport.nfmod`                     | `<FILE>_<MODULE>_RATE_<ARG>`                 |
 
 The init function is declared with the type `md_init_t` of
 `src/core/module.h`. `<file>.c` defines it, not `static`, and includes

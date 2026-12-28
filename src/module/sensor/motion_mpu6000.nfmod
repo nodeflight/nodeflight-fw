@@ -12,7 +12,7 @@ module motion_mpu6000 {
     arg int kind=peripheral type=gpio {
         doc "Interrupt pin of the sensor, active low."
     }
-    arg schedule kind=scheduler dir=out {
+    arg schedule kind=scheduler dir=out rate=8000 {
         doc "Schedule triggered after each sample. Nominal period 125 µs. Not triggered while the sensor does not answer as an MPU-6000."
     }
     output gyro_x type=float quantity="angle/time" {

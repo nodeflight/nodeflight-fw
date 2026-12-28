@@ -6,7 +6,7 @@ module fport {
     arg serial kind=peripheral type=serial {
         doc "Serial port of the receiver."
     }
-    arg schedule kind=scheduler dir=out optional=#true {
+    arg schedule kind=scheduler dir=out optional=#true rate=111.1 {
         doc "Schedule triggered by each control frame, and every 50 ms without data. Nominal period 9 ms. `-` triggers nothing."
     }
     output ch1 type=float quantity="1" min=-1.0 max=1.0 {

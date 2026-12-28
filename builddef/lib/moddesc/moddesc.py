@@ -315,31 +315,50 @@ class _Validator:
         if ("min" in bounds and value < bounds["min"]) or ("max" in bounds and value > bounds["max"]):
             self.error(node, "Invalid default, outside min to max")
 
+    def bool_prop(self, node: Node, key: str) -> bool:
+        """Returns a property that is #false where it is left out."""
+        value = node.props.get(key, False)
+        if not isinstance(value, bool):
+            self.error(node, f"Expected #true or #false for {key}")
+        return value
+
+    def rate(self, node: Node, direction: str) -> None:
+        """Validates the nominal rate of a schedule that the module is the source of."""
+        if "rate" not in node.props:
+            return
+        if direction != "out":
+            self.error(node, f"Invalid rate for dir={direction}")
+        value = node.props["rate"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            self.error(node, "Expected number for rate")
+        if not 0 < value < math.inf:
+            self.error(node, f"Invalid rate {value}, expected more than 0")
+
     def arg(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
         if "kind" not in node.props:
             self.error(node, "Missing property kind of arg")
         kind = self.string_prop(node, "kind", KINDS)
-        optional = node.props.get("optional", False)
-        if not isinstance(optional, bool):
-            self.error(node, "Expected #true or #false for optional")
+        optional = self.bool_prop(node, "optional")
         mode = "optional" if optional else "normal"
         variables: List[str] = []
         if kind == "peripheral":
             self.props(node, ("kind", "optional", "type"), ("type",))
             type_name = self.string_prop(node, "type", PERIPHERAL_TYPES)
         elif kind == "scheduler":
-            self.props(node, ("kind", "optional", "dir"), ("dir",))
+            self.props(node, ("kind", "optional", "dir", "rate"), ("dir",))
             type_name = self.string_prop(node, "dir", SCHEDULER_DIRS)
+            self.rate(node, type_name)
         elif kind == "string":
             self.props(node, ("kind", "optional"), ())
             type_name = "-"
         else:
-            extra = ("default",) if kind == "const" else ()
+            extra = ("default",) if kind == "const" else ("downsample",)
             self.props(node, ("kind", "optional", "type", "quantity", "min", "max") + extra, ("type",))
             type_name = self.string_prop(node, "type", VALUE_TYPES if kind == "const" else LINK_TYPES[self.version])
             variables = self.quantity(node, type_name)
             self.range(node, type_name, kind == "const" and not optional)
+            self.bool_prop(node, "downsample")
         self.children(node, ("doc",))
         self.doc(node)
         return Item((name, mode, kind, type_name), node), variables
@@ -846,6 +865,9 @@ class CNames:
     def arg_index(self, arg: str) -> str:
         return f"{self.prefix}_ARG_{arg}".upper()
 
+    def rate(self, arg: str) -> str:
+        return f"{self.prefix}_RATE_{arg}".upper()
+
 
 def generate_header(path: str, modules: List[Module]) -> str:
     stem = file_stem(path)
@@ -854,12 +876,14 @@ def generate_header(path: str, modules: List[Module]) -> str:
         names = CNames(stem, module.name)
         out += [
             "",
-            f"/* Module {module.name}: its declaration, its init function, defined in {stem}.c, and the",
-            " * index of each argument in the args of the init function */",
+            f"/* Module {module.name}: its declaration, its init function, defined in {stem}.c, the index",
+            " * of each argument in the args of the init function, and the rates of its schedules in Hz */",
             f"extern const md_decl_t {names.decl};",
             f"md_init_t {names.init};",
         ]
         out += [f"#define {names.arg_index(arg.sig[0])} {i}" for i, arg in enumerate(module.args)]
+        out += [f"#define {names.rate(arg.sig[0])} {float(arg.node.props['rate'])!r}f"
+                for arg in module.args if "rate" in arg.node.props]
     return "\n".join(out) + "\n"
 
 

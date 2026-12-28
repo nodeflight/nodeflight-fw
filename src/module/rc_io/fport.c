@@ -104,7 +104,7 @@ int fport_init(
     fport_if->signal_loss = true;
 
     if (fport_if->target_scheduler != NULL) {
-        if (0 != sc_configure_source(fport_if->target_scheduler, 0.009f)) {
+        if (0 != sc_configure_source(fport_if->target_scheduler, 1.0f / FPORT_RATE_SCHEDULE)) {
             return -1;
         }
     }

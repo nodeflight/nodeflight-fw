@@ -257,6 +257,20 @@ class Descriptions(unittest.TestCase):
                 "Unknown property default",
             'module m {\n doc "M."\n arg a kind=const type=float quantity="1" max=1 default=2 {\n doc "A."\n }\n}':
                 "outside min to max",
+            'module m {\n doc "M."\n arg a kind=link type=bool downsample=1 {\n doc "A."\n }\n}':
+                "Expected #true or #false for downsample",
+            'module m {\n doc "M."\n arg a kind=const type=bool downsample=#true {\n doc "A."\n }\n}':
+                "Unknown property downsample",
+            'module m {\n doc "M."\n output o type=bool downsample=#true {\n doc "O."\n }\n}':
+                "Unknown property downsample",
+            'module m {\n doc "M."\n arg a kind=scheduler dir=in rate=100 {\n doc "A."\n }\n}':
+                "Invalid rate for dir=in",
+            'module m {\n doc "M."\n arg a kind=scheduler dir=out rate=0 {\n doc "A."\n }\n}':
+                "Invalid rate 0, expected more than 0",
+            'module m {\n doc "M."\n arg a kind=scheduler dir=out rate="100" {\n doc "A."\n }\n}':
+                "Expected number for rate",
+            'module m {\n doc "M."\n arg a kind=link type=bool rate=100 {\n doc "A."\n }\n}':
+                "Unknown property rate",
             'module m {\n doc "M."\n output o type=float quantity="1" {\n doc "O."\n }\n' + arg + "}":
                 "Invalid order",
             'module m {\n doc "M."\n' + arg + arg + "}": "Duplicate arg a",
@@ -267,6 +281,30 @@ class Descriptions(unittest.TestCase):
                 with self.assertRaises(moddesc.ModdescError) as cm:
                     describe(text)
                 self.assertIn(message, str(cm.exception))
+
+    def test_marks(self):
+        """The marks downsample and rate are in the description, and only the rate is in the C header."""
+        (module,) = describe("""
+            module m {
+                doc "M."
+                arg fast kind=scheduler dir=out rate=8000 {
+                    doc "F."
+                }
+                arg slow kind=scheduler dir=out optional=#true rate=111.1 {
+                    doc "S."
+                }
+                arg own kind=scheduler dir=out {
+                    doc "O."
+                }
+                arg in kind=link type=bool downsample=#true {
+                    doc "I."
+                }
+            }
+            """)
+        self.assertEqual(module.args[3].node.props["downsample"], True)
+        header = moddesc.generate_header("m.nfmod", [module])
+        self.assertIn("#define M_ARG_IN 3\n#define M_RATE_FAST 8000.0f\n#define M_RATE_SLOW 111.1f\n", header)
+        self.assertNotIn("M_RATE_OWN", header)
 
     def test_version_2(self):
         """The type arming, class and warning, each alone and together; all of them are errors in version 1."""

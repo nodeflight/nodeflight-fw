@@ -39,8 +39,6 @@
 #define MPU6X00_SPI_FREQ_RUNNING_HZ 20000000UL
 #define MPU6X00_SPI_MODE            SPI_MODE_TRAILING_HIGH
 
-#define MPU6X00_SAMPLE_RATE 8000
-
 /*
  * Output scales of the configured ranges, by full scale over the 16-bit range. The datasheets give the accelerometer
  * sensitivity in LSB/g without a value of g: standard gravity. It is 4096 LSB/g at ±8 g (PS-MPU-6500A-01 rev 1.1,
@@ -127,7 +125,7 @@ int mpu6x00_init(
     }
     mpu->pin_cs->set_value(mpu->pin_cs, true);
 
-    if (0 != sc_configure_source(mpu->sched, 1.0f / MPU6X00_SAMPLE_RATE)) {
+    if (0 != sc_configure_source(mpu->sched, 1.0f / args->rate)) {
         return -1;
     }
 

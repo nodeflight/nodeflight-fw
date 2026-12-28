@@ -66,5 +66,6 @@ int motion_mpu6000_init(
             .pin_cs = IF_GPIO(args[MOTION_MPU6000_ARG_CS].iface),
             .pin_int = IF_GPIO(args[MOTION_MPU6000_ARG_INT].iface),
             .sched = args[MOTION_MPU6000_ARG_SCHEDULE].sched,
+            .rate = MOTION_MPU6000_RATE_SCHEDULE,
         });
 }

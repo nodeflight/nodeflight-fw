@@ -146,6 +146,10 @@ def kind_text(arg: Item) -> str:
     text = f"`{kind}`"
     if kind == "scheduler":
         text += f" `dir={type_name}`"
+        if "rate" in arg.node.props:
+            text += f", {value(arg.node.props['rate'])} Hz"
+    if arg.node.props.get("downsample", False):
+        text += ", `downsample`"
     if mode == "optional":
         text += ", optional"
     return text

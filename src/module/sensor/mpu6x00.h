@@ -53,12 +53,14 @@ typedef struct mpu6x00_chip_s {
     float temp_offset;
 } mpu6x00_chip_t;
 
-/* The interfaces of an instance, from the arguments of its module */
+/* The interfaces of an instance, from the arguments of its module, and the rate that its description gives */
 typedef struct mpu6x00_args_s {
     if_spi_t *spi;
     if_gpio_t *pin_cs;
     if_gpio_t *pin_int;
     sc_t *sched;
+    /* Nominal rate of sched in Hz */
+    float rate;
 } mpu6x00_args_t;
 
 /**

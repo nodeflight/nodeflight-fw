@@ -55,7 +55,7 @@ outputs, named `<instance>.<output>` by a link.
 | Column      | Content                                                                 |
 | ----------- | ----------------------------------------------------------------------- |
 | `#`         | Position of the word after the module type on the `mod` line, from 1    |
-| Kind        | `peripheral`, `scheduler`, `link`, `const` or `string`, see [Kinds and structural types](module_description_format.md#kinds-and-structural-types); for `scheduler` the direction `dir=in` (runs on the schedule) or `dir=out` (source of the schedule); optional: the word may be `-` |
+| Kind        | `peripheral`, `scheduler`, `link`, `const` or `string`, see [Kinds and structural types](module_description_format.md#kinds-and-structural-types); for `scheduler` the direction `dir=in` (runs on the schedule) or `dir=out` (source of the schedule), with its nominal rate if the module fixes it; `downsample`: the input is meant to read single samples of a faster source; optional: the word may be `-` |
 | Type        | Peripheral type of a `peripheral`; `float`, `bool`, `int` or `arming` (a permit to arm) of a value |
 | Unit        | Unit expression of a float or int value, see [Units](#1-units)          |
 | Range       | Inclusive range of the value                                            |

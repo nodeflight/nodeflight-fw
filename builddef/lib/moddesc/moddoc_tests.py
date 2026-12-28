@@ -54,13 +54,13 @@ module every_f {
     arg cs kind=peripheral type=gpio optional=#true {
         doc "Chip select | or none."
     }
-    arg trigger kind=scheduler dir=out {
+    arg trigger kind=scheduler dir=out rate=8000 {
         doc "Triggered."
     }
     arg schedule kind=scheduler dir=in optional=#true {
         doc "Runs it."
     }
-    arg in kind=link type=float quantity="x" min=-1.0 max=1.0 {
+    arg in kind=link type=float quantity="x" min=-1.0 max=1.0 downsample=#true {
         doc "Input."
     }
     arg rate kind=const type=int quantity="1/time" min=1 default=100 {
@@ -136,9 +136,9 @@ class Modules(unittest.TestCase):
         rows = [
             "| 1 | `bus` | `peripheral` | `spi` |  |  |  | Bus. |",
             "| 2 | `cs` | `peripheral`, optional | `gpio` |  |  |  | Chip select \\| or none. |",
-            "| 3 | `trigger` | `scheduler` `dir=out` |  |  |  |  | Triggered. |",
+            "| 3 | `trigger` | `scheduler` `dir=out`, 8000 Hz |  |  |  |  | Triggered. |",
             "| 4 | `schedule` | `scheduler` `dir=in`, optional |  |  |  |  | Runs it. |",
-            "| 5 | `in` | `link` | `float` | x | -1.0..1.0 |  | Input. |",
+            "| 5 | `in` | `link`, `downsample` | `float` | x | -1.0..1.0 |  | Input. |",
             "| 6 | `rate` | `const` | `int` | 1/[time](#unit-time) | ≥ 1 | 100 | Rate. |",
             "| 7 | `gain` | `const` | `float` | x\\*[angle](#unit-angle)/[time](#unit-time) | ≤ 2.5 |  | Gain. |",
             "| 8 | `on` | `const` | `bool` |  |  | true | On. |",

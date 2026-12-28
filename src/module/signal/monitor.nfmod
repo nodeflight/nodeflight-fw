@@ -6,7 +6,7 @@ module print_f {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the module."
     }
-    arg in kind=link type=float quantity="x" {
+    arg in kind=link type=float quantity="x" downsample=#true {
         doc "Value to log."
     }
     arg every kind=const type=int quantity="1" min=1 {
