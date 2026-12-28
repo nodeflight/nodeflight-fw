@@ -44,10 +44,15 @@
 #define PLATFORM_CLOCK_POLLS (UINT32_C(1) << 20)
 
 /*
- * Polls for an external clock on OSC_IN before a crystal is tried, at least 16 ms: the ST-LINK may start its MCO after
- * the chip at power-on. A board with a crystal starts later by this wait.
+ * Measurement of the HSE: periods of its 1 MHz division that one capture spans, captures of one measurement, and polls
+ * for one capture, at least 256 us against its 8 us. The limit of 1/8 is above the error of the HSI, -8 to 4.5 % over
+ * the temperature (DS10916 rev 5, table 42, page 133), and well below the distance to another usual crystal.
  */
-#define PLATFORM_CLOCK_POLLS_BYPASS (UINT32_C(1) << 18)
+#define PLATFORM_HSE_CAPTURE_PERIODS 8
+#define PLATFORM_HSE_CAPTURES        16
+#define PLATFORM_HSE_CAPTURE_POLLS   (UINT32_C(1) << 12)
+#define PLATFORM_HSE_TICKS           (HSI_VALUE / 1000000 * PLATFORM_HSE_CAPTURE_PERIODS * PLATFORM_HSE_CAPTURES)
+#define PLATFORM_HSE_TICKS_ERROR_MAX (PLATFORM_HSE_TICKS / 8)
 
 static void platform_clock_config(void);
 static void platform_cache_config(void);
@@ -139,24 +144,76 @@ static __attribute__((noinline)) void platform_clock_wait(
 }
 
 /*
- * Starts the HSE, an external clock or a crystal: one firmware serves both kinds of boards. The external clock comes
- * first. A crystal does not oscillate in bypass mode, so HSERDY stays clear, while the oscillator can take an external
- * clock for a crystal. HSEBYP is written only while the HSE is off (RM0385 rev 9, 5.3.1, page 146).
+ * Measures the HSE against the HSI, the clock of TIM11 before the switch to the PLL, over 128 us (RM0385 rev 9, 5.2.11,
+ * page 144; RM0410 rev 5, page 162; RM0431 rev 5, page 141). HSERDY does not prove a clock: in bypass mode, OSC_IN is a
+ * plain input, and noise on it can set the flag. The PLL then runs at a wrong rate.
+ *
+ * @return true if the HSE has HSE_VALUE
+ */
+static bool platform_hse_is_valid(
+    void)
+{
+    uint32_t start = 0;
+    uint32_t ticks = 0;
+    bool found = true;
+
+    LL_RCC_SetRTC_HSEPrescaler(HSE_VALUE / 1000000 << RCC_CFGR_RTCPRE_Pos);
+    RCC->APB2ENR = RCC_APB2ENR_TIM11EN;
+    __DSB();
+    TIM11->OR = TIM11_OR_TI1_RMP_1;
+    TIM11->CCMR1 = TIM_CCMR1_CC1S_0 | TIM_CCMR1_IC1PSC;
+    TIM11->CCER = TIM_CCER_CC1E;
+    TIM11->CR1 = TIM_CR1_CEN;
+
+    /* The first capture can have an incomplete period before it */
+    for (uint32_t i = 0; found && i <= PLATFORM_HSE_CAPTURES; i++) {
+        found = platform_clock_poll(&TIM11->SR, TIM_SR_CC1IF, TIM_SR_CC1IF, PLATFORM_HSE_CAPTURE_POLLS);
+        ticks = TIM11->CCR1;
+        if (i == 0) {
+            start = ticks;
+        }
+    }
+    ticks = (ticks - start) & 0xffff;
+
+    /* No peripheral clock may be enabled during the switch to the over-drive mode */
+    RCC->APB2RSTR = RCC_APB2RSTR_TIM11RST;
+    RCC->APB2RSTR = 0;
+    RCC->APB2ENR = 0;
+    __DSB();
+    LL_RCC_SetRTC_HSEPrescaler(LL_RCC_RTC_NOCLOCK);
+
+    return found && ticks >= PLATFORM_HSE_TICKS - PLATFORM_HSE_TICKS_ERROR_MAX &&
+           ticks <= PLATFORM_HSE_TICKS + PLATFORM_HSE_TICKS_ERROR_MAX;
+}
+
+/*
+ * Turns the HSE on, in crystal or bypass mode. HSEBYP is written only while the HSE is off (RM0385 rev 9, 5.3.1, page
+ * 146).
+ *
+ * @return true if the HSE runs at HSE_VALUE
+ */
+static bool platform_hse_try(
+    uint32_t bypass)
+{
+    CLEAR_BIT(RCC->CR, RCC_CR_HSEON);
+    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, 0);
+    MODIFY_REG(RCC->CR, RCC_CR_HSEBYP, bypass);
+    LL_RCC_HSE_Enable();
+    return platform_clock_poll(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY, PLATFORM_CLOCK_POLLS) && platform_hse_is_valid();
+}
+
+/*
+ * Starts the HSE, a crystal or an external clock: one firmware serves both kinds of boards. The crystal mode comes
+ * first, so a flight controller never uses the bypass. It also takes the MCO of the ST-LINK on the NUCLEO boards. The
+ * data sheets do not specify an external clock without the bypass, so the bypass follows if the measurement fails.
+ * Without a valid clock in either mode, it stops at a breakpoint, as platform_clock_wait() does.
  */
 static void platform_hse_start(
     void)
 {
-    LL_RCC_HSE_EnableBypass();
-    LL_RCC_HSE_Enable();
-    if (platform_clock_poll(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY, PLATFORM_CLOCK_POLLS_BYPASS)) {
-        return;
+    while (!platform_hse_try(0) && !platform_hse_try(RCC_CR_HSEBYP)) {
+        asm("bkpt 255");
     }
-
-    LL_RCC_HSE_Disable();
-    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, 0);
-    LL_RCC_HSE_DisableBypass();
-    LL_RCC_HSE_Enable();
-    platform_clock_wait(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY);
 }
 
 /*
