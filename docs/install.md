@@ -36,6 +36,8 @@ After configuring once with `./configure.sh`, compile with `ninja`. To compile a
 ninja stm32f722xe
 ```
 
+On GitHub, the workflow `.github/workflows/ci.yml` runs `./build.sh` on `ubuntu-24.04` for every push to `main` and every pull request. It installs `mtools` and the `pb` release that `PB_VERSION` and `PB_SHA256` name, fetches the submodules of the built targets with a depth of 1, and caches the ATfE archive under the hash of `tools/atfe.sh`. A new submodule that the build needs goes into the list of the step `Check out submodules`. A failed run keeps `test_report.log`, if written, as the artifact `test-report`.
+
 The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and its images `nodeflight.bin` and `nodeflight.hex`. A target that sets a UF2 family ID (`outfmt.uf2_family` in `builddef/targets.pbb`) also gets `nodeflight.uf2`, the program as a [UF2](https://github.com/microsoft/uf2) file. For the native target, it is the program `out/native/nodeflight`. Objects are in `build/<target>/`.
 
 `out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.nfmod` file per module C file, and `units.nfunits`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module description format](module_description_format.md).

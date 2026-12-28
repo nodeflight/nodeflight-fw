@@ -1,0 +1,85 @@
+# Builds all targets and runs the unit tests (docs/install.md).
+#
+# A pull request runs code of its author, so the job holds no secret and no
+# write permission. The triggers pull_request_target and workflow_run run with
+# the rights of the repository and stay unused. No value of a pull request
+# goes into a run: line, where the shell evaluates it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# GitHub holds one running and one waiting run per group and cancels an older
+# waiting one. A group per run keeps every push to main; a group per ref
+# cancels the outdated runs of a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # build.sh downloads the toolchain for x86_64, and the native target is
+    # built by the gcc of the image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PB_VERSION: 0.9.1-1
+      # Of lead-build_0.9.1-1_amd64.deb, as in SHA256SUMS of the release
+      PB_SHA256: ee88a3c48eceb532a6b8224e6246cb216d1792bf03f4e5ef41fecbd26ef3090b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The STM32F1 submodules are left out: no target is an STM32F1. Nested
+      # submodules are not needed: pico-sdk supplies headers only, and the
+      # TinyUSB port sources are part of TinyUSB.
+      - name: Check out submodules
+        run: |
+          git submodule update --init --depth 1 -- \
+            vendor/arm/CMSIS_6 \
+            vendor/freertos \
+            vendor/greatest \
+            vendor/lead-lib \
+            vendor/nrf/nrfx \
+            vendor/pico-sdk \
+            vendor/stm32/cmsis_device_f4 \
+            vendor/stm32/cmsis_device_f7 \
+            vendor/stm32/stm32f4xx_hal_driver \
+            vendor/stm32/stm32f7xx_hal_driver \
+            vendor/tinyprintf \
+            vendor/tinyusb
+
+      # The image provides gcc, clang, python3, ninja and curl
+      - name: Install mtools and pb
+        run: |
+          deb="lead-build_${PB_VERSION}_amd64.deb"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$deb" \
+            "https://github.com/lead-build/lead-build/releases/download/v${PB_VERSION%-*}/$deb"
+          echo "$PB_SHA256  $RUNNER_TEMP/$deb" | sha256sum --check
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mtools "$RUNNER_TEMP/$deb"
+
+      # The archive only, not the unpacked directory: configure.sh verifies
+      # the checksum of the archive and unpacks from it in each run
+      - name: Cache the toolchain archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: assets/*.tar.xz
+          key: atfe-${{ hashFiles('tools/atfe.sh') }}
+
+      - name: Build and test
+        run: ./build.sh
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: test_report.log
+          if-no-files-found: ignore
