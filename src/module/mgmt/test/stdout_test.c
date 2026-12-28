@@ -59,6 +59,30 @@ static int stdout_test_tx_write(
     return 0;
 }
 
+/* A port that refuses its configure, and counts what it gets to send */
+static int stdout_test_refused_writes;
+
+static int stdout_test_refuse(
+    if_serial_t *iface,
+    const if_serial_cf_t *config)
+{
+    return -1;
+}
+
+static int stdout_test_refused_write(
+    if_serial_t *iface,
+    const void *buf,
+    int bytes)
+{
+    stdout_test_refused_writes++;
+    return -1;
+}
+
+static if_serial_t stdout_test_refused = {
+    .configure = stdout_test_refuse,
+    .tx_write = stdout_test_refused_write,
+};
+
 static if_serial_t stdout_test_serial = {
     .configure = stdout_test_configure,
     .tx_write = stdout_test_tx_write,
@@ -92,8 +116,26 @@ TEST stdout_test_longest_line(
     PASS();
 }
 
+/* The load goes on, the error is on the other port, and the refused one gets no line */
+TEST stdout_test_configure_refused(
+    void)
+{
+    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = &stdout_test_refused.header}};
+
+    ASSERT_EQ(0, stdout_init(NULL, NULL, args));
+    rtos_delay(STDOUT_TEST_WAIT_TICKS);
+    ASSERT(strstr(stdout_test_line, "[stdout error]: Cannot configure serial port\n") != NULL);
+
+    log_println("next");
+    rtos_delay(STDOUT_TEST_WAIT_TICKS);
+    ASSERT(strstr(stdout_test_line, "next\n") != NULL);
+    ASSERT_EQ(0, stdout_test_refused_writes);
+    PASS();
+}
+
 SUITE(stdout_suite)
 {
+    RUN_TEST(stdout_test_configure_refused);
     RUN_TEST(stdout_test_longest_line);
 }
 

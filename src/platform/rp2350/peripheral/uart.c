@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/config.h"
+#include "core/log.h"
 #include "core/peripheral.h"
 #include "core/resource.h"
 #include "core/interface.h"
@@ -123,7 +123,7 @@ int uart_configure(
     uint32_t imsc = 0;
 
     if (div == 0) {
-        cf_error("Baud rate out of range");
+        log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
         return -1;
     }
 

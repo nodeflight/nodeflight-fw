@@ -25,11 +25,14 @@
  */
 
 #include "core/identity.h"
+#include "core/interface_types.h"
 #include "core/link.h"
+#include "core/log.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
+#include "module/rc_io/crsf_md.h"
 
 #include "greatest.h"
 
@@ -421,6 +424,45 @@ TEST crsf_test_timeout(
     PASS();
 }
 
+/* A port that refuses each configure; it has no other function */
+static int crsf_test_refuse(
+    if_serial_t *iface,
+    const if_serial_cf_t *config)
+{
+    return -1;
+}
+
+static if_serial_t crsf_test_refused = {.configure = crsf_test_refuse};
+
+static char crsf_test_log_line[LOG_MAX_LEN + 1];
+
+static void crsf_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    snprintf(crsf_test_log_line, sizeof(crsf_test_log_line), "%s", message);
+}
+
+/* The init fails with a config error, which stops a load: here the load is complete, and keeps its state */
+TEST crsf_test_configure_refused(
+    void)
+{
+    md_arg_t args[3] = {
+        [CRSF_ARG_SERIAL] = {.iface = &crsf_test_refused.header},
+        [CRSF_ARG_SCHEDULE] = {.sched = NULL},
+        [CRSF_ARG_FREQUENCY] = {.const_int = 250},
+    };
+
+    log_register(crsf_test_log_handler, NULL);
+    ASSERT_EQ(-1, crsf_init(NULL, NULL, args));
+    rtos_delay(20);
+    ASSERT(strncmp(crsf_test_log_line, "[config error]: ", 16) == 0);
+    ASSERT(strstr(crsf_test_log_line, ": Cannot configure serial port") != NULL);
+    PASS();
+}
+
 SUITE(crsf_suite)
 {
     /* A sync byte alone, with a length of 62, 63, 1 and 0, the start of a frame, and other bytes */
@@ -478,6 +520,7 @@ SUITE(crsf_suite)
     RUN_TESTp(crsf_test_resync, other, sizeof(other));
 
     RUN_TEST(crsf_test_timeout);
+    RUN_TEST(crsf_test_configure_refused);
 }
 
 GREATEST_MAIN_DEFS();

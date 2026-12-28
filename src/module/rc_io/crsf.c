@@ -312,15 +312,18 @@ int crsf_init(
         return -1;
     }
 
-    crsf->if_ser->configure(
-        crsf->if_ser,
-        &(const if_serial_cf_t) {
-            .baudrate = CRSF_BAUDRATE,
-            .tx_buf_size = CRSF_TX_BUFFER_SIZE,
-            .rx_buf_size = CRSF_RX_BUFFER_SIZE,
-            .flags = IF_SERIAL_WAKE_ON_IDLE,
-            .storage = crsf,
-        });
+    if (crsf->if_ser->configure(
+            crsf->if_ser,
+            &(const if_serial_cf_t) {
+                .baudrate = CRSF_BAUDRATE,
+                .tx_buf_size = CRSF_TX_BUFFER_SIZE,
+                .rx_buf_size = CRSF_RX_BUFFER_SIZE,
+                .flags = IF_SERIAL_WAKE_ON_IDLE,
+                .storage = crsf,
+            }) != 0) {
+        cf_error("Cannot configure serial port");
+        return -1;
+    }
 
     ch = crsf->channels;
     if (lk_register(

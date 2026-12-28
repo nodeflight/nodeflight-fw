@@ -104,15 +104,19 @@ int nfcp_init(
 
     nfcp->if_ser = IF_SERIAL(args[NFCP_ARG_SERIAL].iface);
 
-    nfcp->if_ser->configure(
-        nfcp->if_ser,
-        &(const if_serial_cf_t) {
-            .baudrate = NFCP_SERIAL_BAUDRATE,
-            .tx_buf_size = NFCP_IF_BUFFER_SIZE,
-            .rx_buf_size = NFCP_IF_BUFFER_SIZE,
-            .flags = IF_SERIAL_HAS_FRAME_DELIMITER,
-            .frame_delimiter = HDLC_FRAME_BOUNDARY,
-        });
+    if (nfcp->if_ser->configure(
+            nfcp->if_ser,
+            &(const if_serial_cf_t) {
+                .baudrate = NFCP_SERIAL_BAUDRATE,
+                .tx_buf_size = NFCP_IF_BUFFER_SIZE,
+                .rx_buf_size = NFCP_IF_BUFFER_SIZE,
+                .flags = IF_SERIAL_HAS_FRAME_DELIMITER,
+                .frame_delimiter = HDLC_FRAME_BOUNDARY,
+            }) != 0) {
+        /* The load goes on: another NFCP port or the log can still reach the board */
+        log_println("[nfcp error]: Cannot configure serial port");
+        return 0;
+    }
 
     nfcp->tx_mutex = rtos_recursive_mutex_create();
 

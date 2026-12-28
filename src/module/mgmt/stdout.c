@@ -71,14 +71,18 @@ int stdout_init(
 
     out_if->iface = IF_SERIAL(args[STDOUT_ARG_SERIAL].iface);
 
-    out_if->iface->configure(
-        out_if->iface,
-        &(const if_serial_cf_t) {
-            .baudrate = 1000000,
-            .tx_buf_size = STDOUT_LINE_SIZE,
-            .rx_buf_size = 0,
-            .flags = 0,
-        });
+    if (out_if->iface->configure(
+            out_if->iface,
+            &(const if_serial_cf_t) {
+                .baudrate = 1000000,
+                .tx_buf_size = STDOUT_LINE_SIZE,
+                .rx_buf_size = 0,
+                .flags = 0,
+            }) != 0) {
+        /* The load goes on: a stop here can take NFCP, and with it the way to correct the configuration */
+        log_println("[stdout error]: Cannot configure serial port");
+        return 0;
+    }
 
     log_register(stdout_log_handler, out_if);
 

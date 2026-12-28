@@ -22,10 +22,13 @@
  */
 
 #include "core/identity.h"
+#include "core/interface_types.h"
 #include "core/link.h"
+#include "core/log.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
 #include "lib/hdlc.h"
+#include "module/rc_io/fport_md.h"
 
 #include "greatest.h"
 
@@ -196,6 +199,44 @@ TEST fport_test_timeout(
     PASS();
 }
 
+/* A port that refuses each configure; it has no other function */
+static int fport_test_refuse(
+    if_serial_t *iface,
+    const if_serial_cf_t *config)
+{
+    return -1;
+}
+
+static if_serial_t fport_test_refused = {.configure = fport_test_refuse};
+
+static char fport_test_log_line[LOG_MAX_LEN + 1];
+
+static void fport_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    snprintf(fport_test_log_line, sizeof(fport_test_log_line), "%s", message);
+}
+
+/* The init fails with a config error, which stops a load: here the load is complete, and keeps its state */
+TEST fport_test_configure_refused(
+    void)
+{
+    md_arg_t args[2] = {
+        [FPORT_ARG_SERIAL] = {.iface = &fport_test_refused.header},
+        [FPORT_ARG_SCHEDULE] = {.sched = NULL},
+    };
+
+    log_register(fport_test_log_handler, NULL);
+    ASSERT_EQ(-1, fport_init(NULL, NULL, args));
+    rtos_delay(20);
+    ASSERT(strncmp(fport_test_log_line, "[config error]: ", 16) == 0);
+    ASSERT(strstr(fport_test_log_line, ": Cannot configure serial port") != NULL);
+    PASS();
+}
+
 SUITE(fport_suite)
 {
     RUN_TEST(fport_test_start);
@@ -203,6 +244,7 @@ SUITE(fport_suite)
     RUN_TEST(fport_test_flags);
     RUN_TEST(fport_test_checksum);
     RUN_TEST(fport_test_timeout);
+    RUN_TEST(fport_test_configure_refused);
 }
 
 GREATEST_MAIN_DEFS();

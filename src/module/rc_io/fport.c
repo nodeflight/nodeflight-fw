@@ -109,17 +109,21 @@ int fport_init(
         }
     }
 
-    fport_if->if_ser->configure(
-        fport_if->if_ser,
-        &(const if_serial_cf_t) {
-            .baudrate = 115200,
-            .tx_buf_size = FPORT_TX_BUFFER_SIZE,
-            .rx_buf_size = FPORT_RX_BUFFER_SIZE,
-            .flags =
-                (IF_SERIAL_HALF_DUPLEX | IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX | IF_SERIAL_HAS_FRAME_DELIMITER),
-            .frame_delimiter = HDLC_FRAME_BOUNDARY,
-            .storage = fport_if,
-        });
+    if (fport_if->if_ser->configure(
+            fport_if->if_ser,
+            &(const if_serial_cf_t) {
+                .baudrate = 115200,
+                .tx_buf_size = FPORT_TX_BUFFER_SIZE,
+                .rx_buf_size = FPORT_RX_BUFFER_SIZE,
+                .flags =
+                    (IF_SERIAL_HALF_DUPLEX | IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX |
+                     IF_SERIAL_HAS_FRAME_DELIMITER),
+                .frame_delimiter = HDLC_FRAME_BOUNDARY,
+                .storage = fport_if,
+            }) != 0) {
+        cf_error("Cannot configure serial port");
+        return -1;
+    }
 
     status = lk_register(
         md,

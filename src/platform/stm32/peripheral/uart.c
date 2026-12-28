@@ -37,6 +37,14 @@
 #define UART_RX_CHAR_IRQ_PRIORITY 10
 
 /*
+ * Range of BRR with 16 samples per bit, which is the clock divided by the baud rate: 16 bits, and at least 16 on the F7
+ * (RM0385 rev 9, 31.5.4, page 1026, and 31.8.4). On the F4 the low 4 bits are the fraction, so 16 is a divider of 1
+ * (RM0090 rev 23, 30.3.4, page 973, and 30.6.3)
+ */
+#define UART_BRR_MIN 16
+#define UART_BRR_MAX 0xffff
+
+/*
  * The USART of the F7 has the registers ISR, ICR, RDR and TDR, and inverts the TX and RX levels (TXINV, RXINV). The
  * USART of the F4 has SR and DR, and no inversion (RM0090 rev 23, 30.6, pages 1002-1013; RM0383 rev 4, 19.6,
  * page 544; RM0390 rev 9, 25.6, page 814). uart_configure() of the F4 logs a warning for inverted levels and
@@ -134,6 +142,28 @@ static int uart_configure_buffer(
     return 0;
 }
 
+/**
+ * Checks that the divider of the port reaches a baud rate. LL_USART_Init() writes the low 16 bits of any divider and
+ * succeeds
+ */
+static bool uart_has_baudrate(
+    const USART_TypeDef *reg,
+    uint32_t baudrate)
+{
+    LL_RCC_ClocksTypeDef clocks;
+    uint32_t clock;
+    uint32_t brr;
+
+    if (baudrate == 0) {
+        return false;
+    }
+    /* Each port runs on the clock of its bus, on the F7 by platform_clock_config() */
+    LL_RCC_GetSystemClocksFreq(&clocks);
+    clock = ((uint32_t) reg >= APB2PERIPH_BASE) ? clocks.PCLK2_Frequency : clocks.PCLK1_Frequency;
+    brr = (clock + baudrate / 2) / baudrate;
+    return brr >= UART_BRR_MIN && brr <= UART_BRR_MAX;
+}
+
 int uart_configure(
     if_serial_t *iface,
     const if_serial_cf_t *config)
@@ -145,9 +175,12 @@ int uart_configure(
     bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 0;
 
     /* Before any register changes: a refused configure leaves the port as it is */
+    if (!uart_has_baudrate(if_uart->def.reg, config->baudrate)) {
+        log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
+        return -1;
+    }
     if ((tx_en && uart_configure_buffer(&if_uart->tx_buf, &if_uart->tx_buf_size, config->tx_buf_size) != 0) ||
         (rx_en && uart_configure_buffer(&if_uart->rx_buf, &if_uart->rx_buf_size, config->rx_buf_size) != 0)) {
-        /* Not cf_error(), which records the end of the load: the modules load on without the change */
         log_println("[uart error]: Other buffer size at second configure");
         return -1;
     }

@@ -51,6 +51,7 @@
 #include "module/nfcp/nfcp_cls_state.h"
 #include "module/nfcp/nfcp_cls_state_pkt.h"
 #include "module/nfcp/nfcp_identity.h"
+#include "module/nfcp/nfcp_md.h"
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_file.h"
@@ -3612,6 +3613,33 @@ TEST nfcp_test_prohibit_write_false(
     PASS();
 }
 
+/* A port that refuses its configure; it has no other function */
+static int nfcp_test_refuse(
+    if_serial_t *iface,
+    const if_serial_cf_t *config)
+{
+    return -1;
+}
+
+static if_serial_t nfcp_test_refused = {.configure = nfcp_test_refuse};
+
+/* The load goes on, and no task reads from the port */
+TEST nfcp_test_configure_refused(
+    void)
+{
+    md_arg_t args[2] = {
+        [NFCP_ARG_SERIAL] = {.iface = &nfcp_test_refused.header},
+        [NFCP_ARG_PROHIBIT_WRITE] = {.name = "lock.out"},
+    };
+    identity_load_state_t state = identity_get_load_state();
+    UBaseType_t tasks = uxTaskGetNumberOfTasks();
+
+    ASSERT_EQ(0, nfcp_init(NULL, NULL, args));
+    ASSERT_EQ(tasks, uxTaskGetNumberOfTasks());
+    ASSERT_EQ(state, identity_get_load_state());
+    PASS();
+}
+
 /*
  * RESET after FILE and PARAM: the session path checks that the end of the session closes the open file, and the
  * tests of the prohibit-write input work on the parameters of the last test of PARAM
@@ -3625,6 +3653,7 @@ SUITE(nfcp_mgmt_reset)
     RUN_TEST(nfcp_test_reset_session);
     RUN_TEST(nfcp_test_bootloader_refused);
     RUN_TEST(nfcp_test_bootloader_session);
+    RUN_TEST(nfcp_test_configure_refused);
 }
 
 /* In order: each test works on the files of the tests before */

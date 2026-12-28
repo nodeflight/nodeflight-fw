@@ -123,7 +123,20 @@ The UARTs of the STM32F4 have no inverted levels: a module that asks for them, s
 
 `uart0` of the nRF52840 receives, `uart1` only transmits: its `pin_rx` takes `pin_none`. `uart0` offers the same pins for `pin_rx` as for `pin_tx`. A port without a reader transmits by DMA. When a module reads from `uart0`, the port transfers each byte by interrupt in both directions, and uses TIMER3 to find the end of a frame. The interrupt then takes 15 % of the CPU for a continuous stream at 420000 baud, and 2.5 % for the channel frames of `crsf` at 250 Hz.
 
-The baud rate of the nRF52840 is 16 MHz divided by a whole number, from 1200 to 1000000 baud. The product specification lists 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 and 1000000 baud. The port takes every other rate in this range as well, with the closest divisor: 420000 baud runs at 421052, measured on an nRF52840-DK. A rate outside the range logs `[uart error]: Baud rate <n> out of range`, and the port transfers nothing.
+The baud rate of the nRF52840 is 16 MHz divided by a whole number, from 1200 to 1000000 baud. The product specification lists 1200, 2400, 4800, 9600, 14400, 19200, 28800, 31250, 38400, 56000, 57600, 76800, 115200, 230400, 250000, 460800, 921600 and 1000000 baud. The port takes every other rate in this range as well, with the closest divisor: 420000 baud runs at 421052, measured on an nRF52840-DK.
+
+A port refuses a baud rate that it cannot reach, and logs `[uart error]: Baud rate <n> out of range`:
+
+| Chip     | Range of baud rates                                             |
+| -------- | --------------------------------------------------------------- |
+| STM32    | Clock of the bus of the port, divided by 65535 to 16            |
+| nRF52840 | 1200 to 1000000                                                 |
+| RP2350   | 9375000 (150 MHz divided by 16), divided by 65535 to 1          |
+
+The module on a refused port decides what follows, also for the other reasons of a refusal, such as two modules on one port with different buffer sizes:
+
+- `crsf` and `fport` stop the load with `Cannot configure serial port`.
+- `stdout` and `nfcp` log `[stdout error]: Cannot configure serial port` or `[nfcp error]: Cannot configure serial port` and stay without the port. The load goes on, so another port keeps the board reachable. If the log has no other port, the line is lost.
 
 The RP2350A, target `rp2350a_4m`, has `gpio_00` to `gpio_29` and `pwm0_a` to `pwm7_b`.
 

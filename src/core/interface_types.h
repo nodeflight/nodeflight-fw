@@ -146,6 +146,11 @@ struct if_serial_cf_s {
 struct if_serial_s {
     if_header_t header;
 
+    /*
+     * Returns 0, or -1 for a port that does not work with this configuration, such as a baud rate out of range. It logs
+     * the reason, but does not call cf_error(), which records the end of the load: stdout and nfcp load on without the
+     * port. A module that cannot work without it calls cf_error() itself
+     */
     int (*configure)(
         if_serial_t *iface,
         const if_serial_cf_t *config);
