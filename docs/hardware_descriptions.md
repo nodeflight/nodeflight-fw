@@ -47,11 +47,12 @@ not the DMA, and nothing is placed there.
 
 The nRF52 description covers the `nrf52840`. It has the pins P0.00 to P1.15 and
 no `dma` kind: each peripheral has its own EasyDMA. A chip has `gpio` on every
-pin, `uart0`, `uart1`, the 16 channels `pwm0_ch0` to `pwm3_ch3`, `usb_vcp` and
-`usb_vcp2`. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins without the
-note "low frequency I/O" in the product specification, which limits a signal to
-10 kHz. `pin_rx` offers `pin_none` only. The timers have no instances; TIMER4
-is the system time. `/int` is the last 128K of the flash.
+pin, `uart0`, `uart1`, `spi0` to `spi2`, the 16 channels `pwm0_ch0` to
+`pwm3_ch3`, `usb_vcp` and `usb_vcp2`. `pin_tx` of `uart`, `pin_rx` of `uart0`
+and `pin` of `pwm` offer the 27 pins without the note "low frequency I/O" in the
+product specification, which limits a signal to 10 kHz. The pins of `spi` are
+these and P1.13 to P1.15. `pin_rx` of `uart1` offers `pin_none` only. The timers
+have no instances; TIMER4 is the system time. `/int` is the last 128K of the flash.
 
 The RP2350 description covers `rp2354b`, the RP2350 with 48 GPIO and 2 MB of
 flash in the package, and `rp2350a_4m`, the RP2350 with 30 GPIO and the 4 MB of

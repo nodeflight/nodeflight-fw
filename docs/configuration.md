@@ -96,16 +96,21 @@ The resources of a `per` line follow the slot order of the peripheral type. A sl
 | `host_stdio`    | `host_stdio` (native only)                          | none                                      |
 | `host_socket`   | `host_socket` (native only)                         | none                                      |
 
-The nRF52840 has these peripherals. It has no `spi` and no `dma` resources, so it has no SD card, no `/ext`, and no motion sensor modules, which need an `spi`.
+The nRF52840 has these peripherals. It has no `dma` resources: each peripheral has its own DMA, so an `spi` has no slots for it.
 
 | Peripheral type | Peripherals (nRF52840)        | Slots              |
 | --------------- | ----------------------------- | ------------------ |
 | `uart`          | `uart0`, `uart1`              | `pin_tx`, `pin_rx` |
 | `gpio`          | `gpio_0_00` to `gpio_1_15`    | `pin`              |
 | `pwm`           | `pwm0_ch0` to `pwm3_ch3`      | `pin`              |
+| `spi`           | `spi0` to `spi2`              | `sck`, `mosi`, `miso` |
 | `usb_vcp`       | `usb_vcp`, `usb_vcp2`         | none               |
 
 The pins are `pin_0_00` to `pin_0_31` and `pin_1_00` to `pin_1_15`, for P0.00 to P1.15. `gpio` offers all of them. `pin_tx` of `uart` and `pin` of `pwm` offer the 27 pins that the product specification does not limit to signals of 10 kHz.
+
+The slots of `spi` offer these 27 pins and P1.13 to P1.15, where the nRF52840-DK routes the SPI of its Arduino header. The specification notes "low frequency I/O" for these three: signals up to 10 kHz. It gives no reason beside the note, and an `spi` there runs outside of it. Where the wiring is free, use other pins.
+
+The clock of an `spi` is the fastest of 125, 250 and 500 kHz, 1, 2, 4 and 8 MHz that the module accepts: an SD card runs at 8 MHz. `spi3` is not offered, since it can send corrupted data (Nordic errata, 198). The `spi` of the nRF52840 has not run on hardware.
 
 The RP2350, targets `rp2354b` and `rp2350a_4m`, has these peripherals. Both targets build and have not run on hardware.
 
@@ -673,8 +678,6 @@ A sample of n values takes 8 + 4 × n bytes of the buffer. The buffer holds the 
 A monitor that does not stream takes no execution time. A streaming one adds its sampling to each run of its schedule, and sends at a priority below every schedule.
 
 ## Recorders
-
-The nRF52840 has no disk that can be written, so it records nothing.
 
 A `recorder` line records samples of a schedule in files on a disk, without a host. The lines `rec_f`, `rec_b` and `rec_i` after it, in the same stage, add its channels: a `float`, a `bool` and an `int`, each a module output or a `var` parameter.
 

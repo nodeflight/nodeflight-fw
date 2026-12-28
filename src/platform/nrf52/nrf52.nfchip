@@ -598,6 +598,293 @@ family nrf52 memory=flash {
         pin pin_1_09
     }
 
+    // spi <tag> <reg> <id> <irq>: SPI_DEF(reg, id, irq) of spi.h, the register block, its index and its interrupt. A
+    // SPIM reaches every pin (PS, 6.25.3, page 412). Offered are those without the note "low frequency I/O", as for the
+    // UART, and P1.13 to P1.15, which have it: the nRF52840-DK routes the SPI of its Arduino header there. SPIM3 is not
+    // offered: it can send corrupted data (Errata, 198). SPIM0 and SPIM1 share their registers with TWIM0 and TWIM1
+    spi spi0 NRF_SPIM0 0 SPI0_SPIM0_SPIS0_TWI0_TWIM0_TWIS0_IRQn {
+        pin_sck pin_0_00
+        pin_sck pin_0_01
+        pin_sck pin_0_04
+        pin_sck pin_0_05
+        pin_sck pin_0_06
+        pin_sck pin_0_07
+        pin_sck pin_0_08
+        pin_sck pin_0_11
+        pin_sck pin_0_12
+        pin_sck pin_0_13
+        pin_sck pin_0_14
+        pin_sck pin_0_15
+        pin_sck pin_0_16
+        pin_sck pin_0_17
+        pin_sck pin_0_18
+        pin_sck pin_0_19
+        pin_sck pin_0_20
+        pin_sck pin_0_21
+        pin_sck pin_0_22
+        pin_sck pin_0_23
+        pin_sck pin_0_24
+        pin_sck pin_0_25
+        pin_sck pin_0_26
+        pin_sck pin_0_27
+        pin_sck pin_1_00
+        pin_sck pin_1_08
+        pin_sck pin_1_09
+        pin_sck pin_1_13
+        pin_sck pin_1_14
+        pin_sck pin_1_15
+
+        pin_mosi pin_0_00
+        pin_mosi pin_0_01
+        pin_mosi pin_0_04
+        pin_mosi pin_0_05
+        pin_mosi pin_0_06
+        pin_mosi pin_0_07
+        pin_mosi pin_0_08
+        pin_mosi pin_0_11
+        pin_mosi pin_0_12
+        pin_mosi pin_0_13
+        pin_mosi pin_0_14
+        pin_mosi pin_0_15
+        pin_mosi pin_0_16
+        pin_mosi pin_0_17
+        pin_mosi pin_0_18
+        pin_mosi pin_0_19
+        pin_mosi pin_0_20
+        pin_mosi pin_0_21
+        pin_mosi pin_0_22
+        pin_mosi pin_0_23
+        pin_mosi pin_0_24
+        pin_mosi pin_0_25
+        pin_mosi pin_0_26
+        pin_mosi pin_0_27
+        pin_mosi pin_1_00
+        pin_mosi pin_1_08
+        pin_mosi pin_1_09
+        pin_mosi pin_1_13
+        pin_mosi pin_1_14
+        pin_mosi pin_1_15
+
+        pin_miso pin_0_00
+        pin_miso pin_0_01
+        pin_miso pin_0_04
+        pin_miso pin_0_05
+        pin_miso pin_0_06
+        pin_miso pin_0_07
+        pin_miso pin_0_08
+        pin_miso pin_0_11
+        pin_miso pin_0_12
+        pin_miso pin_0_13
+        pin_miso pin_0_14
+        pin_miso pin_0_15
+        pin_miso pin_0_16
+        pin_miso pin_0_17
+        pin_miso pin_0_18
+        pin_miso pin_0_19
+        pin_miso pin_0_20
+        pin_miso pin_0_21
+        pin_miso pin_0_22
+        pin_miso pin_0_23
+        pin_miso pin_0_24
+        pin_miso pin_0_25
+        pin_miso pin_0_26
+        pin_miso pin_0_27
+        pin_miso pin_1_00
+        pin_miso pin_1_08
+        pin_miso pin_1_09
+        pin_miso pin_1_13
+        pin_miso pin_1_14
+        pin_miso pin_1_15
+    }
+    spi spi1 NRF_SPIM1 1 SPI1_SPIM1_SPIS1_TWI1_TWIM1_TWIS1_IRQn {
+        pin_sck pin_0_00
+        pin_sck pin_0_01
+        pin_sck pin_0_04
+        pin_sck pin_0_05
+        pin_sck pin_0_06
+        pin_sck pin_0_07
+        pin_sck pin_0_08
+        pin_sck pin_0_11
+        pin_sck pin_0_12
+        pin_sck pin_0_13
+        pin_sck pin_0_14
+        pin_sck pin_0_15
+        pin_sck pin_0_16
+        pin_sck pin_0_17
+        pin_sck pin_0_18
+        pin_sck pin_0_19
+        pin_sck pin_0_20
+        pin_sck pin_0_21
+        pin_sck pin_0_22
+        pin_sck pin_0_23
+        pin_sck pin_0_24
+        pin_sck pin_0_25
+        pin_sck pin_0_26
+        pin_sck pin_0_27
+        pin_sck pin_1_00
+        pin_sck pin_1_08
+        pin_sck pin_1_09
+        pin_sck pin_1_13
+        pin_sck pin_1_14
+        pin_sck pin_1_15
+
+        pin_mosi pin_0_00
+        pin_mosi pin_0_01
+        pin_mosi pin_0_04
+        pin_mosi pin_0_05
+        pin_mosi pin_0_06
+        pin_mosi pin_0_07
+        pin_mosi pin_0_08
+        pin_mosi pin_0_11
+        pin_mosi pin_0_12
+        pin_mosi pin_0_13
+        pin_mosi pin_0_14
+        pin_mosi pin_0_15
+        pin_mosi pin_0_16
+        pin_mosi pin_0_17
+        pin_mosi pin_0_18
+        pin_mosi pin_0_19
+        pin_mosi pin_0_20
+        pin_mosi pin_0_21
+        pin_mosi pin_0_22
+        pin_mosi pin_0_23
+        pin_mosi pin_0_24
+        pin_mosi pin_0_25
+        pin_mosi pin_0_26
+        pin_mosi pin_0_27
+        pin_mosi pin_1_00
+        pin_mosi pin_1_08
+        pin_mosi pin_1_09
+        pin_mosi pin_1_13
+        pin_mosi pin_1_14
+        pin_mosi pin_1_15
+
+        pin_miso pin_0_00
+        pin_miso pin_0_01
+        pin_miso pin_0_04
+        pin_miso pin_0_05
+        pin_miso pin_0_06
+        pin_miso pin_0_07
+        pin_miso pin_0_08
+        pin_miso pin_0_11
+        pin_miso pin_0_12
+        pin_miso pin_0_13
+        pin_miso pin_0_14
+        pin_miso pin_0_15
+        pin_miso pin_0_16
+        pin_miso pin_0_17
+        pin_miso pin_0_18
+        pin_miso pin_0_19
+        pin_miso pin_0_20
+        pin_miso pin_0_21
+        pin_miso pin_0_22
+        pin_miso pin_0_23
+        pin_miso pin_0_24
+        pin_miso pin_0_25
+        pin_miso pin_0_26
+        pin_miso pin_0_27
+        pin_miso pin_1_00
+        pin_miso pin_1_08
+        pin_miso pin_1_09
+        pin_miso pin_1_13
+        pin_miso pin_1_14
+        pin_miso pin_1_15
+    }
+    spi spi2 NRF_SPIM2 2 SPI2_SPIM2_SPIS2_IRQn {
+        pin_sck pin_0_00
+        pin_sck pin_0_01
+        pin_sck pin_0_04
+        pin_sck pin_0_05
+        pin_sck pin_0_06
+        pin_sck pin_0_07
+        pin_sck pin_0_08
+        pin_sck pin_0_11
+        pin_sck pin_0_12
+        pin_sck pin_0_13
+        pin_sck pin_0_14
+        pin_sck pin_0_15
+        pin_sck pin_0_16
+        pin_sck pin_0_17
+        pin_sck pin_0_18
+        pin_sck pin_0_19
+        pin_sck pin_0_20
+        pin_sck pin_0_21
+        pin_sck pin_0_22
+        pin_sck pin_0_23
+        pin_sck pin_0_24
+        pin_sck pin_0_25
+        pin_sck pin_0_26
+        pin_sck pin_0_27
+        pin_sck pin_1_00
+        pin_sck pin_1_08
+        pin_sck pin_1_09
+        pin_sck pin_1_13
+        pin_sck pin_1_14
+        pin_sck pin_1_15
+
+        pin_mosi pin_0_00
+        pin_mosi pin_0_01
+        pin_mosi pin_0_04
+        pin_mosi pin_0_05
+        pin_mosi pin_0_06
+        pin_mosi pin_0_07
+        pin_mosi pin_0_08
+        pin_mosi pin_0_11
+        pin_mosi pin_0_12
+        pin_mosi pin_0_13
+        pin_mosi pin_0_14
+        pin_mosi pin_0_15
+        pin_mosi pin_0_16
+        pin_mosi pin_0_17
+        pin_mosi pin_0_18
+        pin_mosi pin_0_19
+        pin_mosi pin_0_20
+        pin_mosi pin_0_21
+        pin_mosi pin_0_22
+        pin_mosi pin_0_23
+        pin_mosi pin_0_24
+        pin_mosi pin_0_25
+        pin_mosi pin_0_26
+        pin_mosi pin_0_27
+        pin_mosi pin_1_00
+        pin_mosi pin_1_08
+        pin_mosi pin_1_09
+        pin_mosi pin_1_13
+        pin_mosi pin_1_14
+        pin_mosi pin_1_15
+
+        pin_miso pin_0_00
+        pin_miso pin_0_01
+        pin_miso pin_0_04
+        pin_miso pin_0_05
+        pin_miso pin_0_06
+        pin_miso pin_0_07
+        pin_miso pin_0_08
+        pin_miso pin_0_11
+        pin_miso pin_0_12
+        pin_miso pin_0_13
+        pin_miso pin_0_14
+        pin_miso pin_0_15
+        pin_miso pin_0_16
+        pin_miso pin_0_17
+        pin_miso pin_0_18
+        pin_miso pin_0_19
+        pin_miso pin_0_20
+        pin_miso pin_0_21
+        pin_miso pin_0_22
+        pin_miso pin_0_23
+        pin_miso pin_0_24
+        pin_miso pin_0_25
+        pin_miso pin_0_26
+        pin_miso pin_0_27
+        pin_miso pin_1_00
+        pin_miso pin_1_08
+        pin_miso pin_1_09
+        pin_miso pin_1_13
+        pin_miso pin_1_14
+        pin_miso pin_1_15
+    }
+
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h
     usb_vcp usb_vcp 0
     usb_vcp usb_vcp2 1
@@ -607,6 +894,7 @@ chip nrf52840 family=nrf52 {
     with pin 0 1
     with gpio 0 1
     with uart uart0 uart1
+    with spi spi0 spi1 spi2
     with pwm pwm0_ch0 pwm0_ch1 pwm0_ch2 pwm0_ch3
     with pwm pwm1_ch0 pwm1_ch1 pwm1_ch2 pwm1_ch3
     with pwm pwm2_ch0 pwm2_ch1 pwm2_ch2 pwm2_ch3

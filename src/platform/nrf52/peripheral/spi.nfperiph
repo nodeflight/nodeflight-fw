@@ -1,0 +1,17 @@
+// Peripheral type of spi.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral spi type=spi {
+    doc "SPI of the nRF52 as master, 8-bit transfers over DMA, chip select by a gpio of the module that uses it. The rate is the fastest of 125, 250 and 500 kHz, 1, 2, 4 and 8 MHz that the module accepts."
+    // SPI_DEF(reg, id, irq): spi_interfaces[] of spi.c is indexed by id, from 0
+    unit storage=2 first=0
+    arg pin_sck kind=pin {
+        doc "Clock pin."
+    }
+    arg pin_mosi kind=pin {
+        doc "Data pin from the master."
+    }
+    arg pin_miso kind=pin {
+        doc "Data pin to the master, with a pull-up."
+    }
+}
