@@ -788,6 +788,8 @@ Therefore, the following convention is used for netlists:
 ### `/int/boot.nfnet`
 Bare minimum for configuration of external flash and load `/ext/nf/main.nfnet`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
 
+On a board that is updated over USB, the first stage holds USB with NFCP and the log only. The SD card and the rest follow in a later stage. A fault there, or in a file on the card, leaves the first stage running, and the next firmware still goes in over USB.
+
 Example:
 ```
 begin boot 0.1

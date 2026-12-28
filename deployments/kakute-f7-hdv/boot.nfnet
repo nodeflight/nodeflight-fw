@@ -1,9 +1,12 @@
 # Holybro Kakute F7 HDV: NFCP and the log on USB, SD card.
-# Not run on that board. The pins are those of the Betaflight unified target
-# HBRO-KAKUTEF7HDV.
+# The pins are those of the Betaflight unified target HBRO-KAKUTEF7HDV.
 # The configuration of /int holds what is on the board. What is wired to its
 # UARTs, such as a receiver, belongs to the project on the card (/ext).
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
+
+# USB, NFCP and the log come first, alone in their stage: a fault in a later
+# stage or on the card leaves them running, so the firmware can be updated over
+# USB. The boot button of the board is hard to reach in an aircraft.
 
 begin boot 0.1
 
@@ -19,6 +22,10 @@ mod - nfcp ser_usb @nfcp_lock
 
 per usb_log usb_vcp2
 mod - stdout usb_log
+
+end boot
+
+begin board 0.1
 
 # SD card, mounted as /ext
 
@@ -44,7 +51,7 @@ mod - usb_msc ext
 mod mon_fast monitor 16 8192
 mod mon_slow monitor 4 1024
 
-end boot
+end board
 
 # Load external configuration
 inc /ext/nf/main.nfnet

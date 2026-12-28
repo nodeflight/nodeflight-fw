@@ -1,6 +1,6 @@
 |{ cwd, ... }|
-# The flight controller Holybro Kakute F7 HDV. Builds, but has not run on that
-# board. board.nfboard is checked against boot.nfnet by the build.
+# The flight controller Holybro Kakute F7 HDV. Motion sensor and motor outputs
+# are not tested. board.nfboard is checked against boot.nfnet by the build.
 {
     target = "stm32f745xg";
     board = true;
