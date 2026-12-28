@@ -35,6 +35,31 @@ module int_wrap_f {
     }
 }
 
+module int_limit_f {
+    doc "Integrates a float link over time like int_f, between two limits and with a reset. The limits hold the sum itself, so it leaves a limit in the first run with a step in the other direction."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to integrate. A NaN or an infinity adds nothing in that run."
+    }
+    arg reset kind=link type=bool {
+        doc "While true, the sum is start, within the limits, and in has no effect."
+    }
+    arg start kind=link type=float quantity="x*time" optional=#true {
+        doc "Sum during a reset, 0 if left out. Without effect while reset is false."
+    }
+    arg min kind=link type=float quantity="x*time" {
+        doc "Lower limit of the sum. -infinity sets no limit."
+    }
+    arg max kind=link type=float quantity="x*time" {
+        doc "Upper limit of the sum, which wins if min is greater than max. An infinity sets no limit."
+    }
+    output out type=float quantity="x*time" {
+        doc "The sum, within the limits, from the last run; 0 before the first, also if the limits exclude 0. NaN if min, max or a start in use is NaN; the sum inside then keeps its last value."
+    }
+}
+
 module der_f {
     doc "Derivative of a float link over time, on each run of a schedule. A low-pass of first order filters the value before, since a derivative amplifies noise at high frequencies."
     symbol derivative

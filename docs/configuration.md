@@ -356,6 +356,39 @@ The arguments after the schedule are `sel`, `on` and `off`. Here `sel` is `rx.fa
 - For more than two values, connect several modules in a row.
 - The module is no safety function: a motor stops by its permit, see [Arming](#arming), not by a value of 0.
 
+## Integrators
+
+`int_limit_f` integrates a value between two limits, for example for the I part of a controller. The gain and the limits are params here, so NFCP can tune them:
+
+```
+var ki float 0.5
+var i_min float -0.3
+var i_max float 0.3
+mod i_in mul_f loop err.out @ki
+mod i_part int_limit_f loop i_in.out disarmed.out - @i_min @i_max
+```
+
+The arguments after the schedule are `in`, `reset`, `start`, `min` and `max`. Each run takes these steps:
+
+1. While `reset` is true, the sum is `start`, or 0 with `-` in its place. Otherwise, `in` times the period of the schedule is added.
+2. The sum is limited to the interval from `min` to `max`, by the rule of `clamp_f` ([Limits and extremes](#limits-and-extremes)).
+
+| Situation                          | Output                                                          |
+| ---------------------------------- | --------------------------------------------------------------- |
+| Sum at a limit                     | Leaves it in the first run with a step in the other direction   |
+| `min` greater than `max`           | `max`                                                           |
+| NaN or infinity at `in`            | Nothing is added; the limits still apply                        |
+| The same during a reset            | `start`: a reset does not read `in`                             |
+| NaN at `min` or `max`              | NaN in that run; the sum inside is kept                         |
+| NaN at `start`                     | The same during a reset, otherwise no effect                    |
+| Before the first run               | 0, also if the limits exclude 0                                 |
+
+- The reset acts as long as `reset` is true, not only when it changes. A controller that takes over from manual operation without a jump has the manual value at `start` until then.
+- The sum starts at 0, not at `start`. For another start value, `reset` is true in the first run.
+- With an infinity at `start`, or a sum above the largest `float`, and no limit in that direction, the output is an infinity in that run, and the sum inside is kept.
+
+`int_f` integrates without limits and without a reset, and a NaN at its input stays in the sum. `int_wrap_f` wraps its sum into an interval, for the phase of a wave.
+
 ## Derivatives
 
 `der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in Hz, a constant:

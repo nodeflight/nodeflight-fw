@@ -17,9 +17,9 @@
  */
 
 /*
- * Checks int_wrap_f and der_f through a configuration: the input is a parameter written between the runs of a
+ * Checks int_wrap_f, int_limit_f and der_f through a configuration: the input is a parameter written between the runs of a
  * schedule, the output is read from the link. The schedule has a nominal period of 1 ms, so an input of 1000 is a step
- * of 1 for int_wrap_f. The tests run in a task of the RTOS, as the schedule runs in tasks.
+ * of 1 for the integrators. The tests run in a task of the RTOS, as the schedule runs in tasks.
  */
 
 #include "core/scheduler.h"
@@ -46,7 +46,8 @@ static sc_t *calculus_test_sched;
 static uint32_t calculus_test_runs;
 
 /**
- * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input and the line
+ * Loads a stage with the schedule `<stage>_s`, the parameter `v` as input, the parameters `reset`, `start`, `min` and
+ * `max` for int_limit_f, and the line
  * `mod w <module> <stage>_s @v <args>`; returns the result of the load
  *
  * The schedule is its own source with a decimation factor the test never reaches: only the test triggers it.
@@ -56,7 +57,7 @@ static int calculus_test_load_module(
     const char *module,
     const char *args)
 {
-    char cfg[256];
+    char cfg[512];
     char name[32];
     float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
@@ -68,6 +69,10 @@ static int calculus_test_load_module(
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 2000000000 1000\n"
         "var v float 0\n"
+        "var reset bool false\n"
+        "var start float 0\n"
+        "var min float 0\n"
+        "var max float 0\n"
         "mod w %s %s_s @v %s\n"
         "end %s\n",
         stage,
@@ -99,23 +104,47 @@ static int calculus_test_load(
 }
 
 /**
+ * Returns whether all runs so far happened. It tells a NaN of the module from that of calculus_test_run().
+ */
+static bool calculus_test_ran(
+    void)
+{
+    sc_timing_t timing;
+
+    sc_get_timing(calculus_test_sched, &timing);
+    return timing.runs == calculus_test_runs;
+}
+
+/**
  * Sets the input, through the pointer so that a NaN and an infinity pass, runs the schedule once and waits for the
  * run; returns the output, or a NaN if the run did not happen
  */
 static float calculus_test_run(
     float in)
 {
-    sc_timing_t timing;
-
     *(float *) param_get_value_ptr(param_get("v")) = in;
     sc_trigger(calculus_test_sched);
     rtos_delay(CALCULUS_TEST_WAIT_TICKS);
-    sc_get_timing(calculus_test_sched, &timing);
     calculus_test_runs++;
-    if (timing.runs != calculus_test_runs) {
+    if (!calculus_test_ran()) {
         return NAN;
     }
     return *calculus_test_out;
+}
+
+/**
+ * Sets the other inputs of int_limit_f, through the pointers so that a NaN and an infinity pass
+ */
+static void calculus_test_limit(
+    bool reset,
+    float start,
+    float min,
+    float max)
+{
+    *(bool *) param_get_value_ptr(param_get("reset")) = reset;
+    *(float *) param_get_value_ptr(param_get("start")) = start;
+    *(float *) param_get_value_ptr(param_get("min")) = min;
+    *(float *) param_get_value_ptr(param_get("max")) = max;
 }
 
 /* The sum of in * period, from 0 */
@@ -237,6 +266,118 @@ TEST calculus_test_bad_range(
     PASS();
 }
 
+/* The sum stops at a limit and leaves it in the first run with the other direction, however long it was there */
+TEST calculus_test_limit_windup(
+    void)
+{
+    int i;
+
+    ASSERT_EQ(0, calculus_test_load_module("lw", "int_limit_f", "@reset @start @min @max"));
+    ASSERT_EQ(0.0f, *calculus_test_out);
+    calculus_test_limit(false, 7.0f, -2.0f, 3.0f);
+    ASSERT_IN_RANGE(1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.5f, calculus_test_run(1500.0f), CALCULUS_TEST_TOL);
+    for (i = 0; i < 5; i++) {
+        ASSERT_EQ(3.0f, calculus_test_run(1000.0f));
+    }
+    ASSERT_IN_RANGE(2.5f, calculus_test_run(-500.0f), CALCULUS_TEST_TOL);
+    for (i = 0; i < 5; i++) {
+        ASSERT_EQ(-2.0f, calculus_test_run(-9000.0f));
+    }
+    ASSERT_IN_RANGE(-1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* The limits apply in a run without a step as well; crossed limits give max, also by one step of float */
+TEST calculus_test_limit_moves(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("lm", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, 0.0f, 2.0f, 5.0f);
+    ASSERT_EQ(0.0f, *calculus_test_out);
+    ASSERT_EQ(2.0f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.0f, -1.0f, 1.0f);
+    ASSERT_EQ(1.0f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.0f, -1.0f, 5.0f);
+    ASSERT_EQ(1.0f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.0f, nextafterf(0.4f, 1.0f), 0.4f);
+    ASSERT_EQ(0.4f, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.0f, 3.0f, -3.0f);
+    ASSERT_EQ(-3.0f, calculus_test_run(1000.0f));
+    calculus_test_limit(false, 0.0f, -4.0f, 4.0f);
+    ASSERT_IN_RANGE(-2.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* The reset acts by level, takes start within the limits, and does not read in */
+TEST calculus_test_limit_reset(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("lr", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(true, 1.5f, -2.0f, 3.0f);
+    ASSERT_EQ(1.5f, calculus_test_run(1000.0f));
+    ASSERT_EQ(1.5f, calculus_test_run(1000.0f));
+    ASSERT_EQ(1.5f, calculus_test_run(NAN));
+    calculus_test_limit(true, -0.5f, -2.0f, 3.0f);
+    ASSERT_EQ(-0.5f, calculus_test_run(INFINITY));
+    calculus_test_limit(false, 9.0f, -2.0f, 3.0f);
+    ASSERT_IN_RANGE(0.5f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    calculus_test_limit(true, 9.0f, -2.0f, 3.0f);
+    ASSERT_EQ(3.0f, calculus_test_run(0.0f));
+    PASS();
+}
+
+/* start left out */
+TEST calculus_test_limit_no_start(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("ln", "int_limit_f", "@reset - @min @max"));
+    calculus_test_limit(false, 0.0f, -2.0f, 3.0f);
+    ASSERT_IN_RANGE(1.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    calculus_test_limit(true, 9.0f, -2.0f, 3.0f);
+    ASSERT_EQ(0.0f, calculus_test_run(1000.0f));
+    calculus_test_limit(true, 9.0f, 1.0f, 3.0f);
+    ASSERT_EQ(1.0f, calculus_test_run(0.0f));
+    PASS();
+}
+
+/* A NaN or an infinity at in adds nothing; at a limit or a start in use, the output is NaN and the sum is kept */
+TEST calculus_test_limit_nan(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("la", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, NAN, -4.0f, 4.0f);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(2000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(NAN), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(INFINITY), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(-INFINITY), CALCULUS_TEST_TOL);
+    calculus_test_limit(false, 0.0f, NAN, 4.0f);
+    ASSERT(isnan(calculus_test_run(1000.0f)) && calculus_test_ran());
+    calculus_test_limit(false, 0.0f, -4.0f, NAN);
+    ASSERT(isnan(calculus_test_run(NAN)) && calculus_test_ran());
+    calculus_test_limit(true, NAN, -4.0f, 4.0f);
+    ASSERT(isnan(calculus_test_run(1000.0f)) && calculus_test_ran());
+    calculus_test_limit(false, NAN, -4.0f, 4.0f);
+    ASSERT_IN_RANGE(3.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* An infinity as a limit sets none. A sum that overflows shows, and does not stay */
+TEST calculus_test_limit_infinite(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("li", "int_limit_f", "@reset @start @min @max"));
+    calculus_test_limit(false, 0.0f, -INFINITY, INFINITY);
+    ASSERT_IN_RANGE(100.0f, calculus_test_run(100000.0f), 1e-2f);
+    calculus_test_limit(true, INFINITY, -INFINITY, INFINITY);
+    ASSERT_EQ(INFINITY, calculus_test_run(0.0f));
+    calculus_test_limit(false, 0.0f, -INFINITY, INFINITY);
+    ASSERT_IN_RANGE(99.0f, calculus_test_run(-1000.0f), 1e-2f);
+    calculus_test_limit(true, INFINITY, -INFINITY, 5.0f);
+    ASSERT_EQ(5.0f, calculus_test_run(0.0f));
+    PASS();
+}
+
 /* The period of the schedule, the cut-off frequency and the link reach the filter, which derivative_test.c checks */
 TEST calculus_test_derivative(
     void)
@@ -267,6 +408,12 @@ SUITE(calculus_suite)
     RUN_TEST(calculus_test_hold);
     RUN_TEST(calculus_test_many_steps);
     RUN_TEST(calculus_test_bad_range);
+    RUN_TEST(calculus_test_limit_windup);
+    RUN_TEST(calculus_test_limit_moves);
+    RUN_TEST(calculus_test_limit_reset);
+    RUN_TEST(calculus_test_limit_no_start);
+    RUN_TEST(calculus_test_limit_nan);
+    RUN_TEST(calculus_test_limit_infinite);
     RUN_TEST(calculus_test_derivative);
 }
 

@@ -22,6 +22,7 @@
 #include "core/config.h"
 #include "module/math/calculus_md.h"
 #include "module/math/derivative.h"
+#include "module/math/limit.h"
 
 #include "integration/rtos.h"
 
@@ -30,6 +31,7 @@
 
 typedef struct integrate_s integrate_t;
 typedef struct integrate_wrap_s integrate_wrap_t;
+typedef struct integrate_limit_s integrate_limit_t;
 typedef struct derivative_client_s derivative_client_t;
 
 struct integrate_s {
@@ -44,6 +46,19 @@ struct integrate_wrap_s {
     float period_sec;
     float min;
     float max;
+};
+
+struct integrate_limit_s {
+    const float *in;
+    const bool *reset;
+    /* NULL if left out: the sum is 0 during a reset */
+    const float *start;
+    const float *min;
+    const float *max;
+    float period_sec;
+    /* Always finite, where out shows a NaN at a limit or at start */
+    float sum;
+    float out;
 };
 
 struct derivative_client_s {
@@ -149,6 +164,62 @@ int calculus_int_wrap_f_init(
 
     sc_register_client(
         args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
+    return 0;
+}
+
+static void integrate_limit_sch_init(
+    float period_sec,
+    void *storage)
+{
+    integrate_limit_t *l = storage;
+    l->period_sec = period_sec;
+}
+/* The limits apply in each run, also without a step, so the output follows limits that move. A sum that is not finite
+ * would stay so in all later runs; the output shows it, and the sum keeps its last value. */
+static void integrate_limit_sch_run(
+    void *storage)
+{
+    integrate_limit_t *l = storage;
+    float y = l->sum;
+
+    if (*l->reset) {
+        y = l->start != NULL ? *l->start : 0.0f;
+    } else {
+        float in = *l->in;
+
+        if (isfinite(in)) {
+            y += l->period_sec * in;
+        }
+    }
+    y = limit_apply(y, *l->min, *l->max);
+    if (isfinite(y)) {
+        l->sum = y;
+    }
+    l->out = y;
+}
+int calculus_int_limit_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    integrate_limit_t *l = rtos_malloc(sizeof(integrate_limit_t));
+
+    if (lk_register(md, name, &l->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[CALCULUS_INT_LIMIT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &l->in) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_RESET].name, LK_TYPE_BOOL, (void **) &l->reset) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MIN].name, LK_TYPE_FLOAT, (void **) &l->min) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MAX].name, LK_TYPE_FLOAT, (void **) &l->max) < 0) {
+        return -1;
+    }
+    if (args[CALCULUS_INT_LIMIT_F_ARG_START].name != NULL &&
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_START].name, LK_TYPE_FLOAT, (void **) &l->start) < 0) {
+        return -1;
+    }
+
+    sc_register_client(
+        args[CALCULUS_INT_LIMIT_F_ARG_SCHEDULE].sched, integrate_limit_sch_init, integrate_limit_sch_run, l);
     return 0;
 }
 
