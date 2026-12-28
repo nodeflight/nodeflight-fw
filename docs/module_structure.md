@@ -762,7 +762,7 @@ integer.
 
 | | Model time | RTOS time |
 | --- | --- | --- |
-| Interface | `src/core/model_time.h` | `src/integration/rtos.h` |
+| Interface | `src/core/model_time.h` | `src/integration/rtos.h`, which includes `rtos_time.h` |
 | Type | `model_time_t`, 64-bit microseconds | `rtos_tick_t`, and microseconds in 32 bits |
 | On a board | The microsecond counter of the chip | The tick of FreeRTOS, and the microsecond counter |
 | In a simulation | Set by the simulation, stands still during a run | The clock of the build machine |
@@ -772,6 +772,10 @@ A simulation can only speed up what follows the model time. A module that
 measures time from run to run takes `model_time_now()`. With `rtos_tick_count()`
 it would compile, and give results in a simulation that depend on the speed of
 the build machine.
+
+Hardware that needs a delay shorter than a tick takes `rtos_busy_wait_us()`; a
+loop on the model time never ends in a simulation. No module includes
+`systime.h`, the counter of the chip that both clocks are read from.
 
 ### Timing of a schedule
 

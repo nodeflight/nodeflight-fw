@@ -1,6 +1,6 @@
 |{ ... } { repo, lib, sim, stm32_peripherals }|
-# The tests in Python of the generators in builddef/lib/ and of the tools in
-# tools/, as modules of the test report. Each test file is a program that
+# The tests in Python of the generators in builddef/lib/, of the tools in tools/
+# and of the types in src/core/, as modules of the test report. Each test file is a program that
 # passes if it exits with 0, see lib/pytest/pytest.pbb. `pythonpath` is the
 # directory of the module that a test imports, which imports the others
 # itself, and `deps` the files that rerun the test when they change.
@@ -56,6 +56,11 @@ in
         tests = ["${bl}/catalog/catalog_tests.py"];
         pythonpath = "${bl}/catalog";
         deps = ["${bl}/catalog/catalog.py", "${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];
+    },
+    pytest {
+        tests = ["${repo}/src/core/test/model_time_types_tests.py"];
+        pythonpath = "${repo}/src/core/test";
+        deps = ["${repo}/src/core/model_time.h", "${repo}/src/integration/rtos_time.h"];
     },
     pytest {
         tests = ["${repo}/tools/config_digest_tests.py"];
