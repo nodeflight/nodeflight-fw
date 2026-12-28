@@ -21,6 +21,7 @@
 #include "core/link.h"
 #include "core/config.h"
 #include "module/math/arithmetic_md.h"
+#include "module/math/limit.h"
 
 #include "integration/rtos.h"
 
@@ -236,28 +237,12 @@ int arithmetic_max_f_init(
     return arith_init(md, name, args, arith_sch_run_max, 2);
 }
 
-/* Op: clamp, as min_f(max_f(in, min), max). The upper limit comes last and wins over min > max: limits that a graph
- * calculates can cross by a rounding error, and that is no fault. The compares alone would drop a NaN at a limit. Each
- * input is read once, as in min. */
+/* Op: clamp */
 static void arith_sch_run_clamp(
     void *storage)
 {
     arith_clamp_t *c = storage;
-    float in = *c->in;
-    float min = *c->min;
-    float max = *c->max;
-
-    if (isnan(in) || isnan(min) || isnan(max)) {
-        c->out = NAN;
-        return;
-    }
-    if (in < min) {
-        in = min;
-    }
-    if (in > max) {
-        in = max;
-    }
-    c->out = in;
+    c->out = limit_apply(*c->in, *c->min, *c->max);
 }
 int arithmetic_clamp_f_init(
     const md_decl_t *md,
