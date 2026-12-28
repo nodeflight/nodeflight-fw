@@ -110,8 +110,27 @@ int uart_init(
     if_uart->header.rx_read = uart_rx_read;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
+    if_uart->tx_buf = NULL;
+    if_uart->rx_buf = NULL;
 
     uart_ifs[if_uart->def.id] = if_uart;
+    return 0;
+}
+
+/**
+ * Allocates a buffer at the first configure that needs it. The heap has no free, so a later configure reuses the buffer
+ * and cannot change its size
+ */
+static int uart_configure_buffer(
+    uint8_t **buf,
+    uint16_t *buf_size,
+    uint16_t size)
+{
+    if (*buf != NULL) {
+        return *buf_size == size ? 0 : -1;
+    }
+    *buf = rtos_malloc(size);
+    *buf_size = size;
     return 0;
 }
 
@@ -121,6 +140,17 @@ int uart_configure(
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
     if_rs_t *rscs = if_uart->header.header.rscs;
+    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
+    /* A module that only sends, such as stdout, has no buffer for the bytes on a connected RX pin */
+    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 0;
+
+    /* Before any register changes: a refused configure leaves the port as it is */
+    if ((tx_en && uart_configure_buffer(&if_uart->tx_buf, &if_uart->tx_buf_size, config->tx_buf_size) != 0) ||
+        (rx_en && uart_configure_buffer(&if_uart->rx_buf, &if_uart->rx_buf_size, config->rx_buf_size) != 0)) {
+        /* Not cf_error(), which records the end of the load: the modules load on without the change */
+        log_println("[uart error]: Other buffer size at second configure");
+        return -1;
+    }
     if_uart->config = *config;
 
 #if !defined(USART_CR2_TXINV)
@@ -129,10 +159,8 @@ int uart_configure(
     }
 #endif
 
-    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
-    /* A module that only sends, such as stdout, has no buffer for the bytes on a connected RX pin */
-    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 0;
-
+    /* LL_USART_Init() changes nothing on an enabled port, as after an earlier configure */
+    LL_USART_Disable(if_uart->def.reg);
     LL_USART_Init(
         if_uart->def.reg,
         &(LL_USART_InitTypeDef) {
@@ -153,8 +181,6 @@ int uart_configure(
     /* TX */
     if (tx_en) {
         const dma_stream_def_t *tx_dma = dma_get(&rscs[UART_ARG_DMA_TX]);
-        if_uart->tx_buf = rtos_malloc(config->tx_buf_size);
-        if_uart->tx_buf_size = config->tx_buf_size;
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_TX], LL_GPIO_PULL_NO);
 
@@ -207,8 +233,6 @@ int uart_configure(
     /* RX */
     if (rx_en) {
         if_uart->rx_dma = dma_get(&rscs[UART_ARG_DMA_RX]);
-        if_uart->rx_buf = rtos_malloc(config->rx_buf_size);
-        if_uart->rx_buf_size = config->rx_buf_size;
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
         if_uart->rx_dropped = 0;
