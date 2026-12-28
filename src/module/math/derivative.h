@@ -48,7 +48,7 @@ struct derivative_s {
 /**
  * Starts without a value: the next derivative_run() gives 0
  *
- * @param cutoff cut-off frequency of the low-pass in Hz, above 0
+ * @param cutoff cut-off frequency of the low-pass in rad/s, within the limits of filter_coef.h
  */
 void derivative_init(
     derivative_t *der,

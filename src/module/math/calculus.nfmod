@@ -69,8 +69,8 @@ module der_f {
     arg in kind=link type=float quantity="x" {
         doc "Value to differentiate. A run with a NaN or an infinity is skipped: the output holds."
     }
-    arg cutoff kind=const type=float quantity="1/time" min=0.0 {
-        doc "Cut-off frequency of the low-pass, above 0, or the load stops. At most a fifth of the rate of the schedule. A lower one gives less noise and more delay."
+    arg cutoff kind=const type=float quantity="angle/time" min=0.0 {
+        doc "Cut-off frequency of the low-pass, in rad/s. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops; at most a fifth of the rate is recommended. A lower one gives less noise and more delay."
     }
     output out type=float quantity="x/time" {
         doc "Derivative of the filtered value, from the last run; 0 before the first run and in it."

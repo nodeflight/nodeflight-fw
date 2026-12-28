@@ -444,6 +444,7 @@ class BatchTest(SimTest):
                 ("mod f lowpass2_coef_f a @w 0.09", "Min too low, sch a"),
                 ("mod f notch_coef_f a @w 0.09 50", "Width too low, sch a"),
                 ("mod f bandpass_coef_f a @w 30 2830", "Min too high, sch a"),
+                ("mod f der_f a v.out 2830", "Cutoff too high, sch a"),
                 ("mod f lowpass2_coef_f a @w 50\nmod g notch_apply_f a v.out f.coef", "Bad type f.coef"),
                 ("mod f lowpass2_coef_f a @w 50\nmod g lowpass_apply_f a v.out f.coef", "Bad type f.coef"),
                 ("mod f lowpass_f a v.out 50\nmod g notch_apply_f a v.out f.out", "Bad type f.out"),

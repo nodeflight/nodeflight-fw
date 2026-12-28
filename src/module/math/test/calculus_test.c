@@ -382,7 +382,7 @@ TEST calculus_test_limit_infinite(
 TEST calculus_test_derivative(
     void)
 {
-    ASSERT_EQ(0, calculus_test_load_module("dr", "der_f", "20"));
+    ASSERT_EQ(0, calculus_test_load_module("dr", "der_f", "125.66371"));
     ASSERT_EQ(0.0f, *calculus_test_out);
     ASSERT_EQ(0.0f, calculus_test_run(5.0f));
     ASSERT_IN_RANGE(118.1f, calculus_test_run(6.0f), 0.2f);

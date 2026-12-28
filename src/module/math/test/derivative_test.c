@@ -32,9 +32,12 @@
 
 #define DERIVATIVE_TEST_NOISE_RUNS 100000
 
+#define DERIVATIVE_TEST_RAD(hz) (2.0f * (float) M_PI * (hz))
+
 typedef struct derivative_test_noise_s {
     float rate_hz;
-    float cutoff;
+    /* In Hz, as in the table of docs/configuration.md */
+    float cutoff_hz;
     /* Standard deviation of the output for one of 0.01 at the input, and the output after a step of 1 */
     float noise;
     float step;
@@ -69,7 +72,7 @@ TEST derivative_test_ramp(
     float out = 1.0f;
     int i;
 
-    derivative_init(&der, 0.001f, 20.0f);
+    derivative_init(&der, 0.001f, DERIVATIVE_TEST_RAD(20.0f));
     for (i = 0; i < 1000; i++) {
         out = derivative_run(&der, 5.0f + 3.0f * (float) i * 0.001f, out);
         if (i == 0) {
@@ -93,7 +96,7 @@ TEST derivative_test_step(
     float sum;
     int i;
 
-    derivative_init(&der, period, test->cutoff);
+    derivative_init(&der, period, DERIVATIVE_TEST_RAD(test->cutoff_hz));
     ASSERT_EQ(0.0f, derivative_run(&der, 2.0f, 1.0f));
     ASSERT_EQ(0.0f, derivative_run(&der, 2.0f, 1.0f));
     first = derivative_run(&der, 3.0f, 0.0f);
@@ -122,7 +125,7 @@ TEST derivative_test_noise(
     int i;
 
     prng_init(&prng, 1);
-    derivative_init(&der, 1.0f / test->rate_hz, test->cutoff);
+    derivative_init(&der, 1.0f / test->rate_hz, DERIVATIVE_TEST_RAD(test->cutoff_hz));
     for (i = 0; i < DERIVATIVE_TEST_NOISE_RUNS; i++) {
         out = derivative_run(&der, 0.01f * derivative_test_gauss(&prng), out);
         sum += (double) out;
@@ -130,23 +133,6 @@ TEST derivative_test_noise(
     }
     mean = sum / DERIVATIVE_TEST_NOISE_RUNS;
     ASSERT_IN_RANGE(test->noise, (float) sqrt(square / DERIVATIVE_TEST_NOISE_RUNS - mean * mean), 0.03f * test->noise);
-    PASS();
-}
-
-/* Beyond the rate of the schedule, up to infinity, the plain difference */
-TEST derivative_test_high_cutoff(
-    void)
-{
-    static const float cutoffs[] = {1e6f, FLT_MAX, INFINITY};
-    derivative_t der;
-    int i;
-
-    for (i = 0; i < (int) (sizeof(cutoffs) / sizeof(cutoffs[0])); i++) {
-        derivative_init(&der, 0.001f, cutoffs[i]);
-        derivative_run(&der, 1.0f, 0.0f);
-        ASSERT_IN_RANGE(1000.0f, derivative_run(&der, 2.0f, 0.0f), 0.01f);
-        ASSERT_IN_RANGE(0.0f, derivative_run(&der, 2.0f, 0.0f), 0.01f);
-    }
     PASS();
 }
 
@@ -158,7 +144,7 @@ TEST derivative_test_not_finite(
     derivative_t der;
     int i;
 
-    derivative_init(&der, 0.001f, 20.0f);
+    derivative_init(&der, 0.001f, DERIVATIVE_TEST_RAD(20.0f));
     ASSERT_EQ(7.0f, derivative_run(&der, NAN, 7.0f));
     ASSERT_EQ(0.0f, derivative_run(&der, 1.0f, 7.0f));
     for (i = 0; i < (int) (sizeof(values) / sizeof(values[0])); i++) {
@@ -182,7 +168,6 @@ SUITE(derivative_suite)
         RUN_TEST1(derivative_test_step, &derivative_test_noises[i]);
         RUN_TEST1(derivative_test_noise, &derivative_test_noises[i]);
     }
-    RUN_TEST(derivative_test_high_cutoff);
     RUN_TEST(derivative_test_not_finite);
 }
 

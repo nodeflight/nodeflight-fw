@@ -410,10 +410,10 @@ The arguments after the schedule are `in`, `reset`, `start`, `min` and `max`. Ea
 
 ## Derivatives
 
-`der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in Hz, a constant:
+`der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in rad/s, a constant; 50 Hz are 314 rad/s:
 
 ```
-mod rate der_f loop pos.out 50
+mod rate der_f loop pos.out 314
 ```
 
 The noise of the output depends on the cut-off frequency, and hardly on the rate of the schedule. A lower cut-off frequency gives less noise and more delay. Calculated for noise with a standard deviation of 0.01 at the input:

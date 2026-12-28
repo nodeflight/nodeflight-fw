@@ -20,6 +20,7 @@
 #include "core/module.h"
 #include "core/link.h"
 #include "core/config.h"
+#include "module/filter/filter_coef.h"
 #include "module/math/calculus_md.h"
 #include "module/math/derivative.h"
 #include "module/math/limit.h"
@@ -223,6 +224,15 @@ int calculus_int_limit_f_init(
     return 0;
 }
 
+static const char *derivative_check(
+    float period_sec,
+    const void *storage)
+{
+    const derivative_client_t *d = storage;
+
+    return filter_coef_check(d->cutoff * period_sec, "Cutoff too low", "Cutoff too high");
+}
+
 static void derivative_sch_init(
     float period_sec,
     void *storage)
@@ -262,6 +272,8 @@ int calculus_der_f_init(
         return -1;
     }
 
-    sc_register_client(args[CALCULUS_DER_F_ARG_SCHEDULE].sched, derivative_sch_init, derivative_sch_run, d);
+    sc_set_client_check(
+        sc_register_client(args[CALCULUS_DER_F_ARG_SCHEDULE].sched, derivative_sch_init, derivative_sch_run, d),
+        derivative_check);
     return 0;
 }

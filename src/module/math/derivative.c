@@ -18,6 +18,8 @@
 
 #include "module/math/derivative.h"
 
+#include "module/filter/filter_coef.h"
+
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
@@ -35,9 +37,7 @@ void derivative_init(
     float cutoff)
 {
     der->period_sec = period_sec;
-    /* 1 - exp(-x), without the loss of precision for a small x. Between 0 and 1 for each cut-off frequency, so the
-     * filter is stable */
-    der->alpha = -expm1f(-2.0f * (float) M_PI * cutoff * period_sec);
+    der->alpha = filter_coef_first_order(cutoff * period_sec);
     der->state = DERIVATIVE_STATE_START;
 }
 
