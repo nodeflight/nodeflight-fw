@@ -34,9 +34,11 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
-import subprocess
 import sys
+
+# -I leaves the directory of the script out of the path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from flash_openocd import FlashError, check_image, run_openocd, tcl_path  # noqa: E402
 
 FLASH_END = 0x100000
 
@@ -94,46 +96,6 @@ shutdown
 """
 
 
-class FlashError(Exception):
-    """A failure, in the format of the error line."""
-
-
-def check_image(path: str) -> None:
-    """Raises FlashError unless every data byte of the Intel HEX file is in the flash."""
-    base = 0
-    data = False
-    ended = False
-    try:
-        with open(path, encoding="ascii") as file:
-            lines = file.read().split()
-    except (OSError, UnicodeDecodeError) as error:
-        raise FlashError(f"[image error]: Cannot read {path}") from error
-    for number, line in enumerate(lines, 1):
-        try:
-            record = bytes.fromhex(line[1:])
-        except ValueError:
-            record = b""
-        if line[0] != ":" or len(record) < 5 or len(record) != record[0] + 5 or sum(record) & 0xFF or ended:
-            raise FlashError(f"[image error]: Invalid record {number} in {path}")
-        kind = record[3]
-        payload = record[4:-1]
-        if kind == 0 and payload:
-            start = base + int.from_bytes(record[1:3], "big")
-            if start + len(payload) > FLASH_END:
-                raise FlashError(f"[image error]: Data outside flash at 0x{start:08x}")
-            data = True
-        elif kind == 1:
-            ended = True
-        elif kind == 2 and len(payload) == 2:
-            base = int.from_bytes(payload, "big") << 4
-        elif kind == 4 and len(payload) == 2:
-            base = int.from_bytes(payload, "big") << 16
-        elif kind not in (0, 3, 5):
-            raise FlashError(f"[image error]: Invalid record {number} in {path}")
-    if not data or not ended:
-        raise FlashError(f"[image error]: Incomplete image {path}")
-
-
 def openocd_args(path: str, serial: str) -> list[str]:
     """Returns the arguments of OpenOCD that flash the image."""
     args = ["-f", "interface/jlink.cfg", "-c", "transport select swd"]
@@ -146,33 +108,12 @@ def openocd_args(path: str, serial: str) -> list[str]:
 
 def flash(path: str, serial: str) -> None:
     """Flashes the image, or raises FlashError."""
-    path = os.path.abspath(path)
-    if re.search(r"[{}\\\s]", path):
-        # Special characters of a word in Tcl
-        raise FlashError(f"[usage error]: Invalid image path {path}")
+    path = tcl_path(path)
     if serial and not re.fullmatch(r"[0-9]+", serial):
         raise FlashError(f"[usage error]: Invalid PROBE_SERIAL {serial}, expected digits")
-    check_image(path)
-    openocd = shutil.which("openocd")
-    if openocd is None:
-        raise FlashError("[tool error]: Missing openocd")
-
+    check_image(path, 0, FLASH_END)
     # The J-Link has leading zeros in its USB serial number
-    args = openocd_args(path, serial.lstrip("0"))
-    failure = None
-    with subprocess.Popen(
-        [openocd, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
-    ) as process:
-        for line in process.stdout:
-            if re.match(r"\[\w+ error\]: ", line):
-                failure = failure or line.strip()
-                continue
-            print(line, end="", file=sys.stderr, flush=True)
-            for text, message in PROBE_ERRORS.items():
-                if text in line:
-                    failure = failure or message
-    if process.returncode != 0 or failure:
-        raise FlashError(failure or f"[tool error]: Cannot flash, openocd exit code {process.returncode}")
+    run_openocd(openocd_args(path, serial.lstrip("0")), PROBE_ERRORS)
 
 
 def main() -> int:

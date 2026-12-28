@@ -85,7 +85,12 @@ in
     pytest {
         tests = ["${repo}/tools/flash_nrf52_tests.py"];
         pythonpath = "${repo}/tools";
-        deps = ["${repo}/tools/flash_nrf52.py"];
+        deps = ["${repo}/tools/flash_nrf52.py", "${repo}/tools/flash_openocd.py"];
+    },
+    pytest {
+        tests = ["${repo}/tools/flash_stm32_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/flash_stm32.py", "${repo}/tools/flash_openocd.py"];
     },
     pytest {
         tests = ["${repo}/tools/nfrec_tests.py"];

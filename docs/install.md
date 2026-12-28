@@ -14,11 +14,8 @@ Following programs are recommedned:
 
 ATfE builds the firmware of the Arm targets: STM32, nRF52 and RP2350. `configure.sh` downloads the version set in `tools/atfe.sh` to `assets/`, as the build for Linux on x86_64.
 
-For loading to a devboard, use an ARM programmer of choice. For ST-link, install:
-- `stlink` - programmer and debugger interface
-
-For an nRF52840 with a J-Link, install:
-- `openocd` - version 0.12 or later, and access to the USB device of the J-Link
+For loading to a devboard, use an ARM programmer of choice. For an STM32 with an ST-LINK or an nRF52840 with a J-Link, install:
+- `openocd` - version 0.12 or later, and access to the USB device of the ST-LINK or J-Link
 
 For a more generic programmer, [Segger J-Link](https://www.segger.com/jlink/) is recommended, with options for non-profit use.
 
@@ -120,7 +117,7 @@ To build a deployment and flash it, the program and the internal disk in one wri
 ./tools/deploy.sh deployments/nucleo-f722ze
 ```
 
-An STM32 is flashed with `st-flash`. `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected.
+An STM32 is flashed over an ST-LINK with OpenOCD, by `tools/flash_stm32.py`. `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected; without it, OpenOCD takes the first ST-LINK it finds. Other USB devices of ST, such as a board in the STM32 boot loader, are not opened. The script erases only the sectors that the image writes, and stops before the first write when the chip does not match the target of the deployment (`[chip error]: Invalid chip for target`).
 
 An nRF52840 is flashed over a J-Link with OpenOCD, by `tools/flash_nrf52.py`. `PROBE_SERIAL=<serial of the J-Link>` selects the board when several are connected:
 ```
