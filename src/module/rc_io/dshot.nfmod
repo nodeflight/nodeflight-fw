@@ -40,7 +40,7 @@ module dshot_bidir {
     arg pole_pairs kind=const type=int quantity="1" min=1 {
         doc "Pole pairs of the motor, half the number of its magnets. The ESC measures the electrical speed, which is this many times that of the motor."
     }
-    output speed type=float quantity="angle/time" min=0.0 {
+    output speed type=float quantity="angle/time" unit="rpm" min=0.0 {
         doc "Speed of the motor, without its direction, as answered to the frame of the previous run. Keeps its last value while `valid` is false; 0 before the first answer."
     }
     output valid type=bool {
