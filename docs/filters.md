@@ -73,12 +73,11 @@ Both modules of a pair compute with the period of their schedule.
 
 ## Limits
 
-With T as the period of the schedule, the load stops at the end of the stage for a constant outside of these limits:
+With T as the period of the schedule, the load stops at the end of the stage for a constant outside of these limits. The netlist has the values in rad/s, 2π times those in Hz:
 
-| Constant                         | Lowest     | Highest                   | At 1 kHz            | At 8 kHz              |
-| -------------------------------- | ---------- | ------------------------- | ------------------- | --------------------- |
-| `cutoff`, `frequency` and `min`  | 0.0001 / T | 0.45 of the rate          | 0.1 to 2827 rad/s   | 0.8 to 22619 rad/s    |
-| `width`                          | 0.0001 / T | 0.45 of the rate          | 0.1 to 2827 rad/s   | 0.8 to 22619 rad/s    |
+| Constant                                 | Lowest in rad/s | Lowest in Hz         | Highest in Hz    | At 1 kHz                           | At 8 kHz                           |
+| ---------------------------------------- | --------------- | -------------------- | ---------------- | ---------------------------------- | ---------------------------------- |
+| `cutoff`, `frequency`, `width` and `min` | 0.0001 / T      | 0.000016 of the rate | 0.45 of the rate | 0.016 to 450 Hz, 0.1 to 2827 rad/s | 0.13 to 3600 Hz, 0.8 to 22619 rad/s |
 
 - The message names the constant and the schedule, such as `load: stop sch: Cutoff too high, sch loop`.
 - A frequency on a link is limited to `min` and to 0.45 of the rate.

@@ -389,6 +389,44 @@ class Descriptions(unittest.TestCase):
             moddesc.parse_description("t.nfmod", HEADER_1 + module.format(out.format("size=4")), UNITS)
         self.assertIn("Unknown property size", str(cm.exception))
 
+    def test_unit(self):
+        """A unit on a constant, a link, a vector and an output changes nothing in the generated code."""
+        items = (
+            'arg a kind=const type=float quantity="angle/time" {} default=1.0 {{\n doc "A."\n}}\n',
+            'arg b kind=link type=float quantity="angle/time" {} min=0 {{\n doc "B."\n}}\n',
+            'arg c kind=link type=float size=3 quantity="angle/time" {} {{\n doc "C."\n}}\n',
+            'output o type=float quantity="angle/time" {} {{\n doc "O."\n}}\n',
+        )
+        module = 'module m {{\n doc "M."\n{}}}'
+
+        def generated(unit):
+            modules = describe(module.format("".join(item.format(unit) for item in items)))
+            return moddesc.generate_header("m.nfmod", modules), moddesc.generate_source("m.nfmod", modules, "m_md.h")
+
+        for unit in ("Hz", "rpm"):
+            with self.subTest(unit=unit):
+                self.assertEqual(generated(f'unit="{unit}"'), generated(""))
+        cases = {
+            items[0].format('unit="hz"'): "Invalid unit hz, expected one of Hz, rpm",
+            items[1].format("unit=1"): "Expected string for unit",
+            'arg a kind=const type=float quantity="1/time" unit="Hz" {\n doc "A."\n}\n':
+                "Invalid unit for quantity 1/time, expected angle/time",
+            'output o type=float quantity="x" unit="Hz" {\n doc "O."\n}\n': "Invalid unit for quantity x",
+            'arg a kind=const type=int quantity="angle/time" unit="Hz" {\n doc "A."\n}\n': "Invalid unit for int",
+            'arg a kind=link type=bool unit="Hz" {\n doc "A."\n}\n': "Invalid unit for bool",
+            'output o type=arming unit="Hz" {\n doc "O."\n}\n': "Invalid unit for arming",
+            'arg a kind=scheduler dir=in unit="Hz" {\n doc "A."\n}\n': "Unknown property unit",
+        }
+        for body, message in cases.items():
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(module.format(body))
+                self.assertIn(message, str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            text = HEADER_1 + module.format(items[3].format('unit="Hz"'))
+            moddesc.parse_description("t.nfmod", text, UNITS)
+        self.assertIn("Unknown property unit", str(cm.exception))
+
     def test_free_variable(self):
         """An output that is a variable alone declares it, for the outputs before and after it."""
         free = 'output o type=float quantity="x" {\n doc "O."\n }\n'

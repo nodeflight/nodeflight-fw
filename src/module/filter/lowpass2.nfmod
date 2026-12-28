@@ -9,8 +9,8 @@ module lowpass2_f {
     arg in kind=link type=float quantity="x" {
         doc "Value to filter. A run with a NaN or an infinity is skipped: the output holds."
     }
-    arg cutoff kind=const type=float quantity="angle/time" {
-        doc "Cut-off frequency at -3 dB, in rad/s. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    arg cutoff kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Cut-off frequency at -3 dB. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
     output out type=float quantity="x" {
         doc "Filtered value, from the last run; 0 before the first. The first finite value passes unchanged."
@@ -22,11 +22,11 @@ module lowpass2_coef_f {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that computes the coefficients. The schedule of each lowpass2_apply_f that uses them: another one could read them half updated."
     }
-    arg cutoff kind=link type=float quantity="angle/time" {
-        doc "Cut-off frequency at -3 dB, in rad/s. Limited to min and to 0.45 of the rate of the schedule. A NaN or an infinity counts as the last finite value."
+    arg cutoff kind=link type=float quantity="angle/time" unit="Hz" {
+        doc "Cut-off frequency at -3 dB. Limited to min and to 0.45 of the rate of the schedule. A NaN or an infinity counts as the last finite value."
     }
-    arg min kind=const type=float quantity="angle/time" {
-        doc "Lowest frequency, in rad/s, also from the load until the first run. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    arg min kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Lowest frequency, also from the load until the first run. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
     output coef type=float size=3 quantity="lowpass2_coef" {
         doc "Coefficients for lowpass2_apply_f: a1, a2 and a3. Valid from the load on."

@@ -58,7 +58,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, the size of a link, and class, warning and symbol of a module
+# Version 2 adds the link type arming, the size of a link, the unit of a value, and class, warning and symbol of a
+# module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -81,6 +82,10 @@ LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
 VECTOR_SIZE_MIN = 2
 VECTOR_SIZE_MAX = 16
 SIZE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("size",)}
+# The units in which host tools show a value of DISPLAY_QUANTITY; the firmware and all files keep rad/s
+UNIT_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("unit",)}
+DISPLAY_QUANTITY = "angle/time"
+DISPLAY_UNITS = ("Hz", "rpm")
 MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
@@ -287,6 +292,16 @@ class _Validator:
                 self.error(node, f"Unknown quantity {factor!r} in {expr!r}")
         return variables
 
+    def display_unit(self, node: Node, type_name: str) -> None:
+        """Validates the unit in which host tools show a value."""
+        if "unit" not in node.props:
+            return
+        self.string_prop(node, "unit", DISPLAY_UNITS)
+        if type_name.partition("[")[0] != "float":
+            self.error(node, f"Invalid unit for {type_name}")
+        if node.props["quantity"] != DISPLAY_QUANTITY:
+            self.error(node, f"Invalid unit for quantity {node.props['quantity']}, expected {DISPLAY_QUANTITY}")
+
     def range(self, node: Node, value_type: str, allow_default: bool) -> None:
         numeric = value_type in ("float", "int")
         bounds = {}
@@ -374,9 +389,11 @@ class _Validator:
             type_name = "-"
         else:
             extra = ("default",) if kind == "const" else ("downsample",) + SIZE_PROPS[self.version]
+            extra += UNIT_PROPS[self.version]
             self.props(node, ("kind", "optional", "type", "quantity", "min", "max") + extra, ("type",))
             type_name = self.string_prop(node, "type", VALUE_TYPES) if kind == "const" else self.link_type(node)
             variables = self.quantity(node, type_name)
+            self.display_unit(node, type_name)
             self.range(node, type_name, kind == "const" and not optional)
             self.bool_prop(node, "downsample")
         self.children(node, ("doc",))
@@ -385,9 +402,11 @@ class _Validator:
 
     def output(self, node: Node) -> Tuple[Item, List[str]]:
         name = self.name_arg(node)
-        self.props(node, ("type", "quantity", "min", "max") + SIZE_PROPS[self.version], ("type",))
+        extra = SIZE_PROPS[self.version] + UNIT_PROPS[self.version]
+        self.props(node, ("type", "quantity", "min", "max") + extra, ("type",))
         type_name = self.link_type(node)
         variables = self.quantity(node, type_name)
+        self.display_unit(node, type_name)
         self.range(node, type_name, False)
         self.children(node, ("doc",))
         self.doc(node)

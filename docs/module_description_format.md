@@ -66,7 +66,7 @@ source tree: the copies in `modules/` are flat.
 | `nodeflight-modules` | none        | `version=2`      | none                        |
 | `module`             | name        | none             | `doc`, `class`, `warning`, `symbol`s, then `arg`s, then `output`s |
 | `arg`                | name        | by kind, below   | `doc`                       |
-| `output`             | name        | `type`, `size`, `quantity`, `min`, `max` | `doc`       |
+| `output`             | name        | `type`, `size`, `quantity`, `unit`, `min`, `max` | `doc` |
 | `doc`                | text        | none             | none                        |
 | `class`              | `dangerous` | none             | none                        |
 | `warning`            | text        | none             | none                        |
@@ -126,8 +126,8 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | ------------ | -------------------------------------------------------------------- |
 | `peripheral` | `kind`, `type`, `optional`                                           |
 | `scheduler`  | `kind`, `dir`, `rate`, `optional`                                    |
-| `link`       | `kind`, `type`, `size`, `quantity`, `min`, `max`, `downsample`, `optional` |
-| `const`      | `kind`, `type`, `quantity`, `min`, `max`, `default`, `optional`      |
+| `link`       | `kind`, `type`, `size`, `quantity`, `unit`, `min`, `max`, `downsample`, `optional` |
+| `const`      | `kind`, `type`, `quantity`, `unit`, `min`, `max`, `default`, `optional` |
 | `string`     | `kind`, `optional`                                                   |
 
 `kind`, `type` and `dir` are required where listed. Any other property is an
@@ -183,6 +183,27 @@ firmware checks structural types only.
 A quantity is named by what it is, not by its unit. The firmware stores a
 value in the unit of its quantity. The quantities and their units are listed
 in [Units](module_descriptions.md#1-units) of the module reference.
+
+### Unit of an angular velocity
+
+`unit="Hz"` or `unit="rpm"` on a `float` with `quantity="angle/time"` names the
+unit in which host tools show and take the value, such as the cut-off frequency
+of a filter:
+
+```kdl
+arg cutoff kind=const type=float quantity="angle/time" unit="Hz" {
+    doc "Cut-off frequency at -3 dB."
+}
+```
+
+- The value stays in rad/s in the netlist, in the firmware and over NFCP, and so
+  do `min`, `max` and `default`. 1 Hz is 2π rad/s, 1 rpm is 2π/60 rad/s.
+- `unit` has no effect on the generated code, nor on which outputs fit an input.
+- Without `unit`, tools show rad/s, as for the rotation of a gyro.
+- `doc` of an item with a `unit` names no unit, since tools show it beside a value
+  in Hz or rpm. A limit is given as a share of the rate of the schedule.
+- The quantity is written as `angle/time`. A constant, a link and an output take
+  a `unit`, also beside `size`.
 
 ### Units file
 

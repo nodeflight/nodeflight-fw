@@ -9,11 +9,11 @@ module bandpass_f {
     arg in kind=link type=float quantity="x" {
         doc "Value to filter. A run with a NaN or an infinity is skipped: the output holds."
     }
-    arg frequency kind=const type=float quantity="angle/time" {
-        doc "Center of the band, which passes with a gain of 1, in rad/s. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    arg frequency kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Center of the band, which passes with a gain of 1. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
-    arg width kind=const type=float quantity="angle/time" {
-        doc "Width between the two points at -3 dB, in rad/s, independent of the frequency. Times the period of the schedule from 0.0001 to 2.82, or the load stops."
+    arg width kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Width between the two points at -3 dB, independent of the frequency. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
     output out type=float quantity="x" {
         doc "Filtered value, from the last run; 0 before the first. The first finite value gives 0."
@@ -25,14 +25,14 @@ module bandpass_coef_f {
     arg schedule kind=scheduler dir=in {
         doc "Schedule that computes the coefficients. The schedule of each bandpass_apply_f that uses them: another one could read them half updated."
     }
-    arg frequency kind=link type=float quantity="angle/time" {
-        doc "Center of the band, which passes with a gain of 1, in rad/s. Limited to min and to 0.45 of the rate of the schedule. A NaN or an infinity counts as the last finite value."
+    arg frequency kind=link type=float quantity="angle/time" unit="Hz" {
+        doc "Center of the band, which passes with a gain of 1. Limited to min and to 0.45 of the rate of the schedule. A NaN or an infinity counts as the last finite value."
     }
-    arg width kind=const type=float quantity="angle/time" {
-        doc "Width between the two points at -3 dB, in rad/s, independent of the frequency. Times the period of the schedule from 0.0001 to 2.82, or the load stops."
+    arg width kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Width between the two points at -3 dB, independent of the frequency. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
-    arg min kind=const type=float quantity="angle/time" {
-        doc "Lowest frequency, in rad/s, also from the load until the first run. From 0.0001 divided by the period to 0.45 of the rate of the schedule, or the load stops."
+    arg min kind=const type=float quantity="angle/time" unit="Hz" {
+        doc "Lowest frequency, also from the load until the first run. From 0.000016 to 0.45 of the rate of the schedule, or the load stops."
     }
     output coef type=float size=4 quantity="bandpass_coef" {
         doc "Coefficients for bandpass_apply_f: S, C, k and m. Valid from the load on."
