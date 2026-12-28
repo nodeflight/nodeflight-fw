@@ -67,6 +67,18 @@
 #define CRSF_TYPE_CHANNELS        0x16
 
 /*
+ * [spec] "0x32 Direct Commands" and "0x32.0x01 FC Commands". The payload is the destination, the origin, the command,
+ * the subcommand and a CRC of its own, which starts at the type
+ */
+#define CRSF_TYPE_COMMAND            0x32
+#define CRSF_COMMAND_SIZE            5
+#define CRSF_COMMAND_CRC_POLY        0xba
+#define CRSF_COMMAND_FC              0x01
+#define CRSF_COMMAND_FC_FORCE_DISARM 0x01
+/* [spec] "Device Addresses" */
+#define CRSF_ADDRESS_FC 0xc8
+
+/*
  * The longest time between channel frames without a loss is 80 ms: at 25 Hz, the slowest rate of ExpressLRS, with every
  * second to eighth packet used for telemetry ([elrs] common.cpp, RATE_LORA_900_25HZ)
  */
@@ -98,6 +110,9 @@ struct crsf_s {
     rtos_tick_t wait_start;
     uint8_t losses;
 
+    /* Set by the task, taken by the next run of the schedule */
+    volatile bool force_disarm_received;
+
     /* Outputs */
     float channels[RC_CHANNELS_COUNT];
     float link_quality;
@@ -105,6 +120,8 @@ struct crsf_s {
     float snr;
     bool failsafe;
     bool signal_loss;
+    /* Written by the schedule, the others by the task */
+    bool force_disarm;
 };
 
 static void crsf_clear_link_statistics(
@@ -142,6 +159,26 @@ static void crsf_handle_link_statistics(
 }
 
 /**
+ * @param frame the type and the payload
+ * @param size size of the payload
+ */
+static void crsf_handle_command(
+    crsf_t *crsf,
+    const uint8_t *frame,
+    uint8_t size)
+{
+    if (frame[1] != CRSF_ADDRESS_FC || frame[3] != CRSF_COMMAND_FC || frame[4] != CRSF_COMMAND_FC_FORCE_DISARM ||
+        crc8(frame, size, 0, CRSF_COMMAND_CRC_POLY) != frame[size]) {
+        return;
+    }
+    if (crsf->sched != NULL) {
+        crsf->force_disarm_received = true;
+        /* Without a wait for the next channel frame */
+        sc_trigger(crsf->sched);
+    }
+}
+
+/**
  * Handles a frame with a valid CRC. A payload may be longer than its type needs ([spec] "Frame Details")
  */
 static void crsf_handle_frame(
@@ -155,6 +192,8 @@ static void crsf_handle_frame(
         crsf_set_losses(crsf, 0);
     } else if (type == CRSF_TYPE_LINK_STATISTICS && size >= CRSF_LINK_STATISTICS_SIZE) {
         crsf_handle_link_statistics(crsf, payload);
+    } else if (type == CRSF_TYPE_COMMAND && size >= CRSF_COMMAND_SIZE) {
+        crsf_handle_command(crsf, payload - 1, size);
     }
 }
 
@@ -194,6 +233,28 @@ static uint8_t crsf_handle_bytes(
     }
     memmove(buf, &buf[pos], len - pos);
     return len - pos;
+}
+
+static void crsf_sched_init(
+    float period_sec,
+    void *storage)
+{
+    /* Do nothing */
+}
+
+/*
+ * The output is true for exactly one run, for the modules after this one. The task cannot do that: it does not know when
+ * a run ends
+ */
+static void crsf_sched_run(
+    void *storage)
+{
+    crsf_t *crsf = storage;
+
+    crsf->force_disarm = crsf->force_disarm_received;
+    if (crsf->force_disarm) {
+        crsf->force_disarm_received = false;
+    }
 }
 
 static void crsf_task(
@@ -285,8 +346,13 @@ int crsf_init(
             &crsf->rssi_dbm,
             &crsf->snr,
             &crsf->failsafe,
-            &crsf->signal_loss) < 0) {
+            &crsf->signal_loss,
+            &crsf->force_disarm) < 0) {
         return -1;
+    }
+
+    if (crsf->sched != NULL) {
+        sc_register_client(crsf->sched, crsf_sched_init, crsf_sched_run, crsf);
     }
 
     RTOS_TASK_MODULE(CRSF, name, &crsf->task, crsf_task, crsf);

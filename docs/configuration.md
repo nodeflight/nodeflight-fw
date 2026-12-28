@@ -439,7 +439,7 @@ mod rx crsf rc radio 250
 
 | Module  | Protocol | Serial port                                                | Outputs beside the channels and `failsafe`, `signal_loss` |
 | ------- | -------- | ---------------------------------------------------------- | --------------------------------------------------------- |
-| `crsf`  | CRSF, as of ExpressLRS and Crossfire receivers | 420000 baud, normal levels, one wire per direction | `link_quality`, `rssi_dbm`, `snr` |
+| `crsf`  | CRSF, as of ExpressLRS and Crossfire receivers | 420000 baud, normal levels, one wire per direction | `link_quality`, `rssi_dbm`, `snr`, `force_disarm` |
 | `fport` | FrSky F.Port                                   | 115200 baud, inverted levels, half duplex          | `rssi`                            |
 
 `crsf` is tested with an ExpressLRS receiver at 250 Hz (2026-12-28).
@@ -450,6 +450,7 @@ The channels, `failsafe` and `signal_loss` have the same names and scale in both
 
 - `<frequency>` of `crsf` is the packet rate that the transmitter is set to, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule; the receiver does not tell its rate.
 - An ExpressLRS receiver sends nothing for a packet that it misses, and stops sending channels when the link is lost. `crsf` sets `signal_loss` after 100 ms without channels and `failsafe` after 1 s, and triggers the schedule every 100 ms in the meantime. The channels keep their last values, so the graph has to act on the two outputs. `fport` sets both after 50 ms without data, and takes them from the receiver otherwise.
+- `force_disarm` of `crsf` is true for one run of its schedule after the command Force Disarm of the protocol. The module disarms nothing itself: link the output to `prohibit` of an `arming_gate` on the same schedule, after the line of `crsf`, through an `or_b` with the other conditions. One run is enough, the gate then needs the whole sequence again. Which transmitters send the command is not known, so it does not replace an arming switch.
 - ExpressLRS sends the link quality in `ch15` and the signal strength in `ch16`, unless its link has 16 channels.
 
 ### Switches

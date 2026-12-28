@@ -46,6 +46,10 @@ static const char crsf_test_cfg[] = "begin main 0.1\n"
                                     "per ser host_socket\n"
                                     "sch fast 1\n"
                                     "mod rx crsf ser fast 250\n"
+                                    "mod sw_pre threshold_f fast rx.ch1 0 0.2\n"
+                                    "mod sw_arm threshold_f fast rx.ch2 0 0.2\n"
+                                    "mod gate arming_gate fast sw_pre.out sw_arm.out rx.force_disarm\n"
+                                    "mod armed arming_to_bool fast gate.out\n"
                                     "end main\n";
 
 /*
@@ -58,6 +62,9 @@ static const uint8_t crsf_test_channels[] = {0xc8, 0x18, 0x16, 0xc0, 0x00, 0x1f,
                                              0xbe, 0x17, 0x3e, 0xf4, 0x01, 0x9f, 0x57, 0x9a};
 static const uint8_t crsf_test_statistics[] = {
     0xc8, 0x0c, 0x14, 0x3c, 0x46, 0x63, 0xfb, 0x01, 0x06, 0x03, 0x32, 0x64, 0x0a, 0xa1};
+
+/* The command Force Disarm from a radio, 0xea. Encoded by a script with the two CRC tables of the specification */
+static const uint8_t crsf_test_force_disarm[] = {0xc8, 0x07, 0x32, 0xc8, 0xea, 0x01, 0x01, 0xfe, 0xfc};
 
 /* The same channels as values: full travel gives -1 to 1, the center exactly 0, extended travel is clamped */
 static const float crsf_test_values[16] = {
@@ -87,16 +94,21 @@ static const float *crsf_test_rssi;
 static const float *crsf_test_snr;
 static const bool *crsf_test_failsafe;
 static const bool *crsf_test_loss;
+static const bool *crsf_test_disarm;
+static const bool *crsf_test_armed;
 
 /* The runs of the schedule, and channel 1 as the last one saw it */
 static volatile uint32_t crsf_test_runs;
 static volatile float crsf_test_run_ch1;
+/* The runs with force_disarm */
+static volatile uint32_t crsf_test_disarm_runs;
 
 static void crsf_test_tap_run(
     model_time_t start,
     void *storage)
 {
     crsf_test_run_ch1 = *crsf_test_ch[0];
+    crsf_test_disarm_runs += *crsf_test_disarm ? 1 : 0;
     crsf_test_runs++;
 }
 
@@ -235,6 +247,87 @@ TEST crsf_test_ignored(
     PASS();
 }
 
+/**
+ * Sends channels of raw value 0 with channel 1 and 2 on or off, and waits for the run that takes them
+ */
+static bool crsf_test_switches(
+    bool ch1,
+    bool ch2)
+{
+    uint8_t frame[26] = {0xc8, 24, 0x16};
+    uint32_t bits = (ch1 ? 1811 : 0) | (uint32_t) (ch2 ? 1811 : 0) << 11;
+    uint32_t runs = crsf_test_runs;
+    int i;
+
+    memcpy(&frame[3], (const uint8_t[]) {bits, bits >> 8, bits >> 16}, 3);
+    frame[25] = crc8(&frame[2], 23, 0, CRC8_POLY_DVB_S2);
+    if (!crsf_test_send(frame, sizeof(frame))) {
+        return false;
+    }
+    for (i = 0; i < 2000 && crsf_test_runs == runs; i++) {
+        rtos_delay(1);
+    }
+    return crsf_test_sync() && crsf_test_runs != runs;
+}
+
+/* The command is one run long, and the gate stays disarmed until the whole sequence comes again */
+TEST crsf_test_command(
+    void)
+{
+    uint32_t disarm_runs = crsf_test_disarm_runs;
+    int round;
+
+    for (round = 1; round <= 3; round++) {
+        ASSERT(crsf_test_switches(false, false));
+        ASSERT(crsf_test_switches(true, false));
+        ASSERT(!*crsf_test_armed);
+        ASSERT(crsf_test_switches(true, true));
+        ASSERT(*crsf_test_armed);
+
+        ASSERT(crsf_test_send(crsf_test_force_disarm, sizeof(crsf_test_force_disarm)));
+        ASSERT(crsf_test_sync());
+        /* The command runs the schedule without a channel frame */
+        rtos_delay(20);
+        ASSERT_EQ(disarm_runs + round, crsf_test_disarm_runs);
+        ASSERT(!*crsf_test_armed);
+
+        ASSERT(crsf_test_switches(true, true));
+        ASSERT(!*crsf_test_disarm);
+        ASSERT(!*crsf_test_armed);
+        ASSERT(crsf_test_switches(true, false));
+        ASSERT(crsf_test_switches(true, true));
+        ASSERT(!*crsf_test_armed);
+    }
+    ASSERT_EQ(disarm_runs + 3, crsf_test_disarm_runs);
+    PASS();
+}
+
+/**
+ * Sends the command with one byte changed, and a valid CRC of the frame
+ *
+ * @param fix_crc also renews the CRC of the command
+ */
+TEST crsf_test_command_ignored(
+    int index,
+    uint8_t value,
+    bool fix_crc)
+{
+    uint32_t disarm_runs = crsf_test_disarm_runs;
+    uint8_t frame[sizeof(crsf_test_force_disarm)];
+
+    memcpy(frame, crsf_test_force_disarm, sizeof(frame));
+    frame[index] = value;
+    if (fix_crc) {
+        frame[7] = crc8(&frame[2], 5, 0, 0xba);
+    }
+    frame[8] = crc8(&frame[2], 6, 0, CRC8_POLY_DVB_S2);
+    ASSERT(crsf_test_send(frame, sizeof(frame)));
+    ASSERT(crsf_test_sync());
+    ASSERT(crsf_test_switches(false, false));
+    ASSERT_EQ(disarm_runs, crsf_test_disarm_runs);
+    PASS();
+}
+
 /* A payload with more fields than the type has today */
 TEST crsf_test_longer(
     void)
@@ -353,6 +446,19 @@ SUITE(crsf_suite)
     greatest_set_test_suffix("no_payload");
     RUN_TESTp(crsf_test_ignored, 0x16, 0, 0);
 
+    greatest_set_test_suffix("command_short");
+    RUN_TESTp(crsf_test_ignored, 0x32, 4, 0);
+
+    RUN_TEST(crsf_test_command);
+    greatest_set_test_suffix("other_device");
+    RUN_TESTp(crsf_test_command_ignored, 3, 0xec, true);
+    greatest_set_test_suffix("other_command");
+    RUN_TESTp(crsf_test_command_ignored, 5, 0x03, true);
+    greatest_set_test_suffix("scale_channel");
+    RUN_TESTp(crsf_test_command_ignored, 6, 0x02, true);
+    greatest_set_test_suffix("command_crc");
+    RUN_TESTp(crsf_test_command_ignored, 7, crsf_test_force_disarm[7] ^ 1, false);
+
     RUN_TEST(crsf_test_longer);
     RUN_TEST(crsf_test_split);
 
@@ -412,6 +518,8 @@ static bool crsf_test_setup(
     crsf_test_snr = lk_find("rx.snr", &type);
     crsf_test_failsafe = lk_find("rx.failsafe", &type);
     crsf_test_loss = lk_find("rx.signal_loss", &type);
+    crsf_test_disarm = lk_find("rx.force_disarm", &type);
+    crsf_test_armed = lk_find("armed.out", &type);
     crsf_test_sched = sc_get("fast");
     sc_add_tap(crsf_test_sched, &crsf_test_tap);
     return true;
