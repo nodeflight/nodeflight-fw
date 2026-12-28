@@ -20,7 +20,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | --------- | --------------------------------------------------------------------------- |
 | stm32f722 | supported (primary development platform)                                    |
 | stm32f746 | partial support                                                             |
-| stm32f745 | partial support: motion sensor, motor outputs and SD card writes not tested |
+| stm32f745 | partial support: motion sensor and motor outputs not tested                 |
 | stm32f765 | builds, not run on hardware                                                 |
 | stm32f405 | builds, not run on hardware                                                 |
 | stm32f411 | builds, not run on hardware                                                 |
