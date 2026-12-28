@@ -38,3 +38,13 @@ symbol negation width=60 height=40 {
     origin -12 0
     text 0 0 "−1"
 }
+
+symbol minimum width=60 height=60 {
+    rectangle -30 -30 30 30 radius=4
+    text 0 0 "min"
+}
+
+symbol maximum width=60 height=60 {
+    rectangle -30 -30 30 30 radius=4
+    text 0 0 "max"
+}

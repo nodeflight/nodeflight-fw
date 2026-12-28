@@ -84,6 +84,59 @@ module neg_f {
     }
 }
 
+module min_f {
+    doc "Gives the smaller of two float links on each run of a schedule."
+    symbol minimum
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the comparison."
+    }
+    arg a kind=link type=float quantity="x" {
+        doc "First value."
+    }
+    arg b kind=link type=float quantity="x" {
+        doc "Second value."
+    }
+    output out type=float quantity="x" {
+        doc "The smaller of a and b, NaN if one of them is NaN, from the last run; 0 before the first."
+    }
+}
+
+module max_f {
+    doc "Gives the larger of two float links on each run of a schedule."
+    symbol maximum
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the comparison."
+    }
+    arg a kind=link type=float quantity="x" {
+        doc "First value."
+    }
+    arg b kind=link type=float quantity="x" {
+        doc "Second value."
+    }
+    output out type=float quantity="x" {
+        doc "The larger of a and b, NaN if one of them is NaN, from the last run; 0 before the first."
+    }
+}
+
+module clamp_f {
+    doc "Limits a float link to the interval between two other links, on each run of a schedule."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that runs the limiting."
+    }
+    arg in kind=link type=float quantity="x" {
+        doc "Value to limit."
+    }
+    arg min kind=link type=float quantity="x" {
+        doc "Lower limit. -infinity sets no limit."
+    }
+    arg max kind=link type=float quantity="x" {
+        doc "Upper limit. An infinity sets no limit."
+    }
+    output out type=float quantity="x" {
+        doc "in, or the limit that it exceeds. NaN if in, min or max is NaN, or if min is greater than max. From the last run; 0 before the first."
+    }
+}
+
 module map_f {
     doc "Maps a float link linearly from an input interval to an output interval and clips it to the output interval, on each run of a schedule."
     arg schedule kind=scheduler dir=in {

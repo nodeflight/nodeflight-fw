@@ -17,8 +17,8 @@
  */
 
 /*
- * Checks map_f through a configuration: the input is a parameter written between the runs of a schedule, the output
- * is read from the link. The tests run in a task of the RTOS, as the schedule runs in tasks.
+ * Checks map_f, min_f, max_f and clamp_f through a configuration: the inputs are parameters written between the runs of
+ * a schedule, the output is read from the link. The tests run in a task of the RTOS, as the schedule runs in tasks.
  */
 
 #include "core/scheduler.h"
@@ -43,11 +43,12 @@ static const float *arithmetic_test_out;
 static uint32_t arithmetic_test_runs;
 
 /**
- * Loads a stage with the schedule `ms`, the parameter `v` as input and the line `mod m map_f ms @v <args>`; returns
- * the result of the load
+ * Loads a stage with the schedule `<stage>_s`, the parameters `v`, `w` and `x` as inputs and the line
+ * `mod m <module> <stage>_s @v <args>`; returns the result of the load
  */
 static int arithmetic_test_load(
     const char *stage,
+    const char *module,
     const char *args)
 {
     char cfg[256];
@@ -61,12 +62,15 @@ static int arithmetic_test_load(
         "sch %s_s 0\n"
         "mod - sch_decim %s_s %s_s 1000 1\n"
         "var v float 0\n"
-        "mod m map_f %s_s @v %s\n"
+        "var w float 0\n"
+        "var x float 0\n"
+        "mod m %s %s_s @v %s\n"
         "end %s\n",
         stage,
         stage,
         stage,
         stage,
+        module,
         stage,
         args,
         stage);
@@ -108,7 +112,7 @@ static bool arithmetic_test_run(
 TEST arithmetic_test_map_ascending(
     void)
 {
-    ASSERT_EQ(0, arithmetic_test_load("ma", "-9.5 9.5 -1 1"));
+    ASSERT_EQ(0, arithmetic_test_load("ma", "map_f", "-9.5 9.5 -1 1"));
     ASSERT_EQ(0.0f, *arithmetic_test_out);
     ASSERT(arithmetic_test_run("ma", 0.0f));
     ASSERT_EQ(0.0f, *arithmetic_test_out);
@@ -131,7 +135,7 @@ TEST arithmetic_test_map_ascending(
 TEST arithmetic_test_map_inverted(
     void)
 {
-    ASSERT_EQ(0, arithmetic_test_load("mi", "20 40 1 -1"));
+    ASSERT_EQ(0, arithmetic_test_load("mi", "map_f", "20 40 1 -1"));
     ASSERT(arithmetic_test_run("mi", 20.0f));
     ASSERT_IN_RANGE(1.0f, *arithmetic_test_out, 1e-6f);
     ASSERT(arithmetic_test_run("mi", 30.0f));
@@ -149,7 +153,7 @@ TEST arithmetic_test_map_inverted(
 TEST arithmetic_test_map_in_descending(
     void)
 {
-    ASSERT_EQ(0, arithmetic_test_load("md", "10 0 0 100"));
+    ASSERT_EQ(0, arithmetic_test_load("md", "map_f", "10 0 0 100"));
     ASSERT(arithmetic_test_run("md", 10.0f));
     ASSERT_EQ(0.0f, *arithmetic_test_out);
     ASSERT(arithmetic_test_run("md", 2.5f));
@@ -161,7 +165,7 @@ TEST arithmetic_test_map_in_descending(
 TEST arithmetic_test_map_nan(
     void)
 {
-    ASSERT_EQ(0, arithmetic_test_load("mn", "0 1 5 2"));
+    ASSERT_EQ(0, arithmetic_test_load("mn", "map_f", "0 1 5 2"));
     ASSERT(arithmetic_test_run("mn", 0.5f));
     ASSERT_IN_RANGE(3.5f, *arithmetic_test_out, 1e-6f);
     /* Parameters refuse a NaN, so the input is set through the pointer */
@@ -175,7 +179,7 @@ TEST arithmetic_test_map_nan(
 TEST arithmetic_test_map_empty_range(
     void)
 {
-    ASSERT_EQ(-1, arithmetic_test_load("me", "3 3 0 1"));
+    ASSERT_EQ(-1, arithmetic_test_load("me", "map_f", "3 3 0 1"));
     ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
     ASSERT_STR_EQ("Empty input range", identity_get_load_reason());
     PASS();
@@ -190,6 +194,107 @@ SUITE(arithmetic_map)
     RUN_TEST(arithmetic_test_map_empty_range);
 }
 
+/**
+ * Sets the three input parameters, runs the schedule once and returns the output. Parameters refuse a NaN and an
+ * infinity, so the inputs are set through the pointers.
+ */
+static float arithmetic_test_eval(
+    const char *schedule,
+    float v,
+    float w,
+    float x)
+{
+    *(float *) param_get_value_ptr(param_get("v")) = v;
+    *(float *) param_get_value_ptr(param_get("w")) = w;
+    *(float *) param_get_value_ptr(param_get("x")) = x;
+    sc_trigger(sc_get(schedule));
+    rtos_delay(ARITHMETIC_TEST_WAIT_TICKS);
+    return *arithmetic_test_out;
+}
+
+TEST arithmetic_test_min(
+    void)
+{
+    ASSERT_EQ(0, arithmetic_test_load("mi2", "min_f", "@w"));
+    ASSERT_EQ(0.0f, *arithmetic_test_out);
+    ASSERT_EQ(-2.0f, arithmetic_test_eval("mi2_s", -2.0f, 3.0f, 0.0f));
+    ASSERT_EQ(-2.0f, arithmetic_test_eval("mi2_s", 3.0f, -2.0f, 0.0f));
+    ASSERT_EQ(4.0f, arithmetic_test_eval("mi2_s", 4.0f, 4.0f, 0.0f));
+    ASSERT_EQ(1.0f, arithmetic_test_eval("mi2_s", INFINITY, 1.0f, 0.0f));
+    ASSERT_EQ(-INFINITY, arithmetic_test_eval("mi2_s", 1.0f, -INFINITY, 0.0f));
+    ASSERT_EQ(INFINITY, arithmetic_test_eval("mi2_s", INFINITY, INFINITY, 0.0f));
+    ASSERT(isnan(arithmetic_test_eval("mi2_s", NAN, 1.0f, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("mi2_s", 1.0f, NAN, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("mi2_s", NAN, NAN, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("mi2_s", NAN, -INFINITY, 0.0f)));
+    /* No memory: the run after a NaN gives a value again */
+    ASSERT_EQ(1.0f, arithmetic_test_eval("mi2_s", 1.0f, 2.0f, 0.0f));
+    PASS();
+}
+
+TEST arithmetic_test_max(
+    void)
+{
+    ASSERT_EQ(0, arithmetic_test_load("ma2", "max_f", "@w"));
+    ASSERT_EQ(0.0f, *arithmetic_test_out);
+    ASSERT_EQ(3.0f, arithmetic_test_eval("ma2_s", -2.0f, 3.0f, 0.0f));
+    ASSERT_EQ(3.0f, arithmetic_test_eval("ma2_s", 3.0f, -2.0f, 0.0f));
+    ASSERT_EQ(-4.0f, arithmetic_test_eval("ma2_s", -4.0f, -4.0f, 0.0f));
+    ASSERT_EQ(INFINITY, arithmetic_test_eval("ma2_s", 1.0f, INFINITY, 0.0f));
+    ASSERT_EQ(1.0f, arithmetic_test_eval("ma2_s", -INFINITY, 1.0f, 0.0f));
+    ASSERT_EQ(-INFINITY, arithmetic_test_eval("ma2_s", -INFINITY, -INFINITY, 0.0f));
+    ASSERT(isnan(arithmetic_test_eval("ma2_s", NAN, 1.0f, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ma2_s", 1.0f, NAN, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ma2_s", NAN, NAN, 0.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ma2_s", INFINITY, NAN, 0.0f)));
+    ASSERT_EQ(2.0f, arithmetic_test_eval("ma2_s", 1.0f, 2.0f, 0.0f));
+    PASS();
+}
+
+TEST arithmetic_test_clamp(
+    void)
+{
+    ASSERT_EQ(0, arithmetic_test_load("cl", "clamp_f", "@w @x"));
+    ASSERT_EQ(0.0f, *arithmetic_test_out);
+    ASSERT_EQ(0.5f, arithmetic_test_eval("cl_s", 0.5f, -1.0f, 2.0f));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cl_s", -1.5f, -1.0f, 2.0f));
+    ASSERT_EQ(2.0f, arithmetic_test_eval("cl_s", 2.5f, -1.0f, 2.0f));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cl_s", -1.0f, -1.0f, 2.0f));
+    ASSERT_EQ(2.0f, arithmetic_test_eval("cl_s", 2.0f, -1.0f, 2.0f));
+    ASSERT_EQ(2.0f, arithmetic_test_eval("cl_s", INFINITY, -1.0f, 2.0f));
+    ASSERT_EQ(-1.0f, arithmetic_test_eval("cl_s", -INFINITY, -1.0f, 2.0f));
+    /* Equal limits, and limits that set no limit */
+    ASSERT_EQ(3.0f, arithmetic_test_eval("cl_s", 7.0f, 3.0f, 3.0f));
+    ASSERT_EQ(7.0f, arithmetic_test_eval("cl_s", 7.0f, -INFINITY, INFINITY));
+    PASS();
+}
+
+TEST arithmetic_test_clamp_invalid(
+    void)
+{
+    ASSERT_EQ(0, arithmetic_test_load("ci", "clamp_f", "@w @x"));
+    /* Wrong order of the limits, with the input below, between and above them */
+    ASSERT(isnan(arithmetic_test_eval("ci_s", -5.0f, 2.0f, -1.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, 2.0f, -1.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", 5.0f, 2.0f, -1.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, INFINITY, -INFINITY)));
+    /* A NaN at the input or at one limit, also while the other limit applies */
+    ASSERT(isnan(arithmetic_test_eval("ci_s", NAN, -1.0f, 2.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", 5.0f, NAN, 2.0f)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", -5.0f, -1.0f, NAN)));
+    ASSERT(isnan(arithmetic_test_eval("ci_s", 0.0f, NAN, NAN)));
+    ASSERT_EQ(2.0f, arithmetic_test_eval("ci_s", 5.0f, -1.0f, 2.0f));
+    PASS();
+}
+
+SUITE(arithmetic_limits)
+{
+    RUN_TEST(arithmetic_test_min);
+    RUN_TEST(arithmetic_test_max);
+    RUN_TEST(arithmetic_test_clamp);
+    RUN_TEST(arithmetic_test_clamp_invalid);
+}
+
 GREATEST_MAIN_DEFS();
 
 static void arithmetic_test_task(
@@ -200,6 +305,7 @@ static void arithmetic_test_task(
         exit(EXIT_FAILURE);
     }
     RUN_SUITE(arithmetic_map);
+    RUN_SUITE(arithmetic_limits);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

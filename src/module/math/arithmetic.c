@@ -24,11 +24,21 @@
 
 #include "integration/rtos.h"
 
+#include <math.h>
+
 typedef struct arith_s arith_t;
+typedef struct arith_clamp_s arith_clamp_t;
 typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
     float *in[2];
+    float out;
+};
+
+struct arith_clamp_s {
+    float *in;
+    float *min;
+    float *max;
     float out;
 };
 
@@ -62,6 +72,14 @@ _Static_assert(
 _Static_assert(
     ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE && ARITHMETIC_NEG_F_ARG_IN == ARITHMETIC_ADD_F_ARG_A,
     "neg_f args as add_f");
+_Static_assert(
+    ARITHMETIC_MIN_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_MIN_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MIN_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
+    "min_f args as add_f");
+_Static_assert(
+    ARITHMETIC_MAX_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
+        ARITHMETIC_MAX_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MAX_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
+    "max_f args as add_f");
 
 static void arith_sch_init(
     float period_sec,
@@ -167,6 +185,97 @@ int arithmetic_neg_f_init(
     md_arg_t *args)
 {
     return arith_init(md, name, args, arith_sch_run_neg, 1);
+}
+
+/* Op: min. A NaN fails both compares and stays visible at the output, where fminf() gives the other operand. Each input is
+ * read once: a schedule of higher priority can write it between two reads */
+static void arith_sch_run_min(
+    void *storage)
+{
+    arith_t *m = storage;
+    float a = *m->in[0];
+    float b = *m->in[1];
+
+    if (a < b) {
+        m->out = a;
+    } else if (b <= a) {
+        m->out = b;
+    } else {
+        m->out = NAN;
+    }
+}
+int arithmetic_min_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return arith_init(md, name, args, arith_sch_run_min, 2);
+}
+
+/* Op: max. NaN and inputs as in min */
+static void arith_sch_run_max(
+    void *storage)
+{
+    arith_t *m = storage;
+    float a = *m->in[0];
+    float b = *m->in[1];
+
+    if (a > b) {
+        m->out = a;
+    } else if (b >= a) {
+        m->out = b;
+    } else {
+        m->out = NAN;
+    }
+}
+int arithmetic_max_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    return arith_init(md, name, args, arith_sch_run_max, 2);
+}
+
+/* Op: clamp. The compare of the limits is negated, so a NaN at a limit fails it as well. A NaN at the input fails the
+ * other two and passes. Each input is read once, as in min. */
+static void arith_sch_run_clamp(
+    void *storage)
+{
+    arith_clamp_t *c = storage;
+    float in = *c->in;
+    float min = *c->min;
+    float max = *c->max;
+
+    if (!(min <= max)) {
+        c->out = NAN;
+    } else if (in < min) {
+        c->out = min;
+    } else if (in > max) {
+        c->out = max;
+    } else {
+        c->out = in;
+    }
+}
+int arithmetic_clamp_f_init(
+    const md_decl_t *md,
+    const char *name,
+    md_arg_t *args)
+{
+    arith_clamp_t *c;
+
+    c = rtos_malloc(sizeof(arith_clamp_t));
+
+    if (lk_register(md, name, &c->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[ARITHMETIC_CLAMP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &c->in) < 0 ||
+        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MIN].name, LK_TYPE_FLOAT, (void **) &c->min) < 0 ||
+        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MAX].name, LK_TYPE_FLOAT, (void **) &c->max) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[ARITHMETIC_CLAMP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_clamp, c);
+    return 0;
 }
 
 /* Op: range map. The scale and the offset come from the arguments at init, so a run is one multiply-add and two

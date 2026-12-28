@@ -315,6 +315,29 @@ mod roll_p mul_f fast roll_err.out @roll_kp
 
 `@<name>` resolves while the `mod` line loads, so the `var` line comes before its first use. A `var` line serves its own stage and the later ones; a stage may hold only `var` lines. The set of parameters is fixed at the end of the load, complete or stopped: until then, NFCP `PARAM` answers `BUSY`, and the modules of started stages read the initial values. A value is one word, written in place without synchronization with the schedules. A write checks type and range. NFCP `PARAM` lists, reads and writes the parameters at run time, in the order of the `var` lines, and reports their digest ([NFCP specification](nfcp-specification.md), section 7.6).
 
+## Limits and extremes
+
+`min_f` and `max_f` give the smaller and the larger of two values. `clamp_f` limits a value to an interval whose ends are links, so they can be params or change while the schedule runs:
+
+```
+var speed_max float 0.8 0 1
+var speed_min float 0 0 1
+mod speed clamp_f loop wanted.out @speed_min @speed_max
+```
+
+| Situation                               | Output of `min_f`, `max_f` | Output of `clamp_f` |
+| --------------------------------------- | -------------------------- | ------------------- |
+| An input or a limit is NaN              | NaN                        | NaN                 |
+| An input is an infinity                 | Compared like a number     | The limit on that side |
+| A limit is an infinity on its own side  | No such port               | No limit there      |
+| `min` greater than `max`                | No such port               | NaN                 |
+| Before the first run                    | 0                          | 0                   |
+
+- The modules have no memory: the run after a NaN gives a value again when the inputs are valid.
+- A NaN stays visible until a module ends it. `dshot` stops the motor on a NaN, but `map_f` gives the lower end of its output interval, which can be a valid throttle. Put `map_f` before these modules, not behind them.
+- For more than two values, connect several modules in a row.
+- For limits that never change, `map_f` clips to constant ends.
+
 ## Derivatives
 
 `der_f` gives the rate of change of a value, for example for the D term of a controller. A derivative amplifies noise at high frequencies, so the module always contains a low-pass of first order. The last word is its cut-off frequency in Hz, a constant:
