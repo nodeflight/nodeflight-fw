@@ -32,6 +32,7 @@ The first `sch_sim` line makes the system time simulated, from 0. Modules that m
 - Runs that are due at the same time go one after the other, by the priority of their schedules (`sch` line), highest first, and with equal priorities in the order of the `sch_sim` lines.
 - A schedule that `sch_decim` drives runs as on a device: at once if its priority is higher than that of its source, otherwise after its source, and before the next `sch_sim`.
 - Permits of the type `arming` and the wait for a dropout in `arming_gate` count simulated milliseconds, rounded down. A pause between two `RUN_UNTIL` does not end a permit.
+- `crsf` and `fport` on a `host_socket` detect a lost link in real time and trigger their schedule themselves, so results with them depend on the machine. Use `sim_in` in place of a receiver.
 - A run takes no simulated time. The execution times of the schedules read 0; the task load in the log is that of the build machine.
 
 At time T, every run that is due before T is done, and none that is due at T or later. A value that an input gets at T applies to the runs from T on.
