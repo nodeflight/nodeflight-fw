@@ -23,6 +23,8 @@ llvm-readelf -n out/stm32f746xg/nodeflight.elf
 
 The `build-id` of `catalog.nfcat` is read from the same file: see [Deployment catalog](catalog.md).
 
+The internal disk holds the build ID of the program that its image was built with, in `/int/modules/build.id`: 40 lowercase hex digits and a newline. The program and `/int` are written separately, so a device can run another program than the one the module descriptions in `/int/modules/` belong to. They belong to the running program only if the file exists and equals the build ID that the device reports.
+
 ## Git commit
 
 The build writes the commit of the work tree into the firmware as a string: the 40 hex digits of `HEAD`, followed by `-dirty` when a tracked file differs from `HEAD` (staged or not; untracked files do not count), or `unknown` outside a git work tree.

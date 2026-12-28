@@ -53,12 +53,12 @@ ninja docs
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfnet` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. `kakute-f7-hdv`, for the flight controller Holybro Kakute F7 HDV, builds but has not run on that board. `openfc-lite`, for the flight controller OpenFC Lite, and `pico2`, for the Raspberry Pi Pico 2, build but have not run on hardware. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.nfboard`, which the build compares with `boot.nfnet` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
 
 The default build writes to `out/<name>/`:
-- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on a chip the region `FLASH_L1CONF`, the last flash sector of the chip or the sectors of `l1conf`, generated from its hardware description into `hwdesc/memory.ld`.
+- `l1conf.img`: the image of the internal disk, a FAT file system labelled `NFL1CONF` with the listed files, and the directory `modules` with the module descriptions of the target and `build.id`, the [build ID](identity.md#build-id) of the program they belong to. Its size is the region `__l1conf_start` to `__l1conf_end` of the ELF file of the target: on a chip the region `FLASH_L1CONF`, the last flash sector of the chip or the sectors of `l1conf`, generated from its hardware description into `hwdesc/memory.ld`.
 - `flash.hex`, for the target of a chip: the program, and the image at the start of that region.
 - `flash.uf2`, for a target with a UF2 family ID: the content of `flash.hex` as a UF2 file.
 - `catalog/`: the description files of the deployment and its target, for host tooling: see [Deployment catalog](catalog.md).
 
-The language `l1conf` (`builddef/lib/l1conf/`) makes the image and the flash files. Editing a listed file or a module description rebuilds them.
+The language `l1conf` (`builddef/lib/l1conf/`) makes the image and the flash files. A change of a listed file, a module description or the program rebuilds them.
 
 ### Packet definitions
 

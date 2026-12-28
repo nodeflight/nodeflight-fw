@@ -21,7 +21,8 @@
 # of the target, `moddesc.dir` of the language moddesc. ninja cannot clean
 # a directory that a build declares as its output, so the build of moddesc
 # declares the files in it, and the image depends on those files and names
-# the directory to l1conf.sh, which copies it recursively.
+# the directory to l1conf.sh, which copies it recursively. l1conf.sh adds
+# `build.id` to it, the build ID of the program.
 #
 # The hex file uses `outfmt.cmd_objcopy`, and `to_uf2` is ../uf2/uf2.pbb, which
 # makes the UF2 file. Nothing is built unless it is asked for, as with outfmt.

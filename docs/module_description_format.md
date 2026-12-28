@@ -18,7 +18,8 @@ descriptions of the modules a target contains, and `units.nfunits`, the
 quantities they name, to `out/<target>/modules/` and to `/int/modules/` of
 each deployment of that target, and to its [catalog](catalog.md). The NFCP capability
 class (`CAP`) reports what the firmware contains; `/int/modules/` is a
-separate copy and can differ from it.
+separate copy and can differ from it. `/int/modules/build.id` names the program
+that the copy belongs to, see [Build ID](identity.md#build-id).
 
 Peripheral drivers have descriptions beside them too, in a format of their
 own (`nodeflight-peripherals`), from which the build generates the

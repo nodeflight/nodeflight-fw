@@ -24,6 +24,10 @@
 #   l1conf.sh image <readelf> <image> <elf> [<file or directory>...]
 #       A FAT file system labelled NFL1CONF, the size of the region, with
 #       each file copied to its root and each directory copied recursively.
+#       The directory `modules`, if there is one, gets the file `build.id`:
+#       the build ID of the ELF file, 40 lowercase hexadecimal digits and a
+#       newline. The descriptions in it belong to that program, which an
+#       update can replace without the image.
 #   l1conf.sh hex <readelf> <objcopy> <hex> <elf> <image>
 #       The program, and the image at the start of the region.
 #
@@ -48,6 +52,18 @@ symbol() {
     value=$("$READELF" -sW "$1" | awk -v name="$2" '$8 == name { print $2; exit }')
     if [ -z "$value" ]; then
         echo "[build error]: Missing symbol $2 in $1" >&2
+        exit 1
+    fi
+    echo "$value"
+}
+
+# Prints the build ID of the ELF file $1. The line is the same in readelf of
+# binutils, which translates its output, and of LLVM.
+build_id() {
+    local value
+    value=$(LC_ALL=C "$READELF" -n "$1" | awk '$1 == "Build" && $2 == "ID:" { print $3 }')
+    if ! [[ "$value" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "[build error]: Missing build ID in $1" >&2
         exit 1
     fi
     echo "$value"
@@ -125,6 +141,11 @@ cmd_image() {
         for file in "$@"; do
             cp -R "$file" "$stage/"
         done
+        if [ -d "$stage/modules" ]; then
+            local id
+            id=$(build_id "$elf")
+            echo "$id" > "$stage/modules/build.id"
+        fi
         find "$stage" -exec touch -h -d "$FIXED_TIME" {} +
         for file in "$@"; do
             TZ=UTC mcopy -i "$image.tmp" -s -m "$stage/$(basename "$file")" ::

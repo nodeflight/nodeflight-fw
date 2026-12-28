@@ -48,6 +48,11 @@ in
         deps = ["${bl}/uf2/uf2.py"];
     },
     pytest {
+        tests = ["${bl}/l1conf/l1conf_tests.py"];
+        pythonpath = "${bl}/l1conf";
+        deps = ["${bl}/l1conf/l1conf.sh"];
+    },
+    pytest {
         tests = ["${bl}/catalog/catalog_tests.py"];
         pythonpath = "${bl}/catalog";
         deps = ["${bl}/catalog/catalog.py", "${bl}/moddesc/moddesc.py", "${bl}/kdl.py"];
