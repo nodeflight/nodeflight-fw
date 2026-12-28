@@ -26,7 +26,6 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
-#include "systime.h"
 
 #include <stddef.h>
 #include <math.h>
@@ -188,7 +187,6 @@ static uint8_t mpu6x00_transfer_reg(
     uint8_t value)
 {
     uint8_t rx_buf[2];
-    uint32_t start;
 
     mpu->pin_cs->set_value(mpu->pin_cs, false);
     mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2);
@@ -196,15 +194,11 @@ static uint8_t mpu6x00_transfer_reg(
      * CS stays low for tHD.CS, 500 ns after the last clock at 1 MHz (PS-MPU-6500A-01 rev 1.1, table 7, page 16;
      * PS-MPU-6000A-00 rev 3.4, 6.8, page 19), and high for a while before the next transfer. The datasheets give no
      * time for the latter; on the bench, writes back to back to a MPU-6500 are lost with the F7 I-cache on, which
-     * shortens the gap between them, and kept with 1 us. Two steps of the 1 us counter take at least 1 us.
+     * shortens the gap between them, and kept with 1 us.
      */
-    start = systime_get_runtime();
-    while (systime_get_runtime() - start < 2) {
-    }
+    rtos_busy_wait_us(1);
     mpu->pin_cs->set_value(mpu->pin_cs, true);
-    start = systime_get_runtime();
-    while (systime_get_runtime() - start < 2) {
-    }
+    rtos_busy_wait_us(1);
     return rx_buf[1];
 }
 

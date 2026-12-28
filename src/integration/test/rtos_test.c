@@ -30,6 +30,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 /* Above the test task, so the notifier runs as soon as it is created and the test task waits after its delay */
 #define RTOS_TEST_NOTIFIER_PRIORITY    2
@@ -233,6 +234,33 @@ TEST rtos_test_atomic_u32_threads(
 }
 #endif
 
+/* At least the time asked for, by a clock that the wait does not read */
+TEST rtos_test_busy_wait(
+    void)
+{
+    static const uint32_t waits_us[] = {0, 1, 2, 10, 500};
+
+    for (size_t i = 0; i < sizeof(waits_us) / sizeof(waits_us[0]); i++) {
+        for (int n = 0; n < 100; n++) {
+            struct timespec start;
+            struct timespec end;
+
+            clock_gettime(CLOCK_MONOTONIC, &start);
+            rtos_busy_wait_us(waits_us[i]);
+            clock_gettime(CLOCK_MONOTONIC, &end);
+            ASSERT(
+                (end.tv_sec - start.tv_sec) * INT64_C(1000000000) + end.tv_nsec - start.tv_nsec >=
+                waits_us[i] * INT64_C(1000));
+        }
+    }
+    PASS();
+}
+
+SUITE(rtos_time)
+{
+    RUN_TEST(rtos_test_busy_wait);
+}
+
 SUITE(rtos_atomic)
 {
     RUN_TEST(rtos_test_atomic_u32_basic);
@@ -255,6 +283,7 @@ GREATEST_MAIN_DEFS();
 static void rtos_test_task(
     void *storage)
 {
+    RUN_SUITE(rtos_time);
     RUN_SUITE(rtos_notify);
     RUN_SUITE(rtos_atomic);
     GREATEST_PRINT_REPORT();

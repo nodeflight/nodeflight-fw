@@ -22,7 +22,6 @@
 #include "task.h"
 #include "core/log.h"
 #include "core/scheduler.h"
-#include "systime.h"
 #include <stdlib.h>
 
 #define TASK_TRACE_NUM_TASKS 32
@@ -51,7 +50,7 @@ void task_trace_init(
 {
     task_trace_task_status = rtos_malloc(sizeof(TaskStatus_t) * TASK_TRACE_NUM_TASKS);
     task_trace_task_sorted_status = rtos_malloc(sizeof(TaskStatus_t *) * TASK_TRACE_NUM_TASKS);
-    task_trace_last_runtime = systime_get_runtime();
+    task_trace_last_runtime = rtos_time_us();
 }
 
 static int task_trace_cmp(

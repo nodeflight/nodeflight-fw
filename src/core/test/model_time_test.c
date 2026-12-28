@@ -20,6 +20,8 @@
 
 #include "lib/prng.h"
 #include "model_time_sim.h"
+#include "integration/rtos.h"
+
 #include "systime.h"
 
 #include "greatest.h"
@@ -90,9 +92,8 @@ TEST model_time_test_simulated(
     model_time_simulate();
     ASSERT_EQ(0, model_time_now().us);
     model_time_set(model_time_test_us(UINT64_C(0x123456789a)));
-    before = systime_get_us();
-    while (systime_get_us() - before < 1000) {
-    }
+    /* The time of the RTOS goes on, so the wait ends, and the model time does not follow it */
+    rtos_busy_wait_us(1000);
     ASSERT_EQ(UINT64_C(0x123456789a), model_time_now().us);
     PASS();
 }

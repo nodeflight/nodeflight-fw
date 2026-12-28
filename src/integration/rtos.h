@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "integration/rtos_time.h"
 #include "integration/sys_allocation.h"
 
 #include "FreeRTOS.h"

@@ -20,7 +20,7 @@
 
 #include <stdint.h>
 
-#include "systime.h"
+#include "integration/rtos_time.h"
 
 /*
  * platform.c. Declared here instead of included from RP2350.h: TinyUSB includes this file beside hardware/sync.h of the
@@ -73,13 +73,13 @@ extern uint32_t SystemCoreClock;
 #define configGENERATE_RUN_TIME_STATS        1
 #define configUSE_TRACE_FACILITY             1
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
-/* The type of systime_get_runtime() */
+/* The type of rtos_time_us() */
 #define configRUN_TIME_COUNTER_TYPE uint32_t
 
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() \
     do {                                         \
     } while (0)
-#define portGET_RUN_TIME_COUNTER_VALUE() systime_get_runtime()
+#define portGET_RUN_TIME_COUNTER_VALUE() rtos_time_us()
 
 /* Co-routine related definitions. */
 #define configUSE_CO_ROUTINES           0

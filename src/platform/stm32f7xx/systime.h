@@ -42,14 +42,3 @@ void systime_init(void);
  * less than half a period of the counter: 32 ms
  */
 uint64_t systime_get_us(void);
-
-/**
- * Get current runtime in microseconds since start, the lower 32 bits of systime_get_us()
- *
- * Wraps around after about 71 minutes (2^32 us)
- */
-static inline uint32_t systime_get_runtime(
-    void)
-{
-    return (uint32_t) systime_get_us();
-}

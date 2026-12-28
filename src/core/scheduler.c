@@ -29,7 +29,6 @@
 
 #include "core/log.h"
 #include "core/model_time.h"
-#include "systime.h"
 #include "tinyprintf.h"
 
 #define SCHEDULER_CLIENTS_PER_POOL 32
@@ -397,7 +396,7 @@ void sc_task(
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sched->started) {
             start = model_time_now();
-            exec_start = systime_get_runtime();
+            exec_start = rtos_time_us();
             /*
              * Clients are never removed, and sc_start() raises the count only after a client is initialized: every
              * client within the count is complete. A later stage may append a pool meanwhile; the walk ends at the
@@ -419,7 +418,7 @@ void sc_task(
             }
 
             /* Unsigned 32-bit differences stay correct across the wrap of the counter */
-            exec = systime_get_runtime() - exec_start;
+            exec = rtos_time_us() - exec_start;
             sched->timing.exec_last_us = exec;
             if (exec > sched->timing.exec_max_us) {
                 sched->timing.exec_max_us = exec;
