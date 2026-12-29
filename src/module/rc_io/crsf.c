@@ -102,9 +102,11 @@
 typedef struct crsf_s crsf_t;
 
 struct crsf_s {
+    sc_client_t client;
     if_serial_t *if_ser;
     sc_t *sched;
     rtos_task_t *task;
+    RTOS_TASK_MEMORY_MODULE(CRSF) task_memory;
 
     /* Start of the present wait for a channel frame, and the waits of CRSF_LOSS_MS before it without one */
     rtos_tick_t wait_start;
@@ -356,9 +358,9 @@ int crsf_init(
     }
 
     if (crsf->sched != NULL) {
-        sc_register_client(crsf->sched, crsf_sched_init, crsf_sched_run, crsf);
+        sc_register_client(crsf->sched, &crsf->client, crsf_sched_init, crsf_sched_run, crsf);
     }
 
-    RTOS_TASK_MODULE(CRSF, name, &crsf->task, crsf_task, crsf);
+    RTOS_TASK_MODULE(CRSF, name, &crsf->task, &crsf->task_memory, crsf_task, crsf);
     return 0;
 }

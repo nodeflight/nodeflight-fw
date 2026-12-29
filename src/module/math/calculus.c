@@ -37,12 +37,14 @@ typedef struct integrate_limit_s integrate_limit_t;
 typedef struct derivative_client_s derivative_client_t;
 
 struct integrate_s {
+    sc_client_t client;
     float *in;
     integral_t integral;
     float period_sec;
 };
 
 struct integrate_wrap_s {
+    sc_client_t client;
     float *in;
     integral_t integral;
     float period_sec;
@@ -51,6 +53,7 @@ struct integrate_wrap_s {
 };
 
 struct integrate_limit_s {
+    sc_client_t client;
     const float *in;
     const bool *reset;
     /* NULL if left out: the sum is 0 during a reset */
@@ -64,6 +67,7 @@ struct integrate_limit_s {
 };
 
 struct derivative_client_s {
+    sc_client_t client;
     const float *in;
     float cutoff;
     float out;
@@ -102,7 +106,8 @@ int calculus_int_f_init(
         return -1;
     }
 
-    sc_register_client(args[CALCULUS_INT_F_ARG_SCHEDULE].sched, integrate_sch_init, integrate_sch_run, integrate);
+    sc_register_client(
+        args[CALCULUS_INT_F_ARG_SCHEDULE].sched, &integrate->client, integrate_sch_init, integrate_sch_run, integrate);
     return 0;
 }
 
@@ -180,7 +185,7 @@ int calculus_int_wrap_f_init(
     }
 
     sc_register_client(
-        args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
+        args[CALCULUS_INT_WRAP_F_ARG_SCHEDULE].sched, &w->client, integrate_wrap_sch_init, integrate_wrap_sch_run, w);
     return 0;
 }
 
@@ -244,7 +249,11 @@ int calculus_int_limit_f_init(
     }
 
     sc_register_client(
-        args[CALCULUS_INT_LIMIT_F_ARG_SCHEDULE].sched, integrate_limit_sch_init, integrate_limit_sch_run, l);
+        args[CALCULUS_INT_LIMIT_F_ARG_SCHEDULE].sched,
+        &l->client,
+        integrate_limit_sch_init,
+        integrate_limit_sch_run,
+        l);
     return 0;
 }
 
@@ -299,7 +308,8 @@ int calculus_der_f_init(
     }
 
     sc_set_client_check(
-        sc_register_client(args[CALCULUS_DER_F_ARG_SCHEDULE].sched, derivative_sch_init, derivative_sch_run, d),
+        sc_register_client(
+            args[CALCULUS_DER_F_ARG_SCHEDULE].sched, &d->client, derivative_sch_init, derivative_sch_run, d),
         derivative_check);
     return 0;
 }

@@ -181,25 +181,6 @@ typedef struct sdcard_card_s {
     uint8_t cid[16];
 } sdcard_card_t;
 
-struct sdcard_s {
-    disk_access_t dacc;
-
-    if_spi_t *if_spi;
-    if_gpio_t *if_cs;
-
-    rtos_task_t *task;
-    rtos_queue_t *jobs;
-
-    /* Written by the task of the card only */
-    sdcard_type_t type;
-    union {
-        /* SDCARD_TYPE_FAILED: tick of the end of the failed initialization */
-        rtos_tick_t failed;
-        /* SDCARD_TYPE_BYTE_ADDRESS, SDCARD_TYPE_BLOCK_ADDRESS */
-        sdcard_card_t card;
-    } u;
-};
-
 struct sdcard_job_s {
     rtos_task_t *calling_task;
     sdcard_job_id_t job_id;
@@ -220,6 +201,27 @@ struct sdcard_job_s {
             void *buff;
         } ioctl;
     } arg;
+};
+
+struct sdcard_s {
+    disk_access_t dacc;
+
+    if_spi_t *if_spi;
+    if_gpio_t *if_cs;
+
+    rtos_task_t *task;
+    RTOS_TASK_MEMORY_MODULE(SDCARD) task_memory;
+    rtos_queue_t jobs;
+    sdcard_job_t job_items[SDCARD_REQUEST_QUEUE_LENGTH];
+
+    /* Written by the task of the card only */
+    sdcard_type_t type;
+    union {
+        /* SDCARD_TYPE_FAILED: tick of the end of the failed initialization */
+        rtos_tick_t failed;
+        /* SDCARD_TYPE_BYTE_ADDRESS, SDCARD_TYPE_BLOCK_ADDRESS */
+        sdcard_card_t card;
+    } u;
 };
 
 static void sdcard_spi_configure_statup(sdcard_t *sdc);
@@ -361,7 +363,7 @@ int sdcard_init(
         });
     sdc->if_cs->set_value(sdc->if_cs, true);
 
-    sdc->jobs = rtos_queue_create(SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
+    rtos_queue_init(&sdc->jobs, sdc->job_items, SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
 
     dacc->name = strops_dup(name);
     dacc->initialize = sdcard_dacc_initialize;
@@ -372,7 +374,7 @@ int sdcard_init(
     dacc->storage = sdc;
 
     /* Before the disk is known: a task that reads the disk waits for this one */
-    RTOS_TASK_MODULE(SDCARD, name, &sdc->task, sdcard_task, sdc);
+    RTOS_TASK_MODULE(SDCARD, name, &sdc->task, &sdc->task_memory, sdcard_task, sdc);
     return disk_access_register(dacc);
 }
 
@@ -944,7 +946,7 @@ void sdcard_task(
     uint8_t result;
 
     for (;;) {
-        if (rtos_queue_receive(sdc->jobs, &job, RTOS_WAIT_FOREVER)) {
+        if (rtos_queue_receive(&sdc->jobs, &job, RTOS_WAIT_FOREVER)) {
             result = 0;
             switch (job.job_id) {
             case SDCARD_JOB_ID_INITIALIZE:
@@ -1000,7 +1002,7 @@ uint8_t sdcard_dacc_exec_job(
     job->calling_task = rtos_task_current();
 
     rtos_task_notify_clear(RTOS_NOTIFY_JOB, SDCARD_NOTIFY_MASK);
-    if (!rtos_queue_send(sdc->jobs, job, RTOS_WAIT_FOREVER)) {
+    if (!rtos_queue_send(&sdc->jobs, job, RTOS_WAIT_FOREVER)) {
         return 0xff;
     }
     /*

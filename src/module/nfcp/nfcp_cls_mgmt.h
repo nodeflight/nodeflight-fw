@@ -20,6 +20,8 @@
 
 #include "module/nfcp/nfcp.h"
 
+#include "core/log.h"
+
 #include <stdbool.h>
 
 extern const nfcp_cls_t nfcp_cls_mgmt;
@@ -40,6 +42,7 @@ extern const nfcp_cls_t nfcp_cls_mgmt;
 #define NFCP_CLS_MGMT_RESET_UNSUPPORTED 3
 
 typedef struct nfcp_cls_mgmt_s {
+    log_output_t output;
     uint32_t session_id;
 } nfcp_cls_mgmt_t;
 

@@ -92,6 +92,7 @@ typedef enum recorder_state_s {
 } recorder_state_t;
 
 struct recorder_s {
+    sc_client_t client;
     recorder_t *next;
     const char *name;
     sc_t *sched;
@@ -100,6 +101,7 @@ struct recorder_s {
     /* NULL for `-`, always true */
     const bool *run;
     rtos_task_t *task;
+    RTOS_TASK_MEMORY_MODULE(RECORDER) task_memory;
     capture_buffer_t capture;
     /* Of the channels that are set in the capture */
     const char **names;
@@ -274,8 +276,8 @@ int recorder_init(
         disk_access_release(dacc);
     }
 
-    RTOS_TASK_MODULE(RECORDER, name, &rec->task, recorder_task, rec);
-    sc_register_client(rec->sched, recorder_sch_init, recorder_sch_run, rec);
+    RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_memory, recorder_task, rec);
+    sc_register_client(rec->sched, &rec->client, recorder_sch_init, recorder_sch_run, rec);
 
     rec->next = recorders;
     recorders = rec;

@@ -370,7 +370,14 @@ TEST capture_test_preempted_reader(
     uint32_t number;
 
     capture_test_start(capture_test_a, 1, CAPTURE_TEST_CHANNELS, 2);
-    rtos_task_create_system(NULL, capture_test_writer, NULL, CAPTURE_TEST_WRITER_TASK);
+    static RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(CAPTURE_TEST_WRITER_TASK)) capture_test_writer_memory;
+    rtos_task_create_system(
+        NULL,
+        &capture_test_writer_memory.tcb,
+        capture_test_writer_memory.stack,
+        capture_test_writer,
+        NULL,
+        CAPTURE_TEST_WRITER_TASK);
     while ((int32_t) (end - rtos_tick_count()) > 0) {
         sample = capture_peek(&capture_test_run);
         if (sample != NULL) {
@@ -419,14 +426,15 @@ GREATEST_MAIN_DEFS();
 static void capture_test_task(
     void *storage)
 {
+    static sc_client_t clients[2];
     char reason[IDENTITY_REASON_SIZE];
 
     capture_test_a = sc_define("a", 0);
     capture_test_b = sc_define("b", 1);
     sc_configure_source(capture_test_a, 0.001f);
     sc_configure_source(capture_test_b, 0.001f);
-    sc_register_client(capture_test_a, capture_test_client_init, capture_test_client_run, NULL);
-    sc_register_client(capture_test_b, capture_test_client_init, capture_test_client_run, NULL);
+    sc_register_client(capture_test_a, &clients[0], capture_test_client_init, capture_test_client_run, NULL);
+    sc_register_client(capture_test_b, &clients[1], capture_test_client_init, capture_test_client_run, NULL);
     if (sc_start(reason) < 0) {
         fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
         exit(EXIT_FAILURE);

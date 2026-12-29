@@ -67,64 +67,40 @@ void *rtos_malloc(
     return block;
 }
 
-/* The memory of a task: its control block, and behind it its stack, whose top FreeRTOS aligns itself */
-typedef struct {
-    StaticTask_t tcb;
-    StackType_t stack[];
-} rtos_task_memory_t;
-
 static void rtos_task_create(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *name,
     uint16_t stack_words,
     unsigned int priority)
 {
-    /* One block, so that no half of a task is left over when the memory runs out */
-    rtos_task_memory_t *memory = rtos_malloc(sizeof(rtos_task_memory_t) + stack_words * sizeof(StackType_t));
-
     /* The handle is the control block. Stored before the task can run, so the task and ISRs never see it unset */
     if (handle != NULL) {
-        *handle = (rtos_task_t *) &memory->tcb;
+        *handle = (rtos_task_t *) tcb;
     }
-    xTaskCreateStatic(func, name, stack_words, storage, priority, memory->stack, &memory->tcb);
-}
-
-rtos_mutex_t *rtos_mutex_create(
-    void)
-{
-    return (rtos_mutex_t *) xSemaphoreCreateMutexStatic(rtos_malloc(sizeof(StaticSemaphore_t)));
-}
-
-rtos_recursive_mutex_t *rtos_recursive_mutex_create(
-    void)
-{
-    return (rtos_recursive_mutex_t *) xSemaphoreCreateRecursiveMutexStatic(rtos_malloc(sizeof(StaticSemaphore_t)));
-}
-
-rtos_queue_t *rtos_queue_create(
-    size_t length,
-    size_t item_size)
-{
-    StaticQueue_t *queue = rtos_malloc(sizeof(StaticQueue_t) + length * item_size);
-
-    return (rtos_queue_t *) xQueueCreateStatic(length, item_size, (uint8_t *) &queue[1], queue);
+    xTaskCreateStatic(func, name, stack_words, storage, priority, stack, tcb);
 }
 
 void rtos_task_create_system(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *name,
     uint16_t stack_words,
     unsigned int priority)
 {
-    rtos_task_create(handle, func, storage, name, stack_words, priority);
+    rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
 }
 
 void rtos_task_create_module(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *instance,
@@ -135,11 +111,13 @@ void rtos_task_create_module(
     char name[configMAX_TASK_NAME_LEN];
 
     tfp_snprintf(name, configMAX_TASK_NAME_LEN, "md %s %s", type, instance == NULL ? "-" : instance);
-    rtos_task_create(handle, func, storage, name, stack_words, priority);
+    rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
 }
 
 void rtos_task_create_schedule(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *name,
@@ -151,5 +129,6 @@ void rtos_task_create_schedule(
     configASSERT(offset >= 0 && offset < SYS_ALLOCATION_SC_PRIORITY_COUNT);
 
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
-    rtos_task_create(handle, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
+    rtos_task_create(
+        handle, tcb, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
 }

@@ -20,10 +20,10 @@
 #include "core/config.h"
 #include "core/identity.h"
 #include "lib/strops.h"
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "integration/rtos.h"
 
@@ -31,31 +31,16 @@
 #include "core/model_time.h"
 #include "tinyprintf.h"
 
-#define SCHEDULER_CLIENTS_PER_POOL 32
-#define SCHEDULER_NOTIFY_EXECUTE   (1 << 0)
-#define SCHEDULER_TIMEOUT_MS       1000
-
-typedef struct sc_client_pool_s sc_client_pool_t;
-
-struct sc_client_s {
-    sc_clinet_init_t init;
-    sc_clinet_run_t run;
-    /* NULL without a check */
-    sc_client_check_t check;
-    void *storage;
-};
-
-struct sc_client_pool_s {
-    sc_client_pool_t *next;
-    sc_client_t clients[SCHEDULER_CLIENTS_PER_POOL];
-};
+#define SCHEDULER_NOTIFY_EXECUTE (1 << 0)
+#define SCHEDULER_TIMEOUT_MS     1000
 
 struct sc_s {
     sc_t *next;
-    sc_client_pool_t *clients;
+    sc_client_t *clients;
+    /* The end of the list of clients */
+    sc_client_t **clients_end;
     /* Changed in a critical section, read by sc_task without one, see sc_remove_tap() */
     sc_tap_t *volatile taps;
-    char *name;
     rtos_task_t *task;
     volatile int clients_initialized;
     float period_sec;
@@ -63,10 +48,12 @@ struct sc_s {
     volatile bool started;
     /* Written by sc_task only */
     sc_timing_t timing;
+    RTOS_TASK_MEMORY(SYS_ALLOCATION_SC_STACK_WORDS) task_memory;
+    char name[];
 };
 
 static sc_t *sc_schedulers;
-static rtos_mutex_t *sc_mutex;
+static rtos_mutex_t sc_mutex;
 
 static void sc_task(void *storage);
 
@@ -76,7 +63,7 @@ sc_t *sc_get(
     sc_t *cur;
     sc_t *sched;
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     sched = NULL;
@@ -86,7 +73,7 @@ sc_t *sc_get(
         }
     }
 
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
     return sched;
 }
 
@@ -96,13 +83,13 @@ uint16_t sc_get_count(
     sc_t *cur;
     uint16_t count = 0;
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return 0;
     }
     for (cur = sc_schedulers; cur != NULL; cur = cur->next) {
         count++;
     }
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
     return count;
 }
 
@@ -111,13 +98,13 @@ sc_t *sc_get_by_index(
 {
     sc_t *cur;
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     for (cur = sc_schedulers; cur != NULL && index > 0; cur = cur->next) {
         index--;
     }
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
     return cur;
 }
 
@@ -151,7 +138,7 @@ void sc_log_timing(
     log_line_t line;
     int i;
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return;
     }
     log_println("....schedule ......runs ..period .....max ....exec .....max");
@@ -171,66 +158,32 @@ void sc_log_timing(
         }
         log_finish_line(&line);
     }
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
 }
 
 void sc_init(
     void)
 {
     sc_schedulers = NULL;
-    sc_mutex = rtos_mutex_create();
+    rtos_mutex_init(&sc_mutex);
 }
 
 sc_client_t *sc_register_client(
     sc_t *sched,
+    sc_client_t *client,
     sc_clinet_init_t init,
     sc_clinet_run_t run,
     void *storage)
 {
-    int i;
-    sc_client_pool_t *pool;
-    sc_client_pool_t **link;
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
-        return NULL;
-    }
+    client->init = init;
+    client->run = run;
+    client->storage = storage;
 
-    /* Add to existing pool, exit if successful */
-    for (link = &sched->clients; *link != NULL; link = &(*link)->next) {
-        for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
-            sc_client_t *cli = &(*link)->clients[i];
-            if (cli->init == NULL) {
-                cli->init = init;
-                cli->run = run;
-                cli->storage = storage;
-                rtos_mutex_give(sc_mutex);
-                return cli;
-            }
-        }
-    }
-    /* An allocation that fails does not return: the lock would stay taken, and the earlier stages need it */
-    rtos_mutex_give(sc_mutex);
-
-    /*
-     * No space left, add pool at end, which is still there without the lock: only the loader adds pools.
-     * rtos_malloc() zeroes it: next and the free slots are NULL.
-     */
-    pool = rtos_malloc(sizeof(sc_client_pool_t));
-    pool->clients[0].init = init;
-    pool->clients[0].run = run;
-    pool->clients[0].storage = storage;
-
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
-        return NULL;
-    }
-    /*
-     * The task of a running schedule walks the pools without the mutex: the pool is complete before it is linked in.
-     * A single core: the compiler, not the CPU, could move the stores past the link.
-     */
-    atomic_signal_fence(memory_order_release);
-    *link = pool;
-
-    rtos_mutex_give(sc_mutex);
-    return &pool->clients[0];
+    /* The task of a running schedule walks the clients meanwhile: this one is complete before it is linked in */
+    rtos_compiler_barrier();
+    *sched->clients_end = client;
+    sched->clients_end = &client->next;
+    return client;
 }
 
 sc_t *sc_define(
@@ -248,20 +201,24 @@ sc_t *sc_define(
         return NULL;
     }
 
-    /* Allocated without the lock, see sc_register_client(), and complete before the other tasks can find it */
-    sched = rtos_malloc(sizeof(sc_t));
-    sched->name = strops_dup(name);
+    /*
+     * An allocation that fails does not return: without the lock, which the earlier stages need. The schedule is
+     * complete before the other tasks can find it.
+     */
+    sched = rtos_malloc(sizeof(sc_t) + strlen(name) + 1);
+    strcpy(sched->name, name);
+    sched->clients_end = &sched->clients;
     sched->period_sec = -1.0f;
 
-    RTOS_TASK_SCHEDULE(name, priority, &sched->task, sc_task, sched);
+    RTOS_TASK_SCHEDULE(name, priority, &sched->task, &sched->task_memory, sc_task, sched);
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     sched->next = sc_schedulers;
     sc_schedulers = sched;
 
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
     return sched;
 }
 
@@ -343,23 +300,18 @@ void sc_set_client_check(
 static const char *sc_check_clients(
     const sc_t *sched)
 {
-    const sc_client_pool_t *pool;
+    const sc_client_t *cli;
     const char *reason;
     int cur_client = 0;
-    int i;
 
-    for (pool = sched->clients; pool != NULL; pool = pool->next) {
-        for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
-            const sc_client_t *cli = &pool->clients[i];
-
-            if (cur_client >= sched->clients_initialized && cli->check != NULL) {
-                reason = cli->check(sched->period_sec, cli->storage);
-                if (reason != NULL) {
-                    return reason;
-                }
+    for (cli = sched->clients; cli != NULL; cli = cli->next) {
+        if (cur_client >= sched->clients_initialized && cli->check != NULL) {
+            reason = cli->check(sched->period_sec, cli->storage);
+            if (reason != NULL) {
+                return reason;
             }
-            cur_client++;
         }
+        cur_client++;
     }
     return NULL;
 }
@@ -369,11 +321,10 @@ int sc_start(
 {
     const char *failed;
     sc_t *sched;
-    sc_client_pool_t *pool;
+    const sc_client_t *cli;
     int cur_client;
-    int i;
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No mutex");
         return -1;
     }
@@ -383,13 +334,13 @@ int sc_start(
         if (!sched->started && sched->period_sec < 0.0f) {
             /* No module of the configuration drives the schedule */
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
-            rtos_mutex_give(sc_mutex);
+            rtos_mutex_give(&sc_mutex);
             return -1;
         }
         failed = sc_check_clients(sched);
         if (failed != NULL) {
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s, sch %s", failed, sched->name);
-            rtos_mutex_give(sc_mutex);
+            rtos_mutex_give(&sc_mutex);
             return -1;
         }
     }
@@ -397,19 +348,17 @@ int sc_start(
     /* Also the clients that joined a running schedule: its task runs a client once the count includes it */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         cur_client = 0;
-        for (pool = sched->clients; pool != NULL; pool = pool->next) {
-            for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
-                if (cur_client >= sched->clients_initialized && pool->clients[i].init != NULL) {
-                    pool->clients[i].init(sched->period_sec, pool->clients[i].storage);
-                    sched->clients_initialized = cur_client + 1;
-                }
-                cur_client++;
+        for (cli = sched->clients; cli != NULL; cli = cli->next) {
+            if (cur_client >= sched->clients_initialized) {
+                cli->init(sched->period_sec, cli->storage);
+                sched->clients_initialized = cur_client + 1;
             }
+            cur_client++;
         }
         sched->started = true;
     }
 
-    rtos_mutex_give(sc_mutex);
+    rtos_mutex_give(&sc_mutex);
     return 0;
 }
 
@@ -418,9 +367,8 @@ void sc_task(
 {
     sc_t *sched = (sc_t *) storage;
 
-    sc_client_pool_t *pool;
+    const sc_client_t *cli;
     const sc_tap_t *tap;
-    int i;
     int clients_left;
 
     uint32_t notify_value;
@@ -436,17 +384,13 @@ void sc_task(
             exec_start = rtos_time_us();
             /*
              * Clients are never removed, and sc_start() raises the count only after a client is initialized: every
-             * client within the count is complete. A later stage may append a pool meanwhile; the walk ends at the
-             * count, before it enters a pool beyond.
+             * client within the count is complete. A later stage may append clients meanwhile; the walk ends at the
+             * count.
              */
             clients_left = sched->clients_initialized;
-            for (pool = sched->clients; pool != NULL && clients_left > 0; pool = pool->next) {
-                for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL && clients_left > 0; i++) {
-                    if (pool->clients[i].run != NULL) {
-                        pool->clients[i].run(pool->clients[i].storage);
-                    }
-                    clients_left--;
-                }
+            for (cli = sched->clients; clients_left > 0; cli = cli->next) {
+                cli->run(cli->storage);
+                clients_left--;
             }
 
             /* Read after the clients: a client can block, and the taps can change meanwhile */

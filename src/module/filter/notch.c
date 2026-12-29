@@ -36,6 +36,7 @@ typedef struct notch_apply_s notch_apply_t;
 
 /* notch_f */
 struct notch_fixed_s {
+    sc_client_t client;
     const float *in;
     float frequency;
     float width;
@@ -47,6 +48,7 @@ struct notch_fixed_s {
 
 /* notch_coef_f */
 struct notch_coef_s {
+    sc_client_t client;
     filter_input_frequency_t frequency;
     float width;
     float coef[FILTER_COEF_ALLPASS_SIZE];
@@ -54,6 +56,7 @@ struct notch_coef_s {
 
 /* notch_apply_f */
 struct notch_apply_s {
+    sc_client_t client;
     const float *in;
     const float *coef;
     allpass_t filter;
@@ -134,7 +137,8 @@ int notch_notch_f_init(
     }
 
     sc_set_client_check(
-        sc_register_client(args[NOTCH_NOTCH_F_ARG_SCHEDULE].sched, notch_fixed_sch_init, notch_fixed_sch_run, fixed),
+        sc_register_client(
+            args[NOTCH_NOTCH_F_ARG_SCHEDULE].sched, &fixed->client, notch_fixed_sch_init, notch_fixed_sch_run, fixed),
         notch_fixed_check);
     return 0;
 }
@@ -195,7 +199,8 @@ int notch_notch_coef_f_init(
     }
 
     sc_set_client_check(
-        sc_register_client(args[NOTCH_NOTCH_COEF_F_ARG_SCHEDULE].sched, notch_coef_sch_init, notch_coef_sch_run, coef),
+        sc_register_client(
+            args[NOTCH_NOTCH_COEF_F_ARG_SCHEDULE].sched, &coef->client, notch_coef_sch_init, notch_coef_sch_run, coef),
         notch_coef_check);
     return 0;
 }
@@ -239,6 +244,7 @@ int notch_notch_apply_f_init(
         return -1;
     }
 
-    sc_register_client(args[NOTCH_NOTCH_APPLY_F_ARG_SCHEDULE].sched, notch_apply_sch_init, notch_apply_sch_run, apply);
+    sc_register_client(
+        args[NOTCH_NOTCH_APPLY_F_ARG_SCHEDULE].sched, &apply->client, notch_apply_sch_init, notch_apply_sch_run, apply);
     return 0;
 }

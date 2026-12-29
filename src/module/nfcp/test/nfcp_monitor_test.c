@@ -1026,7 +1026,7 @@ static void nfcp_monitor_test_link_init(
     link->serial.tx_wait_done = nfcp_monitor_test_tx_wait_done;
     link->nfcp.if_ser = &link->serial;
     link->nfcp.prohibit_write = &nfcp_monitor_test_prohibit_write;
-    link->nfcp.tx_mutex = rtos_recursive_mutex_create();
+    rtos_recursive_mutex_init(&link->nfcp.tx_mutex);
     /* The end of a session resets every class */
     test_nfcp_init_class(&link->nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&link->nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
@@ -1044,7 +1044,14 @@ static void nfcp_monitor_test_task(
     nfcp_monitor_test_fast = sc_get("fast");
     nfcp_monitor_test_slow = sc_get("slow");
     nfcp_monitor_test_n = param_get_value_ptr(param_get("n"));
-    rtos_task_create_system(&nfcp_monitor_test_burst_task, nfcp_monitor_test_burst, NULL, NFCP_MONITOR_TEST_BURST_TASK);
+    static RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(NFCP_MONITOR_TEST_BURST_TASK)) nfcp_monitor_test_burst_memory;
+    rtos_task_create_system(
+        &nfcp_monitor_test_burst_task,
+        &nfcp_monitor_test_burst_memory.tcb,
+        nfcp_monitor_test_burst_memory.stack,
+        nfcp_monitor_test_burst,
+        NULL,
+        NFCP_MONITOR_TEST_BURST_TASK);
     nfcp_monitor_test_link_init(&nfcp_monitor_test_a);
     nfcp_monitor_test_link_init(&nfcp_monitor_test_b);
 
@@ -1059,11 +1066,13 @@ int main(
     int argc,
     char **argv)
 {
+    static RTOS_TASK_MEMORY_MODULE(NFCP) memory;
+
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
     sc_init();
-    RTOS_TASK_MODULE(NFCP, "test", NULL, nfcp_monitor_test_task, NULL);
+    RTOS_TASK_MODULE(NFCP, "test", NULL, &memory, nfcp_monitor_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
     return EXIT_FAILURE;

@@ -24,42 +24,34 @@
 
 #define LOG_QUEUE_LEN 8
 
-typedef struct log_handler_node_s log_handler_node_t;
-
-struct log_handler_node_s {
-    log_handler_node_t *next;
-    log_handler_t handler;
-    void *storage;
-};
-
 static void log_task(void *storage);
 
-static log_handler_node_t *log_handlers;
-static rtos_queue_t *log_queue;
+static log_output_t *log_outputs;
+static rtos_queue_t log_queue;
+static log_line_t log_queue_items[LOG_QUEUE_LEN];
 
 void log_init(
     void)
 {
-    log_handlers = NULL;
+    log_outputs = NULL;
 
-    log_queue = rtos_queue_create(LOG_QUEUE_LEN, sizeof(log_line_t));
+    rtos_queue_init(&log_queue, log_queue_items, LOG_QUEUE_LEN, sizeof(log_line_t));
 
     RTOS_TASK_SYSTEM(LOG, NULL, log_task, NULL);
 }
 
 void log_register(
+    log_output_t *output,
     log_handler_t handler,
     void *storage)
 {
-    log_handler_node_t *new_handler;
-    new_handler = rtos_malloc(sizeof(log_handler_node_t));
-    new_handler->handler = handler;
-    new_handler->storage = storage;
+    output->handler = handler;
+    output->storage = storage;
 
     /* Don't make it more complicated that it is for a simple task like swapping a pointer */
     rtos_critical_enter();
-    new_handler->next = log_handlers;
-    log_handlers = new_handler;
+    output->next = log_outputs;
+    log_outputs = output;
     rtos_critical_exit();
 }
 
@@ -72,7 +64,7 @@ static bool log_vsend(
 
     log_begin_line(&log_line);
     tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
-    return rtos_queue_send(log_queue, &log_line, timeout);
+    return rtos_queue_send(&log_queue, &log_line, timeout);
 }
 
 void log_println(
@@ -132,18 +124,18 @@ void log_printf(
 void log_finish_line(
     log_line_t *log_line)
 {
-    rtos_queue_send(log_queue, log_line, RTOS_WAIT_FOREVER);
+    rtos_queue_send(&log_queue, log_line, RTOS_WAIT_FOREVER);
 }
 
 static void log_task(
     void *storage)
 {
     log_line_t log_line;
-    log_handler_node_t *handler;
+    log_output_t *output;
     for (;;) {
-        if (rtos_queue_receive(log_queue, &log_line, RTOS_WAIT_FOREVER)) {
-            for (handler = log_handlers; handler != NULL; handler = handler->next) {
-                handler->handler(log_line.task, log_line.tick, log_line.buffer, handler->storage);
+        if (rtos_queue_receive(&log_queue, &log_line, RTOS_WAIT_FOREVER)) {
+            for (output = log_outputs; output != NULL; output = output->next) {
+                output->handler(log_line.task, log_line.tick, log_line.buffer, output->storage);
             }
         }
     }

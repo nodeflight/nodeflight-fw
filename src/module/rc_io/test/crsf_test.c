@@ -449,13 +449,14 @@ static void crsf_test_log_handler(
 TEST crsf_test_configure_refused(
     void)
 {
+    static log_output_t output;
     md_arg_t args[3] = {
         [CRSF_ARG_SERIAL] = {.iface = &crsf_test_refused.header},
         [CRSF_ARG_SCHEDULE] = {.sched = NULL},
         [CRSF_ARG_FREQUENCY] = {.const_int = 250},
     };
 
-    log_register(crsf_test_log_handler, NULL);
+    log_register(&output, crsf_test_log_handler, NULL);
     ASSERT_EQ(-1, crsf_init(NULL, NULL, args, rtos_malloc(crsf_storage_size)));
     rtos_delay(20);
     ASSERT(strncmp(crsf_test_log_line, "[config error]: ", 16) == 0);

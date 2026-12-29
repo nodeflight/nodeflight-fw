@@ -667,11 +667,12 @@ GREATEST_MAIN_DEFS();
 static void config_test_task(
     void *storage)
 {
+    static log_output_t output;
     if (!test_disk_start()) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
-    log_register(config_test_log_handler, NULL);
+    log_register(&output, config_test_log_handler, NULL);
     RUN_SUITE(config_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

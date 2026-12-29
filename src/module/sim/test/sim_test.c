@@ -707,11 +707,13 @@ int main(
     int argc,
     char **argv)
 {
+    static RTOS_TASK_MEMORY_MODULE(NFCP) memory;
+
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
     sc_init();
-    RTOS_TASK_MODULE(NFCP, "test", NULL, sim_test_task, NULL);
+    RTOS_TASK_MODULE(NFCP, "test", NULL, &memory, sim_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
     return EXIT_FAILURE;

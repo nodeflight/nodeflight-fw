@@ -39,9 +39,26 @@ struct log_line_s {
     char buffer[LOG_MAX_LEN + 1];
 };
 
+/**
+ * An output of the log, a field of the storage of the module; written by log_register()
+ */
+typedef struct log_output_s log_output_t;
+
+struct log_output_s {
+    log_output_t *next;
+    log_handler_t handler;
+    void *storage;
+};
+
 void log_init(void);
 
+/**
+ * Adds an output, whose handler the log task calls for each line from then on
+ *
+ * @param output in memory that is never freed
+ */
 void log_register(
+    log_output_t *output,
     log_handler_t handler,
     void *storage);
 

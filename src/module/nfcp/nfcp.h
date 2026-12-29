@@ -88,6 +88,7 @@ typedef void (*nfcp_cls_reset_t)(
 struct nfcp_s {
     if_serial_t *if_ser;
     rtos_task_t *task;
+    RTOS_TASK_MEMORY_MODULE(NFCP) task_memory;
     rtos_tick_t session_end_time;
 
     /*
@@ -97,7 +98,7 @@ struct nfcp_s {
     const bool *prohibit_write;
 
     /* Recursive sempaphore. Can be taken from the same task prior to transmission, to also guard tx_buffer */
-    rtos_recursive_mutex_t *tx_mutex;
+    rtos_recursive_mutex_t tx_mutex;
 
     uint8_t rx_buffer[NFCP_PACKET_BUFFER_SIZE];
     uint8_t tx_buffer[NFCP_PACKET_BUFFER_SIZE];

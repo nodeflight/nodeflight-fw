@@ -27,6 +27,7 @@
 typedef struct gpio_out_s gpio_out_t;
 
 struct gpio_out_s {
+    sc_client_t client;
     if_gpio_t *pin;
     const bool *in;
     bool active_low;
@@ -70,6 +71,6 @@ int gpio_out_init(
         return -1;
     }
 
-    sc_register_client(args[GPIO_OUT_ARG_SCHEDULE].sched, gpio_out_sched_init, gpio_out_sched_run, out);
+    sc_register_client(args[GPIO_OUT_ARG_SCHEDULE].sched, &out->client, gpio_out_sched_init, gpio_out_sched_run, out);
     return 0;
 }

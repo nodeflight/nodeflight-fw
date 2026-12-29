@@ -153,7 +153,7 @@ void nfcp_cls_mgmt_init(
 
     /* Before the log task calls the handler, which reads it */
     mgmt->session_id = NFCP_SESSION_ID_NONE;
-    log_register(nfcp_cls_mgmt_log_handler, nfcp);
+    log_register(&mgmt->output, nfcp_cls_mgmt_log_handler, nfcp);
 }
 
 void nfcp_cls_mgmt_reset(

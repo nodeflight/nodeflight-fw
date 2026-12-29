@@ -28,6 +28,7 @@
 typedef struct arming_from_bool_s arming_from_bool_t;
 
 struct arming_from_bool_s {
+    sc_client_t client;
     const bool *in;
     arming_permit_t out;
 };
@@ -69,6 +70,10 @@ int arming_from_bool_init(
     log_println("[arming warning]: Permit without sequence: %s", (name != NULL) ? name : "-");
 
     sc_register_client(
-        args[ARMING_FROM_BOOL_ARG_SCHEDULE].sched, arming_from_bool_sched_init, arming_from_bool_sched_run, conv);
+        args[ARMING_FROM_BOOL_ARG_SCHEDULE].sched,
+        &conv->client,
+        arming_from_bool_sched_init,
+        arming_from_bool_sched_run,
+        conv);
     return 0;
 }

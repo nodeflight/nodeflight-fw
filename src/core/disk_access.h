@@ -27,6 +27,9 @@ typedef struct disk_access_s disk_access_t;
 #include "diskio.h"
 
 struct disk_access_s {
+    /* Written by disk_access_register() */
+    FATFS fs;
+
     const char *name;
 
     DSTATUS (*initialize)(void *storage);

@@ -33,11 +33,13 @@ typedef struct logic_select_s logic_select_t;
 typedef struct logic_hold_s logic_hold_t;
 
 struct logic_s {
+    sc_client_t client;
     const bool *in[2];
     bool out;
 };
 
 struct logic_threshold_s {
+    sc_client_t client;
     const float *in;
     /* The output turns true above hi and false below lo */
     float hi;
@@ -46,6 +48,7 @@ struct logic_threshold_s {
 };
 
 struct logic_select_s {
+    sc_client_t client;
     const bool *sel;
     const float *on;
     const float *off;
@@ -53,6 +56,7 @@ struct logic_select_s {
 };
 
 struct logic_hold_s {
+    sc_client_t client;
     const bool *follow;
     /* Both of the type of the module: float for hold_f, bool for hold_b, int32_t for hold_i */
     const void *in;
@@ -114,7 +118,7 @@ static int logic_init(
         }
     }
 
-    sc_register_client(args[LOGIC_AND_B_ARG_SCHEDULE].sched, logic_sch_init, op, logic);
+    sc_register_client(args[LOGIC_AND_B_ARG_SCHEDULE].sched, &logic->client, logic_sch_init, op, logic);
     return 0;
 }
 
@@ -214,7 +218,8 @@ int logic_threshold_f_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_THRESHOLD_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_threshold, t);
+    sc_register_client(
+        args[LOGIC_THRESHOLD_F_ARG_SCHEDULE].sched, &t->client, logic_sch_init, logic_sch_run_threshold, t);
     return 0;
 }
 
@@ -247,7 +252,7 @@ int logic_select_f_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_select, s);
+    sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, &s->client, logic_sch_init, logic_sch_run_select, s);
     return 0;
 }
 
@@ -276,7 +281,7 @@ static int logic_hold_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_HOLD_F_ARG_SCHEDULE].sched, logic_sch_init, op, h);
+    sc_register_client(args[LOGIC_HOLD_F_ARG_SCHEDULE].sched, &h->client, logic_sch_init, op, h);
     return 0;
 }
 

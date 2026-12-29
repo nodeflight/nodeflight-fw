@@ -995,6 +995,7 @@ GREATEST_MAIN_DEFS();
 static bool recorder_test_start(
     void)
 {
+    static log_output_t output;
     lk_type_t type;
 
     if (!test_disk_start()) {
@@ -1004,7 +1005,7 @@ static bool recorder_test_start(
     recorder_test_disk->write = recorder_test_write;
     recorder_test_disk->ioctl = recorder_test_ioctl;
     disk_access_allow_export(recorder_test_disk);
-    log_register(recorder_test_log_handler, NULL);
+    log_register(&output, recorder_test_log_handler, NULL);
     if (test_disk_load(recorder_test_cfg, sizeof(recorder_test_cfg) - 1) != 0) {
         fprintf(stderr, "[test error]: Cannot load: %s\n", identity_get_load_reason());
         return false;

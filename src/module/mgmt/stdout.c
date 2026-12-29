@@ -50,6 +50,7 @@ _Static_assert(
 typedef struct stdout_s stdout_t;
 
 struct stdout_s {
+    log_output_t output;
     if_serial_t *iface;
     char buffer[STDOUT_LINE_SIZE];
 };
@@ -85,7 +86,7 @@ int stdout_init(
         return 0;
     }
 
-    log_register(stdout_log_handler, out_if);
+    log_register(&out_if->output, stdout_log_handler, out_if);
 
     return 0;
 }

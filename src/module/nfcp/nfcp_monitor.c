@@ -59,13 +59,14 @@ struct nfcp_monitor_s {
     nfcp_monitor_t *next;
     const char *name;
     rtos_task_t *task;
+    RTOS_TASK_MEMORY_MODULE(MONITOR) task_memory;
     /* Position of the `mod` line among those of monitors */
     uint8_t index;
     /*
      * Guards the state and u, and the reader side of the run: held for a frame from its first sample to the end of its
      * transmission. The sender takes the transmission inside it, so no task takes it with the transmission taken.
      */
-    rtos_mutex_t *mutex;
+    rtos_mutex_t mutex;
     /* The channels are those of the link that has the monitor; without meaning in the state FREE */
     capture_buffer_t buffer;
     nfcp_monitor_state_t state;
@@ -130,9 +131,9 @@ int nfcp_monitor_monitor_init(
 
     monitor->name = (name != NULL) ? strops_dup(name) : "";
     monitor->index = index;
-    monitor->mutex = rtos_mutex_create();
+    rtos_mutex_init(&monitor->mutex);
     capture_buffer_init(&monitor->buffer, (uint8_t) channels, (uint32_t) bytes);
-    RTOS_TASK_MODULE(MONITOR, name, &monitor->task, nfcp_monitor_task, monitor);
+    RTOS_TASK_MODULE(MONITOR, name, &monitor->task, &monitor->task_memory, nfcp_monitor_task, monitor);
 
     /* The end of a session walks the list during the load too: the monitor is complete before it is linked in */
     rtos_compiler_barrier();
@@ -190,13 +191,13 @@ nfcp_monitor_state_t nfcp_monitor_get_state(
 static void nfcp_monitor_lock(
     nfcp_monitor_t *monitor)
 {
-    rtos_mutex_take(monitor->mutex, RTOS_WAIT_FOREVER);
+    rtos_mutex_take(&monitor->mutex, RTOS_WAIT_FOREVER);
 }
 
 static void nfcp_monitor_unlock(
     nfcp_monitor_t *monitor)
 {
-    rtos_mutex_give(monitor->mutex);
+    rtos_mutex_give(&monitor->mutex);
 }
 
 /**

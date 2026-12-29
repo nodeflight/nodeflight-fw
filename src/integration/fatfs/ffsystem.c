@@ -21,8 +21,6 @@
 #include "task.h"
 #include "semphr.h"
 
-#include "integration/rtos.h"
-
 #define DEBUG 0
 
 #if DEBUG
@@ -36,16 +34,17 @@
 
 /*
  * One mutex per volume, and the system mutex at index FF_VOLUMES, which FatFs
- * only uses with FF_FS_LOCK. The heap can not free, so a mutex is created the
- * first time its volume is mounted and kept for the next mount.
+ * only uses with FF_FS_LOCK. A mutex is created the first time its volume is
+ * mounted and kept for the next mount.
  */
 static SemaphoreHandle_t fs_mutexes[FF_VOLUMES + 1];
+static StaticSemaphore_t fs_mutex_memory[FF_VOLUMES + 1];
 
 int ff_mutex_create(
     int vol)
 {
     if (fs_mutexes[vol] == NULL) {
-        fs_mutexes[vol] = (SemaphoreHandle_t) rtos_mutex_create();
+        fs_mutexes[vol] = xSemaphoreCreateMutexStatic(&fs_mutex_memory[vol]);
     }
 
     PRINTLN("ff_mutex_create(%d) = %p", vol, (void *) fs_mutexes[vol]);
@@ -55,7 +54,7 @@ int ff_mutex_create(
 void ff_mutex_delete(
     int vol)
 {
-    /* Can't free, kept for the next mount of the volume */
+    /* Kept for the next mount of the volume */
     (void) vol;
     PRINTLN("ff_mutex_delete(%d)", vol);
 }

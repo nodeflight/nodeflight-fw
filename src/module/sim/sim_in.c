@@ -30,6 +30,7 @@
 #include <stddef.h>
 
 struct sim_in_s {
+    sc_client_t client;
     sim_in_t *next;
     const char *name;
     lk_type_t type;
@@ -103,7 +104,7 @@ static void sim_in_add(
 {
     sim_in_t **link = &sim_ins;
 
-    sc_register_client(sched, sim_in_sch_init, run, in);
+    sc_register_client(sched, &in->client, sim_in_sch_init, run, in);
     while (*link != NULL) {
         link = &(*link)->next;
     }

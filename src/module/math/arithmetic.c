@@ -32,11 +32,13 @@ typedef struct arith_clamp_s arith_clamp_t;
 typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
+    sc_client_t client;
     float *in[2];
     float out;
 };
 
 struct arith_clamp_s {
+    sc_client_t client;
     float *in;
     float *min;
     float *max;
@@ -44,6 +46,7 @@ struct arith_clamp_s {
 };
 
 struct arith_map_s {
+    sc_client_t client;
     float *in;
     float scale;
     float offset;
@@ -108,7 +111,7 @@ static int arith_init(
         }
     }
 
-    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
+    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
     return 0;
 }
 
@@ -283,7 +286,7 @@ int arithmetic_clamp_f_init(
         return -1;
     }
 
-    sc_register_client(args[ARITHMETIC_CLAMP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_clamp, c);
+    sc_register_client(args[ARITHMETIC_CLAMP_F_ARG_SCHEDULE].sched, &c->client, arith_sch_init, arith_sch_run_clamp, c);
     return 0;
 }
 
@@ -334,6 +337,6 @@ int arithmetic_map_f_init(
         return -1;
     }
 
-    sc_register_client(args[ARITHMETIC_MAP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_map, m);
+    sc_register_client(args[ARITHMETIC_MAP_F_ARG_SCHEDULE].sched, &m->client, arith_sch_init, arith_sch_run_map, m);
     return 0;
 }

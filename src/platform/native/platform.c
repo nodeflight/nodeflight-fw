@@ -77,7 +77,9 @@ void platform_init(
 void platform_post_init(
     void)
 {
-    log_register(platform_log_handler, NULL);
+    static log_output_t output;
+
+    log_register(&output, platform_log_handler, NULL);
 }
 
 /**

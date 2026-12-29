@@ -62,7 +62,6 @@
 
 typedef struct disk_access_vol_s {
     disk_access_t *dacc;
-    FATFS *fs;
 
     /* disk_access_owner_t; read without a lock by the diskio functions and the USB task */
     rtos_atomic_u32_t owner;
@@ -141,15 +140,13 @@ int disk_access_register(
         cf_error("Disks >%d", FF_VOLUMES);
         return -1;
     }
-    FATFS *fs = rtos_malloc(sizeof(FATFS));
 
-    /* Mounts at the first access. Allocates the mutex of the volume, so before the other tasks can find the disk */
+    /* Mounts at the first access. Creates the mutex of the volume, so before the other tasks can find the disk */
     disk_access_drive_id(id, disks_mounted);
-    if (FR_OK != f_mount(fs, id, 0)) {
+    if (FR_OK != f_mount(&dacc->fs, id, 0)) {
         return -1;
     }
     disk_access_vols[disks_mounted].dacc = dacc;
-    disk_access_vols[disks_mounted].fs = fs;
     /* FatFs finds the disk by this name */
     rtos_compiler_barrier();
     VolumeStr[disks_mounted] = dacc->name;
@@ -274,7 +271,7 @@ disk_access_export_t disk_access_export(
     if (handed) {
         dacc->ioctl(dacc->storage, CTRL_SYNC, NULL);
         disk_access_drive_id(id, vol);
-        f_mount(v->fs, id, 0);
+        f_mount(&v->dacc->fs, id, 0);
         /* The disk of a card inserted after its last access, which FatFs has not initialized, is found for the host */
         if (dacc->status(dacc->storage) & STA_NOINIT) {
             dacc->initialize(dacc->storage);

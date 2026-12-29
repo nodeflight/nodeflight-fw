@@ -20,23 +20,23 @@
 #include "core/random.h"
 #include "integration/rtos.h"
 
-static rtos_mutex_t *random_mutex;
+static rtos_mutex_t random_mutex;
 
 void random_init(
     void)
 {
-    random_mutex = rtos_mutex_create();
+    rtos_mutex_init(&random_mutex);
 }
 
 uint32_t random_get(
     void)
 {
     uint32_t random = 0;
-    if (!rtos_mutex_take(random_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_mutex_take(&random_mutex, RTOS_WAIT_FOREVER)) {
         /* Should never happen */
         return 0;
     }
     random = platform_random_get();
-    rtos_mutex_give(random_mutex);
+    rtos_mutex_give(&random_mutex);
     return random;
 }

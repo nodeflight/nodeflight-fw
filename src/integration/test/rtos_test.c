@@ -60,6 +60,8 @@ static void rtos_test_notifier_task(
     rtos_task_suspend_self();
 }
 
+typedef RTOS_TASK_MEMORY(RTOS_TEST_NOTIFIER_STACK_WORDS) rtos_test_task_memory_t;
+
 /* Notifies the calling task after RTOS_TEST_DELAY_TICKS, from a task of its own */
 static void rtos_test_notify_later(
     rtos_notify_t kind,
@@ -70,8 +72,12 @@ static void rtos_test_notify_later(
         .kind = kind,
         .bits = bits,
     };
+    rtos_test_task_memory_t *memory = rtos_malloc(sizeof(rtos_test_task_memory_t));
+
     rtos_task_create_system(
         NULL,
+        &memory->tcb,
+        memory->stack,
         rtos_test_notifier_task,
         &rtos_test_notifier,
         "notifier",
@@ -183,6 +189,7 @@ TEST rtos_test_atomic_u32_tasks(
     void)
 {
     static rtos_test_notifier_t done[2];
+    static rtos_test_task_memory_t memory[2];
     uint32_t seen = 0;
     uint32_t value;
 
@@ -191,6 +198,8 @@ TEST rtos_test_atomic_u32_tasks(
         done[i] = (rtos_test_notifier_t) {.target = rtos_task_current(), .kind = RTOS_NOTIFY_EVENT, .bits = 1u << i};
         rtos_task_create_system(
             NULL,
+            &memory[i].tcb,
+            memory[i].stack,
             rtos_test_atomic_task,
             &done[i],
             "atomic",

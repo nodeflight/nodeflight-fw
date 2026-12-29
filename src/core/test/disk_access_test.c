@@ -171,10 +171,11 @@ static void disk_access_test_full_log(
 TEST disk_access_test_full(
     void)
 {
+    static log_output_t output;
     static disk_access_t last = {.name = "last", .status = test_disk_status};
     static disk_access_t over = {.name = "over", .status = test_disk_status};
 
-    log_register(disk_access_test_full_log, NULL);
+    log_register(&output, disk_access_test_full_log, NULL);
     ASSERT_EQ(0, disk_access_register(&last));
     ASSERT_EQ(-1, disk_access_register(&over));
     ASSERT_EQ(&last, disk_access_get_by_index(FF_VOLUMES - 1));

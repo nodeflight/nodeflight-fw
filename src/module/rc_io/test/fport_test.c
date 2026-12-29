@@ -224,12 +224,13 @@ static void fport_test_log_handler(
 TEST fport_test_configure_refused(
     void)
 {
+    static log_output_t output;
     md_arg_t args[2] = {
         [FPORT_ARG_SERIAL] = {.iface = &fport_test_refused.header},
         [FPORT_ARG_SCHEDULE] = {.sched = NULL},
     };
 
-    log_register(fport_test_log_handler, NULL);
+    log_register(&output, fport_test_log_handler, NULL);
     ASSERT_EQ(-1, fport_init(NULL, NULL, args, rtos_malloc(fport_storage_size)));
     rtos_delay(20);
     ASSERT(strncmp(fport_test_log_line, "[config error]: ", 16) == 0);

@@ -231,11 +231,12 @@ GREATEST_MAIN_DEFS();
 static void monitor_test_task(
     void *storage)
 {
+    static log_output_t output;
     if (!test_disk_start()) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
-    log_register(monitor_test_log_handler, NULL);
+    log_register(&output, monitor_test_log_handler, NULL);
     RUN_SUITE(monitor_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

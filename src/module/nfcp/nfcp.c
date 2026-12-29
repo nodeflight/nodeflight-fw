@@ -130,21 +130,20 @@ int nfcp_init(
         return 0;
     }
 
-    nfcp->tx_mutex = rtos_recursive_mutex_create();
+    rtos_recursive_mutex_init(&nfcp->tx_mutex);
 
     nfcp->class_storage[NFCP_CLS_MGMT] = &instance->mgmt;
     nfcp->class_storage[NFCP_CLS_FILE] = &instance->file;
 #ifdef NFCP_SIM
     nfcp->class_storage[NFCP_CLS_SIM] = &instance->sim;
 #endif
-    /* By the loader, not by the task: a lack of memory stops the load at this line */
     for (i = 0; i < NFCP_MAX_CLASSES; i++) {
         if (nfcp_class[i] != NULL) {
             nfcp_class[i]->init(nfcp, nfcp->class_storage[i]);
         }
     }
 
-    RTOS_TASK_MODULE(NFCP, name, &nfcp->task, nfcp_task, nfcp);
+    RTOS_TASK_MODULE(NFCP, name, &nfcp->task, &nfcp->task_memory, nfcp_task, nfcp);
     return 0;
 }
 
@@ -185,7 +184,7 @@ int nfcp_tx_abort(
 int nfcp_tx_take(
     nfcp_t *nfcp)
 {
-    if (rtos_recursive_mutex_take(nfcp->tx_mutex, RTOS_WAIT_FOREVER)) {
+    if (rtos_recursive_mutex_take(&nfcp->tx_mutex, RTOS_WAIT_FOREVER)) {
         return 0;
     }
     return -1;
@@ -197,7 +196,7 @@ int nfcp_tx_take(
 void nfcp_tx_give(
     nfcp_t *nfcp)
 {
-    rtos_recursive_mutex_give(nfcp->tx_mutex);
+    rtos_recursive_mutex_give(&nfcp->tx_mutex);
 }
 
 int nfcp_rx_packet(

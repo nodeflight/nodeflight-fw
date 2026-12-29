@@ -36,6 +36,7 @@ typedef struct lowpass_apply_s lowpass_apply_t;
 
 /* lowpass_f */
 struct lowpass_fixed_s {
+    sc_client_t client;
     const float *in;
     float cutoff;
     float coef;
@@ -45,12 +46,14 @@ struct lowpass_fixed_s {
 
 /* lowpass_coef_f */
 struct lowpass_coef_s {
+    sc_client_t client;
     filter_input_frequency_t frequency;
     float coef;
 };
 
 /* lowpass_apply_f */
 struct lowpass_apply_s {
+    sc_client_t client;
     const float *in;
     const float *coef;
     first_order_t filter;
@@ -117,7 +120,11 @@ int lowpass_lowpass_f_init(
 
     sc_set_client_check(
         sc_register_client(
-            args[LOWPASS_LOWPASS_F_ARG_SCHEDULE].sched, lowpass_fixed_sch_init, lowpass_fixed_sch_run, fixed),
+            args[LOWPASS_LOWPASS_F_ARG_SCHEDULE].sched,
+            &fixed->client,
+            lowpass_fixed_sch_init,
+            lowpass_fixed_sch_run,
+            fixed),
         lowpass_fixed_check);
     return 0;
 }
@@ -169,7 +176,11 @@ int lowpass_lowpass_coef_f_init(
 
     sc_set_client_check(
         sc_register_client(
-            args[LOWPASS_LOWPASS_COEF_F_ARG_SCHEDULE].sched, lowpass_coef_sch_init, lowpass_coef_sch_run, coef),
+            args[LOWPASS_LOWPASS_COEF_F_ARG_SCHEDULE].sched,
+            &coef->client,
+            lowpass_coef_sch_init,
+            lowpass_coef_sch_run,
+            coef),
         lowpass_coef_check);
     return 0;
 }
@@ -205,6 +216,10 @@ int lowpass_lowpass_apply_f_init(
     }
 
     sc_register_client(
-        args[LOWPASS_LOWPASS_APPLY_F_ARG_SCHEDULE].sched, lowpass_apply_sch_init, lowpass_apply_sch_run, apply);
+        args[LOWPASS_LOWPASS_APPLY_F_ARG_SCHEDULE].sched,
+        &apply->client,
+        lowpass_apply_sch_init,
+        lowpass_apply_sch_run,
+        apply);
     return 0;
 }

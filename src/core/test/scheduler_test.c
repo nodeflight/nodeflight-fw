@@ -200,15 +200,16 @@ GREATEST_MAIN_DEFS();
 static void scheduler_test_task(
     void *storage)
 {
+    static sc_client_t clients[3];
     char reason[IDENTITY_REASON_SIZE];
 
     scheduler_test_a = sc_define("a", 0);
     scheduler_test_b = sc_define("b", 3);
     sc_configure_source(scheduler_test_a, 0.001f);
     sc_configure_source(scheduler_test_b, 0.002f);
-    sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL);
-    sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL);
-    sc_register_client(scheduler_test_b, scheduler_test_client_init, scheduler_test_client_run, NULL);
+    sc_register_client(scheduler_test_a, &clients[0], scheduler_test_client_init, scheduler_test_client_run, NULL);
+    sc_register_client(scheduler_test_a, &clients[1], scheduler_test_client_init, scheduler_test_client_run, NULL);
+    sc_register_client(scheduler_test_b, &clients[2], scheduler_test_client_init, scheduler_test_client_run, NULL);
     if (sc_start(reason) < 0) {
         fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
         exit(EXIT_FAILURE);

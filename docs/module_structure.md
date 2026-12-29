@@ -478,7 +478,9 @@ Typical init:
    instance name. An unnamed instance (`name` NULL) registers nothing.
 4. `lk_request(args[...].name, type, (void **) &storage->in)`: request inputs.
    Fails on a name without `<module>.<output>` form.
-5. `sc_register_client(args[...].sched, init_cb, run_cb, storage)`.
+5. `sc_register_client(args[...].sched, &storage->client, init_cb, run_cb,
+   storage)`, with a field `sc_client_t client` in the struct: the entry in the
+   schedule.
 
 An init returns negative when `lk_register()` or `lk_request()` fails.
 
@@ -491,15 +493,16 @@ period and `sc_trigger()` or `sc_trigger_from_isr()` to start each run.
 
 `src/integration/sys_allocation.h` lists the stack size (words) and priority
 of every task. The task macros of `src/integration/rtos.h` read the entries
-by identifier and halt the device when a task cannot be created. Each macro
-stores the task handle in `*_handle` before the task can run; `_handle` may
-be NULL.
+by identifier. Each macro stores the task handle in `*_handle` before the
+task can run; `_handle` may be NULL. `_memory` points to the control block and
+the stack, a field of the storage of type `RTOS_TASK_MEMORY_MODULE(_id)` for a
+module, so the creation cannot fail. The memory of a system task is static.
 
-| Macro                                                          | Entry                     | Task name               |
-| -------------------------------------------------------------- | ------------------------- | ----------------------- |
-| `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`              | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
-| `RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `CRSF`, `FPORT`, `MPU6X00`) | `md <type> <instance>` |
-| `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
+| Macro                                                                   | Entry                     | Task name               |
+| ----------------------------------------------------------------------- | ------------------------- | ----------------------- |
+| `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`                       | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
+| `RTOS_TASK_MODULE(_id, _instance, _handle, _memory, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `CRSF`, `FPORT`, `MPU6X00`) | `md <type> <instance>`  |
+| `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _memory, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
 A schedule runs at priority `SYS_ALLOCATION_SC_PRIORITY_BASE` (8) plus its
 offset, offset 0 to `SYS_ALLOCATION_SC_PRIORITY_COUNT - 1` (7). All schedule
@@ -507,15 +510,16 @@ tasks share `SYS_ALLOCATION_SC_STACK_WORDS`.
 
 ```c
 /* src/module/rc_io/fport.c */
-RTOS_TASK_MODULE(FPORT, name, &fport_if->task, fport_task, fport_if);
+RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_memory, fport_task, fport_if);
 ```
 
 Code that runs at run time calls the `static inline` wrappers of `rtos.h`
 (`rtos_task_notify()`, `rtos_task_notify_wait()`, `rtos_mutex_take()`,
-`rtos_delay()`, `rtos_ms_to_ticks()`, ...) instead of FreeRTOS. Handles are
-the opaque types `rtos_task_t`, `rtos_mutex_t` and `rtos_queue_t`. A driver
-or ISR that calls FreeRTOS directly converts a task handle with
-`rtos_freertos_task()`.
+`rtos_delay()`, `rtos_ms_to_ticks()`, ...) instead of FreeRTOS. A mutex
+(`rtos_mutex_t`) or a queue (`rtos_queue_t` and room for its items) is a field
+of the storage, set up by `rtos_mutex_init()` or `rtos_queue_init()`. A task
+handle is a pointer to the opaque type `rtos_task_t`; a driver or ISR that
+calls FreeRTOS directly converts it with `rtos_freertos_task()`.
 
 ### Worked example: `src/module/math/arithmetic.c`
 
@@ -552,7 +556,7 @@ const md_decl_t arithmetic_md_add_f = {
 
 ```c
 /* arithmetic.c */
-struct arith_s { float *in[2]; float out; };
+struct arith_s { sc_client_t client; float *in[2]; float out; };
 
 MD_STORAGE(arithmetic_add_f, arith_t);
 
@@ -560,7 +564,7 @@ MD_STORAGE(arithmetic_add_f, arith_t);
 arith_t *arith = storage;
 lk_register(md, name, &arith->out);
 lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
-sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
+sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
 
 /* run: arith_sch_run_add() */
 a->out = *a->in[0] + *a->in[1];
@@ -742,9 +746,8 @@ every client not initialized before, also those of a later stage in a running
 schedule, and marks the new schedules started. A schedule task runs only when
 its schedule is started, and only the first `clients_initialized` clients: the
 count rises after a client is initialized, so a client of a stage that fails
-never runs. A new client pool is complete (zeroed by `rtos_malloc()`, its
-first client written) before it is linked in, behind a compiler barrier, as
-the task walks the pools without the mutex.
+never runs. A client is complete before it is linked in at the end of the list,
+behind a compiler barrier, as the task walks the list without the mutex.
 A schedule gets its period from `sc_configure_source()`, called by one
 module.
 
@@ -862,8 +865,8 @@ frequency from the source.
 | `UART_DEF` etc.          | `src/platform/<arch>/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
 | `IF_GPIO` etc.           | `src/core/interface_types.h` | Cast an interface to its type          | interface pointer                           |
 | `RTOS_TASK_SYSTEM`       | `src/integration/rtos.h`  | Create a system task                      | id, handle, function, storage               |
-| `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, function, storage     |
-| `RTOS_TASK_SCHEDULE`     | `src/integration/rtos.h`  | Create a schedule task                    | name, priority offset, handle, function, storage |
+| `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, memory, function, storage |
+| `RTOS_TASK_SCHEDULE`     | `src/integration/rtos.h`  | Create a schedule task                    | name, priority offset, handle, memory, function, storage |
 | `RTOS_ASSERT`            | `src/integration/rtos.h`  | Halt the device when the condition is false | condition                                 |
 
 ## 9. Open points in the code

@@ -27,6 +27,7 @@
 typedef struct sch_decim_s sch_decim_t;
 
 struct sch_decim_s {
+    sc_client_t client;
     sc_t *src_sched;
     sc_t *tgt_sched;
     int32_t decimation_factor;
@@ -59,7 +60,7 @@ int sch_decim_init(
         return -1;
     }
 
-    sc_register_client(decim->src_sched, sch_decim_src_init, sch_decim_src_run, decim);
+    sc_register_client(decim->src_sched, &decim->client, sch_decim_src_init, sch_decim_src_run, decim);
 
     return 0;
 }

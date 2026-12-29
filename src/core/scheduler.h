@@ -29,9 +29,9 @@ typedef struct sc_tap_s sc_tap_t;
 
 /*
  * Timing of a schedule, from its start (sc_start()) on; durations in microseconds. The periods are in model time. The
- * execution times are in time of the RTOS: what the code takes on the processor, also in a simulation. A period needs two runs, an
- * execution time one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71 minutes) or
- * more wraps.
+ * execution times are in time of the RTOS: what the code takes on the processor, also in a simulation. A period needs two
+ * runs, an execution time one; before that they are 0. The maxima are never reset. A duration of 2^32 us (about 71
+ * minutes) or more wraps.
  */
 struct sc_timing_s {
     uint32_t runs;
@@ -83,14 +83,33 @@ struct sc_tap_s {
     void *storage;
 };
 
+/**
+ * An entry in a schedule, a field of the storage of the module; written by sc_register_client() and sc_set_client_check()
+ */
+struct sc_client_s {
+    sc_client_t *next;
+    sc_clinet_init_t init;
+    sc_clinet_run_t run;
+    /* NULL without a check */
+    sc_client_check_t check;
+    void *storage;
+};
+
 void sc_init(void);
 
 sc_t *sc_define(
     const char *name,
     int priority);
 
+/**
+ * Adds a client at the end of a schedule. It runs from the start of its stage on (sc_start()). Only the loader adds one
+ *
+ * @param client zeroed, in memory that lives as long as the schedule
+ * @return client
+ */
 sc_client_t *sc_register_client(
     sc_t *sched,
+    sc_client_t *client,
     sc_clinet_init_t init,
     sc_clinet_run_t run,
     void *storage);

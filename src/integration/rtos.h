@@ -65,13 +65,24 @@ typedef TickType_t rtos_tick_t;
 #define RTOS_WAIT_FOREVER portMAX_DELAY
 
 /*
- * The handle types are FreeRTOS handles cast to and from pointers to
- * incomplete structs, so a handle of one kind does not convert to another.
+ * The FreeRTOS handle of an object in static memory is the address of that
+ * memory. Each kind has a type of its own, so one does not convert to another.
+ * The struct of a task stays incomplete: its memory also holds the stack, see
+ * RTOS_TASK_MEMORY().
  */
 typedef struct rtos_task_s rtos_task_t;
-typedef struct rtos_mutex_s rtos_mutex_t;
-typedef struct rtos_recursive_mutex_s rtos_recursive_mutex_t;
-typedef struct rtos_queue_s rtos_queue_t;
+
+typedef struct rtos_mutex_s {
+    StaticSemaphore_t memory;
+} rtos_mutex_t;
+
+typedef struct rtos_recursive_mutex_s {
+    StaticSemaphore_t memory;
+} rtos_recursive_mutex_t;
+
+typedef struct rtos_queue_s {
+    StaticQueue_t memory;
+} rtos_queue_t;
 
 typedef void (*rtos_task_func_t)(void *storage);
 
@@ -156,31 +167,67 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
  *
  * Stack size and priority come from integration/sys_allocation.h. Each macro
  * stores the task handle in *_handle before the task can run; _handle may be
- * NULL. A task takes its memory with rtos_malloc().
+ * NULL. The caller gives the memory, except for a system task, so that a
+ * creation cannot fail.
  */
 
 /**
- * Creates the system task SYS_ALLOCATION_TASK_<_id>
+ * The type of the memory of a task with a stack of _words
  */
-#define RTOS_TASK_SYSTEM(_id, _handle, _func, _storage) \
-    rtos_task_create_system(_handle, _func, _storage, SYS_ALLOCATION_TASK_##_id)
+#define RTOS_TASK_MEMORY(_words)   \
+    struct {                       \
+        StaticTask_t tcb;          \
+        StackType_t stack[_words]; \
+    }
+
+/**
+ * The type of the memory of a task of the entry SYS_ALLOCATION_MD_<_id>
+ */
+#define RTOS_TASK_MEMORY_MODULE(_id) RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id))
+
+/* The stack words of an entry of integration/sys_allocation.h; the second macro takes the expanded entry apart */
+#define RTOS_TASK_STACK_WORDS(...)                       RTOS_TASK_STACK_WORDS_(__VA_ARGS__)
+#define RTOS_TASK_STACK_WORDS_(_name, _words, _priority) _words
+
+/**
+ * Creates the system task SYS_ALLOCATION_TASK_<_id>, in static memory: each
+ * use of the macro runs once
+ */
+#define RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)                                                          \
+    do {                                                                                                         \
+        static RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_TASK_##_id)) memory;                        \
+        rtos_task_create_system(_handle, &memory.tcb, memory.stack, _func, _storage, SYS_ALLOCATION_TASK_##_id); \
+    } while (0)
 
 /**
  * Creates the task of module instance _instance (NULL for none) from the
  * entry SYS_ALLOCATION_MD_<_id>, named "md <type> <instance>"
+ *
+ * @param _memory of the type RTOS_TASK_MEMORY_MODULE(_id)
  */
-#define RTOS_TASK_MODULE(_id, _instance, _handle, _func, _storage) \
-    rtos_task_create_module(_handle, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id)
+#define RTOS_TASK_MODULE(_id, _instance, _handle, _memory, _func, _storage)                                   \
+    do {                                                                                                      \
+        _Static_assert(                                                                                       \
+            sizeof((_memory)->stack) == RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id) * sizeof(StackType_t), \
+            "memory of another task");                                                                        \
+        rtos_task_create_module(                                                                              \
+            _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id); \
+    } while (0)
 
 /**
  * Creates the task of schedule _name at offset _offset in the schedule
  * priority band, named "sc <name>"
+ *
+ * @param _memory of the type RTOS_TASK_MEMORY(SYS_ALLOCATION_SC_STACK_WORDS)
  */
-#define RTOS_TASK_SCHEDULE(_name, _offset, _handle, _func, _storage) \
-    rtos_task_create_schedule(_handle, _func, _storage, _name, _offset, SYS_ALLOCATION_SC_STACK_WORDS)
+#define RTOS_TASK_SCHEDULE(_name, _offset, _handle, _memory, _func, _storage) \
+    rtos_task_create_schedule(                                                \
+        _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _name, _offset, SYS_ALLOCATION_SC_STACK_WORDS)
 
 void rtos_task_create_system(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *name,
@@ -189,6 +236,8 @@ void rtos_task_create_system(
 
 void rtos_task_create_module(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *instance,
@@ -198,6 +247,8 @@ void rtos_task_create_module(
 
 void rtos_task_create_schedule(
     rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
     const char *name,
@@ -515,11 +566,13 @@ static inline uint32_t rtos_atomic_u32_add(
 
 /*
  * Mutexes
- *
- * A mutex takes its memory with rtos_malloc().
  */
 
-rtos_mutex_t *rtos_mutex_create(void);
+static inline void rtos_mutex_init(
+    rtos_mutex_t *mutex)
+{
+    xSemaphoreCreateMutexStatic(&mutex->memory);
+}
 
 /**
  * Takes a mutex
@@ -540,9 +593,13 @@ static inline void rtos_mutex_give(
 }
 
 /**
- * Creates a mutex the holder can take again; each take needs its own give
+ * Initializes a mutex the holder can take again; each take needs its own give
  */
-rtos_recursive_mutex_t *rtos_recursive_mutex_create(void);
+static inline void rtos_recursive_mutex_init(
+    rtos_recursive_mutex_t *mutex)
+{
+    xSemaphoreCreateRecursiveMutexStatic(&mutex->memory);
+}
 
 /**
  * Takes a recursive mutex
@@ -565,12 +622,22 @@ static inline void rtos_recursive_mutex_give(
 /*
  * Queues
  *
- * Items are copied in and out. A queue takes its memory with rtos_malloc().
+ * Items are copied in and out.
  */
 
-rtos_queue_t *rtos_queue_create(
+/**
+ * Initializes a queue
+ *
+ * @param items room for length items of item_size bytes, for the life of the queue
+ */
+static inline void rtos_queue_init(
+    rtos_queue_t *queue,
+    void *items,
     size_t length,
-    size_t item_size);
+    size_t item_size)
+{
+    xQueueCreateStatic(length, item_size, items, &queue->memory);
+}
 
 /**
  * Appends an item to a queue

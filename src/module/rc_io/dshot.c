@@ -60,6 +60,7 @@ typedef enum dshot_state_e {
 
 /* The part that both modules have */
 struct dshot_s {
+    sc_client_t client;
     if_pwm_t *pwm;
     uint32_t bit_rate;
     dshot_state_t state;
@@ -159,7 +160,7 @@ int dshot_init(
         return -1;
     }
 
-    sc_register_client(args[DSHOT_ARG_SCHEDULE].sched, dshot_sched_init, dshot_sched_run, dshot);
+    sc_register_client(args[DSHOT_ARG_SCHEDULE].sched, &dshot->client, dshot_sched_init, dshot_sched_run, dshot);
     return 0;
 }
 
@@ -217,7 +218,11 @@ int dshot_dshot_bidir_init(
     }
 
     sc_register_client(
-        args[DSHOT_DSHOT_BIDIR_ARG_SCHEDULE].sched, dshot_bidir_sched_init, dshot_bidir_sched_run, bidir);
+        args[DSHOT_DSHOT_BIDIR_ARG_SCHEDULE].sched,
+        &bidir->dshot.client,
+        dshot_bidir_sched_init,
+        dshot_bidir_sched_run,
+        bidir);
     return 0;
 }
 

@@ -38,7 +38,12 @@ static void arming_always_sched_run(
     arming_issue(storage);
 }
 
-MD_STORAGE(arming_always, arming_permit_t);
+typedef struct arming_always_s {
+    sc_client_t client;
+    arming_permit_t out;
+} arming_always_t;
+
+MD_STORAGE(arming_always, arming_always_t);
 
 int arming_always_init(
     const md_decl_t *md,
@@ -46,7 +51,8 @@ int arming_always_init(
     md_arg_t *args,
     void *storage)
 {
-    arming_permit_t *out = storage;
+    arming_always_t *always = storage;
+    arming_permit_t *out = &always->out;
 
     arming_revoke(out);
     if (lk_register(md, name, out) < 0) {
@@ -54,6 +60,11 @@ int arming_always_init(
     }
     log_println("[arming warning]: Permit at all times: %s", (name != NULL) ? name : "-");
 
-    sc_register_client(args[ARMING_ALWAYS_ARG_SCHEDULE].sched, arming_always_sched_init, arming_always_sched_run, out);
+    sc_register_client(
+        args[ARMING_ALWAYS_ARG_SCHEDULE].sched,
+        &always->client,
+        arming_always_sched_init,
+        arming_always_sched_run,
+        out);
     return 0;
 }

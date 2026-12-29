@@ -41,15 +41,16 @@ typedef struct {
     configRUN_TIME_COUNTER_TYPE runtime_since_last;
 } task_trace_task_info_t;
 
-static TaskStatus_t *task_trace_task_status;
-static TaskStatus_t **task_trace_task_sorted_status;
+static TaskStatus_t task_trace_task_status[TASK_TRACE_NUM_TASKS];
+static TaskStatus_t *task_trace_task_sorted_status[TASK_TRACE_NUM_TASKS];
+/* One for each task seen, as tasks are never deleted */
+static task_trace_task_info_t task_trace_task_infos[TASK_TRACE_NUM_TASKS];
+static uint32_t task_trace_task_info_count;
 static configRUN_TIME_COUNTER_TYPE task_trace_last_runtime;
 
 void task_trace_init(
     void)
 {
-    task_trace_task_status = rtos_malloc(sizeof(TaskStatus_t) * TASK_TRACE_NUM_TASKS);
-    task_trace_task_sorted_status = rtos_malloc(sizeof(TaskStatus_t *) * TASK_TRACE_NUM_TASKS);
     task_trace_last_runtime = rtos_time_us();
 }
 
@@ -78,7 +79,7 @@ void task_trace_print(
     configRUN_TIME_COUNTER_TYPE tot_since_last;
     UBaseType_t i;
 
-    num_tasks = uxTaskGetSystemState(task_trace_task_status, 32, &runtime);
+    num_tasks = uxTaskGetSystemState(task_trace_task_status, TASK_TRACE_NUM_TASKS, &runtime);
 
     tot_since_last = runtime - task_trace_last_runtime;
     task_trace_last_runtime = runtime;
@@ -91,7 +92,7 @@ void task_trace_print(
         task_trace_task_info_t *ti;
         ti = pvTaskGetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
         if (ti == NULL) {
-            ti = rtos_malloc(sizeof(task_trace_task_info_t));
+            ti = &task_trace_task_infos[task_trace_task_info_count++];
             vTaskSetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX, ti);
         }
 
