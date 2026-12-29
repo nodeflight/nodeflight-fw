@@ -651,7 +651,8 @@ instance takes an SPI and two GPIO interfaces and a schedule. It registers seven
 edge callback of the IMU interrupt wakes the task; the task reads a sample,
 writes the outputs and triggers the schedule. After a failed SPI transfer it
 does neither: the schedule does not run, and the outputs keep the last good
-sample. The next interrupt starts a new transfer.
+sample. The IMU holds its interrupt line low until a read, so a new edge may not
+come: the task then starts the next transfer after 2 ms, by the level of the line.
 
 Schedule sources:
 
