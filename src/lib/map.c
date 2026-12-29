@@ -39,8 +39,10 @@ int map_set(
         for (i = 0; i < MAP_ELEMS_PER_CHUNK; i++) {
             if (map->elems[i].tag == NULL) {
                 /* New element */
-                map->elems[i].tag = tag;
+                /* Another task can look up an element meanwhile, and finds it by the tag */
                 map->elems[i].ptr = new_value;
+                rtos_compiler_barrier();
+                map->elems[i].tag = tag;
                 return 0;
             } else if (0 == strops_cmp(map->elems[i].tag, tag)) {
                 /* Replace old */
