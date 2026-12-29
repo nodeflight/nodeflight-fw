@@ -93,6 +93,8 @@ typedef struct {
     volatile int count;
     /* Ticks that the transmission of a frame of MONITOR blocks */
     volatile rtos_tick_t stall;
+    /* Runs of the schedule fast with each packet, until the list is full */
+    volatile int packet_runs;
     /* A transmission is blocked */
     volatile bool stalled;
     uint8_t seq;
@@ -109,6 +111,10 @@ static int32_t *nfcp_monitor_test_n;
 
 /* The packet of the abort sequence in the list */
 #define NFCP_MONITOR_TEST_ABORT 0
+
+static void nfcp_monitor_test_runs(
+    sc_t *sched,
+    int count);
 
 static int nfcp_monitor_test_tx_write(
     if_serial_t *iface,
@@ -139,6 +145,7 @@ static int nfcp_monitor_test_tx_write(
             memcpy(packet->data, frame, (size_t) len);
         }
         link->count++;
+        nfcp_monitor_test_runs(nfcp_monitor_test_fast, link->packet_runs);
     }
     return bytes;
 }
@@ -351,8 +358,7 @@ static enum greatest_test_res nfcp_monitor_test_stream(
 }
 
 /* Above the NFCP task and the senders, below the schedules */
-#define NFCP_MONITOR_TEST_BURST_TASK    "burst", 256, 3
-#define NFCP_MONITOR_TEST_PRODUCER_TASK "producer", 256, 3
+#define NFCP_MONITOR_TEST_BURST_TASK "burst", 256, 3
 
 static rtos_task_t *nfcp_monitor_test_burst_task;
 static sc_t *nfcp_monitor_test_burst_sched;
@@ -878,21 +884,10 @@ TEST nfcp_monitor_test_stop_in_transmission(
     PASS();
 }
 
-static volatile bool nfcp_monitor_test_producer_stop;
-static volatile bool nfcp_monitor_test_producer_done;
-
-static void nfcp_monitor_test_producer(
-    void *storage)
-{
-    while (!nfcp_monitor_test_producer_stop) {
-        nfcp_monitor_test_runs(nfcp_monitor_test_fast, 40);
-        rtos_delay(1);
-    }
-    nfcp_monitor_test_producer_done = true;
-    rtos_task_suspend_self();
-}
-
-/* With more samples than the link carries, a frame always waits; the requests get through all the same */
+/*
+ * With more samples than the link carries, a frame always waits; the requests get through all the same. The samples come
+ * with the packets, and the limit counts frames: neither depends on the time that a busy host takes
+ */
 TEST nfcp_monitor_test_overload(
     void)
 {
@@ -900,7 +895,7 @@ TEST nfcp_monitor_test_overload(
     const nfcp_monitor_test_packet_t *frame;
     uint32_t next = 0;
     uint32_t first;
-    rtos_tick_t start;
+    int sent;
     bool gap = false;
     int at = 0;
     int i;
@@ -909,24 +904,22 @@ TEST nfcp_monitor_test_overload(
     CHECK_CALL(nfcp_monitor_test_stream(a, 2, 1, "fast", 1));
     nfcp_monitor_test_clear(a);
     a->stall = 1;
-    nfcp_monitor_test_producer_stop = false;
-    nfcp_monitor_test_producer_done = false;
-    rtos_task_create_system(NULL, nfcp_monitor_test_producer, NULL, NFCP_MONITOR_TEST_PRODUCER_TASK);
-    rtos_delay(50);
-    for (i = 0; i < 10; i++) {
-        start = rtos_tick_count();
-        CHECK_CALL(nfcp_monitor_test_list(a, 0, NFCP_STATUS_OK));
-        CHECK_CALL(nfcp_monitor_test_start(a, 2, 1, NFCP_STATUS_OK));
-        ASSERT_GT(20, rtos_tick_count() - start);
-    }
-    start = rtos_tick_count();
-    CHECK_CALL(nfcp_monitor_test_stop(a, 2, NFCP_STATUS_OK));
-    ASSERT_GT(20, rtos_tick_count() - start);
-    a->stall = 0;
-    nfcp_monitor_test_producer_stop = true;
-    while (!nfcp_monitor_test_producer_done) {
+    a->packet_runs = 60;
+    nfcp_monitor_test_trigger(nfcp_monitor_test_fast, 60);
+    while (nfcp_monitor_test_frame_count(a, 0) < 10) {
         rtos_delay(1);
     }
+    for (i = 0; i < 10; i++) {
+        sent = nfcp_monitor_test_frame_count(a, 0);
+        CHECK_CALL(nfcp_monitor_test_list(a, 0, NFCP_STATUS_OK));
+        CHECK_CALL(nfcp_monitor_test_start(a, 2, 1, NFCP_STATUS_OK));
+        ASSERT_GT(20, nfcp_monitor_test_frame_count(a, 0) - sent);
+    }
+    sent = nfcp_monitor_test_frame_count(a, 0);
+    CHECK_CALL(nfcp_monitor_test_stop(a, 2, NFCP_STATUS_OK));
+    ASSERT_GT(20, nfcp_monitor_test_frame_count(a, 0) - sent);
+    a->stall = 0;
+    a->packet_runs = 0;
 
     /* The host sees every loss: the numbers of the frames only grow, with gaps between frames */
     while ((frame = nfcp_monitor_test_next_frame(a, &at)) != NULL) {
@@ -974,7 +967,7 @@ static void nfcp_monitor_test_teardown(
     void *storage)
 {
     nfcp_monitor_test_a.stall = 0;
-    nfcp_monitor_test_producer_stop = true;
+    nfcp_monitor_test_a.packet_runs = 0;
     /* Not nfcp_monitor_test_session(), whose checks would replace the message of the failed one */
     nfcp_monitor_test_call(&nfcp_monitor_test_a, &nfcp_cls_mgmt, NFCP_CLS_MGMT_OP_SESSION_ID, "\0\0\0", 4);
     nfcp_monitor_test_call(&nfcp_monitor_test_b, &nfcp_cls_mgmt, NFCP_CLS_MGMT_OP_SESSION_ID, "\0\0\0", 4);
