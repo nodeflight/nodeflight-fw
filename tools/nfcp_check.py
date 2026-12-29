@@ -17,13 +17,15 @@
 
 """Smoke test of a NodeFlight device over NFCP, run from the host.
 
-    python3 -I tools/nfcp_check.py --port <dev> --deployment <dir> [--ext <dir>] [--ext-write] [--reset]
+    python3 -I tools/nfcp_check.py --port <dev> [--baud <rate>] --deployment <dir> [--ext <dir>] [--ext-write]
+        [--reset]
     python3 -I tools/nfcp_check.py --port <dev> --monitor <schedule>[/<n>] <output>... [--seconds <s>]
     python3 -I tools/nfcp_check.py --selftest
 
 `--port` is the USB CDC port of the device, such as
 `/dev/serial/by-id/usb-NodeFlight_nodeflight-stm32f722xe_*-if00`, or the Unix
-socket of a process of the native target (NODEFLIGHT_NFCP).
+socket of a process of the native target (NODEFLIGHT_NFCP). `--baud` is the baud
+rate of a serial adapter on a UART of the device, such as 230400.
 `--deployment` is `deployments/<name>`: its sources and the image
 `out/<name>/l1conf.img` (read with mtools) are the reference for `/int`, and its
 `var` lines for the parameter digest.
@@ -32,7 +34,7 @@ Checks: session and identity, a repeated SESSION_ID, STATE, CAP, LIST of `/` and
 `/int` file, PARAM (LIST, GET, GET_DIGEST, a SET of `test_kp` and back), MONITOR, SIM.
 `--ext-write` writes a 20 KB file below `/ext/nfcheck/` and removes it again, and
 repeats MKDIR, RENAME and REMOVE requests there.
-`--reset` ends with MGMT RESET and waits for the port.
+`--reset` ends with MGMT RESET and waits for the port, which stays with `--baud`.
 
 `--ext <dir>` maps `/ext/<path>` to `<dir>/<path>` for the files that the
 configuration loads from `/ext` (see config_digest.py), and compares each file
@@ -185,17 +187,22 @@ def value_bytes(typ, text):
 
 
 class Port:
-    """A raw termios port; the baud rate has no effect on USB CDC."""
+    """A raw termios port: USB CDC without a baud rate, a serial adapter on a UART with one."""
 
-    def __init__(self, path):
+    def __init__(self, path, baud):
         self.path = path
+        self.baud = baud
+        # USB CDC ignores the rate
+        speed = getattr(termios, f"B{baud or 115200}", None)
+        if speed is None:
+            raise CheckError(f"Unknown baud rate {baud}")
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attr = termios.tcgetattr(self.fd)
         attr[0] = 0
         attr[1] = 0
         attr[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
         attr[3] = 0
-        attr[4] = attr[5] = termios.B115200
+        attr[4] = attr[5] = speed
         attr[6][termios.VMIN] = 0
         attr[6][termios.VTIME] = 0
         termios.tcsetattr(self.fd, termios.TCSANOW, attr)
@@ -214,9 +221,9 @@ class Port:
         return os.read(self.fd, 4096)
 
     def close_restart(self):
-        """Closes the port of a device that restarts, once it has left the USB bus."""
+        """Closes the port of a device that restarts, over USB once it has left the bus."""
         self.close()
-        if not wait_port(self.path, True, 5):
+        if self.baud is None and not wait_port(self.path, True, 5):
             raise CheckError("Port stayed after reset")
 
 
@@ -259,18 +266,18 @@ class SocketPort:
             self.close()
 
 
-def open_port(path):
-    return SocketPort(path) if stat.S_ISSOCK(os.stat(path).st_mode) else Port(path)
+def open_port(path, baud):
+    return SocketPort(path) if stat.S_ISSOCK(os.stat(path).st_mode) else Port(path, baud)
 
 
-def reopen_link(path, timeout):
+def reopen_link(path, baud, timeout):
     """Opens the link of a restarted device, whose port or socket appears again within `timeout` seconds."""
     end = time.monotonic() + timeout
     while True:
         if not wait_port(path, False, max(end - time.monotonic(), 0)):
             raise CheckError("Port did not return")
         try:
-            return Link(path)
+            return Link(path, baud)
         except (ConnectionError, FileNotFoundError):
             # The socket file of the ended process stays until the new one listens
             time.sleep(0.05)
@@ -279,9 +286,10 @@ def reopen_link(path, timeout):
 class Link:
     """Sessions and requests of section 5 over a Port."""
 
-    def __init__(self, path):
+    def __init__(self, path, baud=None):
         self.path = path
-        self.port = open_port(path)
+        self.baud = baud
+        self.port = open_port(path, baud)
         self.buf = bytearray()
         self.seq = random.randrange(256)
         self.session = 0
@@ -1116,7 +1124,7 @@ class Checker:
         link.port.close_restart()
         if isinstance(link.port, Port) and wait_port(link.path, False, 20):
             time.sleep(0.5)
-        self.link = reopen_link(link.path, 20)
+        self.link = reopen_link(link.path, link.baud, 20)
         info = self.link.open_session()
         ident = parse_identity(info[3:110])
         # The load takes a moment; the session information is from the first reply of the new session
@@ -1149,7 +1157,7 @@ class Checker:
         self.state = expected_state(self.outcome, digest)
         self.outcome_text = digest.describe(self.outcome)
         self.params = expected_params(self.stream)
-        self.link = Link(args.port)
+        self.link = Link(args.port, args.baud)
         try:
             self.run("session and identity", self.check_session)
             self.run("repeated SESSION_ID", self.check_repeated_session)
@@ -1227,6 +1235,7 @@ def selftest():
 def main(argv):
     parser = argparse.ArgumentParser(description="NFCP smoke test of a NodeFlight device")
     parser.add_argument("--port")
+    parser.add_argument("--baud", type=int)
     parser.add_argument("--deployment")
     parser.add_argument("--ext")
     parser.add_argument("--ext-write", action="store_true")
@@ -1241,7 +1250,7 @@ def main(argv):
         if not args.port or len(args.monitor) < 2:
             parser.error("--monitor needs --port, a schedule and an output")
         try:
-            link = Link(args.port)
+            link = Link(args.port, args.baud)
             try:
                 return monitor_stream(link, args.monitor[0], args.monitor[1:], args.seconds)
             finally:

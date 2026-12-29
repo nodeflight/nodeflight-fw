@@ -138,7 +138,7 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze
 ```
 
-`--port` also takes the Unix socket of a process of the [native target](#native-target).
+`--port` also takes the Unix socket of a process of the [native target](#native-target), or a serial adapter on a UART of the device, with its baud rate in `--baud`.
 
 `--ext <dir>` maps `/ext/<path>` to `<dir>/<path>`, as `config_digest.py --ext` does, and compares each file below `<dir>` with the card by CRC-32. Without it, or with a file missing in `<dir>`, a deployment that includes `/ext/nf/main.nfnet` is expected to stop outside a stage at that file, line 0 (load state 2): the state of a card without its configuration. With every file present the expected state is complete. `<dir>` is a local copy of the files of the card, kept outside the repository:
 ```
@@ -146,7 +146,7 @@ python3 -I tools/nfcp_check.py --port /dev/serial/by-id/usb-NodeFlight_nodefligh
     --deployment deployments/nucleo-f722ze --ext <card-dir>
 ```
 
-`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card, and repeats `MKDIR`, `RENAME` and `REMOVE` requests there; `--reset` ends with `MGMT RESET` and waits for the port. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*`, `nrf52840-dk` and `native-sim` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
+`--ext-write` adds a write, read back and checksum of a 20 KB file below `/ext/nfcheck/` on an SD card, and repeats `MKDIR`, `RENAME` and `REMOVE` requests there; `--reset` ends with `MGMT RESET` and waits for the port, which stays with `--baud`. The deployment must hold `var test_kp` and an unblocked `nfcp_lock`, as the deployments `nucleo-*`, `nrf52840-dk` and `native-sim` do. The tool needs mtools for `out/<name>/l1conf.img` and prints `ok` or `FAIL` per check; it exits with 1 on a failure. `--selftest` checks the framing and the digest against the examples of the [NFCP specification](nfcp-specification.md).
 
 `--monitor <schedule>[/<n>] <output>...` streams the outputs from a free monitor for `--seconds` (default 5), instead of the checks, and needs no `--deployment`. `/<n>` samples every n-th run. An output is `<instance>.<output>` or `@<var>`. It reports the rates of frames, samples and bytes, the mean and the largest time between samples, and the samples lost in the device and on the link:
 ```

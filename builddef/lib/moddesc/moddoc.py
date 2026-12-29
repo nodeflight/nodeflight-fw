@@ -33,7 +33,8 @@ its description below `src/`, without `module/`.
 `docs` fails on a file of `--src` that `--files` does not name, other than
 a .pbb file, so a new file is not left out of the set. It writes a file only
 when its content changes, so that ninja, with `restat`, rebuilds only what
-depends on a changed file.
+depends on a changed file. The depfile `<dir>.d` names `--src`, so that a new
+file there causes a run.
 """
 
 from __future__ import annotations
@@ -351,6 +352,8 @@ def cmd_docs(args: argparse.Namespace) -> None:
         except OSError as e:
             _fail(path, f"Cannot read: {e.strerror}")
     write_tree(args.dir, contents)
+    target = os.path.join(args.dir, files[0])
+    moddesc.write_if_changed(args.dir + ".d", f"{target}: {os.path.abspath(args.src)}\n".encode())
 
 
 def arguments() -> argparse.ArgumentParser:

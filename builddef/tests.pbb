@@ -68,6 +68,11 @@ in
         deps = ["${repo}/tools/config_digest.py"];
     },
     pytest {
+        tests = ["${repo}/tools/nfcp_check_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/nfcp_check.py", "${repo}/tools/config_digest.py"];
+    },
+    pytest {
         tests = ["${repo}/tools/hwdesc_check_tests.py"];
         pythonpath = "${repo}/tools";
         deps = [

@@ -113,11 +113,10 @@ mod test_ext gpio_in test_in_ext test none false
 end test
 ```
 
-`nfcp_check.py` sets no baud rate for a serial adapter other than 115200, so `socat` opens the adapter and gives it a Unix socket. `<card-dir>` is the local copy of the files of the card:
+`--baud` sets the baud rate of the serial adapter. `<card-dir>` is the local copy of the files of the card:
 
 ```
-socat UNIX-LISTEN:/tmp/nodeflight-uart,fork OPEN:/dev/ttyUSB0,raw,echo=0,b230400
-python3 -I tools/nfcp_check.py --port /tmp/nodeflight-uart --deployment deployments/pico2 --ext <card-dir>
+python3 -I tools/nfcp_check.py --port /dev/ttyUSB0 --baud 230400 --deployment deployments/pico2 --ext <card-dir>
 ```
 
 ### Left for the OpenFC Lite
