@@ -4,6 +4,10 @@
 # The flashing and the wiring are in docs/pico2.md. GPIO23 (regulator) and
 # GPIO24 (VBUS sense) belong to the board and stay unused.
 
+# USB, NFCP and the log come first, alone in their stage: a fault in a later
+# stage or on the card leaves them running, so the firmware can be updated over
+# USB.
+
 begin boot 0.1
 
 # Log on UART0, GP0 (header pin 1). First, so the log shows the later lines
@@ -24,6 +28,10 @@ mod - nfcp ser_usb @nfcp_lock
 
 per usb_log usb_vcp2
 mod - stdout usb_log
+
+end boot
+
+begin board 0.1
 
 # SD card, mounted as /ext: SCK GP18, MOSI GP19, MISO GP16, CS GP17. The
 # start does not need a card or a socket: the pull-up of MISO reads as no card
@@ -60,7 +68,7 @@ mod - sch_decim led_tick led_blink 5 2
 mod led_state not_b led_blink led_state.out
 mod - gpio_out led led_blink led_state.out false
 
-end boot
+end board
 
 # Load external configuration
 inc /ext/nf/main.nfnet

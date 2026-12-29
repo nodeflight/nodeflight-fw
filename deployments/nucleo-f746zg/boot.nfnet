@@ -2,6 +2,10 @@
 # USB, SD card.
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 
+# USB, NFCP and the log come first, alone in their stage: a fault in a later
+# stage or on the card leaves them running, so the firmware can be updated over
+# USB.
+
 begin boot 0.1
 
 # Log on USART3, the ST-LINK VCOM. First, so the log shows the later lines
@@ -23,6 +27,10 @@ mod - nfcp ser_usb @nfcp_lock
 
 per usb_log usb_vcp2
 mod - stdout usb_log
+
+end boot
+
+begin board 0.1
 
 # SD card, mounted as /ext. SPI1 on the Arduino header, AF5. This board has
 # the Ethernet modification: SB121 open, SB122 closed (0 ohm), so D11 is PB5.
@@ -50,7 +58,7 @@ mod - usb_msc ext
 mod mon_fast monitor 16 8192
 mod mon_slow monitor 4 1024
 
-end boot
+end board
 
 # Load external configuration
 inc /ext/nf/main.nfnet

@@ -3,6 +3,10 @@
 # int and ext are exported over USB; the host gets a disk on NFCP FILE EXPORT.
 # Pins: configs/ODRO/OPENFC_LITE/config.h of github.com/betaflight/config
 
+# USB, NFCP and the log come first, alone in their stage: a fault in a later
+# stage or on the card leaves them running, so the firmware can be updated over
+# USB.
+
 begin boot 0.1
 
 # Log on UART0, the connector of the digital VTX. First, so the log shows the
@@ -24,6 +28,10 @@ mod - nfcp ser_usb @nfcp_lock
 per usb_log usb_vcp2
 mod - stdout usb_log
 
+end boot
+
+begin board 0.1
+
 # microSD card on SPI1, mounted as /ext
 
 per sdcard_cs gpio_46 pin_46
@@ -43,7 +51,7 @@ mod - usb_msc ext
 mod mon_fast monitor 16 8192
 mod mon_slow monitor 4 1024
 
-end boot
+end board
 
 # Load external configuration
 inc /ext/nf/main.nfnet
