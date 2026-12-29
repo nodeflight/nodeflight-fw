@@ -1,0 +1,18 @@
+// Module descriptions of sch_monitor.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module sch_monitor {
+    doc "Monitors from one schedule whether another one still runs."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that monitors: each run checks the age of the last run of `monitored` and writes the output. If this schedule stops, the output keeps its value."
+    }
+    arg monitored kind=scheduler dir=in {
+        doc "Schedule that is monitored, another one than `schedule`. The module notes the time of each run."
+    }
+    arg max_age kind=const type=float quantity="time" min=0.0 max=60.0 {
+        doc "Largest age of the last run of `monitored`, above 0, with a resolution of 1 us. A value below the period of `monitored` gives false between its runs."
+    }
+    output healthy type=bool {
+        doc "True if the last run of `monitored` was not older than `max_age` at the last run of `schedule`. False before the first run of either, and for as long as `monitored` stays stopped."
+    }
+}

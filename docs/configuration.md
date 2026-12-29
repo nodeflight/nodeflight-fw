@@ -253,6 +253,8 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Bad <word>, need > 0`   | `der_f` and the [filters](filters.md): `cutoff`, `frequency`, `width` or `min` is 0, negative or not finite |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
+| `Bad max_age, 0<x<=60`   | `sch_monitor`: `max_age` in seconds out of range                               |
+| `Sch <name> monitors itself` | `sch_monitor`: `schedule` and `monitored` are the same                     |
 | `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
 | `Monitors >255`          | `monitor`: 255 monitors defined before                                         |
 | `No recorder name`       | `recorder`: `-` as instance name                                               |
@@ -541,6 +543,21 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 - A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. They are of the class `dangerous`, carry a warning in their description, and write a line to the log at the load. Motors can start as soon as the netlist is loaded or a switch is found on. They suit a device that no one can get hurt by, or a test bench.
+
+### Monitor of a schedule
+
+A module writes its outputs on the runs of its schedule. If the schedule stops, the outputs keep their last values, also one that says that all is well. `sch_monitor` checks from a second schedule whether the first one still runs:
+
+```
+mod control_ok sch_monitor radio control 0.01
+mod control_lost not_b radio control_ok.healthy
+```
+
+`control_ok.healthy` is true while the last run of `control` is not older than 0.01 s, checked on each run of `radio`. It is false before the first run of `control`, and for as long as `control` stays stopped. `control_lost.out` belongs to the conditions of `prohibit`.
+
+- The time from a stop to the change of the output is up to `max_age` plus one period of the monitoring schedule.
+- **If the monitoring schedule stops as well, `healthy` keeps its value.** With the gate on the same schedule, its permit then ends after 200 ms.
+- The module sees that a schedule runs, not whether its values are right.
 
 ## Motors with DShot
 
