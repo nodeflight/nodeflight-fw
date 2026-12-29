@@ -8,7 +8,7 @@ NodeFlight is a platform for building embedded generic control systems, using no
 
 Since NodeFlight is a platform for building control systems, it is recommended to look through the documentation prior to usage.
 
-Information about configuration and installation is available in the [NodeFlight compilation and installation](install.md) documentation. For the Raspberry Pi Pico 2, which builds and has not run on hardware, see [Raspberry Pi Pico 2](pico2.md).
+Information about configuration and installation is available in the [NodeFlight compilation and installation](install.md) documentation. For the Raspberry Pi Pico 2, which builds and has not run on hardware, see [Raspberry Pi Pico 2](pico2.md). For the axes of the motion sensor of the flight controller Holybro Kakute F7 HDV, and what is tested on it, see [Holybro Kakute F7 HDV](kakute-f7-hdv.md).
 
 ## Target platforms
 
@@ -20,7 +20,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | --------- | --------------------------------------------------------------------------- |
 | stm32f722 | supported (primary development platform)                                    |
 | stm32f746 | partial support                                                             |
-| stm32f745 | partial support: motion sensor and motor outputs not tested                 |
+| stm32f745 | partial support: motor outputs 2 to 4 not tested                            |
 | stm32f765 | builds, not run on hardware                                                 |
 | stm32f405 | builds, not run on hardware                                                 |
 | stm32f411 | builds, not run on hardware                                                 |
