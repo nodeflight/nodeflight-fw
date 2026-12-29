@@ -9,7 +9,8 @@
 # configuration stages, the handover of a disk between FatFs and the USB host,
 # the protection of the files open for writing, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
-# the model time, the taps of a schedule, the capture of samples and the record format.
+# the model time, the taps of a schedule, the table of the schedules in a full
+# log, the capture of samples and the record format.
 lib.merge [
     (lib.lang.c.mod {
         src = [

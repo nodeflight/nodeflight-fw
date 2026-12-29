@@ -138,11 +138,12 @@ void sc_log_timing(
     log_line_t line;
     int i;
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
-        return;
-    }
     log_println("....schedule ......runs ..period .....max ....exec .....max");
-    for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
+    /*
+     * Walked without sc_mutex: a full log waits for the transmission of NFCP, whose task can wait for the mutex. A
+     * schedule is never removed, and its next is final before the list includes it.
+     */
+    for (sched = sc_get_by_index(0); sched != NULL; sched = sched->next) {
         sc_get_timing(sched, &timing);
         const uint32_t fig[4] = {timing.period_last_us, timing.period_max_us, timing.exec_last_us, timing.exec_max_us};
 
@@ -158,7 +159,6 @@ void sc_log_timing(
         }
         log_finish_line(&line);
     }
-    rtos_mutex_give(&sc_mutex);
 }
 
 void sc_init(
@@ -248,8 +248,8 @@ float sc_get_period(
 
 /*
  * The tasks of several nfcp instances add and remove taps, of equal priority, so the list needs protection between
- * them as well. A critical section instead of sc_mutex: sc_log_timing() holds the mutex while it waits for the log,
- * which can wait for the transmission of NFCP.
+ * them as well. A critical section instead of sc_mutex: sc_start() holds the mutex while a client initializes, which
+ * can wait for the log, and the log for the transmission of NFCP.
  */
 void sc_add_tap(
     sc_t *sched,
