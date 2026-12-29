@@ -819,6 +819,8 @@ A terminal is open while DTR is set. Linux sets DTR when a program opens the por
 
 The USB vendor and product ID is 1209:0001, the test ID of [pid.codes](https://pid.codes/1209/0001/). It is for development only, and must not be used in a product.
 
+The USB serial number, the `<id>` above, is the unique ID of the chip in uppercase hex digits, its 32-bit words from the last to the first: three words (24 digits) on the STM32, two (16 digits) on the nRF52840 and the RP2350.
+
 ## Disk over USB
 
 `usb_msc` exports a disk on the USB connector of the chip (mass storage), available on STM32F4, STM32F7, nRF52840 and RP2350. On the host it appears as a USB disk, with vendor `NodeFlt` and product `nodeflight`. Its argument is the name of a registered disk: `int`, or the instance name of an `sdcard` module. The following lines export the internal disk and the SD card of an `sdcard` module named `ext`:
