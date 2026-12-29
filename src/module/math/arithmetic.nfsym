@@ -3,7 +3,7 @@ nodeflight-symbols version=1
 
 symbol sum width=40 height=40 {
     circle 0 0 radius=20
-    port in text="+" side=top
+    port in text="+" side=left
 }
 
 symbol difference width=40 height=40 {
