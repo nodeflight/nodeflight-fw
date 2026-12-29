@@ -355,9 +355,9 @@ fails the build with messages of the form
 ```
 
 A module type without its init function, or without its `MD_STORAGE()` or
-`MD_NO_STORAGE()` line ([Init function](module_structure.md#init-function)), in the C file fails the link; an
-init function whose signature differs from `md_init_t` fails the compile of
-its C file.
+`MD_NO_STORAGE()` line ([Init function](module_structure.md#init-function)),
+fails the link; an init function whose signature differs from `md_init_t`
+fails the compile of its C file.
 
 Every generated file is an output of a build of ninja, with the description,
 `units.nfunits` and the generator (`moddesc.py`, `kdl.py`) as inputs. The

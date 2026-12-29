@@ -66,6 +66,26 @@
 #define MPU6X00_NOTIFY_INT     0x00000001
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
 
+typedef struct mpu6x00_s {
+    const mpu6x00_chip_t *chip;
+
+    if_spi_t *spi;
+    if_gpio_t *pin_cs;
+    if_gpio_t *pin_int;
+
+    rtos_task_t *task;
+
+    sc_t *sched;
+
+    float out_gyro[3];
+    float out_acc[3];
+    float out_temp;
+} mpu6x00_t;
+
+/* Of the module types that call mpu6x00_init(), so that the struct stays in this file */
+MD_STORAGE(motion_mpu6000, mpu6x00_t);
+MD_STORAGE(motion_mpu6500, mpu6x00_t);
+
 static void mpu6x00_task(void *storage);
 
 static void mpu6x00_wakeup(void *storage);

@@ -302,7 +302,6 @@ int crsf_init(
         return -1;
     }
 
-    memset(crsf, 0, sizeof(*crsf));
     crsf->if_ser = IF_SERIAL(args[CRSF_ARG_SERIAL].iface);
     crsf->sched = args[CRSF_ARG_SCHEDULE].sched;
     crsf->losses = CRSF_LOSSES_FAILSAFE;

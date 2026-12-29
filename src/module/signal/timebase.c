@@ -71,6 +71,7 @@ static void timebase_sch_run(
 
     tb->step(tb, model_time_now());
 }
+
 MD_STORAGE(timebase_time_diff_f, timebase_t);
 
 int timebase_time_diff_f_init(

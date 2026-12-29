@@ -51,8 +51,6 @@ static const mpu6x00_chip_t motion_mpu6500_chip = {
     .temp_offset = 21.0f,
 };
 
-MD_STORAGE(motion_mpu6500, mpu6x00_t);
-
 int motion_mpu6500_init(
     const md_decl_t *md,
     const char *name,
