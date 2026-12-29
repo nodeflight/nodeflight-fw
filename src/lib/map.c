@@ -38,8 +38,7 @@ int map_set(
     while (map != NULL) {
         for (i = 0; i < MAP_ELEMS_PER_CHUNK; i++) {
             if (map->elems[i].tag == NULL) {
-                /* New element */
-                /* Another task can look up an element meanwhile, and finds it by the tag */
+                /* New element. Another task can look it up meanwhile, and finds it by the tag */
                 map->elems[i].ptr = new_value;
                 rtos_compiler_barrier();
                 map->elems[i].tag = tag;

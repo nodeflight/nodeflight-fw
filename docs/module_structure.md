@@ -35,7 +35,9 @@ object, and with no lock held. Only the loader allocates: the tasks of the
 firmware use static memory, and those of the modules use the storage. FreeRTOS
 is built without dynamic allocation, so `xTaskCreate()` or `xQueueCreate()`
 does not compile. `tools/fault_tests.py` lists the modules that may allocate,
-and its program ends when another task than the loader does.
+except those of the simulator, and its program ends when another task than the
+loader does. It runs on the computer, so it does not cover the drivers of the
+chips, of which the UART and the STM32 timer allocate in `configure()`.
 
 ```mermaid
 flowchart LR

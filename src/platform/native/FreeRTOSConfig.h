@@ -64,8 +64,6 @@
 #define configSUPPORT_STATIC_ALLOCATION     1
 #define configKERNEL_PROVIDED_STATIC_MEMORY 1
 #define configSUPPORT_DYNAMIC_ALLOCATION    0
-#define configTOTAL_HEAP_SIZE               10240
-#define configAPPLICATION_ALLOCATED_HEAP    1
 
 /* Hook function related definitions. */
 /* Sleeps until the next tick, see platform.c */
