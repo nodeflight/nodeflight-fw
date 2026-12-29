@@ -17,10 +17,20 @@
  */
 
 /*
- * Don't do anything special, but keeping it separate from Default_Handler will make it easier to identify hardfaults
+ * Don't do anything special, but keeping them separate from Default_Handler will make it easier to identify the faults
  * from other unimplemented interrupts in GDB backtrace
  */
 void HardFault_Handler(
+    void)
+{
+    for (;;) {
+    }
+}
+
+/*
+ * An access that the MPU forbids. Enabled by ARM_MPU_Enable(); otherwise the fault escalates to a HardFault.
+ */
+void MemManage_Handler(
     void)
 {
     for (;;) {

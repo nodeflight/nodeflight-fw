@@ -1,5 +1,5 @@
 |{ cwd, include, ... } { lib, ... }|
-# What Cortex-M chips share: the fault handler, and the linker script
+# What Cortex-M chips share: the fault handlers, and the linker script
 # linker/cortex_m.ld, which places the sections into the regions of the memory
 # map that the build generates from the chip node of the family description.
 lib.merge [
