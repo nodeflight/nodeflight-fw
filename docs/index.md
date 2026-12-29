@@ -73,7 +73,20 @@ The system is in early stage. Functionality still intended to be added:
 
 GNU GPL v3 - see [LICENSE.md](LICENSE.md) for more information
 
-The firmware for nRF52 and RP2350 contains third-party code under licenses compatible with the GPL v3:
+A firmware image also contains third-party code. The licenses are compatible with the GPL v3; picolibc, whose license differs by file, is not checked for that:
 
-- nRF52: nrfx - [BSD-3-Clause](https://github.com/NordicSemiconductor/nrfx/blob/v4.2.0/LICENSE); its file `system_nrf52_approtect.h` - Apache-2.0
-- RP2350: Raspberry Pi Pico SDK - [BSD-3-Clause](https://github.com/raspberrypi/pico-sdk/blob/2.3.1/LICENSE.TXT); its CMSIS file `system_RP2350.h` - Apache-2.0
+| Part | In the images for | License | Text |
+| ---- | ----------------- | ------- | ---- |
+| FreeRTOS | all | MIT | `vendor/freertos/LICENSE.md` |
+| FatFs | all | FatFs license, BSD with one clause | `vendor/fatfs/LICENSE.txt` |
+| tinyprintf | all | LGPL-2.1-or-later or BSD-3-Clause, by choice | `vendor/tinyprintf/LICENSE.LGPL-2.1`, `LICENSE.BSD-new` |
+| TinyUSB | all chips | MIT | `vendor/tinyusb/LICENSE` |
+| CMSIS 6 of Arm, headers | all chips | Apache-2.0 | `vendor/arm/CMSIS_6/LICENSE` |
+| CMSIS device files of ST | STM32 | Apache-2.0 | `vendor/stm32/cmsis_device_f4/LICENSE.md`, `cmsis_device_f7/LICENSE.md` |
+| LL drivers of ST | STM32 | BSD-3-Clause | `vendor/stm32/stm32f4xx_hal_driver/LICENSE.md`, `stm32f7xx_hal_driver/LICENSE.md` |
+| nrfx | nRF52 | BSD-3-Clause; its files `system_nrf52.c`, `system_nrf52.h`, `system_nrf52840.h` and `system_nrf52_approtect.h` Apache-2.0 | `vendor/nrf/nrfx/LICENSE` |
+| Raspberry Pi Pico SDK, headers | RP2350 | BSD-3-Clause; its CMSIS file `system_RP2350.h` Apache-2.0 | `vendor/pico-sdk/LICENSE.TXT` |
+| picolibc | all chips | Differs by file | `third-party-licenses/picolibc/COPYING.picolibc` of the toolchain |
+| compiler-rt | all chips | Apache-2.0 with LLVM exception | `third-party-licenses/COMPILER-RT-LICENSE.txt` of the toolchain |
+
+The toolchain is ATfE, which `configure.sh` unpacks to `assets/`. greatest (`vendor/greatest/LICENSE`, ISC) is in the unit tests only, and lead-lib in the build only.
