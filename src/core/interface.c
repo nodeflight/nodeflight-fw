@@ -48,20 +48,18 @@ static void if_rs_release(
     }
 }
 
-static if_rs_t *if_rs_allocate(
+/**
+ * Claims the resources that argv names, one for each entry of rscs
+ *
+ * @return 0, or -1 after reporting the error, with none of them claimed
+ */
+static int if_rs_allocate(
+    if_rs_t *rscs,
     const pp_inst_decl_t *peripheral,
-    int argc,
     char *const *argv)
 {
     int rsc_count = peripheral->decl->num_rscs;
     int i;
-
-    /* cf_init() rejects a per line of another count */
-    if (rsc_count != argc) {
-        return NULL;
-    }
-
-    if_rs_t *rscs = rtos_malloc(sizeof(if_rs_t) * rsc_count);
 
     /* Fetch resources */
     for (i = 0; i < rsc_count; i++) {
@@ -69,7 +67,7 @@ static if_rs_t *if_rs_allocate(
         rsc->opt = pp_get_rs_by_tag(peripheral, i, argv[i]);
         if (rsc->opt == NULL) {
             cf_error("Bad resource %s", argv[i]);
-            return NULL;
+            return -1;
         }
     }
 
@@ -79,11 +77,11 @@ static if_rs_t *if_rs_allocate(
         if (!rs_allocate(pp_get_rs_id(rsc->opt))) {
             if_rs_release(rscs, i);
             cf_error("Resource busy %s", argv[i]);
-            return NULL;
+            return -1;
         }
     }
 
-    return rscs;
+    return 0;
 }
 
 bool if_rs_is_none(
@@ -122,10 +120,19 @@ if_header_t *if_create(
         return NULL;
     }
 
-    if_header_t *iface = rtos_malloc(decl->decl->storage_size);
+    /* cf_init() rejects a per line of another count */
+    if (argc - 1 != decl->decl->num_rscs) {
+        return NULL;
+    }
+
+    /* The resources are behind the storage of the interface, whose size is a multiple of the alignment of a pointer */
+    if_header_t *iface;
+    if (rtos_alloc((void **) &iface, decl->decl->storage_size + sizeof(if_rs_t) * decl->decl->num_rscs) < 0) {
+        return NULL;
+    }
     iface->peripheral = decl;
-    iface->rscs = if_rs_allocate(decl, argc - 1, &argv[1]);
-    if (iface->rscs == NULL) {
+    iface->rscs = (if_rs_t *) ((uint8_t *) iface + decl->decl->storage_size);
+    if (if_rs_allocate(iface->rscs, decl, &argv[1]) < 0) {
         return NULL;
     }
     if (decl->decl->init(iface) < 0) {

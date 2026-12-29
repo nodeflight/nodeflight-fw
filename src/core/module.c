@@ -28,6 +28,7 @@
 #include "module_index.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static if_header_t *md_load_interface(
     const char *tag,
@@ -50,6 +51,8 @@ static int md_init_mod(
     char **argv)
 {
     md_arg_t args[MD_MAX_ARGS];
+    size_t name_size = (name != NULL) ? strlen(name) + 1 : 0;
+    char *memory;
     void *storage = NULL;
     int num_args = 0;
     int curarg;
@@ -65,8 +68,17 @@ static int md_init_mod(
     }
 
     /* First, so that a line that does not fit has claimed nothing */
-    if (*md->storage_size > 0) {
-        storage = rtos_malloc(*md->storage_size);
+    if (*md->storage_size + name_size > 0) {
+        if (rtos_alloc((void **) &memory, *md->storage_size + name_size) < 0) {
+            return -1;
+        }
+        if (*md->storage_size > 0) {
+            storage = memory;
+        }
+        /* The words of the line do not outlive the load of the line */
+        if (name != NULL) {
+            name = memcpy(&memory[*md->storage_size], name, name_size);
+        }
     }
 
     for (curarg = 0; curarg < argc; curarg++) {

@@ -21,7 +21,6 @@
 #include "core/link.h"
 #include "core/config.h"
 #include "core/log.h"
-#include "lib/strops.h"
 #include "module/signal/monitor_md.h"
 
 #include "integration/rtos.h"
@@ -105,8 +104,7 @@ int monitor_print_f_init(
         return -1;
     }
 
-    /* The words of the line do not outlive the load of the line */
-    p->name = (name != NULL) ? strops_dup(name) : "-";
+    p->name = (name != NULL) ? name : "-";
     p->every = (uint32_t) every;
     p->left = 1;
 

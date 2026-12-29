@@ -25,7 +25,6 @@
 #include "core/config.h"
 #include "core/module.h"
 #include "integration/rtos.h"
-#include "lib/strops.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -129,10 +128,12 @@ int nfcp_monitor_monitor_init(
         return -1;
     }
 
-    monitor->name = (name != NULL) ? strops_dup(name) : "";
+    monitor->name = (name != NULL) ? name : "";
     monitor->index = index;
     rtos_mutex_init(&monitor->mutex);
-    capture_buffer_init(&monitor->buffer, (uint8_t) channels, (uint32_t) bytes);
+    if (capture_buffer_init(&monitor->buffer, (uint8_t) channels, (uint32_t) bytes) < 0) {
+        return -1;
+    }
     RTOS_TASK_MODULE(MONITOR, name, &monitor->task, &monitor->task_memory, nfcp_monitor_task, monitor);
 
     /* The end of a session walks the list during the load too: the monitor is complete before it is linked in */

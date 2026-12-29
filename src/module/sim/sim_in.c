@@ -17,6 +17,7 @@
  */
 
 #include "module/sim/sim_in.h"
+#include "module/sim/sim_batch.h"
 #include "module/sim/sim_in_md.h"
 #include "module/sim/sim.h"
 
@@ -91,8 +92,10 @@ static sim_in_t *sim_in_create(
         return NULL;
     }
 
-    in = rtos_malloc(sizeof(sim_in_t));
-    in->name = strops_dup(channel);
+    in = sim_batch_malloc(sizeof(sim_in_t));
+    if (strops_dup(&in->name, channel) < 0) {
+        return NULL;
+    }
     in->type = type;
     return in;
 }

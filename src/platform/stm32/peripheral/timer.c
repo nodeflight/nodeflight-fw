@@ -192,7 +192,9 @@ static int timer_configure_buffer(
     if (if_pwm->pulses != NULL) {
         return (if_pwm->mode == mode && if_pwm->pulses_count == pulses_count) ? 0 : -1;
     }
-    if_pwm->pulses = rtos_malloc(sizeof(uint32_t) * buffer_count);
+    if (rtos_alloc((void **) &if_pwm->pulses, sizeof(uint32_t) * buffer_count) < 0) {
+        return -1;
+    }
     if_pwm->pulses_count = pulses_count;
     if_pwm->mode = mode;
     return 0;

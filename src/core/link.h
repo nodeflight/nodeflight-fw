@@ -72,10 +72,10 @@ int lk_connect(char *reason);
  * md->outputs, in declaration order.
  *
  * @param md declaration of the module, gives the output names and types
- * @param name name of the module instance, copied
+ * @param name name of the module instance, which outlives it
  * @return 0 on success, negative on error
  */
-int lk_register(
+__attribute__((warn_unused_result)) int lk_register(
     const md_decl_t *md,
     const char *name,
     ...);
@@ -90,7 +90,7 @@ int lk_register(
  * @param target receives the pointer to the source storage in lk_connect()
  * @return 0 on success, negative on error
  */
-int lk_request(
+__attribute__((warn_unused_result)) int lk_request(
     const char *name,
     lk_type_t type,
     void **target);

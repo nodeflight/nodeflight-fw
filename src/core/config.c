@@ -85,16 +85,12 @@ static int cf_queue_tail;
 static const char *cf_cur_path;
 static int cf_cur_line;
 
-/* The task that loads, and the netlist file while it is open, for cf_out_of_memory() */
-static rtos_task_t *cf_task;
-static FIL *cf_file;
-
 static char cf_linebuf[LINEBUF_SIZE];
-static map_t *cf_peripherals;
+static map_t cf_peripherals;
 
 static cf_stage_t cf_stage;
 /* Names of the stages begun in the load: a name is unique over the whole load */
-static map_t *cf_stage_names;
+static map_t cf_stage_names;
 
 void cf_error(
     const char *fmt,
@@ -113,31 +109,13 @@ void cf_error(
 }
 
 /**
- * Ends the load at a line that needs more memory than is left; the started stages run on
- *
- * The task is suspended after this. So it closes the file first, which lets NFCP replace it and the USB host take the
- * disk, and it logs last, as the log can wait for a slow port.
+ * Reports a line that needs more memory than is left, before the errors that follow from it
  */
 static void cf_out_of_memory(
     size_t size)
 {
-    char reason[IDENTITY_REASON_SIZE];
-    unsigned long left = heap_get_size() - heap_get_usage();
-
-    if (rtos_task_current() != cf_task || identity_get_load_state() != IDENTITY_LOAD_RUNNING) {
-        log_println("[memory error]: Need %lu B, left %lu B", (unsigned long) size, left);
-        return;
-    }
-    if (cf_file != NULL) {
-        f_close(cf_file);
-    }
-    tfp_snprintf(reason, sizeof(reason), "Out of memory: %lu B, left %lu B", (unsigned long) size, left);
-    identity_load_stop_config(
-        cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
-
-    log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
-    identity_log_degraded();
-    identity_log();
+    cf_error(
+        "Out of memory: %lu B, left %lu B", (unsigned long) size, (unsigned long) (heap_get_size() - heap_get_usage()));
 }
 
 int cf_parse_value(
@@ -197,6 +175,7 @@ static int cf_process_per(
     char **argv)
 {
     const pp_inst_decl_t *pp;
+    char **words;
     int i;
 
     if (argc < 3) {
@@ -218,8 +197,10 @@ static int cf_process_per(
     }
 
     /* A later line with the same tag replaces the template */
-    map_set(cf_peripherals, argv[1], strops_argv_dup(&argv[2]));
-    return 0;
+    if (strops_argv_dup(&words, &argv[1]) < 0) {
+        return -1;
+    }
+    return map_set(&cf_peripherals, words[0], &words[1]);
 }
 
 static int cf_process_sch(
@@ -239,12 +220,11 @@ static int cf_process_sch(
         cf_error("Prio %d, 0<=x<%d", (int) prio, SYS_ALLOCATION_SC_PRIORITY_COUNT);
         return -1;
     }
-    /* Fails only for a name in use, after the check of the priority */
-    if (sc_define(argv[1], prio) == NULL) {
+    if (sc_get(argv[1]) != NULL) {
         cf_error("Dup sch %s", argv[1]);
         return -1;
     }
-    return 0;
+    return (sc_define(argv[1], prio) == NULL) ? -1 : 0;
 }
 
 static int cf_process_mod(
@@ -279,7 +259,9 @@ static int cf_process_inc(
     }
 
     /* Push the netlist path to the queue */
-    cf_path_queue[cf_queue_tail] = strops_dup(argv[1]);
+    if (strops_dup(&cf_path_queue[cf_queue_tail], argv[1]) < 0) {
+        return -1;
+    }
     cf_queue_tail = next_tail;
     return 0;
 }
@@ -332,6 +314,7 @@ static int cf_process_begin(
     int argc,
     char **argv)
 {
+    const char *name;
     int len;
 
     /* Nesting is not supported */
@@ -354,13 +337,15 @@ static int cf_process_begin(
     if (cf_check_version(argv[2]) < 0) {
         return -1;
     }
-    if (map_get(cf_stage_names, argv[1]) != NULL) {
+    if (map_get(&cf_stage_names, argv[1]) != NULL) {
         cf_error("Dup stage %s", argv[1]);
         return -1;
     }
 
     /* Any value other than NULL marks the name */
-    map_set(cf_stage_names, argv[1], &cf_stage);
+    if (strops_dup(&name, argv[1]) < 0 || map_set(&cf_stage_names, name, &cf_stage) < 0) {
+        return -1;
+    }
     cf_stage.tag = CF_STAGE_OPEN;
     memcpy(cf_stage.u.open.name, argv[1], (size_t) len + 1);
     cf_stage.u.open.line = cf_cur_line;
@@ -467,6 +452,10 @@ static int cf_process_line(
     if (cf_exec_line(argc, argv) < 0) {
         return -1;
     }
+    /* A module such as nfcp loads without its port. Memory that ran out in the configure of the port ends the load */
+    if (identity_get_load_state() != IDENTITY_LOAD_RUNNING) {
+        return -1;
+    }
     identity_config_line(argc, argv);
     /* A stage that fails to start stops the load at its links or schedules, after all of its lines: its end too */
     if (0 == strops_cmp("end", argv[0])) {
@@ -517,7 +506,6 @@ static int cf_load_file(
         cf_error("Cannot open, FR %d", (int) res);
         return -1;
     }
-    cf_file = &f;
 
     /* A file cut short inside a stage leaves the stage without its end; the stage does not start */
     while (status == 0) {
@@ -542,7 +530,6 @@ static int cf_load_file(
             }
         }
     }
-    cf_file = NULL;
     f_close(&f);
 
     if (status == 0 && cf_stage.tag == CF_STAGE_OPEN) {
@@ -559,21 +546,19 @@ int cf_init(
 {
     const char *cur;
 
-    cf_task = rtos_task_current();
-    cf_file = NULL;
     cf_cur_path = path;
     cf_cur_line = 0;
     cf_stage.tag = CF_STAGE_OUTSIDE;
     rtos_set_out_of_memory(cf_out_of_memory);
 
-    cf_peripherals = map_create();
-    cf_stage_names = map_create();
+    map_init(&cf_peripherals);
+    map_init(&cf_stage_names);
 
     /* Initialize queue and load initial path */
     cf_queue_head = 0;
     cf_queue_tail = 0;
 
-    cf_path_queue[cf_queue_tail] = strops_dup(path);
+    cf_path_queue[cf_queue_tail] = path;
     cf_queue_tail = (cf_queue_tail + 1) % CONFIG_PATH_QUEUE_LENGTH;
 
     /* An included file loads after the current one ends; its queue slot is free from the start of its load */
@@ -592,5 +577,5 @@ int cf_init(
 char *const *cf_get_pp_config(
     const char *tag)
 {
-    return map_get(cf_peripherals, tag);
+    return map_get(&cf_peripherals, tag);
 }

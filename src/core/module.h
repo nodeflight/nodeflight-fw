@@ -64,7 +64,7 @@ struct md_arg_decl_s {
  * file. `<file>_md.h`, generated from `<file>.nfmod`, declares it with this type, so the compiler checks its signature.
  *
  * @param md declaration of the module type
- * @param name instance name, or NULL for an unnamed instance
+ * @param name instance name, valid as long as the storage, or NULL for an unnamed instance
  * @param args the arguments, in the order of the description; index them with the `<FILE>_..._ARG_<NAME>` constants of
  *             `<file>_md.h`. An optional argument given as `-` is zero (NULL).
  * @param storage zeroed memory of the size that MD_STORAGE() declares, never freed; NULL after MD_NO_STORAGE()

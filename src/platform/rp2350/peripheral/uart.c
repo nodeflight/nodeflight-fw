@@ -111,6 +111,29 @@ static uint32_t uart_calc_div(
     return (div < UART_DIV_MIN || div > UART_DIV_MAX) ? 0 : div;
 }
 
+/**
+ * Allocates a buffer at the first configure that needs it. The heap has no free, so a later configure reuses the buffer
+ * and cannot change its size
+ */
+static int uart_configure_buffer(
+    uint8_t **buf,
+    uint16_t *buf_size,
+    uint16_t size)
+{
+    if (*buf != NULL) {
+        if (*buf_size == size) {
+            return 0;
+        }
+        log_println("[uart error]: Other buffer size at second configure");
+        return -1;
+    }
+    if (rtos_alloc((void **) buf, size) < 0) {
+        return -1;
+    }
+    *buf_size = size;
+    return 0;
+}
+
 int uart_configure(
     if_serial_t *iface,
     const if_serial_cf_t *config)
@@ -121,9 +144,18 @@ int uart_configure(
     uint32_t div = uart_calc_div(config->baudrate);
     uint32_t cr = UART_UARTCR_UARTEN_BITS;
     uint32_t imsc = 0;
+    /* A ring holds one byte less than its size: a smaller one is a direction that is not used */
+    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]) && config->tx_buf_size > 1;
+    bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 1;
 
     if (div == 0) {
         log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
+        return -1;
+    }
+
+    /* Before any register changes: a refused configure leaves the port as it is */
+    if ((tx_en && uart_configure_buffer(&if_uart->tx_buf, &if_uart->tx_buf_size, config->tx_buf_size) != 0) ||
+        (rx_en && uart_configure_buffer(&if_uart->rx_buf, &if_uart->rx_buf_size, config->rx_buf_size) != 0)) {
         return -1;
     }
 
@@ -134,10 +166,7 @@ int uart_configure(
 
     if_uart->config = *config;
 
-    /* A ring holds one byte less than its size: a smaller one is a direction that is not used */
-    if (!if_rs_is_none(&rscs[UART_ARG_PIN_TX]) && config->tx_buf_size > 1) {
-        if_uart->tx_buf = rtos_malloc(config->tx_buf_size);
-        if_uart->tx_buf_size = config->tx_buf_size;
+    if (tx_en) {
         if_uart->tx_buf_head = 0;
         if_uart->tx_buf_tail = 0;
         if_uart->header.tx_write = uart_tx_write;
@@ -147,9 +176,7 @@ int uart_configure(
     }
 
     /* The receive interrupt comes at the trigger level, the timeout interrupt for the bytes below it */
-    if (!if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 1) {
-        if_uart->rx_buf = rtos_malloc(config->rx_buf_size);
-        if_uart->rx_buf_size = config->rx_buf_size;
+    if (rx_en) {
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
         if_uart->rx_dropped = 0;

@@ -17,6 +17,7 @@
  */
 
 #include "module/sim/sch_sim.h"
+#include "module/sim/sim_batch.h"
 #include "module/sim/sch_sim_md.h"
 #include "module/sim/sim.h"
 
@@ -93,7 +94,7 @@ int sch_sim_init(
         return -1;
     }
 
-    sim = rtos_malloc(sizeof(sch_sim_t));
+    sim = sim_batch_malloc(sizeof(sch_sim_t));
     sim->sched = sched;
     sim->frequency = (uint32_t) frequency;
     while (*link != NULL && sc_get_priority((*link)->sched) >= sc_get_priority(sched)) {
@@ -141,7 +142,7 @@ int sch_sim_sch_sim_pause_init(
         cf_error("Pause %ld %ld overlaps", (long) after_us, (long) until_us);
         return -1;
     }
-    pause = rtos_malloc(sizeof(sch_sim_pause_t));
+    pause = sim_batch_malloc(sizeof(sch_sim_pause_t));
     pause->after_us = (uint32_t) after_us;
     pause->until_us = (uint32_t) until_us;
     pause->next = *link;

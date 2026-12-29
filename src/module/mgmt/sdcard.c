@@ -21,7 +21,6 @@
 #include "core/interface_types.h"
 #include "core/config.h"
 #include "core/disk_access.h"
-#include "lib/strops.h"
 #include "lib/crc.h"
 #include "integration/rtos.h"
 
@@ -365,7 +364,7 @@ int sdcard_init(
 
     rtos_queue_init(&sdc->jobs, sdc->job_items, SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
 
-    dacc->name = strops_dup(name);
+    dacc->name = name;
     dacc->initialize = sdcard_dacc_initialize;
     dacc->status = sdcard_dacc_status;
     dacc->read = sdcard_dacc_read;

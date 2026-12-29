@@ -21,7 +21,7 @@
  *
  * Quite similar to heap_1, but uses symbols from linker to allocate memory for the buffer.
  *
- * heap_alloc() serves both rtos_malloc() (integration/rtos.h) and pvPortMalloc(), which FreeRTOS uses for its own
+ * heap_alloc() serves both rtos_alloc() (integration/rtos.h) and pvPortMalloc(), which FreeRTOS uses for its own
  * objects (task stacks, queues). Nothing is ever freed.
  */
 

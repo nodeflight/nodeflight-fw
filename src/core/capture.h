@@ -117,8 +117,9 @@ static inline uint32_t capture_sample_words(
  * Allocates the memory of a capture, at least 2 samples of channel_max channels
  *
  * @param bytes size of the ring, rounded down to a multiple of 4
+ * @return 0, or -1 when it does not fit
  */
-void capture_buffer_init(
+__attribute__((warn_unused_result)) int capture_buffer_init(
     capture_buffer_t *buffer,
     uint8_t channel_max,
     uint32_t bytes);

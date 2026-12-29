@@ -63,7 +63,7 @@ static char *sim_file_out_path(
     const char *sched)
 {
     static const char digits[] = "0123456789abcdef";
-    char *path = rtos_malloc(strlen(dir) + 1 + 3 * strlen(sched) + sizeof(SIM_FILE_OUT_SUFFIX));
+    char *path = sim_batch_malloc(strlen(dir) + 1 + 3 * strlen(sched) + sizeof(SIM_FILE_OUT_SUFFIX));
     char *cur = path + strlen(dir);
 
     memcpy(path, dir, strlen(dir));
@@ -205,9 +205,12 @@ static sim_file_out_t *sim_file_out_open(
         sim_batch_fail("config error", "Schedule name >%dB: %s", NFREC_NAME_MAX, sc_get_name(sched));
     }
 
-    file = rtos_malloc(sizeof(sim_file_out_t));
+    file = sim_batch_malloc(sizeof(sim_file_out_t));
     file->path = sim_file_out_path(dir, sc_get_name(sched));
-    capture_buffer_init(&file->capture, (uint8_t) count, SIM_FILE_OUT_SAMPLES * nfrec_sample_size((uint8_t) count));
+    if (capture_buffer_init(
+            &file->capture, (uint8_t) count, SIM_FILE_OUT_SAMPLES * nfrec_sample_size((uint8_t) count)) < 0) {
+        sim_batch_fail("memory error", "Out of memory: %s", file->path);
+    }
     sim_file_out_create(file, inputs);
     sim_file_out_put_head(file, sched, (uint8_t) count, channels_size);
     capture_start(

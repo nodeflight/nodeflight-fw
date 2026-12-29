@@ -135,9 +135,15 @@ static int uart_configure_buffer(
     uint16_t size)
 {
     if (*buf != NULL) {
-        return *buf_size == size ? 0 : -1;
+        if (*buf_size == size) {
+            return 0;
+        }
+        log_println("[uart error]: Other buffer size at second configure");
+        return -1;
     }
-    *buf = rtos_malloc(size);
+    if (rtos_alloc((void **) buf, size) < 0) {
+        return -1;
+    }
     *buf_size = size;
     return 0;
 }
@@ -181,7 +187,6 @@ int uart_configure(
     }
     if ((tx_en && uart_configure_buffer(&if_uart->tx_buf, &if_uart->tx_buf_size, config->tx_buf_size) != 0) ||
         (rx_en && uart_configure_buffer(&if_uart->rx_buf, &if_uart->rx_buf_size, config->rx_buf_size) != 0)) {
-        log_println("[uart error]: Other buffer size at second configure");
         return -1;
     }
     if_uart->config = *config;

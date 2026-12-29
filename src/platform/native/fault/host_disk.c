@@ -26,7 +26,6 @@
 #include "core/disk_access.h"
 #include "core/module.h"
 #include "integration/rtos.h"
-#include "lib/strops.h"
 #include "platform/native/fault/host_disk_md.h"
 
 #include <errno.h>
@@ -107,7 +106,7 @@ int host_disk_init(
         cf_error("No name, no file, or second disk");
         return -1;
     }
-    dacc->name = strops_dup(name);
+    dacc->name = name;
     dacc->initialize = host_disk_status;
     dacc->status = host_disk_status;
     dacc->read = host_disk_read;

@@ -43,7 +43,7 @@
  * A permit, written by one producer and read by any number of consumers, without a lock
  *
  * Both words hold the time of issue in milliseconds, each scrambled in its own way, so each one checks the other. A struct,
- * so that a bool or an integer does not convert to it. Zeroed memory, as from rtos_malloc(), is a null permit, which is
+ * so that a bool or an integer does not convert to it. Zeroed memory, as from rtos_alloc(), is a null permit, which is
  * never valid.
  */
 typedef struct arming_permit_s {

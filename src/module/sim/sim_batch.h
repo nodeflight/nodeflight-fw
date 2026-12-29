@@ -24,6 +24,8 @@
 
 #pragma once
 
+#include <stddef.h>
+
 /**
  * Starts the batch mode if NODEFLIGHT_SIM_DURATION_US is set
  *
@@ -44,3 +46,10 @@ sim_batch_fail(
     const char *code,
     const char *fmt,
     ...);
+
+/**
+ * Allocates zeroed memory, or ends the process: a simulation has no USB to keep alive
+ *
+ * From the heap of the firmware, as malloc() takes a lock that a tick can leave held by a suspended task.
+ */
+void *sim_batch_malloc(size_t size);

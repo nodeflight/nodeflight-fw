@@ -38,18 +38,18 @@ typedef struct lk_request_s lk_request_t;
 
 struct lk_source_s {
     const lk_named_type_t *outputs; /**< Output declaration of the module, terminated by LK_TYPE_NULL */
-    void **storage;                 /**< Storage of each output, in the order of outputs */
+    void *storage[];                /**< Storage of each output, in the order of outputs */
 };
 
 struct lk_request_s {
     lk_request_t *next;
-    char *name; /**< Link name, <module>.<output> */
     lk_type_t type;
     void **target;
+    char name[]; /**< Link name, <module>.<output> */
 };
 
 /** Sources by module instance name */
-static map_t *lk_sources;
+static map_t lk_sources;
 
 /** Requests in configuration order, resolved by lk_connect() */
 static lk_request_t *lk_requests;
@@ -106,7 +106,7 @@ void *lk_find(
         return NULL;
     }
     /* Not map_get(), which needs a terminated copy of the module part */
-    map_iter_start(&iter, lk_sources);
+    map_iter_start(&iter, &lk_sources);
     while (map_iter_next(&iter, &module, &value)) {
         if (strncmp(module, name, len) == 0 && module[len] == '\0') {
             const lk_source_t *src = value;
@@ -145,7 +145,7 @@ static const char *lk_resolve(
 void lk_init(
     void)
 {
-    lk_sources = map_create();
+    map_init(&lk_sources);
     lk_requests = NULL;
     lk_requests_tail = &lk_requests;
     lk_requests_unresolved = &lk_requests;
@@ -189,16 +189,17 @@ int lk_register(
         /* No link name can refer to the outputs of an unnamed instance */
         return 0;
     }
-    if (map_get(lk_sources, name) != NULL) {
+    if (map_get(&lk_sources, name) != NULL) {
         log_println("[link error]: Dup source %s", name);
         return -1;
     }
 
     num_outputs = lk_output_count(md->outputs);
 
-    src = rtos_malloc(sizeof(lk_source_t));
+    if (rtos_alloc((void **) &src, sizeof(lk_source_t) + sizeof(void *) * num_outputs) < 0) {
+        return -1;
+    }
     src->outputs = md->outputs;
-    src->storage = rtos_malloc(sizeof(void *) * num_outputs);
 
     va_start(ap, name);
     for (i = 0; i < num_outputs; i++) {
@@ -206,8 +207,7 @@ int lk_register(
     }
     va_end(ap);
 
-    map_set(lk_sources, name, src);
-    return 0;
+    return map_set(&lk_sources, name, src);
 }
 
 int lk_request(
@@ -239,8 +239,10 @@ int lk_request(
         return -1;
     }
 
-    req = rtos_malloc(sizeof(lk_request_t));
-    req->name = strops_dup(name);
+    if (rtos_alloc((void **) &req, sizeof(lk_request_t) + strlen(name) + 1) < 0) {
+        return -1;
+    }
+    strcpy(req->name, name);
     req->type = type;
     req->target = target;
 

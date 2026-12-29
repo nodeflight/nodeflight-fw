@@ -22,11 +22,16 @@ access (`src/integration/rtos.h`).
 | Schedule            | `sch` config line            | heap, FreeRTOS task |
 | Link source         | `lk_register()`              | heap                |
 
-Heap objects come from `rtos_malloc()`: zeroed memory, never NULL, never
-freed. When the heap is exhausted, `rtos_malloc()` does not return: the load
-stops at its line with `Out of memory`, and the calling task is suspended,
-while the stages started before run on. An init function therefore allocates
-with no lock held, and before other tasks can reach an incomplete object.
+Heap objects come from `rtos_alloc()`: zeroed memory, never freed. When the
+memory does not fit, `rtos_alloc()` reports `Out of memory` with the line of
+the configuration and returns -1. The caller returns its own error without a
+text, and the load stops, while the stages started before run on. The compiler
+rejects a call whose result is not used, also of `lk_register()`,
+`lk_request()`, `map_set()`, `strops_dup()` and `capture_buffer_init()`.
+
+A module gets its storage from the loader, and allocates in its init function
+only what has a size from the configuration: before other tasks can reach the
+object, and with no lock held.
 
 ```mermaid
 flowchart LR
@@ -340,7 +345,8 @@ words with `cf_get_pp_config(tag)`, rejects an unknown tag, and calls
 1. `pp_get_by_tag(argv[0])` finds the instance declaration.
 2. The peripheral type is checked against `type` when not `PP_NONE`, and the
    instance against the interfaces created before.
-3. `rtos_malloc(decl->storage_size)` allocates the interface struct.
+3. `rtos_alloc()` takes one block for the interface struct
+   (`decl->storage_size`) and the resources behind it.
 4. `if_rs_allocate()` resolves and claims the resources, stores them in
    `iface->rscs`.
 5. `decl->init(iface)` fills in the function pointers.
@@ -449,7 +455,8 @@ compiler checks the signature.
 `args[i]` matches argument `i` of the declaration, already parsed and
 resolved. `<file>_md.h` defines the index of each argument:
 `<FILE>_<MODULE>_ARG_<NAME>`, or `<FILE>_ARG_<NAME>` for a module named as
-its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_A`). `name` is the instance name from the `mod` line, NULL for `-`.
+its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_A`). `name` is the instance name from the `mod` line, NULL for `-`, and stays valid.
+The strings in `args` are valid only during the init function.
 Returns 0, or negative on error; `md_init()` then reports
 `[config error]: <file>:<line>: Cannot init <type>` through
 `cf_error()`. A module that logs details of its own does so before it

@@ -24,6 +24,7 @@
 #include "module/sim/sim_out.h"
 
 #include "core/identity.h"
+#include "integration/heap.h"
 #include "integration/rtos.h"
 #include "model_time_sim.h"
 
@@ -92,6 +93,17 @@ void sim_batch_fail(
     sim_batch_exit(EXIT_FAILURE);
 }
 
+void *sim_batch_malloc(
+    size_t size)
+{
+    void *block = heap_alloc(size);
+
+    if (block == NULL) {
+        sim_batch_fail("memory error", "Out of memory: %zu B", size);
+    }
+    return memset(block, 0, size);
+}
+
 static uint64_t sim_batch_parse_duration(
     const char *text)
 {
@@ -134,7 +146,7 @@ static void sim_batch_find_inputs(
         sim_batch_fail("io error", "Cannot open %s: %s", path, strerror(errno));
     }
     if (!S_ISDIR(st.st_mode)) {
-        batch->in_paths = rtos_malloc(sizeof(char *));
+        batch->in_paths = sim_batch_malloc(sizeof(char *));
         batch->in_paths[0] = (char *) path;
         batch->in_count = 1;
         return;
@@ -143,10 +155,10 @@ static void sim_batch_find_inputs(
     if (batch->in_count < 0) {
         sim_batch_fail("io error", "Cannot read %s: %s", path, strerror(errno));
     }
-    batch->in_paths = rtos_malloc((size_t) batch->in_count * sizeof(char *));
+    batch->in_paths = sim_batch_malloc((size_t) batch->in_count * sizeof(char *));
     for (i = 0; i < batch->in_count; i++) {
         size = strlen(path) + 1 + strlen(entries[i]->d_name) + 1;
-        batch->in_paths[i] = rtos_malloc(size);
+        batch->in_paths[i] = sim_batch_malloc(size);
         snprintf(batch->in_paths[i], size, "%s/%s", path, entries[i]->d_name);
         free(entries[i]);
     }
@@ -169,7 +181,7 @@ void sim_batch_init(
     }
 
     /* The files are found here, as the task cannot call malloc(): a tick may suspend it while it holds the lock */
-    batch = rtos_malloc(sizeof(sim_batch_t));
+    batch = sim_batch_malloc(sizeof(sim_batch_t));
     batch->duration_us = sim_batch_parse_duration(duration);
     batch->out_dir = out;
     if (in != NULL) {

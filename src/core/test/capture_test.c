@@ -439,7 +439,7 @@ static void capture_test_task(
         fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
         exit(EXIT_FAILURE);
     }
-    capture_buffer_init(&capture_test_buffer, CAPTURE_TEST_CHANNELS, CAPTURE_TEST_RING_BYTES);
+    RTOS_ASSERT(capture_buffer_init(&capture_test_buffer, CAPTURE_TEST_CHANNELS, CAPTURE_TEST_RING_BYTES) == 0);
 
     RUN_SUITE(capture_test_suite);
     GREATEST_PRINT_REPORT();

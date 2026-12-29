@@ -21,25 +21,12 @@
 #include "integration/rtos.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
-#define MAP_ELEMS_PER_CHUNK 16
-
-typedef struct map_elem_s map_elem_t;
-
-struct map_elem_s {
-    const char *tag;
-    void *ptr;
-};
-
-struct map_s {
-    map_elem_t elems[MAP_ELEMS_PER_CHUNK];
-    map_t *next;
-};
-
-map_t *map_create(
-    void)
+void map_init(
+    map_t *map)
 {
-    return rtos_malloc(sizeof(map_t));
+    memset(map, 0, sizeof(*map));
 }
 
 int map_set(
@@ -52,7 +39,7 @@ int map_set(
         for (i = 0; i < MAP_ELEMS_PER_CHUNK; i++) {
             if (map->elems[i].tag == NULL) {
                 /* New element */
-                map->elems[i].tag = strops_dup(tag);
+                map->elems[i].tag = tag;
                 map->elems[i].ptr = new_value;
                 return 0;
             } else if (0 == strops_cmp(map->elems[i].tag, tag)) {
@@ -63,7 +50,9 @@ int map_set(
         }
         if (map->next == NULL) {
             /* At end of chain, need more space */
-            map->next = map_create();
+            if (rtos_alloc((void **) &map->next, sizeof(map_t)) < 0) {
+                return -1;
+            }
         }
         map = map->next;
     }

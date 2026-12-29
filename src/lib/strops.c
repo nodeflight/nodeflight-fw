@@ -77,23 +77,19 @@ int strops_line_copy(
     return status;
 }
 
-char *strops_dup(
+int strops_dup(
+    const char **target,
     const char *source)
 {
-    int len;
-    int i;
+    size_t size = strlen(source) + 1;
     char *dest;
 
-    len = 0;
-    while (source[len] != '\0') {
-        len++;
+    if (rtos_alloc((void **) &dest, size) < 0) {
+        return -1;
     }
-    dest = rtos_malloc(len + 1);
-    for (i = 0; i < len; i++) {
-        dest[i] = source[i];
-    }
-    dest[len] = '\0';
-    return dest;
+    memcpy(dest, source, size);
+    *target = dest;
+    return 0;
 }
 
 int strops_parse_int(
@@ -345,45 +341,33 @@ int strops_parse_float(
     return 0;
 }
 
-char **strops_argv_dup(
+int strops_argv_dup(
+    char ***target,
     char *const *argv)
 {
-    const char *cur_char;
-    int argc = 0;
-    int buflen = 0;
-
-    /* Calculate memory usage */
-    argc = 0;
-    buflen = 0;
-    while (argv[argc] != NULL) {
-        for (cur_char = argv[argc]; *cur_char != '\0'; cur_char++) {
-            buflen++;
-        }
-        buflen++; /* null byte */
-        argc++;
-    }
-
-    /* Allocate */
+    int argc = strops_get_argc(argv);
+    size_t size = sizeof(char *) * (argc + 1);
     char **out_argv;
     char *out_buf;
+    size_t len;
+    int i;
 
-    out_argv = rtos_malloc(sizeof(char *) * (argc + 1));
-    out_buf = rtos_malloc(sizeof(char) * buflen);
-
-    /* Copy */
-    argc = 0;
-    buflen = 0;
-    while (argv[argc] != NULL) {
-        out_argv[argc] = &out_buf[buflen];
-        for (cur_char = argv[argc]; *cur_char != '\0'; cur_char++) {
-            out_buf[buflen++] = *cur_char;
-        }
-        out_buf[buflen++] = '\0';
-        argc++;
+    for (i = 0; i < argc; i++) {
+        size += strlen(argv[i]) + 1;
     }
-    out_argv[argc] = NULL;
+    if (rtos_alloc((void **) &out_argv, size) < 0) {
+        return -1;
+    }
 
-    return out_argv;
+    /* The words are behind the pointers, whose last one is NULL already */
+    out_buf = (char *) &out_argv[argc + 1];
+    for (i = 0; i < argc; i++) {
+        len = strlen(argv[i]) + 1;
+        out_argv[i] = memcpy(out_buf, argv[i], len);
+        out_buf += len;
+    }
+    *target = out_argv;
+    return 0;
 }
 
 int strops_get_argc(

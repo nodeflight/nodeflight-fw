@@ -201,11 +201,10 @@ sc_t *sc_define(
         return NULL;
     }
 
-    /*
-     * An allocation that fails does not return: without the lock, which the earlier stages need. The schedule is
-     * complete before the other tasks can find it.
-     */
-    sched = rtos_malloc(sizeof(sc_t) + strlen(name) + 1);
+    /* Complete before the other tasks can find it */
+    if (rtos_alloc((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0) {
+        return NULL;
+    }
     strcpy(sched->name, name);
     sched->clients_end = &sched->clients;
     sched->period_sec = -1.0f;

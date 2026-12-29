@@ -17,6 +17,7 @@
  */
 
 #include "module/sim/sim_out.h"
+#include "module/sim/sim_batch.h"
 #include "module/sim/sim_out_md.h"
 #include "module/sim/sim.h"
 
@@ -59,8 +60,10 @@ static int sim_out_add(
         }
     }
 
-    out = rtos_malloc(sizeof(sim_out_t));
-    out->name = strops_dup(channel);
+    out = sim_batch_malloc(sizeof(sim_out_t));
+    if (strops_dup(&out->name, channel) < 0) {
+        return -1;
+    }
     out->sched = sched;
     out->type = type;
     if (lk_request(value, type, &out->in) < 0) {

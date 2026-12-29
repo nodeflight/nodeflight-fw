@@ -140,20 +140,26 @@ static inline uint32_t rtos_cpu_clock_hz(
  */
 
 /**
- * Allocates zeroed memory from the heap
+ * Allocates zeroed memory from the heap, which never frees
  *
- * Never returns NULL. If the memory does not fit, the function does not
- * return: it calls the handler of rtos_set_out_of_memory(), then suspends the
- * calling task for good, while the other tasks run on. So call it with no lock
- * held, and before other tasks can reach an object that is not complete.
- * Memory is never freed.
+ * An allocation that does not fit reports itself, through the handler of
+ * rtos_set_out_of_memory(). The caller returns its own error without a text.
+ *
+ * @param target receives the memory; unchanged when it does not fit
+ * @return 0, or -1 when it does not fit
+ */
+__attribute__((warn_unused_result)) int rtos_alloc(
+    void **target,
+    size_t size);
+
+/**
+ * Allocates like rtos_alloc(), but suspends the calling task for good when the
+ * memory does not fit; for tests
  */
 void *rtos_malloc(size_t size);
 
 /**
  * Reports an allocation of size bytes that failed, from the task that asked
- *
- * Allocates nothing itself. The task is suspended when it returns.
  */
 typedef void (*rtos_out_of_memory_t)(size_t size);
 

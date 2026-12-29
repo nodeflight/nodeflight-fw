@@ -39,31 +39,33 @@ void rtos_set_out_of_memory(
     rtos_out_of_memory = handler;
 }
 
-/**
- * Ends the calling task after an allocation that failed; the other tasks run on
- */
-static __attribute__((noreturn)) void rtos_alloc_failed(
-    size_t size)
-{
-    /* Without a handler no configuration loads yet: the firmware itself does not fit */
-    configASSERT(rtos_out_of_memory != NULL);
-    rtos_out_of_memory(size);
-    for (;;) {
-        rtos_task_suspend_self();
-    }
-}
-
-void *rtos_malloc(
+int rtos_alloc(
+    void **target,
     size_t size)
 {
     void *block = heap_alloc(size);
 
     if (block == NULL) {
-        rtos_alloc_failed(size);
+        /* Without a handler no configuration loads yet: the firmware itself does not fit */
+        configASSERT(rtos_out_of_memory != NULL);
+        rtos_out_of_memory(size);
+        return -1;
     }
 
     /* Startup code does not clear the heap region */
     memset(block, 0, size);
+    *target = block;
+    return 0;
+}
+
+void *rtos_malloc(
+    size_t size)
+{
+    void *block;
+
+    while (rtos_alloc(&block, size) < 0) {
+        rtos_task_suspend_self();
+    }
     return block;
 }
 

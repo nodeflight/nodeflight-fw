@@ -245,7 +245,7 @@ int recorder_init(
     }
     channels = (uint8_t) args[RECORDER_ARG_CHANNELS].const_int;
 
-    rec->name = strops_dup(name);
+    rec->name = name;
     rec->sched = args[RECORDER_ARG_SCHEDULE].sched;
     rec->dacc = dacc;
     rec->decimation = (uint32_t) args[RECORDER_ARG_DECIMATION].const_int;
@@ -254,17 +254,18 @@ int recorder_init(
         return -1;
     }
 
-    capture_buffer_init(&rec->capture, channels, (uint32_t) args[RECORDER_ARG_BUFFER].const_int);
-    rec->names = rtos_malloc(channels * sizeof(char *));
     part_size = nfrec_sample_size(channels);
     if (part_size < NFREC_CHANNEL_SIZE_MAX) {
         part_size = NFREC_CHANNEL_SIZE_MAX;
     }
-    rec->chunk = rtos_malloc(RECORDER_CHUNK + part_size);
-
     rec->dir_len = (uint32_t) strlen(dacc->name) + sizeof("//" RECORDER_DIR) - 1;
     path_size = rec->dir_len + RECORDER_NAME_SIZE;
-    rec->path = rtos_malloc(path_size);
+    if (capture_buffer_init(&rec->capture, channels, (uint32_t) args[RECORDER_ARG_BUFFER].const_int) < 0 ||
+        rtos_alloc((void **) &rec->names, channels * sizeof(char *)) < 0 ||
+        rtos_alloc((void **) &rec->chunk, RECORDER_CHUNK + part_size) < 0 ||
+        rtos_alloc((void **) &rec->path, path_size) < 0) {
+        return -1;
+    }
     tfp_snprintf(rec->path, path_size, "/%s/" RECORDER_DIR, dacc->name);
 
     /*
@@ -317,7 +318,9 @@ static int recorder_add_channel(
             return -1;
         }
     }
-    rec->names[count] = strops_dup(link);
+    if (strops_dup(&rec->names[count], link) < 0) {
+        return -1;
+    }
     return capture_request_channel(&rec->capture, count, type, link);
 }
 

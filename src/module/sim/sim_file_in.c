@@ -130,8 +130,8 @@ static void sim_file_in_read_head(
     at = used;
 
     file->channel_count = head.channel_count;
-    file->types = rtos_malloc(head.channel_count * sizeof(lk_type_t));
-    file->targets = rtos_malloc(head.channel_count * sizeof(sim_in_t *));
+    file->types = sim_batch_malloc(head.channel_count * sizeof(lk_type_t));
+    file->targets = sim_batch_malloc(head.channel_count * sizeof(sim_in_t *));
     for (i = 0; i < head.channel_count; i++) {
         used = sim_file_in_fill(file, NFREC_CHANNEL_SIZE_MAX);
         sim_file_in_check(file, nfrec_decode_channel(&file->buffer[file->pos], used, &channel, &used));
@@ -206,7 +206,7 @@ static void sim_file_in_read_first(
     sim_file_in_t *file)
 {
     uint32_t size = nfrec_sample_size(file->channel_count);
-    capture_sample_t *sample = rtos_malloc(size);
+    capture_sample_t *sample = sim_batch_malloc(size);
     nfrec_status_t status;
 
     if (sim_file_in_fill(file, size) < size) {
@@ -227,7 +227,7 @@ sim_file_in_t *sim_file_in_open(
     sim_file_in_t *files,
     const char *path)
 {
-    sim_file_in_t *file = rtos_malloc(sizeof(sim_file_in_t));
+    sim_file_in_t *file = sim_batch_malloc(sizeof(sim_file_in_t));
 
     file->next = files;
     file->path = path;

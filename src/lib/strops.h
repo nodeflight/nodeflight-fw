@@ -29,7 +29,14 @@ int strops_line_copy(
     int dst_len,
     const char **ptr);
 
-char *strops_dup(const char *source);
+/**
+ * Copies a string into memory of its own
+ *
+ * @return 0, or -1 when it does not fit; target is then unchanged
+ */
+__attribute__((warn_unused_result)) int strops_dup(
+    const char **target,
+    const char *source);
 
 /**
  * Parses a decimal integer, optionally negative
@@ -51,7 +58,14 @@ int strops_parse_float(
     const char *word,
     float *value);
 
-char **strops_argv_dup(char *const *argv);
+/**
+ * Copies a list of words, terminated by NULL, into one block of memory
+ *
+ * @return 0, or -1 when it does not fit; target is then unchanged
+ */
+__attribute__((warn_unused_result)) int strops_argv_dup(
+    char ***target,
+    char *const *argv);
 
 int strops_get_argc(char *const *argv);
 

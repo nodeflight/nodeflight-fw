@@ -32,6 +32,19 @@
 
 typedef struct map_s map_t;
 
+#define MAP_ELEMS_PER_CHUNK 16
+
+typedef struct map_elem_s {
+    const char *tag;
+    void *ptr;
+} map_elem_t;
+
+/* Not to be accessed directly */
+struct map_s {
+    map_elem_t elems[MAP_ELEMS_PER_CHUNK];
+    map_t *next;
+};
+
 /**
  * Iterator to traverse the map
  */
@@ -44,25 +57,21 @@ struct map_iter_s {
 };
 
 /**
- * Create a new map
- *
- * @return storage for a new map
+ * Empties a map
  */
-map_t *map_create(void);
+void map_init(map_t *map);
 
 /**
  * Set a value in a map
  *
- * The tag will be copied into the map.
- *
  * If the value exists in the map, the old value will be overwritten
  *
  * @param map Map object
- * @param tag Tag for the object. Duplicated into the map. Terminated by space, line break or null-char
+ * @param tag Tag for the object, which has to outlive the map. Terminated by space, line break or null-char
  * @param new_value Pointer to an object to store in the map.
- * @return 0 on success, negative on error
+ * @return 0, or -1 when a new element does not fit into the memory
  */
-int map_set(
+__attribute__((warn_unused_result)) int map_set(
     map_t *map,
     const char *tag,
     void *new_value);

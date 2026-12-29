@@ -185,10 +185,9 @@ A line that needs more memory than is left stops the load in the same way, with 
 
 ```
 [config error]: /ext/nav.nfnet:7: Out of memory: 65536 B, left 18200 B
-WARNING: DEGRADED, stage nav not started
 ```
 
-The identity lines follow; the lines `NodeFlight loaded` and `memory usage` and the task trace do not. The started stages keep running, with NFCP and USB, so a smaller configuration can be written over the file. It loads at the next start.
+The started stages keep running, with NFCP and USB, so a smaller configuration can be written over the file. It loads at the next start.
 
 A module whose initialization fails may log a line of its own before:
 
