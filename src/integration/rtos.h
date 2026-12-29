@@ -382,6 +382,20 @@ static inline void rtos_yield(
     taskYIELD();
 }
 
+/**
+ * Lets every other task run until it waits, also those of lower priority than the calling task
+ *
+ * Needs INCLUDE_vTaskPrioritySet, which only the native target sets
+ */
+static inline void rtos_yield_all(
+    void)
+{
+    unsigned int priority = rtos_task_priority(rtos_task_current());
+
+    vTaskPrioritySet(NULL, tskIDLE_PRIORITY);
+    vTaskPrioritySet(NULL, priority);
+}
+
 /*
  * Critical sections
  */

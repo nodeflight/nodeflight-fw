@@ -188,7 +188,7 @@ A module whose initialization fails may log a line of its own before:
 [config error]: /int/boot.nfnet:6: Cannot init fport
 ```
 
-The log shows lines only once a `stdout` module is loaded, so the log output is best defined first.
+The log shows lines only once a `stdout` module is loaded, so the log output is best defined first. The [native target](install.md#native-target) shows all lines on its standard output.
 
 | Message                  | Meaning                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------ |

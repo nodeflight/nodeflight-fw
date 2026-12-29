@@ -34,6 +34,8 @@
 #include "integration/heap.h"
 #include "integration/rtos.h"
 
+#include "platform/platform.h"
+
 #include "core/task_trace.h"
 
 #include <string.h>
@@ -76,6 +78,7 @@ void main_task(
     void *storage)
 {
     log_init();
+    platform_post_init();
 
     random_init();
 

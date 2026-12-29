@@ -85,6 +85,11 @@ void platform_init(
     LL_RNG_Enable(RNG);
 }
 
+void platform_post_init(
+    void)
+{
+}
+
 /*
  * Enables the L1 caches. The I-cache and the D-cache serve the code and the constants in flash, which the CPU reads on
  * the AXIM interface without the ART accelerator. The SRAM is not cacheable: the drivers hand buffers in SRAM to DMA

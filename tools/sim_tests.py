@@ -193,8 +193,7 @@ class BatchTest(SimTest):
 
     def test_inputs_of_directory(self):
         """Channels from two records with other times, one with a channel of no input, one cut in its last sample."""
-        image = self.image("begin t 0.1\nper console host_stdio\nmod - stdout console\n"
-                           "sch a/b 1\nmod - sch_sim a/b 3000\n"
+        image = self.image("begin t 0.1\nsch a/b 1\nmod - sch_sim a/b 3000\n"
                            "mod x sim_in_f a/b x\nmod y sim_in_f a/b y\n"
                            "mod dt time_diff_f a/b\n"
                            "mod - sim_out_f a/b x x.out\nmod - sim_out_f a/b y y.out\nmod - sim_out_f a/b dt dt.out\n"
@@ -405,21 +404,20 @@ class BatchTest(SimTest):
 
     def test_failed_load(self):
         """A load that stops ends the process, before the first sch_sim, after it, and in a later stage."""
-        log = "per console host_stdio\nmod - stdout console\n"
         sim = "sch a 1\nmod - sch_sim a 100\n"
         for name, netlist, error in (
-                ("line", f"begin t 0.1\n{log}mod - no_such_type\n{sim}end t\n", "Stop at /int/boot.nfnet:4: "),
-                ("after", f"begin t 0.1\n{log}{sim}mod - no_such_type\nend t\n", "Stop at /int/boot.nfnet:6: "),
-                ("link", f"begin t 0.1\n{log}{sim}mod - sim_out_f a x no.out\nend t\n", "Stop at end of stage t: "),
-                ("float", f"begin t 0.1\n{log}{sim}mod x sim_in_b a x\nmod - sim_out_f a y x.out\nend t\n",
+                ("line", f"begin t 0.1\nmod - no_such_type\n{sim}end t\n", "Stop at /int/boot.nfnet:2: "),
+                ("after", f"begin t 0.1\n{sim}mod - no_such_type\nend t\n", "Stop at /int/boot.nfnet:4: "),
+                ("link", f"begin t 0.1\n{sim}mod - sim_out_f a x no.out\nend t\n", "Stop at end of stage t: "),
+                ("float", f"begin t 0.1\n{sim}mod x sim_in_b a x\nmod - sim_out_f a y x.out\nend t\n",
                  "Stop at end of stage t: "),
-                ("bool", f"begin t 0.1\n{log}{sim}mod x sim_in_f a x\nmod - sim_out_b a y x.out\nend t\n",
+                ("bool", f"begin t 0.1\n{sim}mod x sim_in_f a x\nmod - sim_out_b a y x.out\nend t\n",
                  "Stop at end of stage t: "),
-                ("permit", f"begin t 0.1\n{log}{sim}mod x arming_always a\nmod - sim_out_b a y x.out\nend t\n",
+                ("permit", f"begin t 0.1\n{sim}mod x arming_always a\nmod - sim_out_b a y x.out\nend t\n",
                  "Stop at end of stage t: "),
-                ("source", f"begin t 0.1\n{log}{sim}sch b 1\nend t\n", "Stop at end of stage t: "),
-                ("degraded", f"begin t 0.1\n{log}{sim}end t\nbegin u 0.1\nmod - no_such_type\nend u\n",
-                 "Stop at /int/boot.nfnet:8: ")):
+                ("source", f"begin t 0.1\n{sim}sch b 1\nend t\n", "Stop at end of stage t: "),
+                ("degraded", f"begin t 0.1\n{sim}end t\nbegin u 0.1\nmod - no_such_type\nend u\n",
+                 "Stop at /int/boot.nfnet:6: ")):
             with self.subTest(name=name):
                 res = self.batch(self.image(netlist, name), SIM_OUT=self.path("out"))
                 self.assertEqual(res.returncode, 1)
@@ -429,8 +427,7 @@ class BatchTest(SimTest):
     def test_filter_limits(self):
         """The limits of the filters that depend on the period of the schedule, 1 ms, stop the load at the end of the
         stage; also where the source of the schedule comes after the filter. A vector connects to its own size only."""
-        log = "per console host_stdio\nmod - stdout console\n"
-        head = f"begin t 0.1\n{log}sch a 1\nvar w float 1\nmod v sim_in_f a v\n"
+        head = f"begin t 0.1\nsch a 1\nvar w float 1\nmod v sim_in_f a v\n"
         tail = "mod - sch_sim a 1000\nend t\n"
         for i, (line, reason) in enumerate((
                 ("mod f lowpass_f a v.out 2830", "Cutoff too high, sch a"),
@@ -452,6 +449,25 @@ class BatchTest(SimTest):
             with self.subTest(line=line):
                 res = self.batch(self.image(f"{head}{line}\n{tail}", f"f{i}"), SIM_OUT=self.path("out"))
                 self.assert_failed(res, f"[load error]: Stop at end of stage t: {reason}")
+
+    def test_log(self):
+        """The log is on the standard output without a stdout module, to its last line, however short the simulation."""
+        res = self.batch(self.image("begin t 0.1\nsch a 1\nmod - sch_sim a 100\nend t\n"), 1000)
+        self.assert_done(res)
+        for text in ("load: complete", "loaded stage: t", "NodeFlight loaded"):
+            self.assertEqual(len(re.findall(rf"^  0:00:\d\d\.\d{{3}}  main +: {text}$", res.stdout, re.M)), 1, text)
+        self.assertRegex(res.stdout, r"memory usage: [^\n]+\n[^\n]+: \n\Z")
+
+    def test_log_wrong_line(self):
+        res = self.batch(self.image("begin t 0.1\nmod - no_such_type\nend t\n"))
+        self.assertEqual(res.returncode, 1)
+        self.assertIn(": [config error]: /int/boot.nfnet:2: ", res.stdout)
+
+    def test_failed_check(self):
+        """A failed check, here of a monitor larger than the memory, names its place."""
+        res = self.batch(self.image("begin t 0.1\nmod m monitor 4 2000000\nend t\n"))
+        self.assertEqual(res.returncode, -signal.SIGABRT)
+        self.assertRegex(res.stderr, r"\A\[assert error\]: src/integration/rtos\.c:\d+\n\Z")
 
     def test_unknown_disk(self):
         """An include from a disk that no driver registered stops the load at line 0 of the file."""
@@ -558,8 +574,7 @@ class InteractiveTest(SimTest):
         """The arming example, with the inputs from a host and the permit in a stream."""
         netlist, table, changes = arming_example()
         nfcp = "per nfcp_ser host_socket\nvar lock bool false\nmod - nfcp nfcp_ser @lock\nmod mon monitor 1 4096\n"
-        log = "per console host_stdio\nmod - stdout console\n"
-        self.start(image=self.image(netlist.replace("\n", "\n" + log + nfcp, 1)))
+        self.start(image=self.image(netlist.replace("\n", "\n" + nfcp, 1)))
         link = self.link()
         values = []
 
@@ -587,7 +602,7 @@ class InteractiveTest(SimTest):
 
     def test_pause(self):
         """RUN_UNTIL reaches times in a pause, also with every run skipped, and the runs continue after it."""
-        self.start(image=self.image("begin t 0.1\nper console host_stdio\nmod - stdout console\n"
+        self.start(image=self.image("begin t 0.1\n"
                                     "per nfcp_ser host_socket\nvar lock bool false\nmod - nfcp nfcp_ser @lock\n"
                                     "mod mon monitor 1 4096\nsch a 1\nmod - sch_sim a 1000\n"
                                     "mod - sch_sim_pause a 0 5000\nmod dt time_diff_f a\nend t\n"))

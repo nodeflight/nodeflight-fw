@@ -27,6 +27,7 @@
 #pragma once
 
 #include "integration/rtos_time.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 #define configUSE_PREEMPTION                    1
@@ -98,13 +99,16 @@
 #define configIDLE_TASK_NAME          "sys idle"
 
 /* Define to trap errors during development. */
-#define configASSERT(x) \
-    if ((x) == 0)       \
-    abort()
+#define configASSERT(x)                                                 \
+    if ((x) == 0) {                                                     \
+        fprintf(stderr, "[assert error]: %s:%d\n", __FILE__, __LINE__); \
+        abort();                                                        \
+    }
 
 /* FreeRTOS MPU specific definitions. */
 #define configINCLUDE_APPLICATION_DEFINED_PRIVILEGED_FUNCTIONS 0
 
-#define INCLUDE_vTaskDelay      1
-#define INCLUDE_xTaskDelayUntil 1
-#define INCLUDE_vTaskSuspend    1
+#define INCLUDE_vTaskDelay       1
+#define INCLUDE_xTaskDelayUntil  1
+#define INCLUDE_vTaskSuspend     1
+#define INCLUDE_vTaskPrioritySet 1

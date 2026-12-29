@@ -46,6 +46,11 @@ void platform_init(
     }
 }
 
+void platform_post_init(
+    void)
+{
+}
+
 /**
  * Get a random number
  *

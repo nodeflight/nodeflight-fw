@@ -23,12 +23,13 @@
  * There is no flash: the internal disk, the region __l1conf_start to
  * __l1conf_end of native.ld, is loaded from the image file that the
  * environment variable NODEFLIGHT_L1CONF names. Without it, the region stays
- * empty: the configuration fails to load, before any log output is set up,
- * and the main task stops.
+ * empty: the configuration fails to load, and the main task stops.
  */
 
 #include "platform/platform.h"
 
+#include "core/log.h"
+#include "integration/rtos.h"
 #include "module/sim/sim_batch.h"
 
 #include "FreeRTOS.h"
@@ -51,17 +52,60 @@
 #define PLATFORM_CMDLINE_SIZE 4096
 #define PLATFORM_ARGS_MAX     64
 
+/* Room for the time, the task name and the text of a line of the log */
+#define PLATFORM_LOG_LINE_SIZE (64 + LOG_MAX_LEN)
+
 /* The internal disk, defined by native.ld. Read-only for the rest of the core */
 extern uint8_t __l1conf_start[];
 extern uint8_t __l1conf_end[];
 
 static void platform_l1conf_load(void);
 
+static void platform_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage);
+
 void platform_init(
     void)
 {
     platform_l1conf_load();
     sim_batch_init();
+}
+
+void platform_post_init(
+    void)
+{
+    log_register(platform_log_handler, NULL);
+}
+
+/**
+ * Writes a line of the log to the standard output, in the format of the module stdout
+ */
+static void platform_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    char line[PLATFORM_LOG_LINE_SIZE];
+    unsigned long ms = tick;
+    int len;
+
+    len = snprintf(
+        line,
+        sizeof(line),
+        "%3lu:%02lu:%02lu.%03lu  %-16s: %s\n",
+        ms / 3600000,
+        ms / 60000 % 60,
+        ms / 1000 % 60,
+        ms % 1000,
+        rtos_task_name(task),
+        message);
+    /* Not printf(): a task switch in it would leave stdout locked. The tick, a signal, can interrupt write() */
+    while (write(STDOUT_FILENO, line, (size_t) len) < 0 && errno == EINTR) {
+    }
 }
 
 /**

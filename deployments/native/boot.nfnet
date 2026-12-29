@@ -1,8 +1,5 @@
-# Log output on the standard output of the process
+# An empty stage: the program writes the log to the standard output by itself
 
 begin boot 0.1
-
-per console host_stdio
-mod - stdout console
 
 end boot

@@ -237,6 +237,8 @@ static void sim_batch_task(
     uint64_t due_us;
 
     sim_wait_load();
+    /* The main task still logs its last lines, which a short simulation would cut off */
+    rtos_yield_all();
     sim_batch_check_load();
     if (!sim_exists()) {
         sim_batch_fail("config error", "Missing module sch_sim");

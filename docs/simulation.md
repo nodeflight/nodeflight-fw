@@ -95,7 +95,7 @@ A sample is taken after the last module of the run. Every run gives a sample; a 
 
 ### Exit status and errors
 
-The exit status is 0 after a complete simulation. Any error ends the process with status 1 and one line on the standard error. Output files of a failed simulation are incomplete. The log goes where the `stdout` modules of the netlist send it, and is no part of the output files.
+The exit status is 0 after a complete simulation. Any error ends the process with status 1 and one line on the standard error. Output files of a failed simulation are incomplete. The log goes to the standard output, and is no part of the output files.
 
 | Message                                                      | Cause                                                        |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |

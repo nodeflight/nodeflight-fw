@@ -4,11 +4,6 @@
 
 begin boot 0.1
 
-# Log on the standard output of the process
-
-per console host_stdio
-mod - stdout console
-
 # NFCP on the Unix socket of NODEFLIGHT_NFCP; closed without it
 
 per ser_nfcp host_socket

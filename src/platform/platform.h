@@ -32,6 +32,13 @@
 void platform_init(void);
 
 /**
+ * Finish the platform in the main task, right after the log starts
+ *
+ * May register log handlers
+ */
+void platform_post_init(void);
+
+/**
  * Get a random number
  *
  * Does not have to be thread safe
