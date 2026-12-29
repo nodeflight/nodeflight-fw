@@ -131,5 +131,6 @@ void servo_sched_run(
     if (value > 1.0f) {
         value = 1.0f;
     }
-    servo->raw_value = (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks);
+    /* The conversion truncates: 0.5 rounds to the nearest tick */
+    servo->raw_value = (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f);
 }

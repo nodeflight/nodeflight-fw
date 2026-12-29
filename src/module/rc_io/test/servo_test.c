@@ -177,6 +177,13 @@ TEST servo_test_start(
     ASSERT_EQ(1500, servo_test_run(&output));
     *output.value = 0.5f;
     ASSERT_EQ(1750, servo_test_run(&output));
+    /* 1499.95, 1499.25 and 1500.75 ticks */
+    *output.value = -0.0001f;
+    ASSERT_EQ(1500, servo_test_run(&output));
+    *output.value = -0.0015f;
+    ASSERT_EQ(1499, servo_test_run(&output));
+    *output.value = 0.0015f;
+    ASSERT_EQ(1501, servo_test_run(&output));
     *output.value = 3.0f;
     ASSERT_EQ(2000, servo_test_run(&output));
     *output.value = -3.0f;
