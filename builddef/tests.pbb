@@ -1,4 +1,4 @@
-|{ ... } { repo, lib, sim, stm32_peripherals }|
+|{ ... } { repo, lib, sim, fault, stm32_peripherals }|
 # The tests in Python of the generators in builddef/lib/, of the tools in tools/
 # and of the types in src/core/, as modules of the test report. Each test file is a program that
 # passes if it exits with 0, see lib/pytest/pytest.pbb. `pythonpath` is the
@@ -9,6 +9,8 @@
 #   lib   lead-lib, see lib/lib.pbb
 #   sim   The builds that the tests of the simulation run: the program of the
 #         target native, and the images of its deployments
+#   fault The program of the target fault, which the test of failing allocations
+#         runs
 #   stm32_peripherals  The peripheral type descriptions of the STM32 targets,
 #         which the test of hwdesc_check.py reads
 #
@@ -119,5 +121,15 @@ in
             "${repo}/docs/simulation.md",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim;
+    },
+    pytest {
+        tests = ["${repo}/tools/fault_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/nfcp_put.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim ++ fault;
     },
 ]

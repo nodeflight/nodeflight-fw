@@ -21,6 +21,8 @@
 #include "task.h"
 #include "semphr.h"
 
+#include "integration/rtos.h"
+
 #define DEBUG 0
 
 #if DEBUG
@@ -43,7 +45,7 @@ int ff_mutex_create(
     int vol)
 {
     if (fs_mutexes[vol] == NULL) {
-        fs_mutexes[vol] = xSemaphoreCreateMutex();
+        fs_mutexes[vol] = (SemaphoreHandle_t) rtos_mutex_create();
     }
 
     PRINTLN("ff_mutex_create(%d) = %p", vol, (void *) fs_mutexes[vol]);

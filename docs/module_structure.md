@@ -22,8 +22,11 @@ access (`src/integration/rtos.h`).
 | Schedule            | `sch` config line            | heap, FreeRTOS task |
 | Link source         | `lk_register()`              | heap                |
 
-Heap objects come from `rtos_malloc()`: zeroed memory, never NULL (an
-exhausted heap halts the device through an assert), never freed.
+Heap objects come from `rtos_malloc()`: zeroed memory, never NULL, never
+freed. When the heap is exhausted, `rtos_malloc()` does not return: the load
+stops at its line with `Out of memory`, and the calling task is suspended,
+while the stages started before run on. An init function therefore allocates
+with no lock held, and before other tasks can reach an incomplete object.
 
 ```mermaid
 flowchart LR

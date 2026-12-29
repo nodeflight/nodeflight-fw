@@ -189,16 +189,15 @@ sc_client_t *sc_register_client(
 {
     int i;
     sc_client_pool_t *pool;
-    sc_client_pool_t *last_pool;
+    sc_client_pool_t **link;
     if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
 
     /* Add to existing pool, exit if successful */
-    last_pool = NULL;
-    for (pool = sched->clients; pool != NULL; pool = pool->next) {
+    for (link = &sched->clients; *link != NULL; link = &(*link)->next) {
         for (i = 0; i < SCHEDULER_CLIENTS_PER_POOL; i++) {
-            sc_client_t *cli = &pool->clients[i];
+            sc_client_t *cli = &(*link)->clients[i];
             if (cli->init == NULL) {
                 cli->init = init;
                 cli->run = run;
@@ -207,27 +206,28 @@ sc_client_t *sc_register_client(
                 return cli;
             }
         }
-        last_pool = pool;
     }
+    /* An allocation that fails does not return: the lock would stay taken, and the earlier stages need it */
+    rtos_mutex_give(sc_mutex);
 
-    /* No space left, add pool at end. rtos_malloc() zeroes it: next and the free slots are NULL */
+    /*
+     * No space left, add pool at end, which is still there without the lock: only the loader adds pools.
+     * rtos_malloc() zeroes it: next and the free slots are NULL.
+     */
     pool = rtos_malloc(sizeof(sc_client_pool_t));
     pool->clients[0].init = init;
     pool->clients[0].run = run;
     pool->clients[0].storage = storage;
 
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        return NULL;
+    }
     /*
      * The task of a running schedule walks the pools without the mutex: the pool is complete before it is linked in.
      * A single core: the compiler, not the CPU, could move the stores past the link.
      */
     atomic_signal_fence(memory_order_release);
-    if (last_pool == NULL) {
-        /* No pool in scheduler, add to scheduler */
-        sched->clients = pool;
-    } else {
-        /* Pool is available, add to end */
-        last_pool->next = pool;
-    }
+    *link = pool;
 
     rtos_mutex_give(sc_mutex);
     return &pool->clients[0];
@@ -237,33 +237,27 @@ sc_t *sc_define(
     const char *name,
     int priority)
 {
-    sc_t *cur;
     sc_t *sched;
 
     if (priority < 0 || priority >= SYS_ALLOCATION_SC_PRIORITY_COUNT) {
         return NULL;
     }
 
-    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+    /* Only the loader defines schedules, so none of the name comes up between the check and the end */
+    if (sc_get(name) != NULL) {
         return NULL;
     }
 
-    sched = NULL;
-
-    /* Protect against concurrent double creation */
-    for (cur = sc_schedulers; cur != NULL && sched == NULL; cur = cur->next) {
-        if (strops_cmp(cur->name, name) == 0) {
-            rtos_mutex_give(sc_mutex);
-            return NULL;
-        }
-    }
-
+    /* Allocated without the lock, see sc_register_client(), and complete before the other tasks can find it */
     sched = rtos_malloc(sizeof(sc_t));
     sched->name = strops_dup(name);
     sched->period_sec = -1.0f;
 
     RTOS_TASK_SCHEDULE(name, priority, &sched->task, sc_task, sched);
 
+    if (!rtos_mutex_take(sc_mutex, RTOS_WAIT_FOREVER)) {
+        return NULL;
+    }
     sched->next = sc_schedulers;
     sc_schedulers = sched;
 

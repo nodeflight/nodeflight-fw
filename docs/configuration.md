@@ -181,6 +181,15 @@ memory usage: ...
 
 The log reaches the user only if a started stage set up its output; otherwise the lines go nowhere. A stop before the first started stage prints the identity lines only and nothing runs.
 
+A line that needs more memory than is left stops the load in the same way, with the size that did not fit and the memory left:
+
+```
+[config error]: /ext/nav.nfnet:7: Out of memory: 65536 B, left 18200 B
+WARNING: DEGRADED, stage nav not started
+```
+
+The identity lines follow; the lines `NodeFlight loaded` and `memory usage` and the task trace do not. The started stages keep running, with NFCP and USB, so a smaller configuration can be written over the file. It loads at the next start.
+
 A module whose initialization fails may log a line of its own before:
 
 ```
@@ -194,6 +203,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | ------------------------ | ------------------------------------------------------------------------------ |
 | `Cannot open, FR <n>`    | File cannot be opened; `<n>` is the FatFs `FRESULT`. Reported as line 0        |
 | `Cannot read`            | Read error in the file                                                         |
+| `Out of memory: <n> B, left <m> B` | The line needs a block of `<n>` bytes, `<m>` bytes are left          |
 | `Line >509B`             | Line longer than 509 bytes                                                     |
 | `Words >32`              | Line of more than 32 words                                                     |
 | `Unknown instr <word>`   | First word is not an instruction                                               |

@@ -94,6 +94,7 @@ int nfcp_init(
     md_arg_t *args)
 {
     nfcp_t *nfcp;
+    int i;
 
     nfcp = rtos_malloc(sizeof(nfcp_t));
 
@@ -119,6 +120,13 @@ int nfcp_init(
     }
 
     nfcp->tx_mutex = rtos_recursive_mutex_create();
+
+    /* By the loader, not by the task: a lack of memory stops the load at this line */
+    for (i = 0; i < NFCP_MAX_CLASSES; i++) {
+        if (nfcp_class[i] != NULL) {
+            nfcp->class_storage[i] = nfcp_class[i]->init(nfcp);
+        }
+    }
 
     RTOS_TASK_MODULE(NFCP, name, &nfcp->task, nfcp_task, nfcp);
     return 0;
@@ -327,16 +335,6 @@ void nfcp_task(
 {
     nfcp_t *nfcp = storage;
     int len;
-    int i;
-
-    /* Initialize classes */
-    for (i = 0; i < NFCP_MAX_CLASSES; i++) {
-        if (nfcp_class[i] != NULL) {
-            nfcp->class_storage[i] = nfcp_class[i]->init(nfcp);
-        } else {
-            nfcp->class_storage[i] = NULL;
-        }
-    }
 
     nfcp_reset(nfcp);
 

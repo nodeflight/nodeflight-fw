@@ -25,6 +25,8 @@
 #include "core/scheduler.h"
 #include "core/log.h"
 #include "core/version.h"
+#include "integration/heap.h"
+#include "integration/rtos.h"
 #include "integration/sys_allocation.h"
 #include "lib/strops.h"
 #include "lib/map.h"
@@ -83,6 +85,10 @@ static int cf_queue_tail;
 static const char *cf_cur_path;
 static int cf_cur_line;
 
+/* The task that loads, and the netlist file while it is open, for cf_out_of_memory() */
+static rtos_task_t *cf_task;
+static FIL *cf_file;
+
 static char cf_linebuf[LINEBUF_SIZE];
 static map_t *cf_peripherals;
 
@@ -102,10 +108,36 @@ void cf_error(
     va_end(ap);
 
     log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
-    /* The rejected line ends the load: the parameters are final before the load state shows the stop */
-    param_fix();
     identity_load_stop_config(
         cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
+}
+
+/**
+ * Ends the load at a line that needs more memory than is left; the started stages run on
+ *
+ * The task is suspended after this. So it closes the file first, which lets NFCP replace it and the USB host take the
+ * disk, and it logs last, as the log can wait for a slow port.
+ */
+static void cf_out_of_memory(
+    size_t size)
+{
+    char reason[IDENTITY_REASON_SIZE];
+    unsigned long left = heap_get_size() - heap_get_usage();
+
+    if (rtos_task_current() != cf_task || identity_get_load_state() != IDENTITY_LOAD_RUNNING) {
+        log_println("[memory error]: Need %lu B, left %lu B", (unsigned long) size, left);
+        return;
+    }
+    if (cf_file != NULL) {
+        f_close(cf_file);
+    }
+    tfp_snprintf(reason, sizeof(reason), "Out of memory: %lu B, left %lu B", (unsigned long) size, left);
+    identity_load_stop_config(
+        cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
+
+    log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+    identity_log_degraded();
+    identity_log();
 }
 
 int cf_parse_value(
@@ -360,14 +392,11 @@ static int cf_start_stage(
 {
     char reason[IDENTITY_REASON_SIZE];
 
-    /* The failure ends the load: the parameters are final before the load state shows the stop, as in cf_error() */
     if (lk_connect(reason) < 0) {
-        param_fix();
         identity_load_stop_link(reason, cf_stage.u.open.name);
         return -1;
     }
     if (sc_start(reason) < 0) {
-        param_fix();
         identity_load_stop_clients(reason, cf_stage.u.open.name);
         return -1;
     }
@@ -488,6 +517,7 @@ static int cf_load_file(
         cf_error("Cannot open, FR %d", (int) res);
         return -1;
     }
+    cf_file = &f;
 
     /* A file cut short inside a stage leaves the stage without its end; the stage does not start */
     while (status == 0) {
@@ -512,6 +542,7 @@ static int cf_load_file(
             }
         }
     }
+    cf_file = NULL;
     f_close(&f);
 
     if (status == 0 && cf_stage.tag == CF_STAGE_OPEN) {
@@ -528,9 +559,15 @@ int cf_init(
 {
     const char *cur;
 
+    cf_task = rtos_task_current();
+    cf_file = NULL;
+    cf_cur_path = path;
+    cf_cur_line = 0;
+    cf_stage.tag = CF_STAGE_OUTSIDE;
+    rtos_set_out_of_memory(cf_out_of_memory);
+
     cf_peripherals = map_create();
     cf_stage_names = map_create();
-    cf_stage.tag = CF_STAGE_OUTSIDE;
 
     /* Initialize queue and load initial path */
     cf_queue_head = 0;
@@ -548,7 +585,6 @@ int cf_init(
         }
     }
 
-    param_fix();
     identity_load_complete();
     return 0;
 }

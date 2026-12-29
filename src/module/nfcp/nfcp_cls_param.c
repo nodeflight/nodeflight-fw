@@ -19,8 +19,7 @@
  * The class PARAM of docs/nfcp-specification.md section 7.6: the `var` parameters of core/param.h. Every operation
  * is a request, answered from the status byte on.
  *
- * While the configuration loads, every request gets BUSY: the loader still adds parameters, and fixes their set
- * (param_fix()) before the load state leaves running.
+ * While the configuration loads, every request gets BUSY: the loader still adds parameters.
  */
 
 #include "module/nfcp/nfcp_cls_param.h"
@@ -165,7 +164,7 @@ static int nfcp_cls_param_list_build(
     if (param == NULL) {
         return nfcp_cls_param_status(dst, NFCP_STATUS_NOT_FOUND);
     }
-    name = param_get_name(lreq.index);
+    name = param_get_name(param);
     type = param_get_type(param);
     param_get_range(param, &min, &max);
 

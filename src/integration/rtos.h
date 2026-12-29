@@ -131,17 +131,32 @@ static inline uint32_t rtos_cpu_clock_hz(
 /**
  * Allocates zeroed memory from the heap
  *
- * Never returns NULL: an exhausted heap halts the device. Memory is never
- * freed.
+ * Never returns NULL. If the memory does not fit, the function does not
+ * return: it calls the handler of rtos_set_out_of_memory(), then suspends the
+ * calling task for good, while the other tasks run on. So call it with no lock
+ * held, and before other tasks can reach an object that is not complete.
+ * Memory is never freed.
  */
 void *rtos_malloc(size_t size);
+
+/**
+ * Reports an allocation of size bytes that failed, from the task that asked
+ *
+ * Allocates nothing itself. The task is suspended when it returns.
+ */
+typedef void (*rtos_out_of_memory_t)(size_t size);
+
+/**
+ * Sets the handler of a failed allocation. Before, one halts the device
+ */
+void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
 
 /*
  * Tasks
  *
  * Stack size and priority come from integration/sys_allocation.h. Each macro
  * stores the task handle in *_handle before the task can run; _handle may be
- * NULL. A task that cannot be created halts the device.
+ * NULL. A task takes its memory with rtos_malloc().
  */
 
 /**
@@ -501,16 +516,10 @@ static inline uint32_t rtos_atomic_u32_add(
 /*
  * Mutexes
  *
- * A mutex that cannot be created halts the device.
+ * A mutex takes its memory with rtos_malloc().
  */
 
-static inline rtos_mutex_t *rtos_mutex_create(
-    void)
-{
-    SemaphoreHandle_t mutex = xSemaphoreCreateMutex();
-    configASSERT(mutex != NULL);
-    return (rtos_mutex_t *) mutex;
-}
+rtos_mutex_t *rtos_mutex_create(void);
 
 /**
  * Takes a mutex
@@ -533,13 +542,7 @@ static inline void rtos_mutex_give(
 /**
  * Creates a mutex the holder can take again; each take needs its own give
  */
-static inline rtos_recursive_mutex_t *rtos_recursive_mutex_create(
-    void)
-{
-    SemaphoreHandle_t mutex = xSemaphoreCreateRecursiveMutex();
-    configASSERT(mutex != NULL);
-    return (rtos_recursive_mutex_t *) mutex;
-}
+rtos_recursive_mutex_t *rtos_recursive_mutex_create(void);
 
 /**
  * Takes a recursive mutex
@@ -562,18 +565,12 @@ static inline void rtos_recursive_mutex_give(
 /*
  * Queues
  *
- * Items are copied in and out. A queue that cannot be created halts the
- * device.
+ * Items are copied in and out. A queue takes its memory with rtos_malloc().
  */
 
-static inline rtos_queue_t *rtos_queue_create(
+rtos_queue_t *rtos_queue_create(
     size_t length,
-    size_t item_size)
-{
-    QueueHandle_t queue = xQueueCreate(length, item_size);
-    configASSERT(queue != NULL);
-    return (rtos_queue_t *) queue;
-}
+    size_t item_size);
 
 /**
  * Appends an item to a queue

@@ -31,6 +31,48 @@
 
 #include <string.h>
 
+static rtos_out_of_memory_t rtos_out_of_memory;
+
+void rtos_set_out_of_memory(
+    rtos_out_of_memory_t handler)
+{
+    rtos_out_of_memory = handler;
+}
+
+/**
+ * Ends the calling task after an allocation that failed; the other tasks run on
+ */
+static __attribute__((noreturn)) void rtos_alloc_failed(
+    size_t size)
+{
+    /* Without a handler no configuration loads yet: the firmware itself does not fit */
+    configASSERT(rtos_out_of_memory != NULL);
+    rtos_out_of_memory(size);
+    for (;;) {
+        rtos_task_suspend_self();
+    }
+}
+
+void *rtos_malloc(
+    size_t size)
+{
+    void *block = heap_alloc(size);
+
+    if (block == NULL) {
+        rtos_alloc_failed(size);
+    }
+
+    /* Startup code does not clear the heap region */
+    memset(block, 0, size);
+    return block;
+}
+
+/* The memory of a task: its control block, and behind it its stack, whose top FreeRTOS aligns itself */
+typedef struct {
+    StaticTask_t tcb;
+    StackType_t stack[];
+} rtos_task_memory_t;
+
 static void rtos_task_create(
     rtos_task_t **handle,
     rtos_task_func_t func,
@@ -39,24 +81,35 @@ static void rtos_task_create(
     uint16_t stack_words,
     unsigned int priority)
 {
-    BaseType_t status;
+    /* One block, so that no half of a task is left over when the memory runs out */
+    rtos_task_memory_t *memory = rtos_malloc(sizeof(rtos_task_memory_t) + stack_words * sizeof(StackType_t));
 
-    /* xTaskCreate() stores the handle before the task can run, so the task and ISRs never see it unset */
-    status = xTaskCreate(func, name, stack_words, storage, priority, (TaskHandle_t *) handle);
-    configASSERT(status == pdPASS);
+    /* The handle is the control block. Stored before the task can run, so the task and ISRs never see it unset */
+    if (handle != NULL) {
+        *handle = (rtos_task_t *) &memory->tcb;
+    }
+    xTaskCreateStatic(func, name, stack_words, storage, priority, memory->stack, &memory->tcb);
 }
 
-void *rtos_malloc(
-    size_t size)
+rtos_mutex_t *rtos_mutex_create(
+    void)
 {
-    void *block = heap_alloc(size);
+    return (rtos_mutex_t *) xSemaphoreCreateMutexStatic(rtos_malloc(sizeof(StaticSemaphore_t)));
+}
 
-    /* A configuration too large for the heap halts the device: callers have no error path */
-    configASSERT(block != NULL);
+rtos_recursive_mutex_t *rtos_recursive_mutex_create(
+    void)
+{
+    return (rtos_recursive_mutex_t *) xSemaphoreCreateRecursiveMutexStatic(rtos_malloc(sizeof(StaticSemaphore_t)));
+}
 
-    /* Startup code does not clear the heap region */
-    memset(block, 0, size);
-    return block;
+rtos_queue_t *rtos_queue_create(
+    size_t length,
+    size_t item_size)
+{
+    StaticQueue_t *queue = rtos_malloc(sizeof(StaticQueue_t) + length * item_size);
+
+    return (rtos_queue_t *) xQueueCreateStatic(length, item_size, (uint8_t *) &queue[1], queue);
 }
 
 void rtos_task_create_system(

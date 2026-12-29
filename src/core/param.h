@@ -61,15 +61,6 @@ int param_define(
     char *const *argv);
 
 /**
- * Fixes the set of parameters at the end of the netlists: builds the index in definition order and the
- * index sorted by name
- *
- * The first call counts; a later call changes nothing. The configuration loader calls it before the load state
- * leaves running (core/identity.h), so a task that sees another load state finds both indexes.
- */
-void param_fix(void);
-
-/**
  * Returns the number of parameters
  */
 uint16_t param_get_count(void);
@@ -77,14 +68,14 @@ uint16_t param_get_count(void);
 /**
  * Returns the parameter at index, in the order of the `var` lines, or NULL at or after the count
  *
- * Valid once the set is fixed (param_fix()).
+ * The set is final once the load has ended (core/identity.h).
  */
 param_t *param_get_by_index(uint16_t index);
 
 /**
- * Returns the name of the parameter at index, as param_get_by_index(); NULL at or after the count
+ * Returns the name of a parameter
  */
-const char *param_get_name(uint16_t index);
+const char *param_get_name(const param_t *param);
 
 /**
  * Looks up a parameter by name
@@ -123,7 +114,7 @@ uint32_t param_value_to_word(
  * Writes the parameter digest: SHA-256 over the parameters sorted by name, each as its name, 0x00, its type
  * (lk_type_t) and its current value as param_value_to_word(), most significant byte first
  *
- * See docs/nfcp-specification.md section 7.6. Valid once the set is fixed (param_fix()).
+ * See docs/nfcp-specification.md section 7.6. The set is final once the load has ended (core/identity.h).
  */
 void param_get_digest(uint8_t digest[SHA256_SIZE]);
 

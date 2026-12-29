@@ -154,6 +154,9 @@ void *nfcp_cls_mgmt_init(
 {
     nfcp_cls_mgmt_t *mgmt = rtos_malloc(sizeof(nfcp_cls_mgmt_t));
 
+    /* Before the log task calls the handler, which reads both */
+    mgmt->session_id = NFCP_SESSION_ID_NONE;
+    nfcp->class_storage[NFCP_CLS_MGMT] = mgmt;
     log_register(nfcp_cls_mgmt_log_handler, nfcp);
     return mgmt;
 }

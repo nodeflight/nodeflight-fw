@@ -32,6 +32,10 @@
 
 #include "integration/heap.h"
 
+#ifdef HEAP_FAULT
+#include "platform/native/fault/heap_fault.h"
+#endif
+
 #define ALIGN_BYTES 4
 
 #if ALIGN_BYTES & (ALIGN_BYTES - 1)
@@ -59,12 +63,18 @@ void *heap_alloc(
 
     vTaskSuspendAll();
 
-    uint8_t *next_block = cur_alloc + req_size;
+#ifdef HEAP_FAULT
+    if (heap_fault_next()) {
+        xTaskResumeAll();
+        return NULL;
+    }
+#endif
 
-    if (next_block <= __heap_end) {
+    /* Compares sizes: the address behind a large block can wrap */
+    if (req_size <= (size_t) (__heap_end - cur_alloc)) {
         /* Successful allocation */
         block = cur_alloc;
-        cur_alloc = next_block;
+        cur_alloc += req_size;
 
         traceMALLOC(block, xWantedSize);
     }

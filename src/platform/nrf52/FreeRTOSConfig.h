@@ -54,10 +54,12 @@
 #define THREAD_LOCAL_STORAGE_TIMESTAT_IDX       0
 
 /* Memory allocation related definitions. */
-#define configSUPPORT_STATIC_ALLOCATION  0
-#define configSUPPORT_DYNAMIC_ALLOCATION 1
-#define configTOTAL_HEAP_SIZE            10240
-#define configAPPLICATION_ALLOCATED_HEAP 1
+/* The kernel has the memory of its own tasks, and TinyUSB that of its queues */
+#define configSUPPORT_STATIC_ALLOCATION     1
+#define configKERNEL_PROVIDED_STATIC_MEMORY 1
+#define configSUPPORT_DYNAMIC_ALLOCATION    1
+#define configTOTAL_HEAP_SIZE               10240
+#define configAPPLICATION_ALLOCATED_HEAP    1
 
 /* Hook function related definitions. */
 #define configUSE_IDLE_HOOK                0

@@ -13,6 +13,7 @@ let
     nrf52 = include "${cwd}/nrf52/nrf52.pbb" { lib; };
     rp2350 = include "${cwd}/rp2350/rp2350.pbb" { lib; };
     native = include "${cwd}/native/native.pbb" { lib; };
+    fault = include "${cwd}/native/fault/fault.pbb" { lib; };
 in
 lib.merge [
     cortex_m,
@@ -22,4 +23,5 @@ lib.merge [
     (lib.gate (|self| self.config.arch == "nrf52") nrf52),
     (lib.gate (|self| self.config.arch == "rp2350") rp2350),
     (lib.gate (|self| self.config.arch == "native") native),
+    (lib.gate (|self| self.config.variant == "fault") fault),
 ]

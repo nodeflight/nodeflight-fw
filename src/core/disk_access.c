@@ -141,17 +141,19 @@ int disk_access_register(
         cf_error("Disks >%d", FF_VOLUMES);
         return -1;
     }
-    int disk_id = disks_mounted++;
-    disk_access_vols[disk_id].dacc = dacc;
-    VolumeStr[disk_id] = dacc->name;
+    FATFS *fs = rtos_malloc(sizeof(FATFS));
 
-    disk_access_vols[disk_id].fs = rtos_malloc(sizeof(FATFS));
-
-    /* Mounts at the first access */
-    disk_access_drive_id(id, disk_id);
-    if (FR_OK != f_mount(disk_access_vols[disk_id].fs, id, 0)) {
+    /* Mounts at the first access. Allocates the mutex of the volume, so before the other tasks can find the disk */
+    disk_access_drive_id(id, disks_mounted);
+    if (FR_OK != f_mount(fs, id, 0)) {
         return -1;
     }
+    disk_access_vols[disks_mounted].dacc = dacc;
+    disk_access_vols[disks_mounted].fs = fs;
+    /* FatFs finds the disk by this name */
+    rtos_compiler_barrier();
+    VolumeStr[disks_mounted] = dacc->name;
+    disks_mounted++;
     return 0;
 }
 

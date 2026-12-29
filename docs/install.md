@@ -168,7 +168,7 @@ The target `native` builds NodeFlight as a program of the build machine, on the 
 
 The program writes the log to the standard output, without a `stdout` module. A netlist with a `stdout` module on `host_stdio` gets each line twice.
 
-A failed check in the code ends the program with the signal `SIGABRT` and one line on the standard error, such as `[assert error]: src/integration/rtos.c:55`. The last lines of the log can be missing then.
+A failed check in the code ends the program with the signal `SIGABRT` and one line on the standard error, such as `[assert error]: src/core/scheduler.c:120`. The last lines of the log can be missing then.
 
 To build and run it, with the internal disk of the deployment `deployments/native`:
 ```

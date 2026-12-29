@@ -19,17 +19,20 @@
 #include "core/param.h"
 #include "core/config.h"
 #include "integration/rtos.h"
-#include "lib/map.h"
 #include "lib/strops.h"
 
 #include <math.h>
 #include <string.h>
 
 typedef struct param_num_s param_num_t;
-typedef struct param_entry_s param_entry_t;
 
-/* A bool parameter is only this part */
+/* A bool parameter is only this part. The name follows the parameter in its block */
 struct param_s {
+    /* In the order of the `var` lines */
+    param_t *next;
+    /* In the order of the names */
+    param_t *next_by_name;
+    const char *name;
     lk_type_t type;
     param_value_t value;
 };
@@ -47,23 +50,10 @@ static const char *const param_type_names[] = {
     [LK_TYPE_INT] = "int",
 };
 
-/* A parameter of the definition-order index, with the name the map holds */
-struct param_entry_s {
-    const char *name;
-    param_t *param;
-};
-
-/* Parameters by name; the map holds the name */
-static map_t *param_table;
-
+static param_t *param_first;
+static param_t **param_tail;
+static param_t *param_first_by_name;
 static uint16_t param_count;
-
-/*
- * The indexes, allocated by param_fix() once the count is final, as the heap never frees: the parameters in `var`
- * line order, and the positions in it sorted by name. NULL before param_fix().
- */
-static param_entry_t *param_order;
-static uint16_t *param_sorted;
 
 static rtos_atomic_u32_t param_change_count;
 
@@ -104,20 +94,23 @@ void param_init(
     void)
 {
     /* All of the state: the unit test loads several sets */
-    param_table = map_create();
+    param_first = NULL;
+    param_tail = &param_first;
+    param_first_by_name = NULL;
     param_count = 0;
-    param_order = NULL;
-    param_sorted = NULL;
 }
 
 int param_define(
     int argc,
     char *const *argv)
 {
-    param_num_t def;
+    param_num_t def = {0};
     param_value_t *const dest[] = {&def.head.value, &def.min, &def.max};
     param_t *param;
+    param_t **by_name;
+    char *name;
     lk_type_t type;
+    size_t size;
     int i;
 
     if (argc < 3) {
@@ -140,7 +133,7 @@ int param_define(
         cf_error("Bad var name");
         return -1;
     }
-    if (map_get(param_table, argv[0]) != NULL) {
+    if (param_get(argv[0]) != NULL) {
         cf_error("Dup var %s", argv[0]);
         return -1;
     }
@@ -169,49 +162,24 @@ int param_define(
     }
 
     /* Allocated only for an accepted line: the heap never frees */
-    if (type == LK_TYPE_BOOL) {
-        param = rtos_malloc(sizeof(param_t));
-        *param = def.head;
-    } else {
-        param_num_t *num = rtos_malloc(sizeof(param_num_t));
-        *num = def;
-        param = &num->head;
+    size = (type == LK_TYPE_BOOL) ? sizeof(param_t) : sizeof(param_num_t);
+    param = rtos_malloc(size + strlen(argv[0]) + 1);
+    memcpy(param, &def, size);
+    name = (char *) param + size;
+    strcpy(name, argv[0]);
+    param->name = name;
+
+    for (by_name = &param_first_by_name; *by_name != NULL; by_name = &(*by_name)->next_by_name) {
+        if (strops_cmp((*by_name)->name, name) > 0) {
+            break;
+        }
     }
-    map_set(param_table, argv[0], param);
+    param->next_by_name = *by_name;
+    *by_name = param;
+    *param_tail = param;
+    param_tail = &param->next;
     param_count++;
     return 0;
-}
-
-void param_fix(
-    void)
-{
-    param_entry_t *order;
-    uint16_t *sorted;
-    map_iter_t iter;
-    const char *name;
-    void *param;
-    uint16_t i;
-    uint16_t j;
-
-    if (param_order != NULL) {
-        return;
-    }
-    order = rtos_malloc(sizeof(param_entry_t) * param_count);
-    sorted = rtos_malloc(sizeof(uint16_t) * param_count);
-
-    /* The map keeps the order of insertion, and a name is never inserted twice */
-    map_iter_start(&iter, param_table);
-    for (i = 0; map_iter_next(&iter, &name, &param); i++) {
-        order[i].name = name;
-        order[i].param = param;
-        /* Insertion sort: few parameters, sorted once */
-        for (j = i; j > 0 && strops_cmp(order[sorted[j - 1]].name, name) > 0; j--) {
-            sorted[j] = sorted[j - 1];
-        }
-        sorted[j] = i;
-    }
-    param_sorted = sorted;
-    param_order = order;
 }
 
 uint16_t param_get_count(
@@ -223,19 +191,31 @@ uint16_t param_get_count(
 param_t *param_get_by_index(
     uint16_t index)
 {
-    return (index < param_count) ? param_order[index].param : NULL;
+    param_t *param;
+
+    for (param = param_first; param != NULL && index > 0; param = param->next) {
+        index--;
+    }
+    return param;
 }
 
 const char *param_get_name(
-    uint16_t index)
+    const param_t *param)
 {
-    return (index < param_count) ? param_order[index].name : NULL;
+    return param->name;
 }
 
 param_t *param_get(
     const char *name)
 {
-    return map_get(param_table, name);
+    param_t *param;
+
+    for (param = param_first; param != NULL; param = param->next) {
+        if (strops_cmp(param->name, name) == 0) {
+            return param;
+        }
+    }
+    return NULL;
 }
 
 lk_type_t param_get_type(
@@ -288,21 +268,19 @@ void param_get_digest(
     sha256_t ctx;
     /* 0x00, the type, the value */
     uint8_t tail[6];
-    const param_entry_t *entry;
+    const param_t *param;
     uint32_t word;
-    uint16_t i;
 
     sha256_init(&ctx);
-    for (i = 0; i < param_count; i++) {
-        entry = &param_order[param_sorted[i]];
-        word = param_value_to_word(entry->param->type, entry->param->value);
+    for (param = param_first_by_name; param != NULL; param = param->next_by_name) {
+        word = param_value_to_word(param->type, param->value);
         tail[0] = 0x00;
-        tail[1] = (uint8_t) entry->param->type;
+        tail[1] = (uint8_t) param->type;
         tail[2] = (uint8_t) (word >> 24);
         tail[3] = (uint8_t) (word >> 16);
         tail[4] = (uint8_t) (word >> 8);
         tail[5] = (uint8_t) word;
-        sha256_update(&ctx, entry->name, (uint32_t) strlen(entry->name));
+        sha256_update(&ctx, param->name, (uint32_t) strlen(param->name));
         sha256_update(&ctx, tail, sizeof(tail));
     }
     sha256_final(&ctx, digest);

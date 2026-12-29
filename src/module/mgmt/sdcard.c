@@ -368,12 +368,9 @@ int sdcard_init(
     dacc->ioctl = sdcard_dacc_ioctl;
     dacc->storage = sdc;
 
-    if (0 != disk_access_register(dacc)) {
-        return -1;
-    }
-
+    /* Before the disk is known: a task that reads the disk waits for this one */
     RTOS_TASK_MODULE(SDCARD, name, &sdc->task, sdcard_task, sdc);
-    return 0;
+    return disk_access_register(dacc);
 }
 
 void sdcard_spi_configure_statup(

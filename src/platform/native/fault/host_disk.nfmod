@@ -1,0 +1,6 @@
+// Module descriptions of host_disk.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module host_disk {
+    doc "A writable disk on the file of the host that NODEFLIGHT_FAULT_DISK names, the disk image. Only in the target `fault`, a test build. The name of the instance is the name of the disk."
+}

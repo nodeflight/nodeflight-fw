@@ -40,7 +40,7 @@
             # The ELF file is named with its extension, the objects stay in
             # nodeflight/
             lib.lang.config.mod {
-                target_name = switch (target == "native") {
+                target_name = switch (target == "native" || target == "fault") {
                     true => "nodeflight";
                     false => "nodeflight.elf";
                 };
@@ -59,7 +59,7 @@
         let
             app = lib.combine (firmware_mods target);
         in
-        switch (target == "native") {
+        switch (target == "native" || target == "fault") {
             true => app.common.out ++ app.moddesc.out;
             false => app.common.out ++ app.outfmt.bin ++ app.outfmt.hex ++ app.outfmt.uf2 ++ app.moddesc.out;
         };
@@ -111,8 +111,9 @@
         };
 
         # The targets that are built: every target of targets.pbb but test,
-        # whose objects only the unit tests link
-        built = [ |(t, _)| t for targets if |(t, _)| t != "test" ];
+        # whose objects only the unit tests link, and fault, a program that only
+        # a test runs
+        built = [ |(t, _)| t for targets if |(t, _)| t != "test" && t != "fault" ];
 
         # The paths of descriptions { path }, each once
         unique_paths = |entries| [
@@ -127,10 +128,12 @@
             lib.tk.flatten [ |t| (lib.combine (firmware_mods t)).moddesc.src for built ]
         );
 
-        # The tests in Python; those of the simulation run the native program
+        # The tests in Python; those of the simulation run the native program, and
+        # that of the failing allocations the program of the target fault
         py_tests = include "${cwd}/tests.pbb" {
             repo;
             lib;
+            fault = firmware "fault";
             sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
             stm32_peripherals = unique_paths (lib.tk.flatten [
                 |t| (lib.combine (firmware_mods t)).moddesc.peripherals

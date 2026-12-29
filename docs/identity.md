@@ -113,4 +113,4 @@ load: complete
 | `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |
 | `WARNING: DEGRADED, stop outside a stage` | After `NodeFlight loaded`, after a degraded stop outside any stage |
 
-A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the identity lines are logged and no schedule runs.
+A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop with `Out of memory`, the warning and the identity lines are the last ones, without `NodeFlight loaded`. After a stop without a started stage, only the identity lines are logged and no schedule runs.

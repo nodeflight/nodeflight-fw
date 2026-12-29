@@ -463,11 +463,12 @@ class BatchTest(SimTest):
         self.assertEqual(res.returncode, 1)
         self.assertIn(": [config error]: /int/boot.nfnet:2: ", res.stdout)
 
-    def test_failed_check(self):
-        """A failed check, here of a monitor larger than the memory, names its place."""
-        res = self.batch(self.image("begin t 0.1\nmod m monitor 4 2000000\nend t\n"))
-        self.assertEqual(res.returncode, -signal.SIGABRT)
-        self.assertRegex(res.stderr, r"\A\[assert error\]: src/integration/rtos\.c:\d+\n\Z")
+    def test_out_of_memory(self):
+        """A line that needs more memory than is left stops the load as a wrong line does."""
+        res = self.batch(self.image("begin t 0.1\nsch a 1\nmod - sch_sim a 100\nmod m monitor 4 2000000\nend t\n"))
+        self.assertEqual(res.returncode, 1)
+        self.assertRegex(res.stderr, r"\A\[load error\]: Stop at /int/boot.nfnet:4: "
+                                     r"Out of memory: 2000000 B, left \d+ B\n\Z")
 
     def test_unknown_disk(self):
         """An include from a disk that no driver registered stops the load at line 0 of the file."""

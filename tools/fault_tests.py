@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests of a load that runs out of memory: the stages before it run on, with
+NFCP, and a smaller project loads after a restart. Uses the program of the
+target fault, a test build of the simulator: NODEFLIGHT_FAULT_ALLOC=<n> lets
+the n-th allocation and all after it fail, and the module host_disk is a
+writable disk, on which the project is loaded as from an SD card.
+
+Run from the root of the repository, after a build, with:
+    python3 -I tools/fault_tests.py
+"""
+
+import concurrent.futures
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import unittest
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TOOLS)
+import nfcp_check  # noqa: E402
+import nfcp_put  # noqa: E402
+import sim_tests  # noqa: E402
+
+PROGRAM = os.path.join(sim_tests.ROOT, "out", "fault", "nodeflight")
+MODULES = os.path.join(sim_tests.ROOT, "out", "fault", "modules")
+PROJECT = "/ext/nf/main.nfnet"
+
+FILE, STATE, SIM = nfcp_check.FILE, nfcp_check.STATE, nfcp_check.SIM
+
+# As /int/boot.nfnet of a board: the way in and the disk, and a schedule that has to run on
+BOOT = """begin boot 0.1
+per ser_nfcp host_socket
+var lock bool false
+mod - nfcp ser_nfcp @lock
+mod mon monitor 2 1024
+sch base 2
+mod - sch_sim base 1000
+mod time time_diff_f base
+mod ext host_disk
+end boot
+inc /ext/nf/main.nfnet
+"""
+
+# Every module type that a board has too, and that loads in the simulator. {rc} is a radio
+ALL = """begin first 0.1
+var gain float 1 0 5
+var count int 3
+var on bool true
+per port host_stdio
+sch ctrl 3
+sch slow 1
+{rc}
+mod - sch_decim ctrl slow 10 10
+mod add add_f ctrl rc.ch1 @gain
+mod sub sub_f ctrl rc.ch2 add.out
+mod mul mul_f ctrl rc.ch3 @gain
+mod div div_f ctrl mul.out @gain
+mod neg neg_f ctrl div.out
+mod min min_f ctrl add.out sub.out
+mod max max_f ctrl add.out sub.out
+mod clamp clamp_f ctrl max.out neg.out @gain
+mod map map_f ctrl clamp.out -1 1 0 1
+mod int int_f ctrl add.out
+mod wrap int_wrap_f ctrl add.out -1 1
+mod limit int_limit_f ctrl add.out @on - neg.out @gain
+mod der der_f ctrl int.out 100
+mod sin sin_f ctrl int.out
+mod dt time_diff_f ctrl
+end first
+begin second 0.1
+mod and and_b ctrl rc.failsafe @on
+mod or or_b ctrl and.out @on
+mod not not_b ctrl or.out
+mod thr threshold_f ctrl sin.out 0 0.1
+mod sel select_f ctrl thr.out add.out sub.out
+mod hf hold_f ctrl sel.out @on
+mod hb hold_b ctrl not.out @on
+mod hi hold_i ctrl @count @on
+mod always arming_always ctrl
+mod from arming_from_bool ctrl @on
+mod gate arming_gate ctrl thr.out not.out rc.signal_loss
+mod to arming_to_bool ctrl gate.out
+mod lp lowpass_f ctrl sel.out 10
+mod lpc lowpass_coef_f ctrl @gain 1
+mod lpa lowpass_apply_f ctrl sel.out lpc.coef
+mod hp highpass_f ctrl sel.out 10
+mod hpc highpass_coef_f ctrl @gain 1
+mod hpa highpass_apply_f ctrl sel.out hpc.coef
+mod lp2 lowpass2_f ctrl sel.out 10
+mod lp2c lowpass2_coef_f ctrl @gain 1
+mod lp2a lowpass2_apply_f ctrl sel.out lp2c.coef
+mod bp bandpass_f ctrl sel.out 10 5
+mod bpc bandpass_coef_f ctrl @gain 5 1
+mod bpa bandpass_apply_f ctrl sel.out bpc.coef
+mod no notch_f ctrl sel.out 10 5
+mod noc notch_coef_f ctrl @gain 5 1
+mod noa notch_apply_f ctrl sel.out noc.coef
+mod - print_f slow lp.out 10
+mod mon2 monitor 4 2048
+mod rec recorder ctrl ext 3 4096 1 @on
+mod - rec_f rec lp.out
+mod - rec_b rec to.out
+mod - rec_i rec hi.out
+end second
+"""
+
+RADIOS = {"crsf": "mod rc crsf port ctrl 100", "fport": "mod rc fport port ctrl"}
+
+# No simulated peripheral for them, or part of the simulation itself
+NOT_LOADED = {"gpio_in", "gpio_out", "dshot", "dshot_bidir", "servo", "sch_timer", "sdcard", "motion_mpu6000",
+              "motion_mpu6500", "sch_sim", "sch_sim_pause", "sim_in_f", "sim_in_b", "sim_out_f", "sim_out_b"}
+
+SMALL = "begin small 0.1\nsch s 1\nmod - sch_sim s 100\nmod dt time_diff_f s\nend small\n"
+
+
+# The serial port is taken by the radio in the other projects
+LOG = "begin log 0.1\nper port host_stdio\nmod - stdout port\nend log\n"
+
+PROJECTS = {**{name: ALL.format(rc=line) for name, line in RADIOS.items()}, "log": LOG}
+
+LOAD_COMPLETE, LOAD_STOPPED_AT_LINE = nfcp_check.LOAD_COMPLETE, nfcp_check.LOAD_STOPPED_AT_LINE
+
+# Operation of docs/nfcp-specification.md
+MGMT_RESET = 4
+
+
+class FaultTest(sim_tests.InteractiveTest):
+    # The tests of the base class run in sim_tests.py
+    for name in dir(sim_tests.InteractiveTest):
+        if name.startswith("test_"):
+            locals()[name] = None
+    del name
+
+    def setUp(self):
+        super().setUp()
+        self.boot = self.image(BOOT, "boot")
+
+    def disk(self, name, project):
+        """Makes a disk with the project, and returns the path of its image."""
+        path, source = self.path(name + ".disk"), self.path(name + ".nfnet")
+        with open(source, "w", encoding="ascii") as file:
+            file.write(project)
+        for command in (["mformat", "-C", "-i", path, "-T", "2048", "-h", "2", "-s", "32", "::"],
+                        ["mmd", "-i", path, "::/nf"], ["mcopy", "-i", path, source, "::/nf/main.nfnet"]):
+            subprocess.run(command, check=True)
+        return path
+
+    def spawn(self, disk, name, fault=None):
+        """Starts a process and waits until its load, or itself, has ended; returns the process and the log."""
+        log = self.path(name + ".log")
+        with open(log, "wb") as out:
+            process = subprocess.Popen(
+                [PROGRAM], stdout=out, stderr=subprocess.STDOUT,
+                env=self.environment(L1CONF=self.boot, NFCP=self.path(name), FAULT_DISK=disk, FAULT_ALLOC=fault))
+        self.addCleanup(self.stop, process)
+        return process, self.wait_log(process, log, 1)
+
+    def wait_log(self, process, log, loads):
+        limit = time.monotonic() + sim_tests.TIMEOUT
+        while True:
+            ended = process.poll() is not None
+            with open(log, encoding="ascii") as file:
+                text = file.read()
+            if ended or len(re.findall(r": load: .*\n", text)) >= loads:
+                return text
+            self.assertLess(time.monotonic(), limit, text)
+            time.sleep(0.005)
+
+    def assert_alive(self, link, project):
+        """The first stage answers, reads the disks, and its schedule runs."""
+        link.open_session()
+        self.assertEqual([entry[0] for entry in nfcp_check.list_dir(link, "/")], ["int", "ext"])
+        self.assertEqual(nfcp_check.list_dir(link, "/ext/nf")[0][2], len(project))
+        now = self.state(link)[0]
+        monitors = nfcp_check.Monitors(link)
+        monitors.open(0, 1, "base")
+        monitors.set_channel(0, 0, "time.out")
+        stream = monitors.start(0, 1)
+        self.run_until(link, now + 20000)
+        self.assertGreater(stream.samples, 0)
+        monitors.stop(0)
+
+    def fail_at(self, name, project, disk, number):
+        """Lets an allocation fail; returns the line of the project where the load stopped, or None without a stop."""
+        tag = f"{name}{number}"
+        shutil.copy(disk, self.path(tag + ".disk"))
+        process, log = self.spawn(self.path(tag + ".disk"), tag, number)
+        if "loaded stage: boot\n" not in log:
+            return 0
+        self.assertIsNone(process.poll(), log)
+        link = nfcp_check.Link(self.path(tag))
+        try:
+            self.assert_alive(link, project)
+            _, rsp = link.call(STATE, 1)
+            if rsp[0] == LOAD_COMPLETE:
+                return None
+            self.assertEqual(rsp[0], LOAD_STOPPED_AT_LINE)
+            line = struct.unpack(">I", rsp[1:5])[0]
+            path, _, reason = rsp[5:].partition(b"\0")
+            self.assertRegex(reason.decode(), r"\AOut of memory: \d+ B, left \d+ B\Z")
+            if path.decode() == PROJECT:
+                # The log shows each line before it is executed: the last one is the line of the report
+                last = re.findall(r"  main +:  ([^\n]*)\n", log)[-1]
+                self.assertEqual(last, project.splitlines()[line - 1] if line else "inc " + PROJECT)
+            else:
+                self.assertEqual((path.decode(), line), ("/int/boot.nfnet", len(BOOT.splitlines())))
+                line = 0
+            # The project can be replaced
+            nfcp_put.put(nfcp_check, link, SMALL.encode(), PROJECT)
+            return line
+        finally:
+            link.close()
+            self.stop(process)
+
+    def test_every_allocation(self):
+        """Each allocation of the project fails once: the first stage runs on, and the right line is reported."""
+        for name, project in PROJECTS.items():
+            with self.subTest(project=name):
+                disk = self.disk(name, project)
+                lines, number = [], 1
+                with concurrent.futures.ThreadPoolExecutor(8) as pool:
+                    while None not in lines:
+                        lines += pool.map(lambda n: self.fail_at(name, project, disk, n), range(number, number + 24))
+                        number += 24
+                lines = lines[:lines.index(None)]
+                self.assertEqual(lines, sorted(lines))
+                # Each line that defines something allocates
+                expected = [i + 1 for i, line in enumerate(project.splitlines()) if not line.startswith("end")]
+                self.assertEqual(sorted(set(lines) - {0}), expected)
+                print(f"{name}: {len(lines)} allocations, {sum(line > 0 for line in lines)} in the project")
+
+    def test_module_types(self):
+        """The projects have every module type but those of NOT_LOADED."""
+        types = set()
+        for name in os.listdir(MODULES):
+            with open(os.path.join(MODULES, name), encoding="utf-8") as file:
+                types.update(re.findall(r"^module (\S+)", file.read(), re.MULTILINE))
+        used = {line.split()[2] for text in (BOOT, *PROJECTS.values()) for line in text.splitlines()
+                if line.startswith("mod ")}
+        self.assertEqual(types - used, NOT_LOADED - {"sch_sim"})
+
+    def test_way_back(self):
+        """A project larger than the memory, replaced over NFCP: it loads after the restart, in the same process."""
+        project = "begin big 0.1\nmod a monitor 4 2000000\nend big\n"
+        process, log = self.spawn(self.disk("big", project), "nfcp")
+        self.assertRegex(log, r"\[config error\]: /ext/nf/main\.nfnet:2: Out of memory: 2000000 B, left \d+ B\n")
+        self.assertIn(": WARNING: DEGRADED, stage big not started\n", log)
+        link = nfcp_check.Link(self.path("nfcp"))
+        self.addCleanup(link.port.close)
+        self.assert_alive(link, project)
+        nfcp_put.put(nfcp_check, link, SMALL.encode(), PROJECT)
+        link.request(nfcp_check.MGMT, MGMT_RESET)
+        log = self.wait_log(process, self.path("nfcp.log"), 2)
+        self.assertIn(": loaded stage: small\n", log)
+        self.assertIn(": load: complete\n", log)
+
+
+if __name__ == "__main__":
+    unittest.main()
