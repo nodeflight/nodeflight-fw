@@ -74,7 +74,8 @@ COMMIT = bytes.fromhex("e9b8b8853e578bbf5937cb75c483d05789c315a1")
 CONFIG_DIGEST = hashlib.sha256(b"per console host_stdio\n").digest()
 
 
-def identity_block(load_state=1, flags=0x01, build_id=BUILD_ID, commit=COMMIT, cfg=CONFIG_DIGEST, par=bytes(32)):
+def identity_block(load_state=1, flags=0x05, build_id=BUILD_ID, commit=COMMIT, cfg=CONFIG_DIGEST,
+                   par=hashlib.sha256(b"").digest()):
     return (bytes([load_state, flags, len(build_id)]) + build_id.ljust(20, b"\0") + commit + cfg + par)
 
 

@@ -160,7 +160,7 @@ static int nfcp_test_e2(
         NFCP_PKT_IDENTITY_LEN,
         &(const nfcp_pkt_identity_t) {
             .load_state = IDENTITY_LOAD_COMPLETE,
-            .flags = NFCP_IDENTITY_FLAG_COMMIT,
+            .flags = NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_PARAM_DIGEST,
             .build_id_len = 20,
         });
     for (i = 0; i < 20; i++) {
@@ -168,8 +168,8 @@ static int nfcp_test_e2(
     }
     len += nfcp_test_hex(&buf[len], NFCP_TEST_COMMIT);
     len += nfcp_test_hex(&buf[len], NFCP_TEST_CONFIG_DIGEST);
-    memset(&buf[len], 0, 32);
-    return len + 32;
+    len += nfcp_test_hex(&buf[len], NFCP_TEST_PARAM_DIGEST_NONE);
+    return len;
 }
 
 static int nfcp_test_e3(
@@ -918,22 +918,22 @@ static int nfcp_test_e59(
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
     {"E2",
-     "03 00 01 01 00 80 01 01 14 10 11 12 13 14 15 16\n"
+     "03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16\n"
      "17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9 b8 b8\n"
      "85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89 c3 15\n"
      "a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e 3a be\n"
      "1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd 62 1a\n"
-     "0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n"
-     "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n"
-     "00",
-     "03 00 01 01 00 80 01 01 14 10 11 12 13 14 15 16\n"
+     "0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9\n"
+     "24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8\n"
+     "55",
+     "03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16\n"
      "7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22 23 e9\n"
      "b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89\n"
      "c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e\n"
      "3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd\n"
-     "62 1a 0f 00 00 00 00 00 00 00 00 00 00 00 00 00\n"
-     "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n"
-     "00 00 00 c0 7d 5d 7e",
+     "62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99\n"
+     "6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78\n"
+     "52 b8 55 86 02 7e",
      nfcp_test_e2},
     {"E3", "02 00 02 12 34 ab cd", "02 00 02 12 34 ab cd 02 af 7e", nfcp_test_e3},
     {"E4", "03 00 02", "03 00 02 79 12 7e", nfcp_test_e4},
@@ -1440,7 +1440,7 @@ static int nfcp_test_identity(
     /* Config digest: at offset 43, parameter digest at offset 75 */
     if (param_digest == NULL) {
         block[0] = IDENTITY_LOAD_RUNNING;
-        memset(&block[43], 0, NFCP_IDENTITY_DIGEST_SIZE);
+        memset(&block[43], 0, 2 * NFCP_IDENTITY_DIGEST_SIZE);
     } else {
         block[1] |= NFCP_IDENTITY_FLAG_PARAM_DIGEST;
         nfcp_test_hex(&block[75], param_digest);

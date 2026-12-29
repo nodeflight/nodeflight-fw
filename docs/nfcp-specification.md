@@ -1397,7 +1397,7 @@ Minimal start on a serial port:
 
 ## 10. Example packets
 
-Each example gives the packet, its CRC and the frame, in hexadecimal. They share the session ID `0x1234abcd`. The first reply (E2) has the build ID `10 11 ... 23`, a clean commit, load state 1, the config digest of the single line `per console host_stdio` (`6bb40bca...`), and no parameter digest. E11 and E13 are replies of a NUCLEO-F722ZE.
+Each example gives the packet, its CRC and the frame, in hexadecimal. They share the session ID `0x1234abcd`. The first reply (E2) has the build ID `10 11 ... 23`, a clean commit, load state 1, the config digest of the single line `per console host_stdio` (`6bb40bca...`), and the parameter digest of a configuration without parameters (`e3b0c442...`). E11 and E13 are replies of a NUCLEO-F722ZE.
 
 `tools/nfcp_examples.py` generates the examples from this text alone, without the firmware sources; `--c` prints them as C arrays for `src/module/nfcp/test/nfcp_test.c`.
 
@@ -1415,28 +1415,28 @@ Frame:
 
 #### E2. MGMT SESSION_ID response, first reply of the session
 
-Version 1, maximum packet size 128 (`00 80`), then the identity block: load state 1, flags 0x01, build ID length 20 (`14`). The bytes 0x17 and 0x19 of the build ID are stuffed.
+Version 1, maximum packet size 128 (`00 80`), then the identity block: load state 1, flags 0x05, build ID length 20 (`14`). The bytes 0x17 and 0x19 of the build ID are stuffed.
 
 ```
 Packet:
-03 00 01 01 00 80 01 01 14 10 11 12 13 14 15 16
+03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16
 17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9 b8 b8
 85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89 c3 15
 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e 3a be
 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd 62 1a
-0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00
-CRC: c0 7d
+0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9
+24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
+55
+CRC: 86 02
 Frame:
-03 00 01 01 00 80 01 01 14 10 11 12 13 14 15 16
+03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16
 7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22 23 e9
 b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89
 c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e
 3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd
-62 1a 0f 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 c0 7d 5d 7e
+62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99
+6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78
+52 b8 55 86 02 7e
 ```
 
 A device sends the abort sequence `7d 7e` before this frame.

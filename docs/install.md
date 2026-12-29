@@ -1,6 +1,6 @@
 # NodeFlight compilation and installation
 
-Recommened using a GNU/linux based system or MacOS. No support given for installing software. The software is well documented on the internet.
+The build runs on GNU/Linux on x86_64. No support given for installing software. The software is well documented on the internet.
 
 Following programs are required:
 - `curl` and `tar` with xz support - `configure.sh` downloads the [Arm Toolchain for Embedded](https://github.com/arm/arm-toolchain) (ATfE) with them

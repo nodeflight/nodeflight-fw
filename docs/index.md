@@ -72,3 +72,8 @@ The system is in early stage. Functionality still intended to be added:
 # License
 
 GNU GPL v3 - see [LICENSE.md](LICENSE.md) for more information
+
+The firmware for nRF52 and RP2350 contains third-party code under licenses compatible with the GPL v3:
+
+- nRF52: nrfx - [BSD-3-Clause](https://github.com/NordicSemiconductor/nrfx/blob/v4.2.0/LICENSE); its file `system_nrf52_approtect.h` - Apache-2.0
+- RP2350: Raspberry Pi Pico SDK - [BSD-3-Clause](https://github.com/raspberrypi/pico-sdk/blob/2.3.1/LICENSE.TXT); its CMSIS file `system_RP2350.h` - Apache-2.0
