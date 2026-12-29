@@ -19,6 +19,7 @@
 #include "stm32.h"
 #include "platform/stm32/resource/dma.h"
 #include "core/interface.h"
+#include "lib/dma_flags.h"
 
 #include <stddef.h>
 
@@ -35,6 +36,10 @@ struct dma_stream_state_s {
     dma_callback_t cb_half_transfer;
     dma_callback_t cb_transfer_complete;
 };
+
+_Static_assert(
+    DMA_FLAGS_STREAM == (DMA_LISR_FEIF0 | DMA_LISR_DMEIF0 | DMA_LISR_TEIF0 | DMA_LISR_HTIF0 | DMA_LISR_TCIF0),
+    "DMA_FLAGS_STREAM differs from the register");
 
 static const dma_stream_def_t dma_stream_def[16] = {
     /* *INDENT-OFF* */
@@ -166,10 +171,10 @@ static void dma_irq_handler(
     const dma_stream_def_t *def,
     dma_stream_state_t *state)
 {
-    /* Get flags, aligned to first bits */
-    uint32_t flags = def->flags[0] >> def->flag_bit;
+    /* The register has the flags of three more streams: those stay for their own handlers */
+    uint32_t flags = dma_flags_get(def->flags[0], def->flag_bit);
 
-    /* Clear the flags identified. Any missed flags will be taken next IRQ */
+    /* Only the flags read above: one that is set since then raises the next interrupt */
     def->flags[2] = flags << def->flag_bit;
 
     if ((flags & DMA_LISR_FEIF0) && state->cb_fifo_error != NULL) {
