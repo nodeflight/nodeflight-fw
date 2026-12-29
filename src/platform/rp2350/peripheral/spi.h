@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "core/interface_types.h"
@@ -60,6 +61,8 @@ struct spi_if_s {
         struct {
             dma_channel_t rx;
             dma_channel_t tx;
+            /* Set by the interrupt handler before it clears current_task */
+            volatile bool failed;
             /* Source of a transfer with no tx buffer, 0xff; and sink of one with no rx buffer */
             uint8_t tx_dummy;
             uint8_t rx_dummy;

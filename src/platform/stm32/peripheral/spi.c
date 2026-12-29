@@ -37,13 +37,13 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
-static void spi_transfer_dma(
+static int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length);
 
-static void spi_transfer_irq(
+static int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -266,7 +266,7 @@ static void spi_notify(
  * flash ends the transfer with a DMA error there. On the F7 the MPU keeps the SRAM out of the D-cache
  * (stm32f7xx/platform.c), so the buffers need no cache maintenance.
  */
-void spi_transfer_dma(
+int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -299,6 +299,7 @@ void spi_transfer_dma(
         dma_clear_flags(rx);
         dma_clear_flags(tx);
 
+        spi->mode.dma.failed = false;
         spi->current_task = rtos_task_current();
 
         /*
@@ -332,14 +333,18 @@ void spi_transfer_dma(
         while (LL_SPI_IsActiveFlag_BSY(reg)) {
         }
         CLEAR_BIT(reg->CR2, SPI_CR2_TXDMAEN | SPI_CR2_RXDMAEN);
+        if (spi->mode.dma.failed) {
+            return -1;
+        }
 
         rx_addr += rx_step * count;
         tx_addr += tx_step * count;
         length -= count;
     }
+    return 0;
 }
 
-void spi_transfer_irq(
+int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -360,6 +365,7 @@ void spi_transfer_irq(
     LL_SPI_EnableIT_TXE(spi->def.reg);
 
     spi_wait_done(spi);
+    return 0;
 }
 
 void spi_dma_rx_done_irq(
@@ -381,6 +387,7 @@ void spi_dma_error_irq(
 
     LL_DMA_DisableStream(spi->mode.dma.rx->reg, spi->mode.dma.rx->stream);
     LL_DMA_DisableStream(spi->mode.dma.tx->reg, spi->mode.dma.tx->stream);
+    spi->mode.dma.failed = true;
     spi_notify(spi);
 }
 

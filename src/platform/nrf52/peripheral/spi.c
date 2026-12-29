@@ -64,7 +64,7 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
-static void spi_transfer(
+static int spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -213,7 +213,8 @@ static void spi_transfer_dma(
     } while (spi->current_task != NULL);
 }
 
-void spi_transfer(
+/* Always 0: the SPIM has no event for an error */
+int spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -244,6 +245,7 @@ void spi_transfer(
             rx_buf += count;
         }
     }
+    return 0;
 }
 
 /* END: the last byte is sent and received, and the EasyDMA is finished with both buffers (6.25.1, page 411) */

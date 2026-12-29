@@ -337,9 +337,16 @@ struct if_spi_s {
         const if_spi_cf_t *config);
 
     /**
-     * Transfer single byte syncrhonously
+     * Sends and receives length bytes, and waits for the end
+     *
+     * After an error the content of rx_buf is undefined, and the device may have received a part of tx_buf. The bus is
+     * idle, so the caller can raise the chip select and start another transfer.
+     *
+     * @param tx_buf NULL sends 0xff
+     * @param rx_buf NULL drops the received bytes
+     * @return 0, or -1 if the transfer ended early
      */
-    void (*transfer)(
+    __attribute__((warn_unused_result)) int (*transfer)(
         if_spi_t *iface,
         const uint8_t *tx_buf,
         uint8_t *rx_buf,

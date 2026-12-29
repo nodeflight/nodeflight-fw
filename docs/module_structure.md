@@ -381,6 +381,10 @@ specific type with `IF_PWM()`, `IF_SPI()`, `IF_GPIO()`, `IF_SERIAL()`.
 | `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, bursts, or bursts with capture), `get_period_ticks`, `get_period_sec`, `send` (burst), `receive` (capture) |
 | `PP_SPI`     | `if_spi_t`    | `configure`, `transfer`                        |
 
+`transfer` of an SPI returns 0, or -1 for a transfer that ended early: a bus
+error of the DMA, or on the RP2350 an overrun of the receive FIFO. The received
+bytes are undefined then. A caller that ignores the result does not build.
+
 `if_create()` returns NULL on failure after reporting the reason with
 `cf_error()`: an unknown peripheral, a type mismatch, an instance in use, a
 resource that does not fit its slot, a resource in use, or a failing `init`. A resource count
@@ -645,7 +649,9 @@ The modules `motion_mpu6500` and `motion_mpu6000` share
 instance takes an SPI and two GPIO interfaces and a schedule. It registers seven outputs (`gyro_x`, `gyro_y`, `gyro_z`,
 `accel_x`, `accel_y`, `accel_z`, `temperature`) and starts its own task. The GPIO
 edge callback of the IMU interrupt wakes the task; the task reads a sample,
-writes the outputs and triggers the schedule.
+writes the outputs and triggers the schedule. After a failed SPI transfer it
+does neither: the schedule does not run, and the outputs keep the last good
+sample. The next interrupt starts a new transfer.
 
 Schedule sources:
 

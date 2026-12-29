@@ -581,6 +581,7 @@ An ESC that gets no frames stops the motor by itself, after 0.5 s with AM32. `ds
 
 - The device needs ESCs with this failsafe. The firmware cannot check it, and has no replacement for it.
 - Until the timeout of the ESC, the motor runs on with the last throttle.
+- A motion sensor (`motion_mpu6500`, `motion_mpu6000`) runs its schedule for good samples only. While its SPI transfers fail, a `dshot` on this schedule sends no frames. The log has `[sensor error]: Failed SPI transfers of <chip>: <count>`, at most once per second.
 - Test it before the first flight, without propellers: the motor stops when the signal wire is disconnected while it runs.
 - The failsafe acts only when the frames end. While the schedule runs, `dshot` sends frames, and the permit decides between throttle and stop.
 

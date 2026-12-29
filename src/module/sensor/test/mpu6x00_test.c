@@ -21,6 +21,7 @@
  * interfaces. Its interrupt pin stays low, so the module reads a sample at each of its timeouts.
  */
 
+#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -54,10 +55,12 @@ typedef struct mpu6x00_test_sensor_s {
     bool written[MPU6X00_TEST_REGS];
     /* A transfer that a chip does not allow: a write or a register other than a data register above 1 MHz */
     volatile bool bad_transfer;
+    /* Each transfer fails, and leaves other bytes in the rx buffer */
+    volatile bool fail;
     volatile uint32_t resets;
 } mpu6x00_test_sensor_t;
 
-static mpu6x00_test_sensor_t mpu6x00_test_sensors[2];
+static mpu6x00_test_sensor_t mpu6x00_test_sensors[3];
 
 static int mpu6x00_test_spi_configure(
     if_spi_t *iface,
@@ -67,7 +70,7 @@ static int mpu6x00_test_spi_configure(
     return 0;
 }
 
-static void mpu6x00_test_spi_transfer(
+static int mpu6x00_test_spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -79,6 +82,10 @@ static void mpu6x00_test_spi_transfer(
 
     if (sensor->baud_rate > 1000000 && !(tx_buf[0] & 0x80 && reg >= 58 && reg + length - 2 <= 72)) {
         sensor->bad_transfer = true;
+    }
+    if (sensor->fail) {
+        memset(rx_buf, 0x55, length);
+        return -1;
     }
     memset(rx_buf, 0, length);
     if (tx_buf[0] & 0x80) {
@@ -92,6 +99,7 @@ static void mpu6x00_test_spi_transfer(
         sensor->regs[reg] = tx_buf[1];
         sensor->written[reg] = true;
     }
+    return 0;
 }
 
 static int mpu6x00_test_gpio_configure(
@@ -276,10 +284,60 @@ TEST mpu6x00_test_6000(
     PASS();
 }
 
+static volatile uint32_t mpu6x00_test_runs;
+
+static void mpu6x00_test_count(
+    model_time_t start,
+    void *storage)
+{
+    mpu6x00_test_runs++;
+}
+
+/*
+ * A failed transfer is no sample: the schedule does not run, and the outputs keep the last good values. Both go on with
+ * the next good transfer. During the startup, it starts the startup again.
+ */
+TEST mpu6x00_test_failed_transfer(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[2];
+    char reason[IDENTITY_REASON_SIZE];
+    sc_tap_t tap = {.run = mpu6x00_test_count};
+    uint32_t runs;
+
+    sensor->fail = true;
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "c", 0x70));
+    ASSERT_EQ(0, sc_start(reason));
+    sc_add_tap(sc_get("c"), &tap);
+    rtos_delay(rtos_ms_to_ticks(600));
+    ASSERT_EQ(0.0f, mpu6x00_test_output("c.accel_x"));
+    ASSERT_EQ(0, mpu6x00_test_runs);
+
+    sensor->fail = false;
+    ASSERT(mpu6x00_test_wait("c.accel_x"));
+    rtos_delay(rtos_ms_to_ticks(50));
+    ASSERT(mpu6x00_test_runs > 0);
+
+    sensor->fail = true;
+    /* A transfer that is under way ends first */
+    rtos_delay(rtos_ms_to_ticks(20));
+    runs = mpu6x00_test_runs;
+    rtos_delay(rtos_ms_to_ticks(50));
+    ASSERT_EQ(runs, mpu6x00_test_runs);
+    CHECK_CALL(mpu6x00_test_motion("c"));
+
+    sensor->fail = false;
+    rtos_delay(rtos_ms_to_ticks(50));
+    ASSERT(mpu6x00_test_runs > runs);
+    sc_remove_tap(sc_get("c"), &tap);
+    PASS();
+}
+
 SUITE(mpu6x00_suite)
 {
     RUN_TEST(mpu6x00_test_6500);
     RUN_TEST(mpu6x00_test_6000);
+    RUN_TEST(mpu6x00_test_failed_transfer);
 }
 
 GREATEST_MAIN_DEFS();

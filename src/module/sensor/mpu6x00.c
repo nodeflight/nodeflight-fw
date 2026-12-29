@@ -60,11 +60,20 @@
 #define MPU6X00_REG_WHO_AM_I          117
 #define MPU6X00_REG_READ              0x80
 
-/* From a failed check of the chip to the next one */
+/* From a failed startup to the next one */
 #define MPU6X00_RETRY_MS 1000
+
+/* At most one line in the log per time for failed transfers */
+#define MPU6X00_REPORT_MS 1000
 
 #define MPU6X00_NOTIFY_INT     0x00000001
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
+
+typedef enum mpu6x00_startup_e {
+    MPU6X00_STARTUP_DONE = 0,
+    MPU6X00_STARTUP_TRANSFER_FAILED,
+    MPU6X00_STARTUP_UNKNOWN_CHIP
+} mpu6x00_startup_t;
 
 typedef struct mpu6x00_s {
     const mpu6x00_chip_t *chip;
@@ -179,17 +188,20 @@ static void mpu6x00_wakeup(
 /**
  * Transfers a register and its value at MPU6X00_SPI_FREQ_STARTUP_HZ
  *
- * @return the byte received with the value
+ * @param received takes the byte received with the value, unless the transfer fails
+ * @return false if the transfer fails
  */
-static uint8_t mpu6x00_transfer_reg(
+static bool mpu6x00_transfer_reg(
     mpu6x00_t *mpu,
     uint8_t reg,
-    uint8_t value)
+    uint8_t value,
+    uint8_t *received)
 {
     uint8_t rx_buf[2];
+    int status;
 
     mpu->pin_cs->set_value(mpu->pin_cs, false);
-    mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2);
+    status = mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2);
     /*
      * CS stays low for tHD.CS, 500 ns after the last clock at 1 MHz (PS-MPU-6500A-01 rev 1.1, table 7, page 16;
      * PS-MPU-6000A-00 rev 3.4, 6.8, page 19), and high for a while before the next transfer. The datasheets give no
@@ -199,53 +211,63 @@ static uint8_t mpu6x00_transfer_reg(
     rtos_busy_wait_us(1);
     mpu->pin_cs->set_value(mpu->pin_cs, true);
     rtos_busy_wait_us(1);
-    return rx_buf[1];
+    if (status != 0) {
+        return false;
+    }
+    *received = rx_buf[1];
+    return true;
 }
 
-static void mpu6x00_write_reg(
+static bool mpu6x00_write_reg(
     mpu6x00_t *mpu,
     uint8_t reg,
     uint8_t value)
 {
-    mpu6x00_transfer_reg(mpu, reg, value);
+    uint8_t unused;
+
+    return mpu6x00_transfer_reg(mpu, reg, value, &unused);
 }
 
 /**
  * Resets the chip, checks its type and configures it
  *
- * @param who_am_i takes the type that the chip reports, 0x00 or 0xff without a chip
- * @return true for the chip of the module, which then samples
+ * @param who_am_i takes the type that the chip reports, 0x00 or 0xff without a chip; not set if a transfer fails
+ * @return MPU6X00_STARTUP_DONE for the chip of the module, which then samples
  */
-static bool mpu6x00_startup(
+static mpu6x00_startup_t mpu6x00_startup(
     mpu6x00_t *mpu,
     uint8_t *who_am_i)
 {
     uint8_t i;
+    bool ok = true;
 
     /* Bit 7, DEVICE_RESET */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_PWR_MGMT_1, 0x80);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_PWR_MGMT_1, 0x80);
     vTaskDelay(pdMS_TO_TICKS(100));
 
     /* Gyroscope, accelerometer and temperature */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_SIGNAL_PATH_RESET, 0x07);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_SIGNAL_PATH_RESET, 0x07);
     vTaskDelay(pdMS_TO_TICKS(100));
 
-    *who_am_i = mpu6x00_transfer_reg(mpu, MPU6X00_REG_READ | MPU6X00_REG_WHO_AM_I, 0);
+    ok &= mpu6x00_transfer_reg(mpu, MPU6X00_REG_READ | MPU6X00_REG_WHO_AM_I, 0, who_am_i);
+    if (!ok) {
+        return MPU6X00_STARTUP_TRANSFER_FAILED;
+    }
     if (memchr(mpu->chip->who_am_i, *who_am_i, mpu->chip->who_am_i_count) == NULL) {
-        return false;
+        return MPU6X00_STARTUP_UNKNOWN_CHIP;
     }
 
     for (i = 0; i < mpu->chip->config_count; i++) {
-        mpu6x00_write_reg(mpu, mpu->chip->config[i].reg, mpu->chip->config[i].value);
+        ok &= mpu6x00_write_reg(mpu, mpu->chip->config[i].reg, mpu->chip->config[i].value);
     }
     /* All axes on */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_PWR_MGMT_2, 0x00);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_PWR_MGMT_2, 0x00);
     /* Every sample of the 8 kHz */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_SMPLRT_DIV, 0x00);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_SMPLRT_DIV, 0x00);
     /* No self test, ±2000 °/s */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_GYRO_CONFIG, 0x18);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_GYRO_CONFIG, 0x18);
     /* No self test, ±8 g */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_ACCEL_CONFIG, 0x10);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_ACCEL_CONFIG, 0x10);
 
     /*
      * bit 7 - 1 = active low
@@ -254,10 +276,10 @@ static bool mpu6x00_startup(
      * bit 4 - 1 = cleared by any read
      * bit 3-0 - fsync and bypass, 0 = disabled
      */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_INT_PIN_CFG, 0xb0);
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_INT_PIN_CFG, 0xb0);
     /* Data ready */
-    mpu6x00_write_reg(mpu, MPU6X00_REG_INT_ENABLE, 0x01);
-    return true;
+    ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_INT_ENABLE, 0x01);
+    return ok ? MPU6X00_STARTUP_DONE : MPU6X00_STARTUP_TRANSFER_FAILED;
 }
 
 /**
@@ -277,7 +299,11 @@ void mpu6x00_task(
     uint8_t rx_buf[16];
     uint32_t notify_value;
     uint8_t who_am_i;
-    bool reported = false;
+    mpu6x00_startup_t result;
+    mpu6x00_startup_t reported = MPU6X00_STARTUP_DONE;
+    uint32_t failures = 0;
+    rtos_tick_t failure_logged = 0;
+    int status;
     int i;
 
     for (i = 0; i < 16; i++) {
@@ -288,10 +314,14 @@ void mpu6x00_task(
     vTaskDelay(pdMS_TO_TICKS(100));
 
     /* Without its chip the module never triggers the schedule, but it finds a chip that gets power later */
-    while (!mpu6x00_startup(mpu, &who_am_i)) {
-        if (!reported) {
-            log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
-            reported = true;
+    while ((result = mpu6x00_startup(mpu, &who_am_i)) != MPU6X00_STARTUP_DONE) {
+        if (result != reported) {
+            if (result == MPU6X00_STARTUP_UNKNOWN_CHIP) {
+                log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
+            } else {
+                log_println("[sensor error]: Cannot start %s, SPI transfer failed", mpu->chip->name);
+            }
+            reported = result;
         }
         vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));
     }
@@ -334,8 +364,17 @@ void mpu6x00_task(
         tx_buf[0] = MPU6X00_REG_READ | MPU6X00_REG_ACCEL_XOUT_H;
         tx_buf[1] = 0;
         mpu->pin_cs->set_value(mpu->pin_cs, false);
-        mpu->spi->transfer(mpu->spi, tx_buf, rx_buf, 15);
+        status = mpu->spi->transfer(mpu->spi, tx_buf, rx_buf, 15);
         mpu->pin_cs->set_value(mpu->pin_cs, true);
+        if (status != 0) {
+            /* No sample: the outputs keep the last good one, and the schedule does not run on it a second time */
+            if (failures++ == 0 || rtos_tick_count() - failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {
+                failure_logged = rtos_tick_count();
+                log_println(
+                    "[sensor error]: Failed SPI transfers of %s: %lu", mpu->chip->name, (unsigned long) failures);
+            }
+            continue;
+        }
 
         for (i = 0; i < 3; i++) {
             mpu->out_acc[i] = mpu6x00_raw(&rx_buf[1 + 2 * i]) * MPU6X00_ACCEL_SCALE;

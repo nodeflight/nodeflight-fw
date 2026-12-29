@@ -57,13 +57,13 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
-static void spi_transfer_dma(
+static int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length);
 
-static void spi_transfer_irq(
+static int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -236,7 +236,7 @@ static void spi_notify(
 }
 
 /* The DMA reads the flash through the XIP window and reaches all of the SRAM, so the buffers can be anywhere */
-void spi_transfer_dma(
+int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -267,6 +267,7 @@ void spi_transfer_dma(
     while (length > 0) {
         uint32_t count = (uint32_t) length > DMA_MAX_COUNT ? DMA_MAX_COUNT : (uint32_t) length;
 
+        spi->mode.dma.failed = false;
         spi->current_task = rtos_task_current();
 
         /*
@@ -278,14 +279,18 @@ void spi_transfer_dma(
         dma_start(tx, tx_flags, tx_addr, (uint32_t) &reg->dr, count);
 
         spi_wait_done(spi);
+        if (spi->mode.dma.failed) {
+            return -1;
+        }
 
         rx_addr += rx_buf != NULL ? count : 0;
         tx_addr += tx_buf != NULL ? count : 0;
         length -= count;
     }
+    return 0;
 }
 
-void spi_transfer_irq(
+int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
@@ -304,6 +309,7 @@ void spi_transfer_irq(
     NVIC_SetPendingIRQ(spi->def.IRQn);
 
     spi_wait_done(spi);
+    return 0;
 }
 
 /*
@@ -314,6 +320,7 @@ static void spi_dma_fail(
     spi_if_t *spi)
 {
     dma_abort_pair(spi->mode.dma.rx, spi->mode.dma.tx);
+    spi->mode.dma.failed = true;
     spi_notify(spi);
 }
 
