@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "integration/heap.h"
 #include "integration/rtos_time.h"
 #include "integration/sys_allocation.h"
 
@@ -109,7 +110,7 @@ static inline TaskHandle_t rtos_freertos_task(
 static inline void rtos_init(
     void)
 {
-    vPortInitialiseBlocks();
+    heap_init();
 }
 
 /**
@@ -151,12 +152,6 @@ static inline uint32_t rtos_cpu_clock_hz(
 __attribute__((warn_unused_result)) int rtos_alloc(
     void **target,
     size_t size);
-
-/**
- * Allocates like rtos_alloc(), but suspends the calling task for good when the
- * memory does not fit; for tests
- */
-void *rtos_malloc(size_t size);
 
 /**
  * Reports an allocation of size bytes that failed, from the task that asked

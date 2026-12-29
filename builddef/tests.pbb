@@ -129,6 +129,10 @@ in
             "${repo}/tools/nfcp_check.py",
             "${repo}/tools/nfcp_put.py",
             "${repo}/tools/sim_tests.py",
+            # Searched for allocations; the other modules are in the program
+            "${repo}/src/usb/usb_device.c",
+            "${repo}/src/usb/usb_msc.c",
+            "${repo}/src/usb/usb_vcp.c",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim ++ fault;
     },

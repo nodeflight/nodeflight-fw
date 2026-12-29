@@ -35,6 +35,7 @@
 #include "module/rc_io/crsf_md.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -457,7 +458,7 @@ TEST crsf_test_configure_refused(
     };
 
     log_register(&output, crsf_test_log_handler, NULL);
-    ASSERT_EQ(-1, crsf_init(NULL, NULL, args, rtos_malloc(crsf_storage_size)));
+    ASSERT_EQ(-1, crsf_init(NULL, NULL, args, test_alloc(crsf_storage_size)));
     rtos_delay(20);
     ASSERT(strncmp(crsf_test_log_line, "[config error]: ", 16) == 0);
     ASSERT(strstr(crsf_test_log_line, ": Cannot configure serial port") != NULL);

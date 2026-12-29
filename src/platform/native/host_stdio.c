@@ -79,7 +79,14 @@ int host_stdio_configure(
     if_serial_t *iface,
     const if_serial_cf_t *config)
 {
+#ifdef HEAP_FAULT
+    /* Stands for the buffer that the drivers of the boards allocate here */
+    void *buffer;
+
+    return rtos_alloc(&buffer, config->tx_buf_size);
+#else
     return 0;
+#endif
 }
 
 /**

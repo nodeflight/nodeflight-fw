@@ -57,7 +57,7 @@
 /* The kernel has the memory of its own tasks, and TinyUSB that of its queues */
 #define configSUPPORT_STATIC_ALLOCATION     1
 #define configKERNEL_PROVIDED_STATIC_MEMORY 1
-#define configSUPPORT_DYNAMIC_ALLOCATION    1
+#define configSUPPORT_DYNAMIC_ALLOCATION    0
 #define configTOTAL_HEAP_SIZE               10240
 #define configAPPLICATION_ALLOCATED_HEAP    1
 
@@ -65,7 +65,6 @@
 #define configUSE_IDLE_HOOK                0
 #define configUSE_TICK_HOOK                0
 #define configCHECK_FOR_STACK_OVERFLOW     1
-#define configUSE_MALLOC_FAILED_HOOK       0
 #define configUSE_DAEMON_TASK_STARTUP_HOOK 0
 
 /* Run time and task stats gathering related definitions. */

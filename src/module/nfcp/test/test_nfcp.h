@@ -20,6 +20,7 @@
 
 #include "module/nfcp/nfcp.h"
 #include "integration/rtos.h"
+#include "integration/test/test_alloc.h"
 
 /**
  * Gives a class of an instance that no module init has set up its storage, and initializes it
@@ -31,6 +32,6 @@ static inline void test_nfcp_init_class(
     const nfcp_cls_t *cls,
     size_t size)
 {
-    nfcp->class_storage[cls->cls_id] = (size > 0) ? rtos_malloc(size) : NULL;
+    nfcp->class_storage[cls->cls_id] = (size > 0) ? test_alloc(size) : NULL;
     cls->init(nfcp, nfcp->class_storage[cls->cls_id]);
 }

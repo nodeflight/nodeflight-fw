@@ -1,8 +1,8 @@
 |{ cwd, ... } { lib, ... }|
 # What only the target `fault` has, the test build of the simulator: heap.c asks
-# heap_fault.c whether an allocation is to fail (HEAP_FAULT), and the module
-# host_disk is a writable disk on a file of the host. tools/fault_tests.py runs
-# it.
+# heap_fault.c whether an allocation is to fail (HEAP_FAULT), rtos_alloc() stops
+# at a task other than the loader, and the module host_disk is a writable disk on
+# a file of the host. tools/fault_tests.py runs it.
 lib.merge [
     (lib.lang.c.mod { src = ["${cwd}/heap_fault.c", "${cwd}/host_disk.c",]; }),
     (lib.lang.c.config { defines = { HEAP_FAULT = "1"; }; }),

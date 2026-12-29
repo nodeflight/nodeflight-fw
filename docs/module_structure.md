@@ -31,7 +31,11 @@ rejects a call whose result is not used, also of `lk_register()`,
 
 A module gets its storage from the loader, and allocates in its init function
 only what has a size from the configuration: before other tasks can reach the
-object, and with no lock held.
+object, and with no lock held. Only the loader allocates: the tasks of the
+firmware use static memory, and those of the modules use the storage. FreeRTOS
+is built without dynamic allocation, so `xTaskCreate()` or `xQueueCreate()`
+does not compile. `tools/fault_tests.py` lists the modules that may allocate,
+and its program ends when another task than the loader does.
 
 ```mermaid
 flowchart LR

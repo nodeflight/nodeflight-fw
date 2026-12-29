@@ -31,6 +31,7 @@
 #include "integration/rtos.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -78,14 +79,14 @@ TEST sch_test_timer_refuses(
     args[SCH_TIMER_ARG_FREQUENCY].const_int = 100;
 
     /* The location of cf_error() stays from the load of the first test */
-    ASSERT_EQ(0, sch_timer_init(NULL, NULL, args, rtos_malloc(sch_timer_storage_size)));
+    ASSERT_EQ(0, sch_timer_init(NULL, NULL, args, test_alloc(sch_timer_storage_size)));
     ASSERT_EQ(1, sch_test_configure_calls);
     ASSERT_EQ(PWM_MODE_CYCLIC, sch_test_configured.mode);
     ASSERT_EQ(100, sch_test_configured.u.cyclic.frequency_hz);
     /* A timer with a pin sends no pulses */
     sch_test_configured.u.cyclic.update_values_cb(&width, sch_test_configured.u.cyclic.storage);
     ASSERT_EQ(0, width);
-    ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, rtos_malloc(sch_timer_storage_size)));
+    ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, test_alloc(sch_timer_storage_size)));
     /* The timer is left alone when the schedule refuses */
     ASSERT_EQ(1, sch_test_configure_calls);
     PASS();

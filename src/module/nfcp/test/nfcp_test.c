@@ -68,6 +68,7 @@
 #include "ff.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -3635,7 +3636,7 @@ TEST nfcp_test_configure_refused(
     identity_load_state_t state = identity_get_load_state();
     UBaseType_t tasks = uxTaskGetNumberOfTasks();
 
-    ASSERT_EQ(0, nfcp_init(NULL, NULL, args, rtos_malloc(nfcp_storage_size)));
+    ASSERT_EQ(0, nfcp_init(NULL, NULL, args, test_alloc(nfcp_storage_size)));
     ASSERT_EQ(tasks, uxTaskGetNumberOfTasks());
     ASSERT_EQ(state, identity_get_load_state());
     PASS();

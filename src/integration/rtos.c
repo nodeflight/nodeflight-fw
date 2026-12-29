@@ -32,18 +32,31 @@
 #include <string.h>
 
 static rtos_out_of_memory_t rtos_out_of_memory;
+#ifdef HEAP_FAULT
+/* The loader: the only task that allocates */
+static rtos_task_t *rtos_alloc_task;
+#endif
 
 void rtos_set_out_of_memory(
     rtos_out_of_memory_t handler)
 {
     rtos_out_of_memory = handler;
+#ifdef HEAP_FAULT
+    rtos_alloc_task = rtos_task_current();
+#endif
 }
 
 int rtos_alloc(
     void **target,
     size_t size)
 {
-    void *block = heap_alloc(size);
+    void *block;
+
+#ifdef HEAP_FAULT
+    /* Nothing allocates before the load, and no other task than the loader */
+    configASSERT(rtos_alloc_task != NULL && rtos_task_current() == rtos_alloc_task);
+#endif
+    block = heap_alloc(size);
 
     if (block == NULL) {
         /* Without a handler no configuration loads yet: the firmware itself does not fit */
@@ -56,17 +69,6 @@ int rtos_alloc(
     memset(block, 0, size);
     *target = block;
     return 0;
-}
-
-void *rtos_malloc(
-    size_t size)
-{
-    void *block;
-
-    while (rtos_alloc(&block, size) < 0) {
-        rtos_task_suspend_self();
-    }
-    return block;
 }
 
 static void rtos_task_create(

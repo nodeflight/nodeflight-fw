@@ -27,6 +27,7 @@
 #include "module/mgmt/stdout_md.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,7 +125,7 @@ TEST stdout_test_configure_refused(
 {
     md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = &stdout_test_refused.header}};
 
-    ASSERT_EQ(0, stdout_init(NULL, NULL, args, rtos_malloc(stdout_storage_size)));
+    ASSERT_EQ(0, stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)));
     rtos_delay(STDOUT_TEST_WAIT_TICKS);
     ASSERT(strstr(stdout_test_line, "[stdout error]: Cannot configure serial port\n") != NULL);
 
@@ -149,7 +150,7 @@ static void stdout_test_task(
     md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = &stdout_test_serial.header}};
 
     log_init();
-    if (stdout_init(NULL, NULL, args, rtos_malloc(stdout_storage_size)) != 0) {
+    if (stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)) != 0) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }

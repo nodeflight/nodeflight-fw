@@ -26,6 +26,7 @@
 #include "integration/rtos.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -72,7 +73,7 @@ static void rtos_test_notify_later(
         .kind = kind,
         .bits = bits,
     };
-    rtos_test_task_memory_t *memory = rtos_malloc(sizeof(rtos_test_task_memory_t));
+    rtos_test_task_memory_t *memory = test_alloc(sizeof(rtos_test_task_memory_t));
 
     rtos_task_create_system(
         NULL,

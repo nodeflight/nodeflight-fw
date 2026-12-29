@@ -36,6 +36,7 @@
 #include "model_time_sim.h"
 
 #include "greatest.h"
+#include "integration/test/test_alloc.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -215,7 +216,7 @@ static int dshot_test_create(
         if (strcmp(md_get_decl_by_id(i)->name, module) == 0) {
             const md_decl_t *md = md_get_decl_by_id(i);
 
-            if (md->init(md, bidir ? stage : "-", args, rtos_malloc(*md->storage_size)) < 0) {
+            if (md->init(md, bidir ? stage : "-", args, test_alloc(*md->storage_size)) < 0) {
                 return -1;
             }
             return (lk_connect(reason) < 0 || sc_start(reason) < 0) ? -2 : 0;

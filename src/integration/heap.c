@@ -21,14 +21,12 @@
  *
  * Quite similar to heap_1, but uses symbols from linker to allocate memory for the buffer.
  *
- * heap_alloc() serves both rtos_alloc() (integration/rtos.h) and pvPortMalloc(), which FreeRTOS uses for its own
- * objects (task stacks, queues). Nothing is ever freed.
+ * heap_alloc() serves rtos_alloc() (integration/rtos.h). FreeRTOS is built without dynamic allocation. Nothing is ever
+ * freed.
  */
 
-#define MPU_WRAPPERS_INCLUDED_FROM_API_FILE
 #include "FreeRTOS.h"
 #include "task.h"
-#undef MPU_WRAPPERS_INCLUDED_FROM_API_FILE
 
 #include "integration/heap.h"
 
@@ -42,10 +40,6 @@
 #error ALIGN_BYTES must be a power of 2
 #endif
 
-#if configUSE_MALLOC_FAILED_HOOK
-extern void vApplicationMallocFailedHook(void);
-#endif
-
 /* Heap defined by linker script */
 extern uint8_t __heap_start[];
 extern uint8_t __heap_end[];
@@ -53,13 +47,13 @@ extern uint8_t __heap_end[];
 static uint8_t *cur_alloc;
 
 void *heap_alloc(
-    size_t xWantedSize)
+    size_t size)
 {
     uint8_t *block = NULL;
     size_t req_size;
 
     /* Always allocate aligned */
-    req_size = (xWantedSize + portBYTE_ALIGNMENT_MASK) & ~portBYTE_ALIGNMENT_MASK;
+    req_size = (size + portBYTE_ALIGNMENT_MASK) & ~portBYTE_ALIGNMENT_MASK;
 
     vTaskSuspendAll();
 
@@ -75,8 +69,6 @@ void *heap_alloc(
         /* Successful allocation */
         block = cur_alloc;
         cur_alloc += req_size;
-
-        traceMALLOC(block, xWantedSize);
     }
 
     xTaskResumeAll();
@@ -84,37 +76,10 @@ void *heap_alloc(
     return (void *) block;
 }
 
-void *pvPortMalloc(
-    size_t xWantedSize)
-{
-    void *block = heap_alloc(xWantedSize);
-
-#if configUSE_MALLOC_FAILED_HOOK
-    if (block == NULL) {
-        vApplicationMallocFailedHook();
-    }
-#endif
-
-    return block;
-}
-
-void vPortFree(
-    void *pv)
-{
-    (void) pv;
-    configASSERT(pv == NULL);
-}
-
-void vPortInitialiseBlocks(
+void heap_init(
     void)
 {
     cur_alloc = __heap_start;
-}
-
-size_t xPortGetFreeHeapSize(
-    void)
-{
-    return __heap_end - cur_alloc;
 }
 
 uint32_t heap_get_size(

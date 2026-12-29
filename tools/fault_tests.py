@@ -19,8 +19,9 @@
 Tests of a load that runs out of memory: the stages before it run on, with
 NFCP, and a smaller project loads after a restart. Uses the program of the
 target fault, a test build of the simulator: NODEFLIGHT_FAULT_ALLOC=<n> lets
-the n-th allocation and all after it fail, and the module host_disk is a
-writable disk, on which the project is loaded as from an SD card.
+the n-th allocation and all after it fail, an allocation by another task than
+the loader ends the program, and the module host_disk is a writable disk, on
+which the project is loaded as from an SD card.
 
 Run from the root of the repository, after a build, with:
     python3 -I tools/fault_tests.py
@@ -139,6 +140,10 @@ LOG = "begin log 0.1\nper port host_stdio\nmod - stdout port\nend log\n"
 
 PROJECTS = {**{name: ALL.format(rc=line) for name, line in RADIOS.items()}, "log": LOG}
 
+# The functions that take memory from the heap
+ALLOCATION = re.compile(
+    r"\b(rtos_alloc|heap_alloc|strops_dup|strops_argv_dup|capture_buffer_init|map_set|malloc|calloc)\(")
+
 LOAD_COMPLETE, LOAD_STOPPED_AT_LINE = nfcp_check.LOAD_COMPLETE, nfcp_check.LOAD_STOPPED_AT_LINE
 
 # Operation of docs/nfcp-specification.md
@@ -206,6 +211,8 @@ class FaultTest(sim_tests.InteractiveTest):
         tag = f"{name}{number}"
         shutil.copy(disk, self.path(tag + ".disk"))
         process, log = self.spawn(self.path(tag + ".disk"), tag, number)
+        # Of the firmware, such as an allocation by another task than the loader
+        self.assertNotIn("[assert error]", log)
         if "loaded stage: boot\n" not in log:
             return 0
         self.assertIsNone(process.poll(), log)
@@ -259,6 +266,18 @@ class FaultTest(sim_tests.InteractiveTest):
         used = {line.split()[2] for text in (BOOT, *PROJECTS.values()) for line in text.splitlines()
                 if line.startswith("mod ")}
         self.assertEqual(types - used, NOT_LOADED - {"sch_sim"})
+
+    def test_module_sources(self):
+        """The loader allocates for the modules: only those with sizes from the configuration do it themselves."""
+        found = set()
+        for top in ("module", "usb"):
+            for path, dirs, names in os.walk(os.path.join(sim_tests.ROOT, "src", top)):
+                dirs[:] = [name for name in dirs if name not in ("sim", "test")]
+                for name in names:
+                    with open(os.path.join(path, name), encoding="utf-8") as file:
+                        if name.endswith((".c", ".h")) and ALLOCATION.search(file.read()):
+                            found.add(name)
+        self.assertEqual(found, {"recorder.c", "nfcp_monitor.c"})
 
     def test_way_back(self):
         """A project larger than the memory, replaced over NFCP: it loads after the restart, in the same process."""

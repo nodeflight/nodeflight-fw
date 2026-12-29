@@ -22,6 +22,11 @@
 #include <stdint.h>
 
 /**
+ * Empties the heap; runs before any allocation
+ */
+void heap_init(void);
+
+/**
  * Allocates memory from the bump heap, aligned to portBYTE_ALIGNMENT
  *
  * Returns NULL when the heap is exhausted. Memory is neither cleared nor ever
