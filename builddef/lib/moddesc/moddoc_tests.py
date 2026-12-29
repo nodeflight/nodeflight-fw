@@ -168,6 +168,14 @@ class Modules(unittest.TestCase):
         self.assertEqual(quote('class dangerous\nwarning "Starts."\n'),
                          ("> **Warning** (class `dangerous`): Starts.", "**Dangerous.** M."))
 
+    def test_list(self):
+        for least, line in ((0, "[<in>...]"), (1, "<in>...")):
+            (module,) = describe("/repo/src/module/m.nfmod", "nodeflight-modules version=2\nmodule m {\n doc \"M.\"\n"
+                                 f" arg in kind=link type=bool list={least} {{\n doc \"I.\"\n }}\n}}\n")
+            text = "\n".join(moddoc.module_section(module, ROOT, UNITS))
+            self.assertIn(f"- Line: `mod <name> m {line}`\n", text)
+            self.assertIn(f"| 1 | `in` | `link`, list of {least} or more | `bool` |  |  |  | I. |\n", text)
+
     def test_columns(self):
         # Every row of a table has the columns of its header
         text = section("every_f")

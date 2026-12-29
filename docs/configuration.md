@@ -39,7 +39,7 @@ Each line holds one instruction. Words are separated by spaces. A double quote a
 
 `per`, `mod`, `sch` and `var` lines belong to a stage; `inc` lines, comments and empty lines are outside of stages.
 
-A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out.
+A line takes exactly the arguments that its instruction, peripheral type or module type declares; too few or too many reject the line. An optional module argument takes `-` to be left out. A list, which is the last argument of some module types, takes all remaining words of the line.
 
 Example:
 
@@ -303,6 +303,8 @@ mod acc int_f fast sum.out
 
 Links are resolved at the `end` of their stage, so a `mod` line may refer to an instance defined further down in the stage, or in an earlier stage. A link to an instance of a later stage is unknown. An unknown link, or a link whose type differs from the argument, stops the load and logs the link name, such as `[link error]: Unknown rx.chan2`.
 
+`add_f`, `and_b` and `or_b` take a list of links: `mod sum add_f fast rx.ch1 rx.ch2 rx.ch3`. The 32 words of a line leave room for 28. `and_b` and `or_b` need at least one; `add_f` without any gives 0.
+
 ### Instance names
 
 The `<name>` of a `mod` line is one word of the line, and the firmware does not check it. `/` separates levels by convention, such as `ctrl/roll/kp`; the firmware gives it no meaning. Keep to the characters of a `var` name, printable ASCII (0x21 to 0x7e), with these exceptions:
@@ -489,7 +491,7 @@ The channels, `failsafe` and `signal_loss` have the same names and scale in both
 
 ### Switches
 
-`threshold_f` turns a switch on an analog channel into a bool, and `and_b`, `or_b` and `not_b` combine bools:
+`threshold_f` turns a switch on an analog channel into a bool, and `and_b`, `or_b` and `not_b` combine bools. `and_b` and `or_b` take one or more inputs:
 
 ```
 mod sw_light threshold_f radio rx.ch7 0 0.2

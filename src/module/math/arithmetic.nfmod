@@ -2,19 +2,16 @@
 nodeflight-modules version=2
 
 module add_f {
-    doc "Adds two float links on each run of a schedule."
+    doc "Adds any number of float links on each run of a schedule."
     symbol sum
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the addition."
     }
-    arg a kind=link type=float quantity="x" {
-        doc "First term."
-    }
-    arg b kind=link type=float quantity="x" {
-        doc "Second term."
+    arg in kind=link type=float quantity="x" list=0 {
+        doc "Terms."
     }
     output out type=float quantity="x" {
-        doc "a + b, from the last run; 0 before the first."
+        doc "Sum of the terms, 0 without any, from the last run; 0 before the first."
     }
 }
 

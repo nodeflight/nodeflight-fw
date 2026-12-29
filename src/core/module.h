@@ -21,10 +21,15 @@
 typedef union md_arg_u md_arg_t;
 typedef struct md_arg_decl_s md_arg_decl_t;
 typedef struct md_decl_s md_decl_t;
+typedef struct md_list_s md_list_t;
 
 typedef enum md_arg_mode_s {
     MD_ARG_MODE_NORMAL,
-    MD_ARG_MODE_OPTIONAL
+    MD_ARG_MODE_OPTIONAL,
+    /** The last argument, a link: takes the remaining words of the line, zero or more */
+    MD_ARG_MODE_LIST,
+    /** As MD_ARG_MODE_LIST, one or more */
+    MD_ARG_MODE_LIST_NONEMPTY
 } md_arg_mode_t;
 
 typedef enum md_arg_type_s {
@@ -41,6 +46,14 @@ typedef enum md_arg_type_s {
 
 #include <stdbool.h>
 
+/**
+ * The inputs of a list argument, as long lived as the storage of the instance
+ */
+struct md_list_s {
+    int count;
+    const void *in[]; /**< The value of each input, of the type of the argument; set before the first run */
+};
+
 union md_arg_u {
     if_header_t *iface;
     sc_t *sched;
@@ -48,6 +61,7 @@ union md_arg_u {
     int32_t const_int;
     float const_float;
     bool const_bool;
+    const md_list_t *list;
 };
 
 struct md_arg_decl_s {

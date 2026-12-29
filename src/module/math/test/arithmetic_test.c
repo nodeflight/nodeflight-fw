@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks map_f, min_f, max_f and clamp_f through a configuration: the inputs are parameters written between the runs of
+ * Checks add_f, map_f, min_f, max_f and clamp_f through a configuration: the inputs are parameters written between the runs of
  * a schedule, the output is read from the link. The tests run in a task of the RTOS, as the schedule runs in tasks.
  */
 
@@ -313,6 +313,77 @@ SUITE(arithmetic_limits)
     RUN_TEST(arithmetic_test_clamp_nan);
 }
 
+#define ARITHMETIC_TEST_V4 " @v @v @v @v"
+/* With `mod`, the name, the type and the schedule, 28 inputs make the 32 words of a line */
+#define ARITHMETIC_TEST_V28                                                                                           \
+    ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 \
+        ARITHMETIC_TEST_V4
+
+/* No input, one, two and as many as the line holds; a link to a later line, which resolves at the end of the stage */
+TEST arithmetic_test_add(
+    void)
+{
+    static const char text[] = "begin ad 0.1\n"
+                               "sch ad_s 0\n"
+                               "mod - sch_decim ad_s ad_s 1000 1\n"
+                               "var v float 1.5\n"
+                               "var w float -4\n"
+                               "mod n0 add_f ad_s\n"
+                               "mod n1 add_f ad_s @v\n"
+                               "mod n2 add_f ad_s @v @w\n"
+                               "mod n28 add_f ad_s" ARITHMETIC_TEST_V28 "\n"
+                               "mod n3 add_f ad_s n1.out n4.out n2.out\n"
+                               "mod n4 add_f ad_s @w @w @w @v\n"
+                               "end ad\n";
+    static const struct {
+        const char *name;
+        float out;
+    } sums[] = {{"n0.out", 0.0f}, {"n1.out", 1.5f}, {"n2.out", -2.5f}, {"n28.out", 42.0f}, {"n4.out", -10.5f}};
+    const float *n3;
+    const float *out;
+    lk_type_t type;
+    unsigned int i;
+
+    ASSERT_EQ(0, test_disk_load(text, strlen(text)));
+    for (i = 0; i < sizeof(sums) / sizeof(sums[0]); i++) {
+        ASSERT_EQ(0.0f, *(const float *) lk_find(sums[i].name, &type));
+    }
+    n3 = lk_find("n3.out", &type);
+    sc_trigger(sc_get("ad_s"));
+    rtos_delay(ARITHMETIC_TEST_WAIT_TICKS);
+    for (i = 0; i < sizeof(sums) / sizeof(sums[0]); i++) {
+        out = lk_find(sums[i].name, &type);
+        ASSERT_EQ(sums[i].out, *out);
+    }
+    /* n4 runs after n3, so its value comes with the next run */
+    ASSERT_EQ(-1.0f, *n3);
+    sc_trigger(sc_get("ad_s"));
+    rtos_delay(ARITHMETIC_TEST_WAIT_TICKS);
+    ASSERT_EQ(-11.5f, *n3);
+    PASS();
+}
+
+TEST arithmetic_test_add_too_many(
+    void)
+{
+    static const char text[] = "begin am 0.1\n"
+                               "sch am_s 0\n"
+                               "var v float 1.5\n"
+                               "mod m add_f am_s" ARITHMETIC_TEST_V28 " @v\n"
+                               "end am\n";
+
+    ASSERT_EQ(-1, test_disk_load(text, strlen(text)));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Words >32", identity_get_load_reason());
+    PASS();
+}
+
+SUITE(arithmetic_add)
+{
+    RUN_TEST(arithmetic_test_add);
+    RUN_TEST(arithmetic_test_add_too_many);
+}
+
 GREATEST_MAIN_DEFS();
 
 static void arithmetic_test_task(
@@ -324,6 +395,7 @@ static void arithmetic_test_task(
     }
     RUN_SUITE(arithmetic_map);
     RUN_SUITE(arithmetic_limits);
+    RUN_SUITE(arithmetic_add);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

@@ -306,6 +306,28 @@ class Descriptions(unittest.TestCase):
         self.assertIn("#define M_ARG_IN 3\n#define M_RATE_FAST 8000.0f\n#define M_RATE_SLOW 111.1f\n", header)
         self.assertNotIn("M_RATE_OWN", header)
 
+    def test_list(self):
+        """The last argument may be a list of links."""
+        module = 'module m {{\n doc "M."\n{}}}'
+        arg = 'arg {} kind=link type={} list=0 {{\n doc "A."\n }}\n'
+        for least, mode, c_mode in (("0", "list", "LIST"), ("1", "list_nonempty", "LIST_NONEMPTY")):
+            (m,) = describe(module.format(arg.format("in", "bool").replace("list=0", "list=" + least)))
+            self.assertEqual(m.args[0].sig, ("in", mode, "link", "bool"))
+            self.assertIn(f'.name = "in", .mode = MD_ARG_MODE_{c_mode}, .type = MD_ARG_TYPE_LINK, '
+                          '.subtype = LK_TYPE_BOOL }', moddesc.generate_source("m.nfmod", [m], "m_md.h"))
+        for body, message in ((arg.format("a", "bool") + arg.format("b", "bool"), "Invalid arg after list a"),
+                              (arg.format("a", "bool optional=#true"), "Invalid optional beside list"),
+                              (arg.format("a", "bool").replace("link", "const"), "Unknown property list"),
+                              (arg.format("a", "bool").replace("list=0", "list=2"), "Expected 0 or 1 for list"),
+                              (arg.format("a", "bool").replace("list=0", "list=#true"), "Expected 0 or 1 for list")):
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(module.format(body))
+                self.assertIn(message, str(cm.exception))
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.nfmod", HEADER_1 + module.format(arg.format("a", "bool")), UNITS)
+        self.assertIn("Unknown property list", str(cm.exception))
+
     def test_version_2(self):
         """The type arming, class and warning, each alone and together; all of them are errors in version 1."""
         out = "output o type=arming {\n doc \"O.\"\n }\n"

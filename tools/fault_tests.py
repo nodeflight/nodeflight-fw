@@ -73,7 +73,7 @@ sch ctrl 3
 sch slow 1
 {rc}
 mod - sch_decim ctrl slow 10 10
-mod add add_f ctrl rc.ch1 @gain
+mod add add_f ctrl rc.ch1 @gain rc.ch4
 mod sub sub_f ctrl rc.ch2 add.out
 mod mul mul_f ctrl rc.ch3 @gain
 mod div div_f ctrl mul.out @gain
@@ -91,7 +91,7 @@ mod dt time_diff_f ctrl
 end first
 begin second 0.1
 mod and and_b ctrl rc.failsafe @on
-mod or or_b ctrl and.out @on
+mod or or_b ctrl and.out @on rc.failsafe
 mod not not_b ctrl or.out
 mod thr threshold_f ctrl sin.out 0 0.1
 mod sel select_f ctrl thr.out add.out sub.out

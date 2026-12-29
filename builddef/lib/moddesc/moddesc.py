@@ -58,8 +58,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, the size of a link, the unit of a value, and class, warning and symbol of a
-# module
+# Version 2 adds the link type arming, the size and the list of a link, the unit of a value, and class, warning and
+# symbol of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -82,6 +82,10 @@ LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
 VECTOR_SIZE_MIN = 2
 VECTOR_SIZE_MAX = 16
 SIZE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("size",)}
+# The last argument of a module takes the remaining words of the line
+LIST_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("list",)}
+# By the value of the property, the least number of words
+LIST_MODES = ("list", "list_nonempty")
 # The units in which host tools show a value of DISPLAY_QUANTITY; the firmware and all files keep rad/s
 UNIT_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("unit",)}
 DISPLAY_QUANTITY = "angle/time"
@@ -388,7 +392,8 @@ class _Validator:
             self.props(node, ("kind", "optional"), ())
             type_name = "-"
         else:
-            extra = ("default",) if kind == "const" else ("downsample",) + SIZE_PROPS[self.version]
+            extra = ("default",) if kind == "const" else (("downsample",) + SIZE_PROPS[self.version]
+                                                          + LIST_PROPS[self.version])
             extra += UNIT_PROPS[self.version]
             self.props(node, ("kind", "optional", "type", "quantity", "min", "max") + extra, ("type",))
             type_name = self.string_prop(node, "type", VALUE_TYPES) if kind == "const" else self.link_type(node)
@@ -396,6 +401,13 @@ class _Validator:
             self.display_unit(node, type_name)
             self.range(node, type_name, kind == "const" and not optional)
             self.bool_prop(node, "downsample")
+            if "list" in node.props:
+                least = node.props["list"]
+                if isinstance(least, bool) or least not in (0, 1):
+                    self.error(node, "Expected 0 or 1 for list")
+                if optional:
+                    self.error(node, "Invalid optional beside list")
+                mode = LIST_MODES[int(least)]
         self.children(node, ("doc",))
         self.doc(node)
         return Item((name, mode, kind, type_name), node), variables
@@ -467,6 +479,8 @@ class _Validator:
             if child.name == "arg":
                 if len(module.args) == MD_MAX_ARGS:
                     self.error(child, f"Too many args in module {name}, expected at most {MD_MAX_ARGS}")
+                if module.args and module.args[-1].sig[1] in LIST_MODES:
+                    self.error(child, f"Invalid arg after list {module.args[-1].sig[0]}")
                 item, variables = self.arg(child)
                 module.args.append(item)
                 bound.update(variables)
@@ -847,7 +861,8 @@ def read_peripherals(path: str) -> List[PeripheralType]:
 # structural types" of docs/module_description_format.md gives them. The
 # names are built from the words of the description, so a word without a C
 # constant fails the compile of the generated file.
-MODES = {"normal": "MD_ARG_MODE_NORMAL", "optional": "MD_ARG_MODE_OPTIONAL"}
+MODES = {"normal": "MD_ARG_MODE_NORMAL", "optional": "MD_ARG_MODE_OPTIONAL", "list": "MD_ARG_MODE_LIST",
+         "list_nonempty": "MD_ARG_MODE_LIST_NONEMPTY"}
 
 
 def c_arg_type(kind: str) -> str:

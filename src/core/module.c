@@ -54,34 +54,56 @@ static int md_init_mod(
     size_t name_size = (name != NULL) ? strlen(name) + 1 : 0;
     char *memory;
     void *storage = NULL;
+    md_list_t *list = NULL;
+    size_t list_size = 0;
     int num_args = 0;
+    int num_words; /* Of the arguments before a list, or of all */
+    int least;
     int curarg;
+    int i;
 
     /* A module without arguments has args NULL */
     while (md->args != NULL && md->args[num_args].name != NULL) {
         num_args++;
     }
-    if (argc != num_args) {
+    num_words = num_args;
+    least = num_args;
+    if (num_args > 0 && md->args[num_args - 1].mode >= MD_ARG_MODE_LIST) {
+        num_words--;
+        if (md->args[num_args - 1].mode == MD_ARG_MODE_LIST) {
+            least--;
+        }
+        if (argc >= least) {
+            list_size = sizeof(md_list_t) + sizeof(void *) * (argc - num_words);
+        }
+    }
+    if (argc != least && list_size == 0) {
         /* Counts the words after `mod`, as cf_init() does for every instruction */
-        cf_error("Args %d, need %d", argc + 2, num_args + 2);
+        cf_error("Args %d, need %d", argc + 2, least + 2);
         return -1;
     }
 
     /* First, so that a line that does not fit has claimed nothing */
-    if (*md->storage_size + name_size > 0) {
-        if (rtos_alloc((void **) &memory, *md->storage_size + name_size) < 0) {
+    if (*md->storage_size + list_size + name_size > 0) {
+        if (rtos_alloc((void **) &memory, *md->storage_size + list_size + name_size) < 0) {
             return -1;
         }
         if (*md->storage_size > 0) {
             storage = memory;
         }
+        if (list_size > 0) {
+            /* Aligned: the storage of such a module holds a pointer to the list */
+            list = (void *) &memory[*md->storage_size];
+            list->count = argc - num_words;
+            args[num_words].list = list;
+        }
         /* The words of the line do not outlive the load of the line */
         if (name != NULL) {
-            name = memcpy(&memory[*md->storage_size], name, name_size);
+            name = memcpy(&memory[*md->storage_size + list_size], name, name_size);
         }
     }
 
-    for (curarg = 0; curarg < argc; curarg++) {
+    for (curarg = 0; curarg < num_words; curarg++) {
         const md_arg_decl_t *argdecl = &md->args[curarg];
         if (argdecl->mode == MD_ARG_MODE_OPTIONAL && strops_cmp("-", argv[curarg]) == 0) {
             args[curarg].iface = NULL; /* Union, all optionals are pointers, everything will be NULL */
@@ -117,6 +139,13 @@ static int md_init_mod(
                 }
                 break;
             }
+        }
+    }
+
+    for (i = 0; list != NULL && i < list->count; i++) {
+        if (lk_request(argv[num_words + i], md->args[num_words].subtype, (void **) &list->in[i]) < 0) {
+            cf_error("Cannot init %s", md->name);
+            return -1;
         }
     }
 

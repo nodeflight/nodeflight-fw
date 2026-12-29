@@ -2,31 +2,25 @@
 nodeflight-modules version=2
 
 module and_b {
-    doc "Combines two bool links with a logical and on each run of a schedule."
+    doc "Combines one or more bool links with a logical and on each run of a schedule."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
-    arg a kind=link type=bool {
-        doc "First operand."
-    }
-    arg b kind=link type=bool {
-        doc "Second operand."
+    arg in kind=link type=bool list=1 {
+        doc "Operands."
     }
     output out type=bool {
-        doc "True if both operands are true, from the last run; false before the first."
+        doc "True if all operands are true, from the last run; false before the first."
     }
 }
 
 module or_b {
-    doc "Combines two bool links with a logical or on each run of a schedule."
+    doc "Combines one or more bool links with a logical or on each run of a schedule."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
-    arg a kind=link type=bool {
-        doc "First operand."
-    }
-    arg b kind=link type=bool {
-        doc "Second operand."
+    arg in kind=link type=bool list=1 {
+        doc "Operands."
     }
     output out type=bool {
         doc "True if at least one operand is true, from the last run; false before the first."

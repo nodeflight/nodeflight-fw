@@ -48,7 +48,7 @@ from typing import Dict, List, NoReturn, Sequence
 # Beside this file, also under `python3 -I`, which leaves the directory of the script out of the path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import moddesc  # noqa: E402
-from moddesc import Item, Module, ModdescError, Unit  # noqa: E402
+from moddesc import LIST_MODES, Item, Module, ModdescError, Unit  # noqa: E402
 
 MARKER_RE = re.compile(r"^<!-- moddoc: ([a-z]+) -->$")
 MARKERS = ("units", "modules")
@@ -153,6 +153,8 @@ def kind_text(arg: Item) -> str:
         text += ", `downsample`"
     if mode == "optional":
         text += ", optional"
+    if mode in LIST_MODES:
+        text += f", list of {LIST_MODES.index(mode)} or more"
     return text
 
 
@@ -172,7 +174,7 @@ def line_text(module: Module) -> str:
     words = ["mod", "<name>", module.name]
     for arg in module.args:
         name, mode, _, _ = arg.sig
-        words.append(f"[<{name}>]" if mode == "optional" else f"<{name}>")
+        words.append({"optional": f"[<{name}>]", "list": f"[<{name}>...]", "list_nonempty": f"<{name}>..."}.get(mode, f"<{name}>"))
     return " ".join(words)
 
 

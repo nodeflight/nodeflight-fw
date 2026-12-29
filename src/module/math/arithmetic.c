@@ -28,12 +28,19 @@
 #include <math.h>
 
 typedef struct arith_s arith_t;
+typedef struct arith_add_s arith_add_t;
 typedef struct arith_clamp_s arith_clamp_t;
 typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
     sc_client_t client;
     float *in[2];
+    float out;
+};
+
+struct arith_add_s {
+    sc_client_t client;
+    const md_list_t *in;
     float out;
 };
 
@@ -56,34 +63,31 @@ struct arith_map_s {
     float out;
 };
 
-/* Common for all operations. Each has the arguments of add_f, up to its operand count: arith_init() reads them by the
- * indices of add_f, and a description that orders them otherwise fails here. */
+/* Common for the operations with one or two operands. Each has the arguments of sub_f, up to its operand count:
+ * arith_init() reads them by the indices of sub_f, and a description that orders them otherwise fails here. */
 _Static_assert(
-    ARITHMETIC_ADD_F_ARG_B == ARITHMETIC_ADD_F_ARG_A + 1,
+    ARITHMETIC_SUB_F_ARG_NEG == ARITHMETIC_SUB_F_ARG_POS + 1,
     "operands follow each other");
 _Static_assert(
-    ARITHMETIC_SUB_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_SUB_F_ARG_POS == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_SUB_F_ARG_NEG == ARITHMETIC_ADD_F_ARG_B,
-    "sub_f args as add_f");
+    ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_SUB_F_ARG_SCHEDULE &&
+        ARITHMETIC_MUL_F_ARG_A == ARITHMETIC_SUB_F_ARG_POS && ARITHMETIC_MUL_F_ARG_B == ARITHMETIC_SUB_F_ARG_NEG,
+    "mul_f args as sub_f");
 _Static_assert(
-    ARITHMETIC_MUL_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_MUL_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MUL_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
-    "mul_f args as add_f");
+    ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_SUB_F_ARG_SCHEDULE &&
+        ARITHMETIC_DIV_F_ARG_NUM == ARITHMETIC_SUB_F_ARG_POS && ARITHMETIC_DIV_F_ARG_DEN == ARITHMETIC_SUB_F_ARG_NEG,
+    "div_f args as sub_f");
 _Static_assert(
-    ARITHMETIC_DIV_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_DIV_F_ARG_NUM == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_DIV_F_ARG_DEN == ARITHMETIC_ADD_F_ARG_B,
-    "div_f args as add_f");
+    ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_SUB_F_ARG_SCHEDULE &&
+        ARITHMETIC_NEG_F_ARG_IN == ARITHMETIC_SUB_F_ARG_POS,
+    "neg_f args as sub_f");
 _Static_assert(
-    ARITHMETIC_NEG_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE && ARITHMETIC_NEG_F_ARG_IN == ARITHMETIC_ADD_F_ARG_A,
-    "neg_f args as add_f");
+    ARITHMETIC_MIN_F_ARG_SCHEDULE == ARITHMETIC_SUB_F_ARG_SCHEDULE &&
+        ARITHMETIC_MIN_F_ARG_A == ARITHMETIC_SUB_F_ARG_POS && ARITHMETIC_MIN_F_ARG_B == ARITHMETIC_SUB_F_ARG_NEG,
+    "min_f args as sub_f");
 _Static_assert(
-    ARITHMETIC_MIN_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_MIN_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MIN_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
-    "min_f args as add_f");
-_Static_assert(
-    ARITHMETIC_MAX_F_ARG_SCHEDULE == ARITHMETIC_ADD_F_ARG_SCHEDULE &&
-        ARITHMETIC_MAX_F_ARG_A == ARITHMETIC_ADD_F_ARG_A && ARITHMETIC_MAX_F_ARG_B == ARITHMETIC_ADD_F_ARG_B,
-    "max_f args as add_f");
+    ARITHMETIC_MAX_F_ARG_SCHEDULE == ARITHMETIC_SUB_F_ARG_SCHEDULE &&
+        ARITHMETIC_MAX_F_ARG_A == ARITHMETIC_SUB_F_ARG_POS && ARITHMETIC_MAX_F_ARG_B == ARITHMETIC_SUB_F_ARG_NEG,
+    "max_f args as sub_f");
 
 static void arith_sch_init(
     float period_sec,
@@ -106,12 +110,12 @@ static int arith_init(
         return -1;
     }
     for (i = 0; i < num_args; i++) {
-        if (lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
+        if (lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
             return -1;
         }
     }
 
-    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
+    sc_register_client(args[ARITHMETIC_SUB_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
     return 0;
 }
 
@@ -119,10 +123,16 @@ static int arith_init(
 static void arith_sch_run_add(
     void *storage)
 {
-    arith_t *a = storage;
-    a->out = *a->in[0] + *a->in[1];
+    arith_add_t *a = storage;
+    float sum = 0.0f;
+    int i;
+
+    for (i = 0; i < a->in->count; i++) {
+        sum += *(const float *) a->in->in[i];
+    }
+    a->out = sum;
 }
-MD_STORAGE(arithmetic_add_f, arith_t);
+MD_STORAGE(arithmetic_add_f, arith_add_t);
 
 int arithmetic_add_f_init(
     const md_decl_t *md,
@@ -130,7 +140,14 @@ int arithmetic_add_f_init(
     md_arg_t *args,
     void *storage)
 {
-    return arith_init(md, name, args, storage, arith_sch_run_add, 2);
+    arith_add_t *a = storage;
+
+    a->in = args[ARITHMETIC_ADD_F_ARG_IN].list;
+    if (lk_register(md, name, &a->out) < 0) {
+        return -1;
+    }
+    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &a->client, arith_sch_init, arith_sch_run_add, a);
+    return 0;
 }
 
 /* Op: sub */

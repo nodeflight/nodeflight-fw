@@ -83,7 +83,7 @@ The drawing lies within the box in all four directions. A symbol of 60 by 40 wit
 
 ### Ports
 
-`port <argument>` names a link argument of each module that uses the symbol. It has at least one property:
+`port <argument>` names a link argument of each module that uses the symbol. A port of a list argument applies to all inputs of the list. A port has at least one property:
 
 - `text="<text>"`: a sign that stands at the port in place of its name, 1 to 16 characters. The sign belongs to the port: it moves with it to another side. The minus sign is `−` (U+2212).
 - `side=left|top|right|bottom`: the side of the port when a tool adds the block, for a block that faces right. Without it, the port is on its default side.
@@ -102,6 +102,6 @@ lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod",]; symbols = ["arith
 
 ```
 [moddesc error]: src/module/math/arithmetic.nfmod:6: Unknown symbol sum, expected in src/module/math/arithmetic.nfsym
-[moddesc error]: src/module/math/arithmetic.nfsym:6: Unknown port in_1, no link argument of module add_f
+[moddesc error]: src/module/math/arithmetic.nfsym:6: Unknown port a, no link argument of module add_f
 [moddesc error]: src/module/math/arithmetic.nfsym:4: Unused symbol sum
 ```

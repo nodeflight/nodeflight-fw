@@ -134,6 +134,47 @@ TEST logic_test_operations(
     PASS();
 }
 
+/* One operand and three; the outputs are false before the first run */
+TEST logic_test_lists(
+    void)
+{
+    static const char *const names[] = {"and1.out", "or1.out", "and3.out", "or3.out"};
+    const bool *out[4];
+    bool *in[3];
+    unsigned int i;
+
+    ASSERT_EQ(
+        0,
+        logic_test_load(
+            "ll",
+            "var a bool false\n"
+            "var b bool false\n"
+            "var c bool false\n"
+            "mod and1 and_b ll_s @a\n"
+            "mod or1 or_b ll_s @a\n"
+            "mod and3 and_b ll_s @a @b @c\n"
+            "mod or3 or_b ll_s @a @b @c\n"));
+    for (i = 0; i < 4; i++) {
+        out[i] = logic_test_link(names[i]);
+        ASSERT(out[i] != NULL && !*out[i]);
+    }
+    in[0] = (bool *) param_get_value_ptr(param_get("a"));
+    in[1] = (bool *) param_get_value_ptr(param_get("b"));
+    in[2] = (bool *) param_get_value_ptr(param_get("c"));
+
+    for (i = 0; i < 8; i++) {
+        *in[0] = (i & 1) != 0;
+        *in[1] = (i & 2) != 0;
+        *in[2] = (i & 4) != 0;
+        ASSERT(logic_test_run("ll_s"));
+        ASSERT_EQ((i & 1) != 0, *out[0]);
+        ASSERT_EQ((i & 1) != 0, *out[1]);
+        ASSERT_EQ(i == 7, *out[2]);
+        ASSERT_EQ(i != 0, *out[3]);
+    }
+    PASS();
+}
+
 /* Level 0.5 and hysteresis 0.5: true above 0.75, false below 0.25; both bounds belong to the interval that keeps */
 TEST logic_test_threshold(
     void)
@@ -379,6 +420,7 @@ TEST logic_test_threshold_negative_hysteresis(
 SUITE(logic_suite)
 {
     RUN_TEST(logic_test_operations);
+    RUN_TEST(logic_test_lists);
     RUN_TEST(logic_test_threshold);
     RUN_TEST(logic_test_threshold_no_hysteresis);
     RUN_TEST(logic_test_select);

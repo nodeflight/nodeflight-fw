@@ -92,8 +92,8 @@ source tree: the copies in `modules/` are flat.
 - `symbol` names the shape that tools draw for the module, optional: see
   [Symbol format](symbol_format.md).
 
-Version 1 of the format has no `class`, no `warning`, no `symbol`, no `size` and no type `arming`;
-they are errors there. The generator reads both versions.
+Version 1 of the format has no `class`, no `warning`, no `symbol`, no `size`, no `list` and no type
+`arming`; they are errors there. The generator reads both versions.
 
 ## Kinds and structural types
 
@@ -116,6 +116,11 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 - `type=any` of a peripheral accepts a peripheral of every type.
 - `optional=#true` on an `arg` makes it optional (`MD_ARG_MODE_OPTIONAL`): the
   `mod` line may give `-` to leave it out. Without it the argument is normal.
+- `list=<least>` on the last `arg` of a module, a `link`, makes it a list: it
+  takes the remaining words of the `mod` line, zero or more with `list=0`
+  (`MD_ARG_MODE_LIST`), one or more with `list=1`
+  (`MD_ARG_MODE_LIST_NONEMPTY`). All links have the type and the quantity of the argument. A list is not
+  `optional`.
 - An output has the structural type of a link
   (`type=float|bool|int|arming`).
 - `type=arming` is a permit to arm, see [Arming](configuration.md#arming). It
@@ -126,7 +131,7 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | ------------ | -------------------------------------------------------------------- |
 | `peripheral` | `kind`, `type`, `optional`                                           |
 | `scheduler`  | `kind`, `dir`, `rate`, `optional`                                    |
-| `link`       | `kind`, `type`, `size`, `quantity`, `unit`, `min`, `max`, `downsample`, `optional` |
+| `link`       | `kind`, `type`, `size`, `quantity`, `unit`, `min`, `max`, `downsample`, `optional`, `list` |
 | `const`      | `kind`, `type`, `quantity`, `unit`, `min`, `max`, `default`, `optional` |
 | `string`     | `kind`, `optional`                                                   |
 
@@ -241,7 +246,7 @@ An expression is one or more factors joined by `*` or `/`, without spaces:
   `1`, `1/time` (a frequency in Hz);
 - a variable, one lowercase letter: `x`, `x*time`, `x/y`.
 
-A variable makes a module generic over quantities. `add_f` has `x` on both
+A variable makes a module generic over quantities. `add_f` has `x` on its
 inputs and on its output: the inputs have one quantity, and the output has
 it too. `int_f` has `x` on its input and `x*time` on its output. Each instance
 binds the variables anew.
@@ -323,7 +328,7 @@ the target, at the path of `<file>.c` below it
 | Declaration    | `sch_decim_md_sch_decim`                                    | `arithmetic_md_add_f`                        |
 | Init function  | `sch_decim_init`                                            | `arithmetic_add_f_init`                      |
 | Storage size   | `sch_decim_storage_size`                                    | `arithmetic_add_f_storage_size`              |
-| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_A`                     |
+| Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_IN`                    |
 | Rate           | `FPORT_RATE_SCHEDULE`, in `fport.nfmod`                     | `<FILE>_<MODULE>_RATE_<ARG>`                 |
 
 The init function is declared with the type `md_init_t` of
@@ -333,7 +338,8 @@ so the compiler checks its signature against the declaration. The words of
 the description become C constants by the table of
 [Kinds and structural types](#kinds-and-structural-types): `kind=link`
 gives `MD_ARG_TYPE_LINK`, `type=float` gives `LK_TYPE_FLOAT`,
-`optional=#true` gives `MD_ARG_MODE_OPTIONAL`.
+`optional=#true` gives `MD_ARG_MODE_OPTIONAL`, `list=0`
+`MD_ARG_MODE_LIST` and `list=1` `MD_ARG_MODE_LIST_NONEMPTY`.
 
 Per target, `module_index.c` and `module_index.h` in
 `build/<target>/nodeflight/moddesc/` hold

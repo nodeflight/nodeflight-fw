@@ -1330,6 +1330,8 @@ Argument mode:
 | ---- | --------------------------------------------- |
 | 0    | Required                                      |
 | 1    | Optional; `-` in the configuration leaves it out |
+| 2    | List, only of the last argument and a link: takes the remaining words of the line, zero or more |
+| 3    | List as mode 2, one or more                   |
 
 Argument type and subtype:
 

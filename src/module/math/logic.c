@@ -28,13 +28,20 @@
 #include <string.h>
 
 typedef struct logic_s logic_t;
+typedef struct logic_not_s logic_not_t;
 typedef struct logic_threshold_s logic_threshold_t;
 typedef struct logic_select_s logic_select_t;
 typedef struct logic_hold_s logic_hold_t;
 
 struct logic_s {
     sc_client_t client;
-    const bool *in[2];
+    const md_list_t *in;
+    bool out;
+};
+
+struct logic_not_s {
+    sc_client_t client;
+    const bool *in;
     bool out;
 };
 
@@ -67,17 +74,10 @@ struct logic_hold_s {
     } out;
 };
 
-/* logic_init() reads the arguments of all operations by the indices of and_b */
+/* logic_init() reads the arguments of or_b by the indices of and_b */
 _Static_assert(
-    LOGIC_AND_B_ARG_B == LOGIC_AND_B_ARG_A + 1,
-    "operands follow each other");
-_Static_assert(
-    LOGIC_OR_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_OR_B_ARG_A == LOGIC_AND_B_ARG_A &&
-        LOGIC_OR_B_ARG_B == LOGIC_AND_B_ARG_B,
+    LOGIC_OR_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_OR_B_ARG_IN == LOGIC_AND_B_ARG_IN,
     "or_b args as and_b");
-_Static_assert(
-    LOGIC_NOT_B_ARG_SCHEDULE == LOGIC_AND_B_ARG_SCHEDULE && LOGIC_NOT_B_ARG_IN == LOGIC_AND_B_ARG_A,
-    "not_b args as and_b");
 
 /* logic_hold_init() reads the arguments of all types by the indices of hold_f */
 _Static_assert(
@@ -101,25 +101,36 @@ static int logic_init(
     const char *name,
     md_arg_t *args,
     void *storage,
-    sc_clinet_run_t op,
-    int num_args)
+    sc_clinet_run_t op)
 {
     logic_t *logic = storage;
-    int i;
 
+    logic->in = args[LOGIC_AND_B_ARG_IN].list;
     logic->out = false;
 
     if (lk_register(md, name, &logic->out) < 0) {
         return -1;
     }
-    for (i = 0; i < num_args; i++) {
-        if (lk_request(args[LOGIC_AND_B_ARG_A + i].name, LK_TYPE_BOOL, (void **) &logic->in[i]) < 0) {
-            return -1;
-        }
-    }
 
     sc_register_client(args[LOGIC_AND_B_ARG_SCHEDULE].sched, &logic->client, logic_sch_init, op, logic);
     return 0;
+}
+
+/**
+ * Returns whether an input of the list has the value
+ */
+static inline bool logic_any(
+    const md_list_t *list,
+    bool value)
+{
+    int i;
+
+    for (i = 0; i < list->count; i++) {
+        if (*(const bool *) list->in[i] == value) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* Op: and */
@@ -127,7 +138,7 @@ static void logic_sch_run_and(
     void *storage)
 {
     logic_t *l = storage;
-    l->out = *l->in[0] && *l->in[1];
+    l->out = !logic_any(l->in, false);
 }
 MD_STORAGE(logic_and_b, logic_t);
 
@@ -137,7 +148,7 @@ int logic_and_b_init(
     md_arg_t *args,
     void *storage)
 {
-    return logic_init(md, name, args, storage, logic_sch_run_and, 2);
+    return logic_init(md, name, args, storage, logic_sch_run_and);
 }
 
 /* Op: or */
@@ -145,7 +156,7 @@ static void logic_sch_run_or(
     void *storage)
 {
     logic_t *l = storage;
-    l->out = *l->in[0] || *l->in[1];
+    l->out = logic_any(l->in, true);
 }
 MD_STORAGE(logic_or_b, logic_t);
 
@@ -155,17 +166,17 @@ int logic_or_b_init(
     md_arg_t *args,
     void *storage)
 {
-    return logic_init(md, name, args, storage, logic_sch_run_or, 2);
+    return logic_init(md, name, args, storage, logic_sch_run_or);
 }
 
 /* Op: not */
 static void logic_sch_run_not(
     void *storage)
 {
-    logic_t *l = storage;
-    l->out = !*l->in[0];
+    logic_not_t *l = storage;
+    l->out = !*l->in;
 }
-MD_STORAGE(logic_not_b, logic_t);
+MD_STORAGE(logic_not_b, logic_not_t);
 
 int logic_not_b_init(
     const md_decl_t *md,
@@ -173,7 +184,19 @@ int logic_not_b_init(
     md_arg_t *args,
     void *storage)
 {
-    return logic_init(md, name, args, storage, logic_sch_run_not, 1);
+    logic_not_t *l = storage;
+
+    l->out = false;
+
+    if (lk_register(md, name, &l->out) < 0) {
+        return -1;
+    }
+    if (lk_request(args[LOGIC_NOT_B_ARG_IN].name, LK_TYPE_BOOL, (void **) &l->in) < 0) {
+        return -1;
+    }
+
+    sc_register_client(args[LOGIC_NOT_B_ARG_SCHEDULE].sched, &l->client, logic_sch_init, logic_sch_run_not, l);
+    return 0;
 }
 
 /* Op: comparison with hysteresis. The second compare is negated: a NaN fails it and gives false, where a plain

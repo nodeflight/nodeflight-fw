@@ -406,8 +406,8 @@ The `md_decl_t` holds the type name of `mod` lines, the arguments
 entry), the outputs (`lk_named_type_t`, ending with `LK_NULL_TYPE`) and the
 init function. `args` is NULL for a module without arguments, `outputs` for
 a module without outputs (`servo`). A `mod` line gives one word per
-argument, in declaration order; a word count other than the argument count
-rejects the line. The configuration does not read `_name`; the NFCP capability class
+argument, in declaration order, and the remaining words for a list at the end; another word
+count rejects the line. The configuration does not read `_name`; the NFCP capability class
 (`src/module/nfcp/nfcp_cls_cap.c`) reports it to the host, which maps names
 to positions. `md_init()` passes the arguments to the init function in
 declaration order, in an array of `MD_MAX_ARGS` (16). `moddesc` rejects a
@@ -426,6 +426,13 @@ module description with more arguments, and writes `MD_MAX_ARGS` to
 field of `md_arg_t` is then zero (NULL for the pointer types). `md_init()`
 ignores the scheduler direction subtype and does not check the type of a
 link argument; `lk_request()` does that at connect time.
+
+`MD_ARG_MODE_LIST` (`list=0`) and `MD_ARG_MODE_LIST_NONEMPTY` (`list=1`), only of
+the last argument and a link, take the remaining words of the line, zero or more
+and one or more. `md_init()` allocates a `md_list_t` behind the
+storage of the instance, with the count and a pointer per input, and requests the
+links itself. The module gets it in the field `list` of `md_arg_t` and keeps the
+pointer; the pointers to the inputs are set before the first run.
 
 Outputs are listed by position. A link names an output
 `<instance>.<name>`.
@@ -461,7 +468,7 @@ compiler checks the signature.
 `args[i]` matches argument `i` of the declaration, already parsed and
 resolved. `<file>_md.h` defines the index of each argument:
 `<FILE>_<MODULE>_ARG_<NAME>`, or `<FILE>_ARG_<NAME>` for a module named as
-its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_A`). `name` is the instance name from the `mod` line, NULL for `-`, and stays valid.
+its file (`SCH_DECIM_ARG_SCHEDULE_IN`, `ARITHMETIC_ADD_F_ARG_IN`). `name` is the instance name from the `mod` line, NULL for `-`, and stays valid.
 The strings in `args` are valid only during the init function.
 Returns 0, or negative on error; `md_init()` then reports
 `[config error]: <file>:<line>: Cannot init <type>` through
@@ -538,32 +545,32 @@ calls FreeRTOS directly converts it with `rtos_freertos_task()`.
 
 ```kdl
 // src/module/math/arithmetic.nfmod, without the docs
-module add_f {
+module sub_f {
     arg schedule kind=scheduler dir=in
-    arg a kind=link type=float quantity="x"
-    arg b kind=link type=float quantity="x"
+    arg pos kind=link type=float quantity="x"
+    arg neg kind=link type=float quantity="x"
     output out type=float quantity="x"
 }
 ```
 
 ```c
 /* arithmetic_md.c, generated */
-static const md_arg_decl_t arithmetic_md_add_f_args[] = {
+static const md_arg_decl_t arithmetic_md_sub_f_args[] = {
     { .name = "schedule", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_SCHEDULER, .subtype = SC_DIR_IN },
-    { .name = "a", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
-    { .name = "b", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { .name = "pos", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
+    { .name = "neg", .mode = MD_ARG_MODE_NORMAL, .type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_FLOAT },
     { 0 }
 };
-static const lk_named_type_t arithmetic_md_add_f_outputs[] = {
+static const lk_named_type_t arithmetic_md_sub_f_outputs[] = {
     { .name = "out", .type = LK_TYPE_FLOAT },
     LK_NULL_TYPE
 };
-const md_decl_t arithmetic_md_add_f = {
-    .name = "add_f",
-    .args = arithmetic_md_add_f_args,
-    .outputs = arithmetic_md_add_f_outputs,
-    .init = arithmetic_add_f_init,
-    .storage_size = &arithmetic_add_f_storage_size
+const md_decl_t arithmetic_md_sub_f = {
+    .name = "sub_f",
+    .args = arithmetic_md_sub_f_args,
+    .outputs = arithmetic_md_sub_f_outputs,
+    .init = arithmetic_sub_f_init,
+    .storage_size = &arithmetic_sub_f_storage_size
 };
 ```
 
@@ -571,27 +578,27 @@ const md_decl_t arithmetic_md_add_f = {
 /* arithmetic.c */
 struct arith_s { sc_client_t client; float *in[2]; float out; };
 
-MD_STORAGE(arithmetic_add_f, arith_t);
+MD_STORAGE(arithmetic_sub_f, arith_t);
 
-/* arith_init(), shared by the operations, which have the arguments of add_f */
+/* arith_init(), shared by the operations with one or two operands, which have the arguments of sub_f */
 arith_t *arith = storage;
 lk_register(md, name, &arith->out);
-lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
-sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
+lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
+sc_register_client(args[ARITHMETIC_SUB_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
 
-/* run: arith_sch_run_add() */
-a->out = *a->in[0] + *a->in[1];
+/* run: arith_sch_run_sub() */
+a->out = *a->in[0] - *a->in[1];
 ```
 
 ```mermaid
 flowchart TB
-  subgraph line["mod calc add_f fast gyro.gyro_x gyro.gyro_y"]
-    W0["add_f"]
+  subgraph line["mod calc sub_f fast gyro.gyro_x gyro.gyro_y"]
+    W0["sub_f"]
     W1["fast"]
     W2["gyro.gyro_x"]
     W3["gyro.gyro_y"]
   end
-  W0 -->|"type name: md_init"| INIT["arithmetic_add_f_init"]
+  W0 -->|"type name: md_init"| INIT["arithmetic_sub_f_init"]
   W1 -->|"args[0]: sc_get(fast)"| INIT
   W2 -->|"args[1]: lk_request"| INIT
   W3 -->|"args[2]: lk_request"| INIT

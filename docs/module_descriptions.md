@@ -32,7 +32,7 @@ A variable is one lowercase letter. Each module instance binds its variables
 anew, from the values of its arguments. A variable of an output that is in no
 argument is free: it is the quantity of what the output feeds.
 
-- `add_f` has `x` on its inputs and on its output: both inputs have one
+- `add_f` has `x` on its inputs and on its output: all inputs have one
   quantity, and the output has it too.
 - `int_f` has `x` on its input and `x*time` on its output: the integral of
   an `angle/time` is an `angle`.
@@ -55,7 +55,7 @@ outputs, named `<instance>.<output>` by a link.
 | Column      | Content                                                                 |
 | ----------- | ----------------------------------------------------------------------- |
 | `#`         | Position of the word after the module type on the `mod` line, from 1    |
-| Kind        | `peripheral`, `scheduler`, `link`, `const` or `string`, see [Kinds and structural types](module_description_format.md#kinds-and-structural-types); for `scheduler` the direction `dir=in` (runs on the schedule) or `dir=out` (source of the schedule), with its nominal rate if the module fixes it; `downsample`: the input is meant to read single samples of a faster source; optional: the word may be `-` |
+| Kind        | `peripheral`, `scheduler`, `link`, `const` or `string`, see [Kinds and structural types](module_description_format.md#kinds-and-structural-types); for `scheduler` the direction `dir=in` (runs on the schedule) or `dir=out` (source of the schedule), with its nominal rate if the module fixes it; `downsample`: the input is meant to read single samples of a faster source; optional: the word may be `-`; list: the argument takes all remaining words |
 | Type        | Peripheral type of a `peripheral`; `float`, `bool`, `int` or `arming` (a permit to arm) of a value; `float[<n>]` for a [vector](module_description_format.md#vectors) of `<n>` numbers |
 | Unit        | Unit expression of a float or int value, see [Units](#1-units)          |
 | Range       | Inclusive range of the value                                            |
