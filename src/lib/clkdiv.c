@@ -73,3 +73,10 @@ uint64_t clkdiv_rate_centihz(
 
     return ((uint64_t) clock_hz * 100 + ticks / 2) / ticks;
 }
+
+float clkdiv_period_sec(
+    uint32_t clock_hz,
+    const clkdiv_t *clkdiv)
+{
+    return (float) ((uint64_t) clkdiv->divider * clkdiv->period_ticks) / (float) clock_hz;
+}

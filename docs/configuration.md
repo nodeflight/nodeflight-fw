@@ -646,7 +646,7 @@ The timer runs at the closest rate that its divider and its counter have, and th
 | nRF52840 | `[pwm]`, `pwm<n>`      | 4 Hz                              |
 | RP2350   | `[pwm]`, `pwm<n>`      | 9 Hz                              |
 
-`sch_timer` gets a rate within 0.5 % of the wanted one. The error grows with the rate: up to 1 kHz it is below 0.01 %. The nominal period of the schedule is the wanted one, so integrators and filters are off by the difference.
+`sch_timer` gets a rate within 0.5 % of the wanted one. The error grows with the rate: up to 1 kHz it is below 0.01 %. The nominal period of the schedule is that of the rate in the log, so integrators and filters calculate with the rate that the timer has.
 
 A rate that the timer does not have stops the load with `No rate <f> on <timer>`. For a slow schedule, below about 10 Hz, divide a faster one with `sch_decim`.
 

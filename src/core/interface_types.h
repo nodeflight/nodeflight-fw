@@ -263,6 +263,12 @@ struct if_pwm_s {
     uint32_t (*get_period_ticks)(const if_pwm_t *iface);
 
     /**
+     * Returns the time from the start of a pulse to the next in seconds, at the rate that the driver chose; valid after
+     * configure()
+     */
+    float (*get_period_sec)(const if_pwm_t *iface);
+
+    /**
      * Starts a burst, in PWM_MODE_BURST and PWM_MODE_BURST_CAPTURE, and returns without waiting for its end
      *
      * A burst that follows without a pause joins the previous one: pulses of width 0 at its end keep the line idle. In

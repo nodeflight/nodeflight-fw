@@ -82,6 +82,8 @@ static int pwm_configure(
 
 static uint32_t pwm_get_period_ticks(const if_pwm_t *iface);
 
+static float pwm_get_period_sec(const if_pwm_t *iface);
+
 static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
@@ -105,6 +107,7 @@ int pwm_init(
 
     if_pwm->header.configure = pwm_configure;
     if_pwm->header.get_period_ticks = pwm_get_period_ticks;
+    if_pwm->header.get_period_sec = pwm_get_period_sec;
     if_pwm->header.send = pwm_send;
     return 0;
 }
@@ -286,6 +289,12 @@ uint32_t pwm_get_period_ticks(
     const if_pwm_t *iface)
 {
     return pwm_units[pwm_get_def((const pwm_if_t *) iface)->unit].clkdiv.period_ticks;
+}
+
+float pwm_get_period_sec(
+    const if_pwm_t *iface)
+{
+    return clkdiv_period_sec(PWM_BASE_CLOCK_HZ, &pwm_units[pwm_get_def((const pwm_if_t *) iface)->unit].clkdiv);
 }
 
 int pwm_send(

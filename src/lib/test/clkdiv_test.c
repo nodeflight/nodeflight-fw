@@ -82,6 +82,18 @@ static uint32_t clkdiv_test_distance(
     return product > wanted ? product - wanted : wanted - product;
 }
 
+/* An exact rate gives the same float as 1/frequency; 30857 ticks of 216 MHz are not 1/7000 s */
+TEST clkdiv_test_period(
+    void)
+{
+    ASSERT_EQ(1.0f / 1000.0f, clkdiv_period_sec(216000000, &(const clkdiv_t) {4, 54000}));
+    ASSERT_EQ(1.0f / 10.0f, clkdiv_period_sec(2400000000, &(const clkdiv_t) {3750, 64000}));
+    ASSERT_IN_RANGE(142.8564815e-6f, clkdiv_period_sec(216000000, &(const clkdiv_t) {1, 30857}), 2e-11f);
+    /* A product above 32 bits */
+    ASSERT_IN_RANGE(19.8841077f, clkdiv_period_sec(216000000, &(const clkdiv_t) {65536, 65536}), 2e-6f);
+    PASS();
+}
+
 /* Nothing in a small range is closer, and nothing as close has a smaller divider */
 TEST clkdiv_test_closest(
     void)
@@ -166,6 +178,7 @@ TEST clkdiv_test_limits(
 SUITE(clkdiv)
 {
     RUN_TEST(clkdiv_test_schedules);
+    RUN_TEST(clkdiv_test_period);
     RUN_TEST(clkdiv_test_closest);
     RUN_TEST(clkdiv_test_error);
     RUN_TEST(clkdiv_test_limits);

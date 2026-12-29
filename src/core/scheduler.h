@@ -165,6 +165,13 @@ int sc_configure_source(
     float period_sec);
 
 /**
+ * Corrects the nominal period, by the source of the schedule and during the load: the clients read it at their start
+ */
+void sc_set_period(
+    sc_t *sched,
+    float period_sec);
+
+/**
  * Returns the nominal period of a schedule in seconds, or 0 for a schedule without a source
  */
 float sc_get_period(const sc_t *sched);

@@ -55,6 +55,8 @@ static int pwm_configure(
 
 static uint32_t pwm_get_period_ticks(const if_pwm_t *iface);
 
+static float pwm_get_period_sec(const if_pwm_t *iface);
+
 static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
@@ -75,6 +77,7 @@ int pwm_init(
 
     pwm->header.configure = pwm_configure;
     pwm->header.get_period_ticks = pwm_get_period_ticks;
+    pwm->header.get_period_sec = pwm_get_period_sec;
     pwm->header.send = pwm_send;
     pwm->def = *((const pwm_def_t *) pwm->header.header.peripheral->storage);
 
@@ -172,6 +175,20 @@ static uint32_t pwm_get_period_ticks(
     const if_pwm_t *iface)
 {
     return pwm_hw->slice[((const pwm_if_t *) iface)->def.slice].top + 1;
+}
+
+static float pwm_get_period_sec(
+    const if_pwm_t *iface)
+{
+    uint32_t divider = pwm_hw->slice[((const pwm_if_t *) iface)->def.slice].div;
+
+    return clkdiv_period_sec(
+        SystemCoreClock * PWM_DIV16_MIN,
+        &(const clkdiv_t) {
+            /* configure() writes 0 for the largest */
+            .divider = divider != 0 ? divider : PWM_DIV16_MAX,
+            .period_ticks = pwm_get_period_ticks(iface),
+        });
 }
 
 /* configure() takes neither PWM_MODE_BURST nor PWM_MODE_BURST_CAPTURE, so there is no burst to send */

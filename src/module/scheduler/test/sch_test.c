@@ -19,6 +19,7 @@
 /*
  * Checks that sch_decim_init() and sch_timer_init() return -1 when the target schedule already has a source, so that
  * the load stops at the line. The tests run in a task of the RTOS: sc_define() creates a mutex and a task.
+ * sch_timer sets the period that the timer has.
  */
 
 #include "core/scheduler.h"
@@ -49,6 +50,15 @@ static int sch_test_configure(
     return 0;
 }
 
+/* The timer of the test does not reach 100 Hz exactly */
+#define SCH_TEST_PERIOD_SEC 0.01002f
+
+static float sch_test_get_period_sec(
+    const if_pwm_t *iface)
+{
+    return SCH_TEST_PERIOD_SEC;
+}
+
 /* Through a configuration: the second sch_decim writes to a schedule that has its source, and the load stops there */
 TEST sch_test_decim_refuses(
     void)
@@ -71,7 +81,7 @@ TEST sch_test_timer_refuses(
 {
     uint32_t width = UINT32_MAX;
     sc_t *sched = sc_define("timer_sch", 2);
-    if_pwm_t pwm = {.configure = sch_test_configure};
+    if_pwm_t pwm = {.configure = sch_test_configure, .get_period_sec = sch_test_get_period_sec};
     md_arg_t args[3] = {0};
 
     args[SCH_TIMER_ARG_TIMER].iface = (if_header_t *) &pwm;
@@ -83,6 +93,8 @@ TEST sch_test_timer_refuses(
     ASSERT_EQ(1, sch_test_configure_calls);
     ASSERT_EQ(PWM_MODE_CYCLIC, sch_test_configured.mode);
     ASSERT_EQ(100, sch_test_configured.u.cyclic.frequency_hz);
+    /* Not 1/frequency */
+    ASSERT_EQ(SCH_TEST_PERIOD_SEC, sc_get_period(sched));
     /* A timer with a pin sends no pulses */
     sch_test_configured.u.cyclic.update_values_cb(&width, sch_test_configured.u.cyclic.storage);
     ASSERT_EQ(0, width);

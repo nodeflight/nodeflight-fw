@@ -52,6 +52,7 @@ int sch_timer_init(
     schtm->if_timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
     schtm->scheduler = args[SCH_TIMER_ARG_SCHEDULE].sched;
 
+    /* Before the timer, which a schedule with another source must not get. The timer knows its real period only after */
     if (sc_configure_source(schtm->scheduler, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int) < 0) {
         return -1;
     }
@@ -72,6 +73,7 @@ int sch_timer_init(
     if (status != 0) {
         return -1;
     }
+    sc_set_period(schtm->scheduler, schtm->if_timer->get_period_sec(schtm->if_timer));
 
     return 0;
 }

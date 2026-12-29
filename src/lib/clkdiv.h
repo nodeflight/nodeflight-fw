@@ -64,3 +64,10 @@ bool clkdiv_is_in_range(
 uint64_t clkdiv_rate_centihz(
     uint32_t clock_hz,
     const clkdiv_t *clkdiv);
+
+/**
+ * Returns the length of a period in seconds
+ */
+float clkdiv_period_sec(
+    uint32_t clock_hz,
+    const clkdiv_t *clkdiv);

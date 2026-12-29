@@ -233,6 +233,13 @@ int sc_configure_source(
     return 0;
 }
 
+void sc_set_period(
+    sc_t *sched,
+    float period_sec)
+{
+    sched->period_sec = period_sec;
+}
+
 float sc_get_period(
     const sc_t *sched)
 {

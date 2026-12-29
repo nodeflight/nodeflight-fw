@@ -86,6 +86,8 @@ static int timer_configure(
 
 static uint32_t timer_get_period_ticks(const if_pwm_t *iface);
 
+static float timer_get_period_sec(const if_pwm_t *iface);
+
 static int timer_send(
     if_pwm_t *iface,
     const uint32_t *widths);
@@ -109,6 +111,7 @@ int timer_init(
 
     if_pwm->header.configure = timer_configure;
     if_pwm->header.get_period_ticks = timer_get_period_ticks;
+    if_pwm->header.get_period_sec = timer_get_period_sec;
     if_pwm->header.send = timer_send;
     if_pwm->header.receive = timer_receive;
 
@@ -436,6 +439,14 @@ static uint32_t timer_get_period_ticks(
     const if_pwm_t *iface)
 {
     return ((const timer_if_t *) iface)->timer->clkdiv.period_ticks;
+}
+
+static float timer_get_period_sec(
+    const if_pwm_t *iface)
+{
+    const timer_t *timer = ((const timer_if_t *) iface)->timer;
+
+    return clkdiv_period_sec(stm32_timer_clock_hz(timer->reg), &timer->clkdiv);
 }
 
 /**
