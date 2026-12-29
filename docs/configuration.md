@@ -585,6 +585,24 @@ The last word is the number of pole pairs: 7 for a motor with 14 magnets. `m1.sp
 - A frame and its answer need a period of the schedule of at least 95 µs at rate 600 and 155 µs at rate 300. So 8 kHz needs rate 600.
 - The checksum of the answer has 4 bits. A disturbed answer can pass it with a wrong speed, so a filter or a controller on `speed` has to stand single wrong values.
 
+## Servos
+
+`servo` sends the pulses of a servo at 50 Hz. The value -1 gives 1 ms, 0 gives 1.5 ms and 1 gives 2 ms:
+
+```
+per pwm_1 tim2_ch1 pin_a00 dma_none
+mod - servo pwm_1 control position.out
+```
+
+| Situation                            | Output                                                   |
+| ------------------------------------ | -------------------------------------------------------- |
+| From the `mod` line to the first run | Low, no pulses, also when the stage fails after the line |
+| Each run of the schedule             | Pulses of the value, from the next period of 20 ms on    |
+| The schedule does not run any more   | Pulses of the last value                                 |
+
+- The first pulse has the first value of the configuration, and a servo that has power moves to it. Most servos do not hold a position without pulses.
+- `servo` has no input for a permit, see [Motors with DShot](#motors-with-dshot).
+
 ## Pins
 
 `gpio_out` sets a pin from a bool, `gpio_in` reads a pin as a bool, both on each run of a schedule:

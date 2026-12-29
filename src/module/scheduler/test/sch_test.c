@@ -32,6 +32,7 @@
 
 #include "greatest.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -67,6 +68,7 @@ TEST sch_test_decim_refuses(
 TEST sch_test_timer_refuses(
     void)
 {
+    uint32_t width = UINT32_MAX;
     sc_t *sched = sc_define("timer_sch", 2);
     if_pwm_t pwm = {.configure = sch_test_configure};
     md_arg_t args[3] = {0};
@@ -80,6 +82,9 @@ TEST sch_test_timer_refuses(
     ASSERT_EQ(1, sch_test_configure_calls);
     ASSERT_EQ(PWM_MODE_CYCLIC, sch_test_configured.mode);
     ASSERT_EQ(100, sch_test_configured.u.cyclic.frequency_hz);
+    /* A timer with a pin sends no pulses */
+    sch_test_configured.u.cyclic.update_values_cb(&width, sch_test_configured.u.cyclic.storage);
+    ASSERT_EQ(0, width);
     ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args));
     /* The timer is left alone when the schedule refuses */
     ASSERT_EQ(1, sch_test_configure_calls);

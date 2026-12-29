@@ -70,7 +70,8 @@ int servo_init(
 
     servo->if_pwm = IF_PWM(args[SERVO_ARG_PWM_OUT].iface);
 
-    /* No pulse until the ticks are known */
+    /* No pulse before the first run: a stage that fails never runs, and an actuator must not move to a value that the
+     * configuration does not give */
     servo->raw_value = 0;
     status = servo->if_pwm->configure(
         servo->if_pwm,
@@ -90,7 +91,6 @@ int servo_init(
     }
 
     servo->ms_ticks = (float) servo->if_pwm->get_period_ticks(servo->if_pwm) / SERVO_PERIOD_MS;
-    servo->raw_value = (uint32_t) (1.5f * servo->ms_ticks);
 
     if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
         return -1;
