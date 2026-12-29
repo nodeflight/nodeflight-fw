@@ -11,10 +11,10 @@ symbol integral width=60 height=40 {
 // The integral, and the sawtooth of the phase
 symbol integral_wrap width=60 height=40 {
     rectangle -30 -20 30 20 radius=4
-    curve -6 -11 -9 -14 -12 -12 -12.5 -7
-    line -12.5 -7 -12.5 7
-    curve -12.5 7 -13 12 -16 14 -19 11
-    line 2 8 10 -8 10 8 18 -8 18 8
+    curve -3 -11 -6 -14 -9 -12 -9.5 -7
+    line -9.5 -7 -9.5 7
+    curve -9.5 7 -10 12 -13 14 -16 11
+    line 2 8 9 -8 9 8 16 -8 16 8
 }
 
 symbol derivative width=60 height=40 {
