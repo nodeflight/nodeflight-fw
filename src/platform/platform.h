@@ -24,6 +24,17 @@
 /* Largest unique ID of a chip, in bytes */
 #define PLATFORM_CHIP_ID_MAX 32
 
+/* The values are those of NFCP STATE GET_HEALTH */
+typedef enum platform_reset_cause_e {
+    /* None of the others, or the platform does not tell */
+    PLATFORM_RESET_UNKNOWN = 0,
+    PLATFORM_RESET_POWER_ON = 1,
+    PLATFORM_RESET_BROWN_OUT = 2,
+    PLATFORM_RESET_PIN = 3,
+    PLATFORM_RESET_SOFTWARE = 4,
+    PLATFORM_RESET_WATCHDOG = 5
+} platform_reset_cause_t;
+
 /**
  * Initialize platform
  *
@@ -51,6 +62,11 @@ uint32_t platform_random_get(void);
  * 0 on a platform without one, with id still valid for memcpy() of 0 bytes.
  */
 uint8_t platform_get_chip_id(const uint8_t **id);
+
+/**
+ * Returns the cause of the reset before this start, after platform_init()
+ */
+platform_reset_cause_t platform_get_reset_cause(void);
 
 /**
  * Restarts the device as after power-on: the configuration loads again

@@ -36,6 +36,8 @@ field = [
     { name = "uptime_ms", bytes = 4, type = "uint" },
     { name = "heap_size", bytes = 4, type = "uint" },
     { name = "heap_used", bytes = 4, type = "uint" },
+    # platform_reset_cause_t
+    { name = "reset_cause", bytes = 1, type = "uint" },
 ]
 
 # The request of GET_SCHEDULE

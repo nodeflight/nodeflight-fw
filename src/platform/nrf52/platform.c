@@ -28,11 +28,41 @@
      (CLOCK_HFCLKSTAT_SRC_Xtal << CLOCK_HFCLKSTAT_SRC_Pos))
 #define PLATFORM_HFXO_MASK (CLOCK_HFCLKSTAT_STATE_Msk | CLOCK_HFCLKSTAT_SRC_Msk)
 
+static platform_reset_cause_t platform_reset_cause;
+
+/*
+ * No flag is set after a power-on or a brown-out, and the chip does not tell the two apart (5.3.7.11, page 78). The
+ * other flags are wake-ups from System OFF, which the firmware does not use, and the lock-up of the CPU.
+ */
+static platform_reset_cause_t platform_reset_cause_decode(
+    uint32_t resetreas)
+{
+    if (resetreas == 0) {
+        return PLATFORM_RESET_POWER_ON;
+    }
+    if (resetreas & POWER_RESETREAS_DOG_Msk) {
+        return PLATFORM_RESET_WATCHDOG;
+    }
+    if (resetreas & POWER_RESETREAS_SREQ_Msk) {
+        return PLATFORM_RESET_SOFTWARE;
+    }
+    if (resetreas & POWER_RESETREAS_RESETPIN_Msk) {
+        return PLATFORM_RESET_PIN;
+    }
+    return PLATFORM_RESET_UNKNOWN;
+}
+
 void platform_init(
     void)
 {
+    uint32_t resetreas = NRF_POWER->RESETREAS;
+
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /* A 1 clears a flag; without the clear, the flags of several resets add up */
+    platform_reset_cause = platform_reset_cause_decode(resetreas);
+    NRF_POWER->RESETREAS = resetreas;
 
     /* Flash has wait states, and the cache is off after a reset (4.3.8, page 26; 4.3.9.11, pages 29-30) */
     NRF_NVMC->ICACHECNF = NVMC_ICACHECNF_CACHEEN_Enabled << NVMC_ICACHECNF_CACHEEN_Pos;
@@ -88,6 +118,12 @@ uint8_t platform_get_chip_id(
     /* The 64-bit device identifier, in address order (4.4.1.3, page 33) */
     *id = (const uint8_t *) NRF_FICR->DEVICEID;
     return sizeof(NRF_FICR->DEVICEID);
+}
+
+platform_reset_cause_t platform_get_reset_cause(
+    void)
+{
+    return platform_reset_cause;
 }
 
 void platform_reset(

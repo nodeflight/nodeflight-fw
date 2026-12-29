@@ -176,6 +176,13 @@ uint8_t platform_get_chip_id(
     return 0;
 }
 
+/* Weak: the unit test of NFCP has its own. A process has no reset to tell the cause of */
+__attribute__((weak)) platform_reset_cause_t platform_get_reset_cause(
+    void)
+{
+    return PLATFORM_RESET_UNKNOWN;
+}
+
 /**
  * Executes the program again, with the arguments and the environment it was started with, in the same process
  *

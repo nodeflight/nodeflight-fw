@@ -261,6 +261,7 @@ static int nfcp_cls_state_health(
             .uptime_ms = rtos_ticks_to_ms(rtos_tick_count()),
             .heap_size = heap_get_size(),
             .heap_used = heap_get_usage(),
+            .reset_cause = (uint8_t) platform_get_reset_cause(),
         });
 }
 

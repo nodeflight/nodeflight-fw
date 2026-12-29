@@ -64,6 +64,7 @@
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "lib/sha256.h"
+#include "platform/platform.h"
 
 #include "ff.h"
 
@@ -1229,6 +1230,12 @@ bool platform_has_bootloader(
     return nfcp_test_has_bootloader;
 }
 
+platform_reset_cause_t platform_get_reset_cause(
+    void)
+{
+    return PLATFORM_RESET_BROWN_OUT;
+}
+
 void platform_reset_bootloader(
     void)
 {
@@ -1608,7 +1615,7 @@ TEST nfcp_test_get_health(
     void)
 {
     uint8_t req[] = {0x12, 0x02, 0x40};
-    uint8_t expected[16] = {0x13, 0x02, 0x40, 0x00};
+    uint8_t expected[17] = {0x13, 0x02, 0x40, 0x00};
     uint8_t sent[NFCP_PACKET_BUFFER_SIZE];
     int len;
     uint32_t before;
@@ -1620,6 +1627,7 @@ TEST nfcp_test_get_health(
     ASSERT_GT(heap_get_usage(), 0);
     nfcp_test_u32(&expected[8], heap_get_size());
     nfcp_test_u32(&expected[12], heap_get_usage());
+    expected[16] = 2;
 
     /* The uptime runs: it lies between the reads of the tick count before and after */
     before = rtos_ticks_to_ms(rtos_tick_count());

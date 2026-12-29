@@ -159,12 +159,13 @@ Loading stops at the first rejected line. The stage of the line does not start; 
 
 ```
 [config error]: /int/boot.nfnet:5: Args 3, need 4
+reset: power-on
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 0f3c...
 load: stop /int/boot.nfnet:5: Args 3, need 4
 ```
 
-A stop after a started stage is a degraded run. The log shows `loaded stage: <name>` at the `end` of each stage that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the stage that did not start (`stop outside a stage` for a stop outside any stage, such as a file that cannot be opened). The identity lines, the memory usage and the task trace follow as after a complete load:
+A stop after a started stage is a degraded run. The log shows `loaded stage: <name>` at the `end` of each stage that starts, then `NodeFlight loaded` as for a complete load, followed by a warning that names the stage that did not start (`stop outside a stage` for a stop outside any stage, such as a file that cannot be opened). The reset cause, the identity lines, the memory usage and the task trace follow as after a complete load:
 
 ```
 loaded stage: boot
@@ -173,13 +174,14 @@ loaded stage: boot
 
 NodeFlight loaded
 WARNING: DEGRADED, stage nav not started
+reset: power-on
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 9a41...
 load: degraded, stop /ext/nav.nfnet:3: Unknown type foo
 memory usage: ...
 ```
 
-The log reaches the user only if a started stage set up its output; otherwise the lines go nowhere. A stop before the first started stage prints the identity lines only and nothing runs.
+The log reaches the user only if a started stage set up its output; otherwise the lines go nowhere. A stop before the first started stage prints the reset cause and the identity lines only, and nothing runs.
 
 A line that needs more memory than is left stops the load in the same way, with the size that did not fit and the memory left:
 

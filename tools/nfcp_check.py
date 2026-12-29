@@ -93,6 +93,7 @@ LOAD_COMPLETE = 1
 LOAD_STOPPED_AT_LINE = 2
 STATUS = ["OK", "INVALID", "NOT_FOUND", "EXISTS", "READ_ONLY", "DENIED", "BUSY", "NOT_OPEN", "RANGE", "TYPE",
           "CHECKSUM", "IO", "FULL", "NO_SESSION", "BLOCKED"]
+RESET_CAUSES = {1: "power-on", 2: "brown-out", 3: "pin", 4: "software", 5: "watchdog"}
 INVALID, NOT_FOUND, EXISTS, BUSY, NOT_OPEN, RANGE, NO_SESSION = 1, 2, 3, 6, 7, 8, 13
 F_OPEN, F_CLOSE, F_RENAME, F_REMOVE, F_MKDIR = 2, 5, 6, 7, 8
 VTYPE = {"float": 1, "bool": 2, "int": 3}
@@ -755,10 +756,10 @@ class Checker:
 
     def check_health(self):
         _, rsp = self.link.call(STATE, 2)
-        up, size, used = struct.unpack(">III", rsp[:12])
+        up, size, used, cause = struct.unpack(">IIIB", rsp[:13])
         if not 0 < used < size:
             raise CheckError(f"Heap {used}/{size}")
-        return f"uptime {up} ms, heap {used}/{size}"
+        return f"uptime {up} ms, heap {used}/{size}, reset {RESET_CAUSES.get(cause, 'unknown')}"
 
     def check_cap(self):
         rsp = self.link.request(CAP, 0)

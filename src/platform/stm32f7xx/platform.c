@@ -19,6 +19,7 @@
 #include "stm32.h"
 #include "FreeRTOS.h"
 
+#include "platform/stm32/reset_cause.h"
 #include "platform/stm32/resource/gpio.h"
 
 #include "platform/platform.h"
@@ -62,6 +63,9 @@ void platform_init(
 {
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /* Before the clock setup, which can restart the device */
+    reset_cause_init();
 
     /*
      * Only the clock of PWR during the clock setup: no peripheral clock may be enabled during the switch to the

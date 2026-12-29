@@ -23,6 +23,7 @@
 #include "hardware/resets.h"
 #include "hardware/structs/clocks.h"
 #include "hardware/structs/pll.h"
+#include "hardware/structs/powman.h"
 #include "hardware/structs/psm.h"
 #include "hardware/structs/ticks.h"
 #include "hardware/structs/trng.h"
@@ -312,6 +313,35 @@ uint8_t platform_get_chip_id(
 {
     *id = (const uint8_t *) platform_chip_id;
     return sizeof(platform_chip_id);
+}
+
+/*
+ * Both registers are read-only and keep their values until the next reset, so nothing is stored or cleared. The
+ * watchdog comes first: it also carries out platform_reset(), which REASON tells apart (12.9.7, page 1110). CHIP_RESET
+ * has the last chip-level reset (6.4, pages 427-429).
+ */
+platform_reset_cause_t platform_get_reset_cause(
+    void)
+{
+    uint32_t reason = watchdog_hw->reason;
+    uint32_t chip = powman_hw->chip_reset;
+
+    if (reason & WATCHDOG_REASON_FORCE_BITS) {
+        return PLATFORM_RESET_SOFTWARE;
+    }
+    if (reason & WATCHDOG_REASON_TIMER_BITS) {
+        return PLATFORM_RESET_WATCHDOG;
+    }
+    if (chip & POWMAN_CHIP_RESET_HAD_POR_BITS) {
+        return PLATFORM_RESET_POWER_ON;
+    }
+    if (chip & POWMAN_CHIP_RESET_HAD_BOR_BITS) {
+        return PLATFORM_RESET_BROWN_OUT;
+    }
+    if (chip & POWMAN_CHIP_RESET_HAD_RUN_LOW_BITS) {
+        return PLATFORM_RESET_PIN;
+    }
+    return PLATFORM_RESET_UNKNOWN;
 }
 
 /*

@@ -95,6 +95,7 @@ The first end of the load counts; a later stop changes nothing. The config diges
 At the end of the load, complete or stopped, the log shows:
 
 ```
+reset: power-on
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d-dirty
 config: c67e5d5f74a069e6399dcf325461260e64992baabc8a2531a04e276dfa8350db
 load: complete
@@ -102,6 +103,7 @@ load: complete
 
 | Line                                  | Meaning                                                      |
 | ------------------------------------- | ------------------------------------------------------------ |
+| `reset: <cause>`                      | [Cause of the last reset](#reset-cause)                      |
 | `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
 | `config: <64 hex>`                    | Config digest                                                |
 | `load: complete`                      | Load complete; every stage started                           |
@@ -113,4 +115,22 @@ load: complete
 | `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |
 | `WARNING: DEGRADED, stop outside a stage` | After `NodeFlight loaded`, after a degraded stop outside any stage |
 
-A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before the identity lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the identity lines are logged and no schedule runs.
+A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before these lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the lines `reset`, `build`, `config` and `load` are logged and no schedule runs.
+
+## Reset cause
+
+The line `reset:` of the log and the field `reset_cause` of NFCP `STATE GET_HEALTH` tell why the device started last.
+
+| Cause       | STM32F4, STM32F7                      | nRF52840                 | RP2350                          |
+| ----------- | ------------------------------------- | ------------------------ | ------------------------------- |
+| `power-on`  | Power-on                              | Power-on or brown-out    | Power-on                        |
+| `brown-out` | Brown-out                             | Never                    | Brown-out                       |
+| `pin`       | NRST pin                              | Pin reset                | RUN pin                         |
+| `software`  | NFCP `MGMT RESET`, a debugger that resets the system | As on the STM32 | NFCP `MGMT RESET`      |
+| `watchdog`  | Watchdog                              | Watchdog                 | Watchdog                        |
+| `unknown`   | Low-power reset                       | Lock-up of the CPU, wake-up from System OFF | Reset by a debugger, power glitch |
+
+- An STM32 tells a brown-out from a power-on only if the brown-out level of its option bytes is on, and the supply stays above the level of the power-down reset. A deeper dip shows as `power-on`.
+- The boot loader of an STM32 is entered, and starts the firmware, over a software reset. The first start after an update over USB shows `software`.
+- The native build has no reset, and shows `unknown`.
+- `brown-out` and `watchdog` are not tested on hardware, and no cause is tested on the STM32F4 and the RP2350.

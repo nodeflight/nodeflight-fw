@@ -1006,7 +1006,7 @@ Example: E46.
 | -- | -------------- | ---------------------------------------------------- |
 | 0  | `GET_IDENTITY` | Build ID, commit, config digest, parameter digest    |
 | 1  | `GET_LOAD`     | Load status of the configuration                     |
-| 2  | `GET_HEALTH`   | Uptime and heap use                                  |
+| 2  | `GET_HEALTH`   | Uptime, heap use and the cause of the last reset     |
 | 3  | `GET_SCHEDULE` | Timing of one schedule, by index                     |
 | 4  | `GET_CHIP_ID`  | Unique ID of the chip                                |
 
@@ -1044,12 +1044,24 @@ Request: empty.
 
 Response:
 
-| Offset | Size | Type  | Field     | Meaning                                         |
-| ------ | ---- | ----- | --------- | ----------------------------------------------- |
-| 0      | 1    | `u8`  | status    | Section 6                                       |
-| 1      | 4    | `u32` | uptime_ms | Time since start in ms; wraps after 49.7 days   |
-| 5      | 4    | `u32` | heap_size | Size of the heap in bytes                       |
-| 9      | 4    | `u32` | heap_used | Bytes of the heap in use                        |
+| Offset | Size | Type  | Field       | Meaning                                         |
+| ------ | ---- | ----- | ----------- | ----------------------------------------------- |
+| 0      | 1    | `u8`  | status      | Section 6                                       |
+| 1      | 4    | `u32` | uptime_ms   | Time since start in ms; wraps after 49.7 days   |
+| 5      | 4    | `u32` | heap_size   | Size of the heap in bytes                       |
+| 9      | 4    | `u32` | heap_used   | Bytes of the heap in use                        |
+| 13     | 1    | `u8`  | reset_cause | Cause of the last reset                         |
+
+| reset_cause | Meaning                                              |
+| ----------- | ---------------------------------------------------- |
+| 0           | Unknown: none of the others, or the device cannot tell |
+| 1           | Power-on                                             |
+| 2           | Brown-out                                            |
+| 3           | Reset pin                                            |
+| 4           | Software, such as MGMT `RESET`                       |
+| 5           | Watchdog                                             |
+
+A host shows a value that it does not know as unknown. What each chip can tell is in the NodeFlight identity documentation.
 
 #### GET_SCHEDULE
 

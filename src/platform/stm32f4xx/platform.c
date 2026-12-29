@@ -20,6 +20,8 @@
 
 #include "lib/prng.h"
 
+#include "platform/stm32/reset_cause.h"
+
 #include "platform/platform.h"
 
 /*
@@ -139,6 +141,8 @@ void platform_init(
 {
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    reset_cause_init();
 
     /*
      * Only the clock of PWR during the clock setup: no peripheral clock may be enabled during the switch to the
