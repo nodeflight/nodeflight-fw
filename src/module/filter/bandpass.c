@@ -110,20 +110,21 @@ static void bandpass_fixed_sch_run(
     bandpass_run(&fixed->filter, fixed->coef, *fixed->in, &fixed->out);
 }
 
+MD_STORAGE(bandpass_bandpass_f, bandpass_fixed_t);
+
 int bandpass_bandpass_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    bandpass_fixed_t *fixed;
+    bandpass_fixed_t *fixed = storage;
 
     if (!filter_input_check_const(args[BANDPASS_BANDPASS_F_ARG_FREQUENCY].const_float, "frequency") ||
         !filter_input_check_const(args[BANDPASS_BANDPASS_F_ARG_WIDTH].const_float, "width")) {
         return -1;
     }
 
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    fixed = rtos_malloc(sizeof(bandpass_fixed_t));
     fixed->frequency = args[BANDPASS_BANDPASS_F_ARG_FREQUENCY].const_float;
     fixed->width = args[BANDPASS_BANDPASS_F_ARG_WIDTH].const_float;
 
@@ -172,17 +173,19 @@ static void bandpass_coef_sch_run(
     filter_coef_allpass_center(filter_input_frequency_angle(&coef->frequency), coef->coef);
 }
 
+MD_STORAGE(bandpass_bandpass_coef_f, bandpass_coef_t);
+
 int bandpass_bandpass_coef_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    bandpass_coef_t *coef;
+    bandpass_coef_t *coef = storage;
 
     if (!filter_input_check_const(args[BANDPASS_BANDPASS_COEF_F_ARG_WIDTH].const_float, "width")) {
         return -1;
     }
-    coef = rtos_malloc(sizeof(bandpass_coef_t));
     coef->width = args[BANDPASS_BANDPASS_COEF_F_ARG_WIDTH].const_float;
 
     if (lk_register(md, name, coef->coef) < 0 || filter_input_frequency_request(
@@ -219,13 +222,15 @@ static void bandpass_apply_sch_run(
     bandpass_run(&apply->filter, apply->coef, *apply->in, &apply->out);
 }
 
+MD_STORAGE(bandpass_bandpass_apply_f, bandpass_apply_t);
+
 int bandpass_bandpass_apply_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    bandpass_apply_t *apply = rtos_malloc(sizeof(bandpass_apply_t));
+    bandpass_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
         lk_request(args[BANDPASS_BANDPASS_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||

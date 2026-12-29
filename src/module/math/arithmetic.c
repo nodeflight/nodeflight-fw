@@ -92,13 +92,12 @@ static int arith_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args,
+    void *storage,
     sc_clinet_run_t op,
     int num_args)
 {
-    arith_t *arith;
+    arith_t *arith = storage;
     int i;
-
-    arith = rtos_malloc(sizeof(arith_t));
 
     if (lk_register(md, name, &arith->out) < 0) {
         return -1;
@@ -120,12 +119,15 @@ static void arith_sch_run_add(
     arith_t *a = storage;
     a->out = *a->in[0] + *a->in[1];
 }
+MD_STORAGE(arithmetic_add_f, arith_t);
+
 int arithmetic_add_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_add, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_add, 2);
 }
 
 /* Op: sub */
@@ -135,12 +137,15 @@ static void arith_sch_run_sub(
     arith_t *a = storage;
     a->out = *a->in[0] - *a->in[1];
 }
+MD_STORAGE(arithmetic_sub_f, arith_t);
+
 int arithmetic_sub_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_sub, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_sub, 2);
 }
 
 /* Op: mul */
@@ -150,12 +155,15 @@ static void arith_sch_run_mul(
     arith_t *a = storage;
     a->out = *a->in[0] * *a->in[1];
 }
+MD_STORAGE(arithmetic_mul_f, arith_t);
+
 int arithmetic_mul_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_mul, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_mul, 2);
 }
 
 /* Op: div */
@@ -165,12 +173,15 @@ static void arith_sch_run_div(
     arith_t *a = storage;
     a->out = *a->in[0] / *a->in[1];
 }
+MD_STORAGE(arithmetic_div_f, arith_t);
+
 int arithmetic_div_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_div, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_div, 2);
 }
 
 /* Op negate */
@@ -180,12 +191,15 @@ static void arith_sch_run_neg(
     arith_t *a = storage;
     a->out = -*a->in[0];
 }
+MD_STORAGE(arithmetic_neg_f, arith_t);
+
 int arithmetic_neg_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_neg, 1);
+    return arith_init(md, name, args, storage, arith_sch_run_neg, 1);
 }
 
 /* Op: min. A NaN fails both compares and stays visible at the output, where fminf() gives the other operand. Each input is
@@ -205,12 +219,15 @@ static void arith_sch_run_min(
         m->out = NAN;
     }
 }
+MD_STORAGE(arithmetic_min_f, arith_t);
+
 int arithmetic_min_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_min, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_min, 2);
 }
 
 /* Op: max. NaN and inputs as in min */
@@ -229,12 +246,15 @@ static void arith_sch_run_max(
         m->out = NAN;
     }
 }
+MD_STORAGE(arithmetic_max_f, arith_t);
+
 int arithmetic_max_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return arith_init(md, name, args, arith_sch_run_max, 2);
+    return arith_init(md, name, args, storage, arith_sch_run_max, 2);
 }
 
 /* Op: clamp */
@@ -244,14 +264,15 @@ static void arith_sch_run_clamp(
     arith_clamp_t *c = storage;
     c->out = limit_apply(*c->in, *c->min, *c->max);
 }
+MD_STORAGE(arithmetic_clamp_f, arith_clamp_t);
+
 int arithmetic_clamp_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    arith_clamp_t *c;
-
-    c = rtos_malloc(sizeof(arith_clamp_t));
+    arith_clamp_t *c = storage;
 
     if (lk_register(md, name, &c->out) < 0) {
         return -1;
@@ -282,12 +303,15 @@ static void arith_sch_run_map(
     }
     m->out = y;
 }
+MD_STORAGE(arithmetic_map_f, arith_map_t);
+
 int arithmetic_map_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    arith_map_t *m;
+    arith_map_t *m = storage;
     float in_min = args[ARITHMETIC_MAP_F_ARG_IN_MIN].const_float;
     float in_max = args[ARITHMETIC_MAP_F_ARG_IN_MAX].const_float;
     float out_min = args[ARITHMETIC_MAP_F_ARG_OUT_MIN].const_float;
@@ -298,7 +322,6 @@ int arithmetic_map_f_init(
         return -1;
     }
 
-    m = rtos_malloc(sizeof(arith_map_t));
     m->scale = (out_max - out_min) / (in_max - in_min);
     m->offset = out_min - in_min * m->scale;
     m->lo = out_min < out_max ? out_min : out_max;

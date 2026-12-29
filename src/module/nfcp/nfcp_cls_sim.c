@@ -39,24 +39,6 @@
 /* Room for the payload of a response, after its header */
 #define NFCP_CLS_SIM_PAYLOAD_SIZE (NFCP_MAX_PACKET_LENGTH - NFCP_PKT_HDR_CALL_LEN)
 
-typedef enum {
-    NFCP_CLS_SIM_IDLE,
-    /* The host waits for REACHED */
-    NFCP_CLS_SIM_WAITING,
-} nfcp_cls_sim_tag_t;
-
-/* Guarded by the transmission (nfcp_tx_take()), as the driver of the simulation sends REACHED */
-typedef struct {
-    nfcp_t *nfcp;
-    nfcp_cls_sim_tag_t tag;
-    union {
-        /* NFCP_CLS_SIM_WAITING */
-        struct {
-            uint64_t until_us;
-        } waiting;
-    } u;
-} nfcp_cls_sim_t;
-
 /**
  * Executes a request and writes the payload of its response from the status byte on
  *
@@ -69,14 +51,14 @@ typedef int (*nfcp_cls_sim_build_t)(
     const uint8_t *req,
     int req_len);
 
-static void *nfcp_cls_sim_init(
-    nfcp_t *nfcp)
+static void nfcp_cls_sim_init(
+    nfcp_t *nfcp,
+    void *cls_storage)
 {
-    nfcp_cls_sim_t *cls = rtos_malloc(sizeof(nfcp_cls_sim_t));
+    nfcp_cls_sim_t *cls = cls_storage;
 
     cls->nfcp = nfcp;
     cls->tag = NFCP_CLS_SIM_IDLE;
-    return cls;
 }
 
 static void nfcp_cls_sim_reset(

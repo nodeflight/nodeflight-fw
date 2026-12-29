@@ -182,6 +182,8 @@ typedef struct sdcard_card_s {
 } sdcard_card_t;
 
 struct sdcard_s {
+    disk_access_t dacc;
+
     if_spi_t *if_spi;
     if_gpio_t *if_cs;
 
@@ -330,20 +332,22 @@ static DRESULT sdcard_dacc_ioctl(
     BYTE cmd,
     void *buff);
 
+MD_STORAGE(sdcard, sdcard_t);
+
 int sdcard_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     if (name == NULL) {
         /* SD card needs a name/mount point */
         return -1;
     }
 
-    sdcard_t *sdc;
-    disk_access_t *dacc;
+    sdcard_t *sdc = storage;
+    disk_access_t *dacc = &sdc->dacc;
 
-    sdc = rtos_malloc(sizeof(sdcard_t));
     sdc->type = SDCARD_TYPE_NONE;
 
     sdc->if_spi = IF_SPI(args[SDCARD_ARG_SPI].iface);
@@ -359,7 +363,6 @@ int sdcard_init(
 
     sdc->jobs = rtos_queue_create(SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
 
-    dacc = rtos_malloc(sizeof(disk_access_t));
     dacc->name = strops_dup(name);
     dacc->initialize = sdcard_dacc_initialize;
     dacc->status = sdcard_dacc_status;

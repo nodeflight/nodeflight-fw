@@ -315,13 +315,14 @@ the target, at the path of `<file>.c` below it
   `const md_decl_t <file>_md_<module>`. A module without arguments or
   without outputs has NULL for the array.
 - `<file>_md.h`: per module, `extern const md_decl_t <file>_md_<module>;`,
-  the declaration of its init function, the index of each argument in
-  `args[]`, and each `rate` as a float in Hz.
+  the declarations of its init function and of the size of its storage, the
+  index of each argument in `args[]`, and each `rate` as a float in Hz.
 
 | Name           | Module named as its file (`sch_decim` in `sch_decim.nfmod`) | Other module (`add_f` in `arithmetic.nfmod`) |
 | -------------- | ----------------------------------------------------------- | -------------------------------------------- |
 | Declaration    | `sch_decim_md_sch_decim`                                    | `arithmetic_md_add_f`                        |
 | Init function  | `sch_decim_init`                                            | `arithmetic_add_f_init`                      |
+| Storage size   | `sch_decim_storage_size`                                    | `arithmetic_add_f_storage_size`              |
 | Argument index | `SCH_DECIM_ARG_SCHEDULE_IN`                                 | `ARITHMETIC_ADD_F_ARG_A`                     |
 | Rate           | `FPORT_RATE_SCHEDULE`, in `fport.nfmod`                     | `<FILE>_<MODULE>_RATE_<ARG>`                 |
 
@@ -353,7 +354,8 @@ fails the build with messages of the form
 [moddesc error]: src/module/math/calculus.nfmod:4: Duplicate module add_f, also src/module/math/arithmetic.nfmod
 ```
 
-A module type without its init function in the C file fails the link; an
+A module type without its init function, or without its `MD_STORAGE()` or
+`MD_NO_STORAGE()` line ([Init function](module_structure.md#init-function)), in the C file fails the link; an
 init function whose signature differs from `md_init_t` fails the compile of
 its C file.
 

@@ -224,23 +224,25 @@ static FRESULT recorder_make_dir(
     return (res == FR_EXIST) ? FR_OK : res;
 }
 
+MD_STORAGE(recorder, recorder_t);
+
 int recorder_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     const disk_access_t *dacc = disk_access_get(args[RECORDER_ARG_DISK].name);
     uint32_t part_size;
     uint32_t path_size;
     uint8_t channels;
-    recorder_t *rec;
+    recorder_t *rec = storage;
 
     if (!recorder_check_args(name, args, dacc)) {
         return -1;
     }
     channels = (uint8_t) args[RECORDER_ARG_CHANNELS].const_int;
 
-    rec = rtos_malloc(sizeof(recorder_t));
     rec->name = strops_dup(name);
     rec->sched = args[RECORDER_ARG_SCHEDULE].sched;
     rec->dacc = dacc;
@@ -317,28 +319,37 @@ static int recorder_add_channel(
     return capture_request_channel(&rec->capture, count, type, link);
 }
 
+MD_NO_STORAGE(recorder_rec_f);
+
 int recorder_rec_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return recorder_add_channel(
         args[RECORDER_REC_F_ARG_RECORDER].name, LK_TYPE_FLOAT, args[RECORDER_REC_F_ARG_VALUE].name);
 }
 
+MD_NO_STORAGE(recorder_rec_b);
+
 int recorder_rec_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return recorder_add_channel(
         args[RECORDER_REC_B_ARG_RECORDER].name, LK_TYPE_BOOL, args[RECORDER_REC_B_ARG_VALUE].name);
 }
 
+MD_NO_STORAGE(recorder_rec_i);
+
 int recorder_rec_i_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return recorder_add_channel(
         args[RECORDER_REC_I_ARG_RECORDER].name, LK_TYPE_INT, args[RECORDER_REC_I_ARG_VALUE].name);

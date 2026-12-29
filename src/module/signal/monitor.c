@@ -87,12 +87,15 @@ static void monitor_print_sch_run(
         monitor_print_value(p->name, *p->in);
     }
 }
+MD_STORAGE(monitor_print_f, monitor_print_t);
+
 int monitor_print_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    monitor_print_t *p;
+    monitor_print_t *p = storage;
     int32_t every = args[MONITOR_PRINT_F_ARG_EVERY].const_int;
 
     if (every < 1) {
@@ -100,7 +103,6 @@ int monitor_print_f_init(
         return -1;
     }
 
-    p = rtos_malloc(sizeof(monitor_print_t));
     /* The words of the line do not outlive the load of the line */
     p->name = (name != NULL) ? strops_dup(name) : "-";
     p->every = (uint32_t) every;

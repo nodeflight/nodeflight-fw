@@ -133,19 +133,20 @@ static void lowpass2_fixed_sch_run(
     lowpass2_run(&fixed->filter, fixed->coef, *fixed->in, &fixed->out);
 }
 
+MD_STORAGE(lowpass2_lowpass2_f, lowpass2_fixed_t);
+
 int lowpass2_lowpass2_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    lowpass2_fixed_t *fixed;
+    lowpass2_fixed_t *fixed = storage;
 
     if (!filter_input_check_const(args[LOWPASS2_LOWPASS2_F_ARG_CUTOFF].const_float, "cutoff")) {
         return -1;
     }
 
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    fixed = rtos_malloc(sizeof(lowpass2_fixed_t));
     fixed->cutoff = args[LOWPASS2_LOWPASS2_F_ARG_CUTOFF].const_float;
 
     if (lk_register(md, name, &fixed->out) < 0 ||
@@ -188,14 +189,15 @@ static void lowpass2_coef_sch_run(
     filter_coef_lowpass2(filter_input_frequency_angle(&coef->frequency), coef->coef);
 }
 
+MD_STORAGE(lowpass2_lowpass2_coef_f, lowpass2_coef_t);
+
 int lowpass2_lowpass2_coef_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    lowpass2_coef_t *coef;
-
-    coef = rtos_malloc(sizeof(lowpass2_coef_t));
+    lowpass2_coef_t *coef = storage;
 
     if (lk_register(md, name, coef->coef) < 0 || filter_input_frequency_request(
                                                      &coef->frequency,
@@ -225,13 +227,15 @@ static void lowpass2_apply_sch_run(
     lowpass2_run(&apply->filter, apply->coef, *apply->in, &apply->out);
 }
 
+MD_STORAGE(lowpass2_lowpass2_apply_f, lowpass2_apply_t);
+
 int lowpass2_lowpass2_apply_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    lowpass2_apply_t *apply = rtos_malloc(sizeof(lowpass2_apply_t));
+    lowpass2_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
         lk_request(args[LOWPASS2_LOWPASS2_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||

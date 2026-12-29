@@ -25,6 +25,7 @@
  * trigger returns after the run, and equal to the senders, which run when the test waits.
  */
 
+#include "module/nfcp/test/test_nfcp.h"
 #include "module/nfcp/nfcp.h"
 #include "module/nfcp/nfcp_cls_file.h"
 #include "module/nfcp/nfcp_cls_mgmt.h"
@@ -1027,10 +1028,10 @@ static void nfcp_monitor_test_link_init(
     link->nfcp.prohibit_write = &nfcp_monitor_test_prohibit_write;
     link->nfcp.tx_mutex = rtos_recursive_mutex_create();
     /* The end of a session resets every class */
-    link->nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&link->nfcp);
-    link->nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&link->nfcp);
-    link->nfcp.class_storage[NFCP_CLS_MONITOR] = nfcp_cls_monitor.init(&link->nfcp);
-    link->nfcp.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&link->nfcp);
+    test_nfcp_init_class(&link->nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
+    test_nfcp_init_class(&link->nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
+    test_nfcp_init_class(&link->nfcp, &nfcp_cls_monitor, 0);
+    test_nfcp_init_class(&link->nfcp, &nfcp_cls_sim, sizeof(nfcp_cls_sim_t));
 }
 
 static void nfcp_monitor_test_task(

@@ -137,7 +137,7 @@ static int servo_test_create(
     args[SERVO_ARG_VALUE].name = name;
     for (i = 0; i < md_get_decl_count(); i++) {
         if (strcmp(md_get_decl_by_id(i)->name, "servo") == 0) {
-            return md_get_decl_by_id(i)->init(md_get_decl_by_id(i), "-", args);
+            return servo_init(md_get_decl_by_id(i), "-", args, rtos_malloc(servo_storage_size));
         }
     }
     return -2;

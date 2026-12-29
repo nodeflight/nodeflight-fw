@@ -63,14 +63,33 @@ typedef struct mpu6x00_args_s {
     float rate;
 } mpu6x00_args_t;
 
+/* An instance, the storage of each module type */
+typedef struct mpu6x00_s {
+    const mpu6x00_chip_t *chip;
+
+    if_spi_t *spi;
+    if_gpio_t *pin_cs;
+    if_gpio_t *pin_int;
+
+    rtos_task_t *task;
+
+    sc_t *sched;
+
+    float out_gyro[3];
+    float out_acc[3];
+    float out_temp;
+} mpu6x00_t;
+
 /**
  * Initializes a module instance: registers the outputs gyro, acceleration and temperature, and starts its task
  *
  * @param chip constant data of the chip, used for the life of the instance
+ * @param storage of the instance, a zeroed mpu6x00_t
  * @return 0, or -1 on failure
  */
 int mpu6x00_init(
     const md_decl_t *md,
     const char *name,
     const mpu6x00_chip_t *chip,
-    const mpu6x00_args_t *args);
+    const mpu6x00_args_t *args,
+    void *storage);

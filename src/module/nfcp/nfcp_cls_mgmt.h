@@ -39,6 +39,10 @@ extern const nfcp_cls_t nfcp_cls_mgmt;
 #define NFCP_CLS_MGMT_RESET_BLOCKED     2
 #define NFCP_CLS_MGMT_RESET_UNSUPPORTED 3
 
+typedef struct nfcp_cls_mgmt_s {
+    uint32_t session_id;
+} nfcp_cls_mgmt_t;
+
 /**
  * Returns true while a session is open on nfcp
  */

@@ -52,10 +52,13 @@ static const mpu6x00_chip_t motion_mpu6000_chip = {
     .temp_offset = 35.0f + 521.0f / 340.0f,
 };
 
+MD_STORAGE(motion_mpu6000, mpu6x00_t);
+
 int motion_mpu6000_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return mpu6x00_init(
         md,
@@ -67,5 +70,6 @@ int motion_mpu6000_init(
             .pin_int = IF_GPIO(args[MOTION_MPU6000_ARG_INT].iface),
             .sched = args[MOTION_MPU6000_ARG_SCHEDULE].sched,
             .rate = MOTION_MPU6000_RATE_SCHEDULE,
-        });
+        },
+        storage);
 }

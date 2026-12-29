@@ -18,7 +18,7 @@ access (`src/integration/rtos.h`).
 | Peripheral instance | `<family>.nfchip`, generated | table, flash        |
 | Interface           | created by `if_create()`     | heap                |
 | Module type         | `<file>.nfmod`, generated    | table, flash        |
-| Module instance     | created by the module init   | heap                |
+| Module instance     | created by `md_init()`       | heap                |
 | Schedule            | `sch` config line            | heap, FreeRTOS task |
 | Link source         | `lk_register()`              | heap                |
 
@@ -432,11 +432,14 @@ arguments and outputs.
 
 ```c
 /* src/core/module.h */
-typedef int md_init_t(const md_decl_t *md, const char *name, md_arg_t *args);
+typedef int md_init_t(const md_decl_t *md, const char *name, md_arg_t *args, void *storage);
 
 /* <file>_md.h, generated: the init function of module type <module> */
 md_init_t <file>_<module>_init;      /* add_f in arithmetic.c: arithmetic_add_f_init */
 md_init_t <file>_init;               /* a module named as its file: sch_decim_init */
+
+/* the size of its storage, by the same name */
+extern const uint32_t <file>_<module>_storage_size;
 ```
 
 The generated declaration refers to the init function by this name, and
@@ -452,9 +455,23 @@ Returns 0, or negative on error; `md_init()` then reports
 `cf_error()`. A module that logs details of its own does so before it
 returns.
 
+`storage` is the memory of the instance, zeroed and never freed. The module
+declares its type before the init function, with the name of the function
+without `_init`:
+
+```c
+/* src/module/rc_io/servo.c */
+MD_STORAGE(servo, servo_t);
+```
+
+A module type without storage has the line `MD_NO_STORAGE(<name>);` instead,
+and gets NULL. A module without either line fails the link. `md_init()`
+allocates the storage before it reads the arguments: a line that does not fit
+stops the load, and has claimed no peripheral.
+
 Typical init:
 
-1. Allocate instance storage with `rtos_malloc`.
+1. Take `storage` as the struct of the instance.
 2. Configure interfaces (`args[<FILE>_ARG_<NAME>].iface`).
 3. `lk_register(md, name, &storage->out, ...)`: publish outputs, one pointer
    per entry of `md->outputs`, in declaration order. Fails on a duplicate
@@ -528,7 +545,8 @@ const md_decl_t arithmetic_md_add_f = {
     .name = "add_f",
     .args = arithmetic_md_add_f_args,
     .outputs = arithmetic_md_add_f_outputs,
-    .init = arithmetic_add_f_init
+    .init = arithmetic_add_f_init,
+    .storage_size = &arithmetic_add_f_storage_size
 };
 ```
 
@@ -536,8 +554,10 @@ const md_decl_t arithmetic_md_add_f = {
 /* arithmetic.c */
 struct arith_s { float *in[2]; float out; };
 
+MD_STORAGE(arithmetic_add_f, arith_t);
+
 /* arith_init(), shared by the operations, which have the arguments of add_f */
-arith = rtos_malloc(sizeof(arith_t));
+arith_t *arith = storage;
 lk_register(md, name, &arith->out);
 lk_request(args[ARITHMETIC_ADD_F_ARG_A + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
 sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
@@ -657,7 +677,7 @@ sequenceDiagram
           Note over MD: parse
         end
       end
-      MD->>MD: md->init(md, name, args)
+      MD->>MD: md->init(md, name, args, storage)
       MD->>SV: lk_register / lk_request
       MD->>SV: sc_register_client
     else inc line

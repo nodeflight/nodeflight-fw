@@ -42,13 +42,9 @@
     } while (0)
 #endif
 
-typedef struct nfcp_cls_mgmt_s nfcp_cls_mgmt_t;
-
-struct nfcp_cls_mgmt_s {
-    uint32_t session_id;
-};
-
-static void *nfcp_cls_mgmt_init(nfcp_t *nfcp);
+static void nfcp_cls_mgmt_init(
+    nfcp_t *nfcp,
+    void *cls_storage);
 
 static void nfcp_cls_mgmt_reset(
     nfcp_t *nfcp,
@@ -149,16 +145,15 @@ const nfcp_cls_t nfcp_cls_mgmt = {
     .ops = nfcp_cls_mgmt_ops,
 };
 
-void *nfcp_cls_mgmt_init(
-    nfcp_t *nfcp)
+void nfcp_cls_mgmt_init(
+    nfcp_t *nfcp,
+    void *cls_storage)
 {
-    nfcp_cls_mgmt_t *mgmt = rtos_malloc(sizeof(nfcp_cls_mgmt_t));
+    nfcp_cls_mgmt_t *mgmt = cls_storage;
 
-    /* Before the log task calls the handler, which reads both */
+    /* Before the log task calls the handler, which reads it */
     mgmt->session_id = NFCP_SESSION_ID_NONE;
-    nfcp->class_storage[NFCP_CLS_MGMT] = mgmt;
     log_register(nfcp_cls_mgmt_log_handler, nfcp);
-    return mgmt;
 }
 
 void nfcp_cls_mgmt_reset(

@@ -57,12 +57,15 @@ static void gpio_in_sched_run(
     in->out = in->pin->get_value(in->pin) != in->active_low;
 }
 
+MD_STORAGE(gpio_in, gpio_in_t);
+
 int gpio_in_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    gpio_in_t *in;
+    gpio_in_t *in = storage;
     unsigned int pull;
 
     for (pull = 0; strcmp(gpio_in_pulls[pull], args[GPIO_IN_ARG_PULL].name) != 0;) {
@@ -73,7 +76,6 @@ int gpio_in_init(
         }
     }
 
-    in = rtos_malloc(sizeof(gpio_in_t));
     in->pin = IF_GPIO(args[GPIO_IN_ARG_PIN].iface);
     in->active_low = args[GPIO_IN_ARG_ACTIVE_LOW].const_bool;
     in->out = false;

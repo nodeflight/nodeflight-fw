@@ -33,6 +33,7 @@
  * nfcp_identity_commit() is checked on its own with fixed commits.
  */
 
+#include "module/nfcp/test/test_nfcp.h"
 #include "module/nfcp/nfcp.h"
 #include "module/nfcp/nfcp_frame.h"
 #include "module/nfcp/nfcp_cls_mgmt.h"
@@ -3634,7 +3635,7 @@ TEST nfcp_test_configure_refused(
     identity_load_state_t state = identity_get_load_state();
     UBaseType_t tasks = uxTaskGetNumberOfTasks();
 
-    ASSERT_EQ(0, nfcp_init(NULL, NULL, args));
+    ASSERT_EQ(0, nfcp_init(NULL, NULL, args, rtos_malloc(nfcp_storage_size)));
     ASSERT_EQ(tasks, uxTaskGetNumberOfTasks());
     ASSERT_EQ(state, identity_get_load_state());
     PASS();
@@ -3781,13 +3782,13 @@ static void nfcp_test_task(
     /* The configuration loader of the tests of PARAM logs */
     log_init();
     nfcp_test_nfcp.tx_mutex = rtos_recursive_mutex_create();
-    nfcp_test_nfcp.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp);
-    nfcp_test_nfcp.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp);
+    test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
+    test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
     nfcp_test_nfcp_other.tx_mutex = rtos_recursive_mutex_create();
-    nfcp_test_nfcp_other.class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(&nfcp_test_nfcp_other);
-    nfcp_test_nfcp_other.class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(&nfcp_test_nfcp_other);
-    nfcp_test_nfcp_other.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&nfcp_test_nfcp_other);
-    nfcp_test_nfcp.class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(&nfcp_test_nfcp);
+    test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
+    test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
+    test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_sim, sizeof(nfcp_cls_sim_t));
+    test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_sim, sizeof(nfcp_cls_sim_t));
 
     RUN_SUITE(nfcp_crc);
     RUN_SUITE(nfcp_examples);

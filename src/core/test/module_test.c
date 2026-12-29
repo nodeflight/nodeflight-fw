@@ -59,6 +59,7 @@ TEST module_test_decls(
         const md_decl_t *md = md_get_decl_by_id(i);
         ASSERT(md->name != NULL);
         ASSERT(md->init != NULL);
+        ASSERT(md->storage_size != NULL);
     }
     PASS();
 }

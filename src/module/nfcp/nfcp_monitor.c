@@ -96,15 +96,18 @@ static nfcp_monitor_t *nfcp_monitors;
 
 static void nfcp_monitor_task(void *storage);
 
+MD_STORAGE(nfcp_monitor_monitor, nfcp_monitor_t);
+
 int nfcp_monitor_monitor_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     int32_t channels = args[NFCP_MONITOR_MONITOR_ARG_CHANNELS].const_int;
     int32_t bytes = args[NFCP_MONITOR_MONITOR_ARG_BUFFER].const_int;
     nfcp_monitor_t **link = &nfcp_monitors;
-    nfcp_monitor_t *monitor;
+    nfcp_monitor_t *monitor = storage;
     int32_t bytes_min;
     uint8_t index = 0;
 
@@ -125,7 +128,6 @@ int nfcp_monitor_monitor_init(
         return -1;
     }
 
-    monitor = rtos_malloc(sizeof(nfcp_monitor_t));
     monitor->name = (name != NULL) ? strops_dup(name) : "";
     monitor->index = index;
     monitor->mutex = rtos_mutex_create();

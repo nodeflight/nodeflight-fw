@@ -60,14 +60,15 @@ static void stdout_log_handler(
     const char *message,
     void *storage);
 
+MD_STORAGE(stdout, stdout_t);
+
 int stdout_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    stdout_t *out_if;
-
-    out_if = rtos_malloc(sizeof(stdout_t));
+    stdout_t *out_if = storage;
 
     out_if->iface = IF_SERIAL(args[STDOUT_ARG_SERIAL].iface);
 

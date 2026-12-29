@@ -71,12 +71,15 @@ static void timebase_sch_run(
 
     tb->step(tb, model_time_now());
 }
+MD_STORAGE(timebase_time_diff_f, timebase_t);
+
 int timebase_time_diff_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    timebase_t *tb = rtos_malloc(sizeof(timebase_t));
+    timebase_t *tb = storage;
 
     if (lk_register(md, name, &tb->out) < 0) {
         return -1;

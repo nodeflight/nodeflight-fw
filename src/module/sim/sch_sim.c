@@ -72,10 +72,13 @@ static void sch_sim_skip_pauses(
     }
 }
 
+MD_NO_STORAGE(sch_sim);
+
 int sch_sim_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     sc_t *sched = args[SCH_SIM_ARG_SCHEDULE].sched;
     int32_t frequency = args[SCH_SIM_ARG_FREQUENCY].const_int;
@@ -103,10 +106,13 @@ int sch_sim_init(
     return 0;
 }
 
+MD_NO_STORAGE(sch_sim_sch_sim_pause);
+
 int sch_sim_sch_sim_pause_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     sc_t *sched = args[SCH_SIM_SCH_SIM_PAUSE_ARG_SCHEDULE].sched;
     int32_t after_us = args[SCH_SIM_SCH_SIM_PAUSE_ARG_AFTER].const_int;

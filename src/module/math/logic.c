@@ -96,13 +96,13 @@ static int logic_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args,
+    void *storage,
     sc_clinet_run_t op,
     int num_args)
 {
-    logic_t *logic;
+    logic_t *logic = storage;
     int i;
 
-    logic = rtos_malloc(sizeof(logic_t));
     logic->out = false;
 
     if (lk_register(md, name, &logic->out) < 0) {
@@ -125,12 +125,15 @@ static void logic_sch_run_and(
     logic_t *l = storage;
     l->out = *l->in[0] && *l->in[1];
 }
+MD_STORAGE(logic_and_b, logic_t);
+
 int logic_and_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_init(md, name, args, logic_sch_run_and, 2);
+    return logic_init(md, name, args, storage, logic_sch_run_and, 2);
 }
 
 /* Op: or */
@@ -140,12 +143,15 @@ static void logic_sch_run_or(
     logic_t *l = storage;
     l->out = *l->in[0] || *l->in[1];
 }
+MD_STORAGE(logic_or_b, logic_t);
+
 int logic_or_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_init(md, name, args, logic_sch_run_or, 2);
+    return logic_init(md, name, args, storage, logic_sch_run_or, 2);
 }
 
 /* Op: not */
@@ -155,12 +161,15 @@ static void logic_sch_run_not(
     logic_t *l = storage;
     l->out = !*l->in[0];
 }
+MD_STORAGE(logic_not_b, logic_t);
+
 int logic_not_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_init(md, name, args, logic_sch_run_not, 1);
+    return logic_init(md, name, args, storage, logic_sch_run_not, 1);
 }
 
 /* Op: comparison with hysteresis. The second compare is negated: a NaN fails it and gives false, where a plain
@@ -177,12 +186,15 @@ static void logic_sch_run_threshold(
         t->out = false;
     }
 }
+MD_STORAGE(logic_threshold_f, logic_threshold_t);
+
 int logic_threshold_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    logic_threshold_t *t;
+    logic_threshold_t *t = storage;
     float level = args[LOGIC_THRESHOLD_F_ARG_LEVEL].const_float;
     float hysteresis = args[LOGIC_THRESHOLD_F_ARG_HYSTERESIS].const_float;
 
@@ -191,7 +203,6 @@ int logic_threshold_f_init(
         return -1;
     }
 
-    t = rtos_malloc(sizeof(logic_threshold_t));
     t->hi = level + hysteresis / 2;
     t->lo = level - hysteresis / 2;
     t->out = false;
@@ -215,14 +226,16 @@ static void logic_sch_run_select(
     logic_select_t *s = storage;
     s->out = *s->sel ? *s->on : *s->off;
 }
+MD_STORAGE(logic_select_f, logic_select_t);
+
 int logic_select_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    logic_select_t *s;
+    logic_select_t *s = storage;
 
-    s = rtos_malloc(sizeof(logic_select_t));
     s->out = 0.0f;
 
     if (lk_register(md, name, &s->out) < 0) {
@@ -246,12 +259,12 @@ static int logic_hold_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args,
+    void *storage,
     sc_clinet_run_t op,
     lk_type_t type)
 {
-    logic_hold_t *h;
+    logic_hold_t *h = storage;
 
-    h = rtos_malloc(sizeof(logic_hold_t));
     /* 0 or false in each type */
     memset(&h->out, 0, sizeof(h->out));
 
@@ -276,12 +289,15 @@ static void logic_sch_run_hold_f(
         h->out.f = *(const float *) h->in;
     }
 }
+MD_STORAGE(logic_hold_f, logic_hold_t);
+
 int logic_hold_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_hold_init(md, name, args, logic_sch_run_hold_f, LK_TYPE_FLOAT);
+    return logic_hold_init(md, name, args, storage, logic_sch_run_hold_f, LK_TYPE_FLOAT);
 }
 
 static void logic_sch_run_hold_b(
@@ -292,12 +308,15 @@ static void logic_sch_run_hold_b(
         h->out.b = *(const bool *) h->in;
     }
 }
+MD_STORAGE(logic_hold_b, logic_hold_t);
+
 int logic_hold_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_hold_init(md, name, args, logic_sch_run_hold_b, LK_TYPE_BOOL);
+    return logic_hold_init(md, name, args, storage, logic_sch_run_hold_b, LK_TYPE_BOOL);
 }
 
 static void logic_sch_run_hold_i(
@@ -308,10 +327,13 @@ static void logic_sch_run_hold_i(
         h->out.i = *(const int32_t *) h->in;
     }
 }
+MD_STORAGE(logic_hold_i, logic_hold_t);
+
 int logic_hold_i_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    return logic_hold_init(md, name, args, logic_sch_run_hold_i, LK_TYPE_INT);
+    return logic_hold_init(md, name, args, storage, logic_sch_run_hold_i, LK_TYPE_INT);
 }

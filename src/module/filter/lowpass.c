@@ -94,19 +94,20 @@ static void lowpass_fixed_sch_run(
     lowpass_run(&fixed->filter, fixed->coef, *fixed->in, &fixed->out);
 }
 
+MD_STORAGE(lowpass_lowpass_f, lowpass_fixed_t);
+
 int lowpass_lowpass_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    lowpass_fixed_t *fixed;
+    lowpass_fixed_t *fixed = storage;
 
     if (!filter_input_check_const(args[LOWPASS_LOWPASS_F_ARG_CUTOFF].const_float, "cutoff")) {
         return -1;
     }
 
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    fixed = rtos_malloc(sizeof(lowpass_fixed_t));
     fixed->cutoff = args[LOWPASS_LOWPASS_F_ARG_CUTOFF].const_float;
 
     if (lk_register(md, name, &fixed->out) < 0 ||
@@ -149,14 +150,15 @@ static void lowpass_coef_sch_run(
     coef->coef = filter_coef_first_order(filter_input_frequency_angle(&coef->frequency));
 }
 
+MD_STORAGE(lowpass_lowpass_coef_f, lowpass_coef_t);
+
 int lowpass_lowpass_coef_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    lowpass_coef_t *coef;
-
-    coef = rtos_malloc(sizeof(lowpass_coef_t));
+    lowpass_coef_t *coef = storage;
 
     if (lk_register(md, name, &coef->coef) < 0 || filter_input_frequency_request(
                                                       &coef->frequency,
@@ -186,13 +188,15 @@ static void lowpass_apply_sch_run(
     lowpass_run(&apply->filter, *apply->coef, *apply->in, &apply->out);
 }
 
+MD_STORAGE(lowpass_lowpass_apply_f, lowpass_apply_t);
+
 int lowpass_lowpass_apply_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    lowpass_apply_t *apply = rtos_malloc(sizeof(lowpass_apply_t));
+    lowpass_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
         lk_request(args[LOWPASS_LOWPASS_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||

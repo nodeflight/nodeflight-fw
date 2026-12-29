@@ -171,7 +171,7 @@ static enum greatest_test_res gpio_test_out(
     args[GPIO_OUT_ARG_SCHEDULE].sched = sched;
     args[GPIO_OUT_ARG_IN].name = link;
     args[GPIO_OUT_ARG_ACTIVE_LOW].const_bool = active_low;
-    ASSERT_EQ(0, decl->init(decl, "-", args));
+    ASSERT_EQ(0, decl->init(decl, "-", args, rtos_malloc(*decl->storage_size)));
     ASSERT_EQ(1, pin->configured);
     ASSERT_EQ(GPIO_MODE_OUT, pin->config.mode);
     ASSERT_EQ(active_low, pin->level_at_configure);
@@ -228,7 +228,7 @@ static enum greatest_test_res gpio_test_in(
     args[GPIO_IN_ARG_SCHEDULE].sched = sched;
     args[GPIO_IN_ARG_PULL].name = pull;
     args[GPIO_IN_ARG_ACTIVE_LOW].const_bool = active_low;
-    ASSERT_EQ(0, decl->init(decl, stage, args));
+    ASSERT_EQ(0, decl->init(decl, stage, args, rtos_malloc(*decl->storage_size)));
     ASSERT_EQ(GPIO_MODE_IN, pin->config.mode);
     ASSERT_EQ(expected_pull, pin->config.u.in.pull);
 
@@ -268,7 +268,7 @@ TEST gpio_test_in_refuses(
     args[GPIO_IN_ARG_SCHEDULE].sched = gpio_test_load("ir");
     args[GPIO_IN_ARG_PULL].name = "u";
     args[GPIO_IN_ARG_ACTIVE_LOW].const_bool = false;
-    ASSERT_EQ(-1, decl->init(decl, "ir", args));
+    ASSERT_EQ(-1, decl->init(decl, "ir", args, rtos_malloc(*decl->storage_size)));
     ASSERT_EQ(0, pin.configured);
     PASS();
 }

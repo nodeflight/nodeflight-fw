@@ -87,15 +87,16 @@ struct fport_s {
 
 static void fport_task(void *storage);
 
+MD_STORAGE(fport, fport_t);
+
 int fport_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    fport_t *fport_if;
+    fport_t *fport_if = storage;
     int status;
-
-    fport_if = rtos_malloc(sizeof(fport_t));
 
     fport_if->if_ser = IF_SERIAL(args[FPORT_ARG_SERIAL].iface);
     fport_if->target_scheduler = args[FPORT_ARG_SCHEDULE].sched;

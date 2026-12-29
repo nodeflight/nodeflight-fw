@@ -175,7 +175,8 @@ static bool mpu6x00_test_create(
     args[MOTION_MPU6500_ARG_CS].iface = &sensor->cs.header;
     args[MOTION_MPU6500_ARG_INT].iface = &sensor->irq.header;
     args[MOTION_MPU6500_ARG_SCHEDULE].sched = sc_define(name, 0);
-    return decl != NULL && args[MOTION_MPU6500_ARG_SCHEDULE].sched != NULL && decl->init(decl, name, args) == 0;
+    return decl != NULL && args[MOTION_MPU6500_ARG_SCHEDULE].sched != NULL &&
+           decl->init(decl, name, args, rtos_malloc(*decl->storage_size)) == 0;
 }
 
 static float mpu6x00_test_output(

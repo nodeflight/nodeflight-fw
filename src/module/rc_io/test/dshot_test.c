@@ -213,7 +213,9 @@ static int dshot_test_create(
     args[DSHOT_DSHOT_BIDIR_ARG_POLE_PAIRS].const_int = pole_pairs;
     for (i = 0; i < md_get_decl_count(); i++) {
         if (strcmp(md_get_decl_by_id(i)->name, module) == 0) {
-            if (md_get_decl_by_id(i)->init(md_get_decl_by_id(i), bidir ? stage : "-", args) < 0) {
+            const md_decl_t *md = md_get_decl_by_id(i);
+
+            if (md->init(md, bidir ? stage : "-", args, rtos_malloc(*md->storage_size)) < 0) {
                 return -1;
             }
             return (lk_connect(reason) < 0 || sc_start(reason) < 0) ? -2 : 0;

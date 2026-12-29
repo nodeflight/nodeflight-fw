@@ -27,7 +27,9 @@
 
 static const char *nf_target = NF_TARGET;
 
-static void *nfcp_cls_cap_init(nfcp_t *nfcp);
+static void nfcp_cls_cap_init(
+    nfcp_t *nfcp,
+    void *cls_storage);
 
 static void nfcp_cls_cap_reset(
     nfcp_t *nfcp,
@@ -96,10 +98,10 @@ const nfcp_cls_t nfcp_cls_cap = {
     .ops = nfcp_cls_cap_ops,
 };
 
-static void *nfcp_cls_cap_init(
-    nfcp_t *nfcp)
+static void nfcp_cls_cap_init(
+    nfcp_t *nfcp,
+    void *cls_storage)
 {
-    return NULL;
 }
 
 static void nfcp_cls_cap_reset(

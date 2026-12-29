@@ -45,12 +45,15 @@ static void trig_sch_run_sin(
     trig_t *t = storage;
     t->out = sinf(*t->in);
 }
+MD_STORAGE(trigonometry_sin_f, trig_t);
+
 int trigonometry_sin_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    trig_t *t = rtos_malloc(sizeof(trig_t));
+    trig_t *t = storage;
 
     if (lk_register(md, name, &t->out) < 0) {
         return -1;

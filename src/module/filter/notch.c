@@ -110,20 +110,21 @@ static void notch_fixed_sch_run(
     notch_run(&fixed->filter, fixed->coef, *fixed->in, &fixed->out);
 }
 
+MD_STORAGE(notch_notch_f, notch_fixed_t);
+
 int notch_notch_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    notch_fixed_t *fixed;
+    notch_fixed_t *fixed = storage;
 
     if (!filter_input_check_const(args[NOTCH_NOTCH_F_ARG_FREQUENCY].const_float, "frequency") ||
         !filter_input_check_const(args[NOTCH_NOTCH_F_ARG_WIDTH].const_float, "width")) {
         return -1;
     }
 
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    fixed = rtos_malloc(sizeof(notch_fixed_t));
     fixed->frequency = args[NOTCH_NOTCH_F_ARG_FREQUENCY].const_float;
     fixed->width = args[NOTCH_NOTCH_F_ARG_WIDTH].const_float;
 
@@ -171,17 +172,19 @@ static void notch_coef_sch_run(
     filter_coef_allpass_center(filter_input_frequency_angle(&coef->frequency), coef->coef);
 }
 
+MD_STORAGE(notch_notch_coef_f, notch_coef_t);
+
 int notch_notch_coef_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    notch_coef_t *coef;
+    notch_coef_t *coef = storage;
 
     if (!filter_input_check_const(args[NOTCH_NOTCH_COEF_F_ARG_WIDTH].const_float, "width")) {
         return -1;
     }
-    coef = rtos_malloc(sizeof(notch_coef_t));
     coef->width = args[NOTCH_NOTCH_COEF_F_ARG_WIDTH].const_float;
 
     if (lk_register(md, name, coef->coef) < 0 || filter_input_frequency_request(
@@ -217,13 +220,15 @@ static void notch_apply_sch_run(
     notch_run(&apply->filter, apply->coef, *apply->in, &apply->out);
 }
 
+MD_STORAGE(notch_notch_apply_f, notch_apply_t);
+
 int notch_notch_apply_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    /* rtos_malloc() zeroes it: the filter is in its start state */
-    notch_apply_t *apply = rtos_malloc(sizeof(notch_apply_t));
+    notch_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
         lk_request(args[NOTCH_NOTCH_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||

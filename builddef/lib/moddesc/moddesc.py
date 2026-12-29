@@ -904,6 +904,11 @@ class CNames:
         """The storage type of a peripheral type, its interface struct."""
         return f"{self.prefix}_if_t"
 
+    @property
+    def storage_size(self) -> str:
+        """The size of the storage of a module, which MD_STORAGE() of core/module.h defines."""
+        return f"{self.prefix}_storage_size"
+
     def arg_index(self, arg: str) -> str:
         return f"{self.prefix}_ARG_{arg}".upper()
 
@@ -918,10 +923,11 @@ def generate_header(path: str, modules: List[Module]) -> str:
         names = CNames(stem, module.name)
         out += [
             "",
-            f"/* Module {module.name}: its declaration, its init function, defined in {stem}.c, the index",
-            " * of each argument in the args of the init function, and the rates of its schedules in Hz */",
+            f"/* Module {module.name}: its declaration, its init function and the size of its storage, defined in {stem}.c,",
+            " * the index of each argument in the args of the init function, and the rates of its schedules in Hz */",
             f"extern const md_decl_t {names.decl};",
             f"md_init_t {names.init};",
+            f"extern const uint32_t {names.storage_size};",
         ]
         out += [f"#define {names.arg_index(arg.sig[0])} {i}" for i, arg in enumerate(module.args)]
         out += [f"#define {names.rate(arg.sig[0])} {float(arg.node.props['rate'])!r}f"
@@ -957,7 +963,8 @@ def generate_source(path: str, modules: List[Module], header: str) -> str:
             f'    .name = "{module.name}",',
             f"    .args = {args},",
             f"    .outputs = {outputs},",
-            f"    .init = {names.init}",
+            f"    .init = {names.init},",
+            f"    .storage_size = &{names.storage_size}",
             "};",
         ]
     return "\n".join(out) + "\n"

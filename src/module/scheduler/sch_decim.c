@@ -39,14 +39,15 @@ static void sch_decim_src_init(
 
 static void sch_decim_src_run(void *storage);
 
+MD_STORAGE(sch_decim, sch_decim_t);
+
 int sch_decim_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    sch_decim_t *decim;
-
-    decim = rtos_malloc(sizeof(sch_decim_t));
+    sch_decim_t *decim = storage;
 
     decim->src_sched = args[SCH_DECIM_ARG_SCHEDULE_IN].sched;
     decim->tgt_sched = args[SCH_DECIM_ARG_SCHEDULE_OUT].sched;

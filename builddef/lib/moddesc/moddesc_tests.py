@@ -474,7 +474,8 @@ class Generate(unittest.TestCase):
     def test_header(self):
         text = moddesc.generate_header("src/arithmetic.nfmod", describe(ADD_F))
         self.assertIn("extern const md_decl_t arithmetic_md_add_f;\n", text)
-        self.assertIn("md_init_t arithmetic_add_f_init;\n", text)
+        self.assertIn("md_init_t arithmetic_add_f_init;\n"
+                      "extern const uint32_t arithmetic_add_f_storage_size;\n", text)
         self.assertIn("#define ARITHMETIC_ADD_F_ARG_SCHEDULE 0\n"
                       "#define ARITHMETIC_ADD_F_ARG_A 1\n"
                       "#define ARITHMETIC_ADD_F_ARG_B 2\n", text)
@@ -487,7 +488,8 @@ class Generate(unittest.TestCase):
         self.assertIn('    { .name = "out", .type = LK_TYPE_FLOAT },\n    LK_NULL_TYPE\n', text)
         self.assertIn("    .args = arithmetic_md_add_f_args,\n"
                       "    .outputs = arithmetic_md_add_f_outputs,\n"
-                      "    .init = arithmetic_add_f_init\n", text)
+                      "    .init = arithmetic_add_f_init,\n"
+                      "    .storage_size = &arithmetic_add_f_storage_size\n", text)
 
     def test_subtypes(self):
         (module,) = describe("""

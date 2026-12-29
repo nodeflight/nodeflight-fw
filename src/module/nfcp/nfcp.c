@@ -88,15 +88,26 @@ static const nfcp_cls_t *const nfcp_class[NFCP_MAX_CLASSES] = {
 
 static const uint8_t nfcp_abort_sequence[2] = {0x7d, 0x7e};
 
+typedef struct nfcp_storage_s {
+    nfcp_t nfcp;
+    nfcp_cls_mgmt_t mgmt;
+    nfcp_cls_file_t file;
+#ifdef NFCP_SIM
+    nfcp_cls_sim_t sim;
+#endif
+} nfcp_storage_t;
+
+MD_STORAGE(nfcp, nfcp_storage_t);
+
 int nfcp_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    nfcp_t *nfcp;
+    nfcp_storage_t *instance = storage;
+    nfcp_t *nfcp = &instance->nfcp;
     int i;
-
-    nfcp = rtos_malloc(sizeof(nfcp_t));
 
     /* Before the task starts, which reads it */
     if (lk_request(args[NFCP_ARG_PROHIBIT_WRITE].name, LK_TYPE_BOOL, (void **) &nfcp->prohibit_write) < 0) {
@@ -121,10 +132,15 @@ int nfcp_init(
 
     nfcp->tx_mutex = rtos_recursive_mutex_create();
 
+    nfcp->class_storage[NFCP_CLS_MGMT] = &instance->mgmt;
+    nfcp->class_storage[NFCP_CLS_FILE] = &instance->file;
+#ifdef NFCP_SIM
+    nfcp->class_storage[NFCP_CLS_SIM] = &instance->sim;
+#endif
     /* By the loader, not by the task: a lack of memory stops the load at this line */
     for (i = 0; i < NFCP_MAX_CLASSES; i++) {
         if (nfcp_class[i] != NULL) {
-            nfcp->class_storage[i] = nfcp_class[i]->init(nfcp);
+            nfcp_class[i]->init(nfcp, nfcp->class_storage[i]);
         }
     }
 

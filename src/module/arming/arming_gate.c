@@ -103,12 +103,15 @@ static void arming_gate_sched_run(
     }
 }
 
+MD_STORAGE(arming_gate, arming_gate_t);
+
 int arming_gate_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    arming_gate_t *gate = rtos_malloc(sizeof(arming_gate_t));
+    arming_gate_t *gate = storage;
 
     gate->state = ARMING_GATE_BLOCKED;
     gate->last_run = model_time_now();

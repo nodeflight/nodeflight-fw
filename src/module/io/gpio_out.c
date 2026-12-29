@@ -47,14 +47,16 @@ static void gpio_out_sched_run(
     out->pin->set_value(out->pin, *out->in != out->active_low);
 }
 
+MD_STORAGE(gpio_out, gpio_out_t);
+
 int gpio_out_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    gpio_out_t *out;
+    gpio_out_t *out = storage;
 
-    out = rtos_malloc(sizeof(gpio_out_t));
     out->pin = IF_GPIO(args[GPIO_OUT_ARG_PIN].iface);
     out->active_low = args[GPIO_OUT_ARG_ACTIVE_LOW].const_bool;
 

@@ -85,12 +85,15 @@ static void integrate_sch_run(
     integrate_t *integrate = storage;
     integral_add(&integrate->integral, integrate->period_sec * *integrate->in);
 }
+MD_STORAGE(calculus_int_f, integrate_t);
+
 int calculus_int_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    integrate_t *integrate = rtos_malloc(sizeof(integrate_t));
+    integrate_t *integrate = storage;
 
     if (lk_register(md, name, &integrate->integral.sum) < 0) {
         return -1;
@@ -147,12 +150,15 @@ static void integrate_wrap_sch_run(
     }
     w->integral = next;
 }
+MD_STORAGE(calculus_int_wrap_f, integrate_wrap_t);
+
 int calculus_int_wrap_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    integrate_wrap_t *w;
+    integrate_wrap_t *w = storage;
     float min = args[CALCULUS_INT_WRAP_F_ARG_MIN].const_float;
     float max = args[CALCULUS_INT_WRAP_F_ARG_MAX].const_float;
 
@@ -162,7 +168,6 @@ int calculus_int_wrap_f_init(
         return -1;
     }
 
-    w = rtos_malloc(sizeof(integrate_wrap_t));
     w->min = min;
     w->max = max;
     integral_set(&w->integral, (min <= 0.0f && 0.0f < max) ? 0.0f : min);
@@ -214,12 +219,15 @@ static void integrate_limit_sch_run(
     }
     l->out = y;
 }
+MD_STORAGE(calculus_int_limit_f, integrate_limit_t);
+
 int calculus_int_limit_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    integrate_limit_t *l = rtos_malloc(sizeof(integrate_limit_t));
+    integrate_limit_t *l = storage;
 
     if (lk_register(md, name, &l->out) < 0) {
         return -1;
@@ -264,12 +272,15 @@ static void derivative_sch_run(
 
     d->out = derivative_run(&d->der, *d->in, d->out);
 }
+MD_STORAGE(calculus_der_f, derivative_client_t);
+
 int calculus_der_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    derivative_client_t *d;
+    derivative_client_t *d = storage;
     float cutoff = args[CALCULUS_DER_F_ARG_CUTOFF].const_float;
 
     /* The negated compares reject a NaN */
@@ -278,7 +289,6 @@ int calculus_der_f_init(
         return -1;
     }
 
-    d = rtos_malloc(sizeof(derivative_client_t));
     d->cutoff = cutoff;
 
     if (lk_register(md, name, &d->out) < 0) {

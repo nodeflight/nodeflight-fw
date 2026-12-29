@@ -46,12 +46,15 @@ static void arming_to_bool_sched_run(
     conv->out = arming_is_valid(conv->in);
 }
 
+MD_STORAGE(arming_to_bool, arming_to_bool_t);
+
 int arming_to_bool_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    arming_to_bool_t *conv = rtos_malloc(sizeof(arming_to_bool_t));
+    arming_to_bool_t *conv = storage;
 
     conv->out = false;
     if (lk_register(md, name, &conv->out) < 0 ||

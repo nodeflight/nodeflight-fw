@@ -29,3 +29,21 @@ extern const nfcp_cls_t nfcp_cls_sim;
 #define NFCP_CLS_SIM_OP_REACHED        3
 #define NFCP_CLS_SIM_OP_SET_INPUT_BOOL 4
 #define NFCP_CLS_SIM_NUM_OPS           5
+
+typedef enum {
+    NFCP_CLS_SIM_IDLE,
+    /* The host waits for REACHED */
+    NFCP_CLS_SIM_WAITING,
+} nfcp_cls_sim_tag_t;
+
+/* Guarded by the transmission (nfcp_tx_take()), as the driver of the simulation sends REACHED */
+typedef struct {
+    nfcp_t *nfcp;
+    nfcp_cls_sim_tag_t tag;
+    union {
+        /* NFCP_CLS_SIM_WAITING */
+        struct {
+            uint64_t until_us;
+        } waiting;
+    } u;
+} nfcp_cls_sim_t;

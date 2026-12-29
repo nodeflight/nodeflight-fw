@@ -110,10 +110,13 @@ static void sim_in_add(
     *link = in;
 }
 
+MD_NO_STORAGE(sim_in_sim_in_f);
+
 int sim_in_sim_in_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     sim_in_t *in = sim_in_create(args[SIM_IN_SIM_IN_F_ARG_NAME].name, LK_TYPE_FLOAT);
 
@@ -124,10 +127,13 @@ int sim_in_sim_in_f_init(
     return 0;
 }
 
+MD_NO_STORAGE(sim_in_sim_in_b);
+
 int sim_in_sim_in_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     sim_in_t *in = sim_in_create(args[SIM_IN_SIM_IN_B_ARG_NAME].name, LK_TYPE_BOOL);
 

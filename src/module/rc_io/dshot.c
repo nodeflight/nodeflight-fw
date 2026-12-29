@@ -126,12 +126,15 @@ static int dshot_setup(
     return 0;
 }
 
+MD_STORAGE(dshot, dshot_t);
+
 int dshot_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    dshot_t *dshot;
+    dshot_t *dshot = storage;
     if_pwm_t *pwm = IF_PWM(args[DSHOT_ARG_PWM].iface);
     uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_ARG_RATE].const_int);
 
@@ -152,7 +155,6 @@ int dshot_init(
         return -1;
     }
 
-    dshot = rtos_malloc(sizeof(dshot_t));
     if (dshot_setup(dshot, pwm, bit_rate, args[DSHOT_ARG_THROTTLE].name, args[DSHOT_ARG_ARMED].name) < 0) {
         return -1;
     }
@@ -161,12 +163,15 @@ int dshot_init(
     return 0;
 }
 
+MD_STORAGE(dshot_dshot_bidir, dshot_bidir_t);
+
 int dshot_dshot_bidir_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    dshot_bidir_t *bidir;
+    dshot_bidir_t *bidir = storage;
     if_pwm_t *pwm = IF_PWM(args[DSHOT_DSHOT_BIDIR_ARG_PWM].iface);
     uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_DSHOT_BIDIR_ARG_RATE].const_int);
     int32_t pole_pairs = args[DSHOT_DSHOT_BIDIR_ARG_POLE_PAIRS].const_int;
@@ -196,7 +201,6 @@ int dshot_dshot_bidir_init(
         return -1;
     }
 
-    bidir = rtos_malloc(sizeof(dshot_bidir_t));
     bidir->speed_scale = 1.0f / (float) pole_pairs;
     bidir->speed = 0.0f;
     bidir->valid = false;

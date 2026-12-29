@@ -66,24 +66,6 @@
 #define MPU6X00_NOTIFY_INT     0x00000001
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
 
-typedef struct mpu6x00_s mpu6x00_t;
-
-struct mpu6x00_s {
-    const mpu6x00_chip_t *chip;
-
-    if_spi_t *spi;
-    if_gpio_t *pin_cs;
-    if_gpio_t *pin_int;
-
-    rtos_task_t *task;
-
-    sc_t *sched;
-
-    float out_gyro[3];
-    float out_acc[3];
-    float out_temp;
-};
-
 static void mpu6x00_task(void *storage);
 
 static void mpu6x00_wakeup(void *storage);
@@ -92,12 +74,11 @@ int mpu6x00_init(
     const md_decl_t *md,
     const char *name,
     const mpu6x00_chip_t *chip,
-    const mpu6x00_args_t *args)
+    const mpu6x00_args_t *args,
+    void *storage)
 {
-    mpu6x00_t *mpu;
+    mpu6x00_t *mpu = storage;
     int status;
-
-    mpu = rtos_malloc(sizeof(mpu6x00_t));
 
     mpu->chip = chip;
     mpu->spi = args->spi;

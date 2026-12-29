@@ -92,19 +92,21 @@ static DRESULT host_disk_ioctl(
     }
 }
 
+MD_STORAGE(host_disk, disk_access_t);
+
 int host_disk_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     const char *path = getenv("NODEFLIGHT_FAULT_DISK");
-    disk_access_t *dacc;
+    disk_access_t *dacc = storage;
 
     if (name == NULL || path == NULL || host_disk_fd >= 0) {
         cf_error("No name, no file, or second disk");
         return -1;
     }
-    dacc = rtos_malloc(sizeof(disk_access_t));
     dacc->name = strops_dup(name);
     dacc->initialize = host_disk_status;
     dacc->status = host_disk_status;

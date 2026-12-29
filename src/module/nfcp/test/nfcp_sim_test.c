@@ -23,6 +23,7 @@
  * checks the class on the socket of a process.
  */
 
+#include "module/nfcp/test/test_nfcp.h"
 #include "module/nfcp/nfcp.h"
 #include "module/nfcp/nfcp_cls_file.h"
 #include "module/nfcp/nfcp_cls_mgmt.h"
@@ -480,10 +481,10 @@ static void nfcp_sim_test_task(
     nfcp->if_ser = &nfcp_sim_test_serial;
     nfcp->tx_mutex = rtos_recursive_mutex_create();
     /* The end of a session resets every class */
-    nfcp->class_storage[NFCP_CLS_MGMT] = nfcp_cls_mgmt.init(nfcp);
-    nfcp->class_storage[NFCP_CLS_FILE] = nfcp_cls_file.init(nfcp);
-    nfcp->class_storage[NFCP_CLS_MONITOR] = nfcp_cls_monitor.init(nfcp);
-    nfcp->class_storage[NFCP_CLS_SIM] = nfcp_cls_sim.init(nfcp);
+    test_nfcp_init_class(nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
+    test_nfcp_init_class(nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
+    test_nfcp_init_class(nfcp, &nfcp_cls_monitor, 0);
+    test_nfcp_init_class(nfcp, &nfcp_cls_sim, sizeof(nfcp_cls_sim_t));
 
     RUN_SUITE(nfcp_sim_none);
     if (test_disk_load(nfcp_sim_test_cfg, strlen(nfcp_sim_test_cfg)) < 0) {

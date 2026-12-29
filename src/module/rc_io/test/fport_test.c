@@ -230,7 +230,7 @@ TEST fport_test_configure_refused(
     };
 
     log_register(fport_test_log_handler, NULL);
-    ASSERT_EQ(-1, fport_init(NULL, NULL, args));
+    ASSERT_EQ(-1, fport_init(NULL, NULL, args, rtos_malloc(fport_storage_size)));
     rtos_delay(20);
     ASSERT(strncmp(fport_test_log_line, "[config error]: ", 16) == 0);
     ASSERT(strstr(fport_test_log_line, ": Cannot configure serial port") != NULL);

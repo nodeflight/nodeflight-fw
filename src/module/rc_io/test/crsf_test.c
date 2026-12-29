@@ -456,7 +456,7 @@ TEST crsf_test_configure_refused(
     };
 
     log_register(crsf_test_log_handler, NULL);
-    ASSERT_EQ(-1, crsf_init(NULL, NULL, args));
+    ASSERT_EQ(-1, crsf_init(NULL, NULL, args, rtos_malloc(crsf_storage_size)));
     rtos_delay(20);
     ASSERT(strncmp(crsf_test_log_line, "[config error]: ", 16) == 0);
     ASSERT(strstr(crsf_test_log_line, ": Cannot configure serial port") != NULL);

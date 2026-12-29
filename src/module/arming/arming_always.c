@@ -38,12 +38,15 @@ static void arming_always_sched_run(
     arming_issue(storage);
 }
 
+MD_STORAGE(arming_always, arming_permit_t);
+
 int arming_always_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    arming_permit_t *out = rtos_malloc(sizeof(arming_permit_t));
+    arming_permit_t *out = storage;
 
     arming_revoke(out);
     if (lk_register(md, name, out) < 0) {

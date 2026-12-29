@@ -67,12 +67,26 @@ struct md_arg_decl_s {
  * @param name instance name, or NULL for an unnamed instance
  * @param args the arguments, in the order of the description; index them with the `<FILE>_..._ARG_<NAME>` constants of
  *             `<file>_md.h`. An optional argument given as `-` is zero (NULL).
+ * @param storage zeroed memory of the size that MD_STORAGE() declares, never freed; NULL after MD_NO_STORAGE()
  * @return 0, or -1 on failure
  */
 typedef int md_init_t(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args);
+    md_arg_t *args,
+    void *storage);
+
+/**
+ * Declares the type of the storage of a module instance, which the loader allocates; stands before the init function
+ *
+ * @param prefix the name of the init function without `_init`
+ */
+#define MD_STORAGE(prefix, type) const uint32_t prefix##_storage_size = sizeof(type)
+
+/**
+ * Declares a module type whose instances have no storage
+ */
+#define MD_NO_STORAGE(prefix) const uint32_t prefix##_storage_size = 0
 
 /**
  * Declaration of a module type, generated from its description `<file>.nfmod` into `<file>_md.c`
@@ -83,6 +97,7 @@ struct md_decl_s {
     const md_arg_decl_t *args;      /**< Terminated by an entry with name NULL; NULL for no arguments */
     const lk_named_type_t *outputs; /**< Terminated by LK_NULL_TYPE; NULL for no outputs */
     md_init_t *init;
+    const uint32_t *storage_size; /**< From MD_STORAGE() or MD_NO_STORAGE() */
 };
 
 /**

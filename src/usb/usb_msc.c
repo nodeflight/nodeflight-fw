@@ -95,10 +95,13 @@ static const usb_function_t usb_msc_function = {
     .poll = NULL,
 };
 
+MD_NO_STORAGE(usb_msc);
+
 int usb_msc_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     disk_access_t *disk;
     uint8_t lun;

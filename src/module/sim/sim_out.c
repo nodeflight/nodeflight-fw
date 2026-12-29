@@ -70,10 +70,13 @@ static int sim_out_add(
     return 0;
 }
 
+MD_NO_STORAGE(sim_out_sim_out_f);
+
 int sim_out_sim_out_f_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return sim_out_add(
         args[SIM_OUT_SIM_OUT_F_ARG_NAME].name,
@@ -82,10 +85,13 @@ int sim_out_sim_out_f_init(
         args[SIM_OUT_SIM_OUT_F_ARG_VALUE].name);
 }
 
+MD_NO_STORAGE(sim_out_sim_out_b);
+
 int sim_out_sim_out_b_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     return sim_out_add(
         args[SIM_OUT_SIM_OUT_B_ARG_NAME].name,

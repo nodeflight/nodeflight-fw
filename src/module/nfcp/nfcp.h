@@ -77,7 +77,9 @@ typedef nfcp_op_status_t (*nfcp_operation_handler_t)(
     uint8_t *payload,
     int length);
 
-typedef void *(*nfcp_cls_init_t)(nfcp_t *nfcp);
+typedef void (*nfcp_cls_init_t)(
+    nfcp_t *nfcp,
+    void *cls_storage);
 
 typedef void (*nfcp_cls_reset_t)(
     nfcp_t *nfcp,
@@ -109,6 +111,7 @@ struct nfcp_s {
     uint8_t last_request_len;
     uint8_t last_reply_len;
 
+    /* NULL for a class without storage */
     void *class_storage[NFCP_MAX_CLASSES];
 };
 

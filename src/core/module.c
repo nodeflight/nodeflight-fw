@@ -21,6 +21,7 @@
 #include "core/interface.h"
 #include "core/scheduler.h"
 #include "core/link.h"
+#include "integration/rtos.h"
 #include "lib/strops.h"
 
 /* Generated per target from the module descriptions (builddef/lib/moddesc/) */
@@ -49,6 +50,7 @@ static int md_init_mod(
     char **argv)
 {
     md_arg_t args[MD_MAX_ARGS];
+    void *storage = NULL;
     int num_args = 0;
     int curarg;
 
@@ -60,6 +62,11 @@ static int md_init_mod(
         /* Counts the words after `mod`, as cf_init() does for every instruction */
         cf_error("Args %d, need %d", argc + 2, num_args + 2);
         return -1;
+    }
+
+    /* First, so that a line that does not fit has claimed nothing */
+    if (*md->storage_size > 0) {
+        storage = rtos_malloc(*md->storage_size);
     }
 
     for (curarg = 0; curarg < argc; curarg++) {
@@ -101,7 +108,7 @@ static int md_init_mod(
         }
     }
 
-    if (md->init(md, name, args) < 0) {
+    if (md->init(md, name, args, storage) < 0) {
         cf_error("Cannot init %s", md->name);
         return -1;
     }

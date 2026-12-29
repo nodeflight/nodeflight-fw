@@ -38,15 +38,16 @@ void sch_timer_trigger(
     uint32_t *values,
     void *storage);
 
+MD_STORAGE(sch_timer, sch_timer_t);
+
 int sch_timer_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    sch_timer_t *schtm;
+    sch_timer_t *schtm = storage;
     int status;
-
-    schtm = rtos_malloc(sizeof(sch_timer_t));
 
     schtm->if_timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
     schtm->scheduler = args[SCH_TIMER_ARG_SCHEDULE].sched;

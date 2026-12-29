@@ -49,3 +49,5 @@ Macros:
   - SUITE(x)=void x(void)
   - NFCP_CLS_FILE_HANDLER(a,b)=void a(void){}
   - NFCP_CLS_PARAM_HANDLER(a,b)=void a(void){}
+  - MD_STORAGE(a,b)=int a
+  - MD_NO_STORAGE(a)=int a

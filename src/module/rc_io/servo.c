@@ -58,15 +58,16 @@ static void servo_sched_init(
 
 static void servo_sched_run(void *storage);
 
+MD_STORAGE(servo, servo_t);
+
 int servo_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
-    servo_t *servo;
+    servo_t *servo = storage;
     int status;
-
-    servo = rtos_malloc(sizeof(servo_t));
 
     servo->if_pwm = IF_PWM(args[SERVO_ARG_PWM_OUT].iface);
 

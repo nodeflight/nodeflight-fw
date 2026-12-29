@@ -285,13 +285,16 @@ static void crsf_task(
     }
 }
 
+MD_STORAGE(crsf, crsf_t);
+
 int crsf_init(
     const md_decl_t *md,
     const char *name,
-    md_arg_t *args)
+    md_arg_t *args,
+    void *storage)
 {
     int32_t frequency = args[CRSF_ARG_FREQUENCY].const_int;
-    crsf_t *crsf;
+    crsf_t *crsf = storage;
     float *ch;
 
     if (frequency < 1) {
@@ -299,7 +302,6 @@ int crsf_init(
         return -1;
     }
 
-    crsf = rtos_malloc(sizeof(crsf_t));
     memset(crsf, 0, sizeof(*crsf));
     crsf->if_ser = IF_SERIAL(args[CRSF_ARG_SERIAL].iface);
     crsf->sched = args[CRSF_ARG_SCHEDULE].sched;
