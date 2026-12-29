@@ -1,9 +1,10 @@
 #!/bin/bash
 
 # Builds a deployment and flashes it: out/<name>/flash.hex, the program and the
-# image of the internal disk, as built by pb. The argument is the directory of
-# the deployment, deployments/<name>, or its name. An STM32 is flashed over
-# ST-LINK (tools/flash_stm32.py), an nRF52840 over J-Link
+# image of the internal disk, as built by pb. Also builds the catalog of the
+# deployment, out/<name>/catalog/, for the host tools. The argument is the
+# directory of the deployment, deployments/<name>, or its name. An STM32 is
+# flashed over ST-LINK (tools/flash_stm32.py), an nRF52840 over J-Link
 # (tools/flash_nrf52.py), both with OpenOCD. ST_SERIAL or
 # PROBE_SERIAL selects the ST-LINK or the J-Link by its serial number when
 # several are connected. Any other target is refused before the build.
@@ -33,7 +34,7 @@ case "$TARGET" in
 esac
 
 ./configure.sh
-ninja "out/$NAME/flash.hex"
+ninja "out/$NAME/flash.hex" "out/$NAME/catalog/catalog.nfcat"
 
 if [ "$TARGET" = nrf52840 ]; then
     exec python3 -I tools/flash_nrf52.py "out/$NAME/flash.hex"
