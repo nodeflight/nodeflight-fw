@@ -82,7 +82,7 @@ struct uart_if_s {
         /* The task of the last rx_read; set before it checks the ring */
         rtos_task_t *volatile rx_task;
         serial_rx_t rx;
-        /* Errors of the receiver (ERRORSRC), for the debugger; wraps */
+        /* Bytes with an error of the frame or a break (ERRORSRC), for the debugger; wraps */
         uint32_t rx_errors;
     } irq;
 };

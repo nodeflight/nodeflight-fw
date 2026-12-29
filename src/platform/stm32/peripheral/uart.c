@@ -54,11 +54,13 @@
 #define UART_FLAG_RXNE         LL_USART_ISR_RXNE
 #define UART_FLAG_TXE          LL_USART_ISR_TXE
 #define UART_FLAG_IDLE         LL_USART_ISR_IDLE
+#define UART_FLAG_ORE          LL_USART_ISR_ORE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg, LL_USART_DMA_REG_DATA_TRANSMIT)
 #else
 #define UART_FLAG_RXNE         LL_USART_SR_RXNE
 #define UART_FLAG_TXE          LL_USART_SR_TXE
 #define UART_FLAG_IDLE         LL_USART_SR_IDLE
+#define UART_FLAG_ORE          LL_USART_SR_ORE
 #define UART_TX_DATA_ADDR(reg) LL_USART_DMA_GetRegAddr(reg)
 #endif
 
@@ -105,6 +107,8 @@ static void uart_tx_dma_end_irq(
 
 static void uart_irqhandler(uart_if_t *if_uart);
 
+static uint32_t uart_get_rx_lost(const if_serial_t *iface);
+
 static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {0};
 
 int uart_init(
@@ -116,6 +120,7 @@ int uart_init(
     if_uart->header.tx_write = uart_tx_write_null;
     if_uart->header.tx_wait_done = uart_tx_wait_done_null;
     if_uart->header.rx_read = uart_rx_read;
+    if_uart->header.get_rx_lost = uart_get_rx_lost;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
     if_uart->tx_buf = NULL;
@@ -273,7 +278,7 @@ int uart_configure(
         if_uart->rx_dma = dma_get(&rscs[UART_ARG_DMA_RX]);
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
-        if_uart->rx_dropped = 0;
+        if_uart->rx_lost = 0;
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_RX], LL_GPIO_PULL_NO);
 
@@ -471,6 +476,12 @@ int uart_rx_read(
     return out_size;
 }
 
+uint32_t uart_get_rx_lost(
+    const if_serial_t *iface)
+{
+    return ((const uart_if_t *) iface)->rx_lost;
+}
+
 /*
  * Called at TCIF and TEIF. The hardware has cleared EN at both (RM0090 rev 23, page 333; RM0385 rev 9, page 253): a
  * disable here would stop a transfer that the writer started after it saw EN cleared
@@ -498,6 +509,19 @@ void uart_irqhandler(
     /* Reading DR after SR clears RXNE and the error flags; writing DR clears TXE */
     uint32_t isr = if_uart->def.reg->SR;
 #endif
+    /* One byte or more is lost. The byte in the data register, if RXNE is set, is an older one and valid */
+    if (isr & UART_FLAG_ORE) {
+        if_uart->rx_lost++;
+#if !defined(USART_ICR_ORECF)
+        /*
+         * A byte that completes while the handler reads the one before sets ORE without RXNE (RM0090 rev 23, 30.3.3,
+         * page 970). Only a read of DR clears ORE, which else raises the interrupt again without end
+         */
+        if (!(isr & UART_FLAG_RXNE)) {
+            (void) LL_USART_ReceiveData8(if_uart->def.reg);
+        }
+#endif
+    }
     if (isr & UART_FLAG_RXNE) {
         bool should_wakeup;
         /* Read byte */
@@ -511,7 +535,7 @@ void uart_irqhandler(
             rtos_compiler_barrier();
             if_uart->rx_buf_head = next;
         } else {
-            if_uart->rx_dropped++;
+            if_uart->rx_lost++;
         }
 
         /* Wakeup process if necessary */
@@ -532,10 +556,11 @@ void uart_irqhandler(
     if ((isr & UART_FLAG_IDLE) && (if_uart->config.flags & IF_SERIAL_WAKE_ON_IDLE)) {
 #if !defined(USART_ICR_ORECF)
         /*
-         * Reading DR after SR clears IDLE (RM0090 rev 23, 30.6.1, page 1003); the RXNE branch has done so if it ran. A
-         * byte that completes between the two reads is lost: the handler would have to run one byte time after IDLE
+         * Reading DR after SR clears IDLE (RM0090 rev 23, 30.6.1, page 1003); the branches above have done so if they
+         * ran. A byte that completes between the two reads is lost: the handler would have to run one byte time after
+         * IDLE
          */
-        if (!(isr & UART_FLAG_RXNE)) {
+        if (!(isr & (UART_FLAG_RXNE | UART_FLAG_ORE))) {
             (void) LL_USART_ReceiveData8(if_uart->def.reg);
         }
 #endif

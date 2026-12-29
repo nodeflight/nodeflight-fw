@@ -377,7 +377,7 @@ specific type with `IF_PWM()`, `IF_SPI()`, `IF_GPIO()`, `IF_SERIAL()`.
 | `pp_type_t`  | Struct        | Functions                                      |
 | ------------ | ------------- | ---------------------------------------------- |
 | `PP_GPIO`    | `if_gpio_t`   | `configure`, `set_value`, `get_value`          |
-| `PP_SERIAL`  | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read` |
+| `PP_SERIAL`  | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`, `get_rx_lost` |
 | `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, bursts, or bursts with capture), `get_period_ticks`, `get_period_sec`, `send` (burst), `receive` (capture) |
 | `PP_SPI`     | `if_spi_t`    | `configure`, `transfer`                        |
 

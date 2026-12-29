@@ -20,6 +20,7 @@
 #include "integration/rtos.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "core/interface.h"
 #include "core/log.h"
 #include "core/scheduler.h"
 #include <stdlib.h>
@@ -121,6 +122,7 @@ void task_trace_print(
     }
 
     sc_log_timing();
+    if_log_rx_lost();
 }
 
 void task_trace_run(

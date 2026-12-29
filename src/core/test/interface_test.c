@@ -24,6 +24,8 @@
 
 #include "core/interface.h"
 #include "core/config.h"
+#include "core/interface_types.h"
+#include "core/log.h"
 #include "core/peripheral.h"
 #include "core/resource.h"
 #include "core/test/test_disk.h"
@@ -138,6 +140,55 @@ TEST interface_test_pin_none(
     PASS();
 }
 
+static char interface_test_log_line[LOG_MAX_LEN + 1];
+
+static void interface_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    snprintf(interface_test_log_line, sizeof(interface_test_log_line), "%s", message);
+}
+
+static uint32_t interface_test_lost;
+
+static uint32_t interface_test_get_rx_lost(
+    const if_serial_t *iface)
+{
+    return interface_test_lost;
+}
+
+/* Logs the ports with lost bytes, and returns the last line, "" for none */
+static const char *interface_test_log_lost(
+    void)
+{
+    interface_test_log_line[0] = '\0';
+    if_log_rx_lost();
+    rtos_delay(rtos_ms_to_ticks(20));
+    return interface_test_log_line;
+}
+
+/* Only a serial port that counts and has lost bytes gets a line; host_pins and host_pins2 are none */
+TEST interface_test_rx_lost(
+    void)
+{
+    static log_output_t output;
+    char *stdio[] = {"host_stdio"};
+    if_serial_t *serial;
+
+    log_register(&output, interface_test_log_handler, NULL);
+    ASSERT_STR_EQ("", interface_test_log_lost());
+    serial = (if_serial_t *) if_create(1, stdio, PP_SERIAL);
+    ASSERT(serial != NULL);
+    ASSERT_STR_EQ("", interface_test_log_lost());
+    serial->get_rx_lost = interface_test_get_rx_lost;
+    ASSERT_STR_EQ("", interface_test_log_lost());
+    interface_test_lost = 12;
+    ASSERT_STR_EQ("[serial warning]: Lost bytes on host_stdio: 12", interface_test_log_lost());
+    PASS();
+}
+
 SUITE(interface_suite)
 {
     RUN_TEST(interface_test_release_on_busy);
@@ -145,6 +196,7 @@ SUITE(interface_suite)
     RUN_TEST(interface_test_bad_resource);
     RUN_TEST(interface_test_names);
     RUN_TEST(interface_test_pin_none);
+    RUN_TEST(interface_test_rx_lost);
 }
 
 GREATEST_MAIN_DEFS();

@@ -60,6 +60,11 @@ if_header_t *if_create(
     pp_type_t type);
 
 /**
+ * Logs a line for each serial port that has lost received bytes, with their number
+ */
+void if_log_rx_lost(void);
+
+/**
  * Returns true for pin_none and dma_none: the slot uses no resource
  */
 bool if_rs_is_none(const if_rs_t *rs);

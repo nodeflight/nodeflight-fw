@@ -18,6 +18,8 @@
 
 #include "core/interface.h"
 #include "core/config.h"
+#include "core/interface_types.h"
+#include "core/log.h"
 #include "lib/strops.h"
 #include "integration/rtos.h"
 
@@ -144,4 +146,23 @@ if_header_t *if_create(
     if_created = iface;
 
     return iface;
+}
+
+void if_log_rx_lost(
+    void)
+{
+    const if_header_t *iface;
+    const if_serial_t *serial;
+    uint32_t lost;
+
+    for (iface = if_created; iface != NULL; iface = iface->next) {
+        if (iface->peripheral->decl->type != PP_SERIAL) {
+            continue;
+        }
+        serial = (const if_serial_t *) iface;
+        lost = serial->get_rx_lost != NULL ? serial->get_rx_lost(serial) : 0;
+        if (lost > 0) {
+            log_println("[serial warning]: Lost bytes on %s: %lu", iface->peripheral->tag, (unsigned long) lost);
+        }
+    }
 }

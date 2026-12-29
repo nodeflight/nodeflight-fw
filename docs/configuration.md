@@ -670,7 +670,7 @@ Schedules with different rates need channels of different units.
 
 ## Schedule timing
 
-Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, ends with one line per schedule:
+Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, has one line per schedule:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
@@ -685,6 +685,16 @@ fast                500     2124     2165        0        1
 | `max`    | Maximum of the column before it, since start |
 
 The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are valid below 2^32 us (about 71 minutes). In a [simulation](simulation.md) the periods are in simulated time, and the execution times are those of the build machine.
+
+## Lost bytes of a serial port
+
+The same printout ends with a line for each serial port that has lost received bytes since the start:
+
+```
+[serial warning]: Lost bytes on usart3: 12
+```
+
+A byte is lost when the module reads too slowly and the buffer of the port is full, or when the interrupt of the port comes too late and the receiver overruns. An overrun counts as one byte, but can be more. The ports of the STM32, the nRF52840 and the RP2350 count. A USB port loses none: the host waits.
 
 ## Monitors
 

@@ -80,6 +80,6 @@ struct uart_if_s {
     /* RX IRQ mode; one slot stays free, so head == tail means empty only */
     volatile uint16_t rx_buf_head;
     volatile uint16_t rx_buf_tail; /* Volatile: the interrupt handler reads it for the free space */
-    /* Bytes dropped on a full ring, for the debugger; wraps */
-    uint32_t rx_dropped;
+    /* Bytes dropped on a full ring, and overruns of the receiver, each of one byte or more; wraps */
+    volatile uint32_t rx_lost;
 };

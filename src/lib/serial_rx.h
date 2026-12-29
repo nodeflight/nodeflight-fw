@@ -51,8 +51,8 @@ typedef struct serial_rx_s {
     uint16_t size;
     volatile uint16_t head;
     volatile uint16_t tail;
-    /* Bytes dropped on a full ring, for the debugger; wraps */
-    uint32_t dropped;
+    /* Bytes dropped on a full ring; the driver adds the overruns of its receiver. Wraps */
+    volatile uint32_t dropped;
 } serial_rx_t;
 
 /**
