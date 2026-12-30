@@ -37,6 +37,7 @@
 #include "integration/test/test_alloc.h"
 
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,6 +203,34 @@ TEST servo_test_start(
     PASS();
 }
 
+/* A NaN gives no pulse at first, and later keeps the last one */
+TEST servo_test_nan(
+    void)
+{
+    static servo_test_pwm_t output = SERVO_TEST_PWM;
+    char reason[IDENTITY_REASON_SIZE];
+
+    ASSERT_EQ(0, servo_test_create(&output, "sn", NAN));
+    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, servo_test_run(&output));
+    ASSERT_EQ(0, output.set_count);
+
+    *output.value = 0.5f;
+    ASSERT_EQ(1750, servo_test_run(&output));
+    *output.value = NAN;
+    ASSERT_EQ(1750, servo_test_run(&output));
+    *output.value = -NAN;
+    ASSERT_EQ(1750, servo_test_run(&output));
+    ASSERT_EQ(1, output.set_count);
+
+    *output.value = INFINITY;
+    ASSERT_EQ(2000, servo_test_run(&output));
+    *output.value = -INFINITY;
+    ASSERT_EQ(1000, servo_test_run(&output));
+    PASS();
+}
+
 /* A stage that fails after the `mod` line: at the links, or at the schedules */
 TEST servo_test_failed_stage(
     void)
@@ -236,6 +265,7 @@ TEST servo_test_failed_stage(
 SUITE(servo_suite)
 {
     RUN_TEST(servo_test_start);
+    RUN_TEST(servo_test_nan);
     /* Last, as it leaves a schedule without a source */
     RUN_TEST(servo_test_failed_stage);
 }

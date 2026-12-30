@@ -88,6 +88,30 @@ A source after the control modules issues its heartbeat only once they have retu
 
 A configuration without a monitor loads. The target project decides which values need one.
 
+## Servo with a permit
+
+`servo` has no permit input. Where its position is safety critical, two modules in the same schedule select a safe value without a valid permit:
+
+```
+var safe_position float 0
+
+mod permitted arming_to_bool control gate.out
+mod position_out select_f control permitted.out position.out @safe_position
+mod - servo pwm_1 control position_out.out
+```
+
+The three lines stay in this order, so that the servo gets the choice of the same run.
+
+| Situation | Servo |
+| --------- | ----- |
+| Valid permit | `position.out` |
+| No valid permit | `safe_position`, from the next run of `control` on |
+| Schedule of the gate stops | `safe_position`, after 200 ms |
+| **Schedule `control` stops** | **Repeats its last pulse**, whatever the permit is |
+| Schedule `control` returns, gate still armed | `position.out` at once, without a new sequence |
+
+`safe_position` is a parameter, and the target project decides its value.
+
 ## Modules
 
 <!-- moddoc: chapters arming -->

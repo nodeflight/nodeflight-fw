@@ -127,10 +127,11 @@ mod - servo pwm_1 control position.out
 | --------- | ------ |
 | Before the first run | Low, no pulses, also after a failed stage |
 | Each run | Pulses of the value, from the next period of 20 ms on |
+| NaN | Pulses of the last value. No pulses before the first other value |
 | Schedule stopped | **Pulses of the last value** |
 | Fault halt | Low, no pulses until a reset. A running pulse ends early |
 
-- **`servo` has no permit input.** An ESC on servo pulses has no arming protection.
+- **`servo` has no permit input.** An ESC on servo pulses has no arming protection. [Servo with a permit](arming.md#servo-with-a-permit) shows a wiring that selects a safe position.
 - A powered servo moves to the first value of the configuration. Most servos hold no position without pulses.
 - With a debugger connected, a failed assert stops the core before the fault handler runs, and the pulses continue. See [Fault handlers](../module_structure.md#fault-handlers).
 

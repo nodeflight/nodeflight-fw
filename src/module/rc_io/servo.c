@@ -29,6 +29,7 @@
 #include "core/log.h"
 #include "module/rc_io/servo_md.h"
 
+#include <math.h>
 #include <stddef.h>
 
 #define SERVO_FREQUENCY_HZ     50
@@ -113,6 +114,10 @@ void servo_sched_run(
     servo_t *servo = storage;
     float value = *servo->f_value;
 
+    /* A NaN has no pulse width, and its conversion to an integer is undefined. The timer repeats the last pulse */
+    if (isnan(value)) {
+        return;
+    }
     if (value < -1.0f) {
         value = -1.0f;
     }
