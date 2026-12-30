@@ -248,8 +248,7 @@ float sc_get_period(
 
 /*
  * The tasks of several nfcp instances add and remove taps, of equal priority, so the list needs protection between
- * them as well. A critical section instead of sc_mutex: sc_start() holds the mutex while a client initializes, which
- * can wait for the log, and the log for the transmission of NFCP.
+ * them as well.
  */
 void sc_add_tap(
     sc_t *sched,
@@ -330,23 +329,21 @@ int sc_start(
     const sc_client_t *cli;
     int cur_client;
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
-        tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No mutex");
-        return -1;
-    }
-
-    /* Checked before any client initializes, so no client of a failing start runs */
+    /*
+     * Walked without sc_mutex: the init of a client can wait for the log, and a full log waits for the transmission of
+     * NFCP, whose task can wait for the mutex. Only the loader, the caller, changes the list and adds clients.
+     *
+     * Checked before any client initializes, so no client of a failing start runs
+     */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         if (!sched->started && sched->period_sec < 0.0f) {
             /* No module of the configuration drives the schedule */
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
-            rtos_mutex_give(&sc_mutex);
             return -1;
         }
         failed = sc_check_clients(sched);
         if (failed != NULL) {
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s, sch %s", failed, sched->name);
-            rtos_mutex_give(&sc_mutex);
             return -1;
         }
     }
@@ -363,8 +360,6 @@ int sc_start(
         }
         sched->started = true;
     }
-
-    rtos_mutex_give(&sc_mutex);
     return 0;
 }
 

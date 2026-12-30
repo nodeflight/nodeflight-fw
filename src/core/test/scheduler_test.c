@@ -17,7 +17,7 @@
  */
 
 /*
- * Checks the taps of a schedule, and that the table of the timing holds no lock while the log is full. The tests run in
+ * Checks the taps of a schedule, and that the table of the timing and the start hold no lock while the log is full. The tests run in
  * a task of the RTOS below the schedules, as the task that adds and removes taps on a device: a trigger returns after
  * the run.
  */
@@ -208,9 +208,11 @@ typedef RTOS_TASK_MEMORY(SCHEDULER_TEST_TASK_STACK_WORDS) scheduler_test_task_me
 
 static rtos_task_t *scheduler_test_main;
 static rtos_task_t *scheduler_test_log_task;
+static rtos_task_t *scheduler_test_reader;
 /* The names in the lines of the table, in order, each with a space after it */
 static char scheduler_test_table[64];
 static volatile bool scheduler_test_table_done;
+static volatile bool scheduler_test_started;
 
 /* Holds the log task at each line until a notification, as NFCP does while another task has the transmission */
 static void scheduler_test_log_handler(
@@ -262,7 +264,6 @@ TEST scheduler_test_table_full_log(
     static log_output_t output;
     static scheduler_test_task_memory_t print_memory;
     static scheduler_test_task_memory_t read_memory;
-    rtos_task_t *reader;
     uint32_t value;
     int waits = 0;
     int i;
@@ -273,7 +274,7 @@ TEST scheduler_test_table_full_log(
     }
 
     rtos_task_create_system(
-        &reader,
+        &scheduler_test_reader,
         &read_memory.tcb,
         read_memory.stack,
         scheduler_test_read_task,
@@ -293,7 +294,7 @@ TEST scheduler_test_table_full_log(
 
     while (!scheduler_test_table_done) {
         waits++;
-        rtos_task_notify(reader, RTOS_NOTIFY_EVENT, 1);
+        rtos_task_notify(scheduler_test_reader, RTOS_NOTIFY_EVENT, 1);
         ASSERT(
             rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &value, rtos_ms_to_ticks(SCHEDULER_TEST_TIMEOUT_MS)));
         /* Room for one line */
@@ -309,10 +310,61 @@ TEST scheduler_test_table_full_log(
     PASS();
 }
 
+static void scheduler_test_log_init(
+    float period_sec,
+    void *storage)
+{
+    log_println("init");
+}
+
+static void scheduler_test_start_task(
+    void *storage)
+{
+    static sc_client_t client;
+    char reason[IDENTITY_REASON_SIZE];
+
+    sc_register_client(scheduler_test_a, &client, scheduler_test_log_init, scheduler_test_client_run, NULL);
+    /* A schedule without a source ends the start before the init */
+    sc_configure_source(sc_get("none"), 0.001f);
+    scheduler_test_started = sc_start(reason) == 0;
+    rtos_task_suspend_self();
+}
+
+/* The schedules stay readable while the init of a client waits for the log, as that of a recorder without channels */
+TEST scheduler_test_start_full_log(
+    void)
+{
+    static scheduler_test_task_memory_t start_memory;
+    uint32_t value;
+
+    while (log_try_println("fill")) {
+    }
+    rtos_task_create_system(
+        NULL,
+        &start_memory.tcb,
+        start_memory.stack,
+        scheduler_test_start_task,
+        NULL,
+        "start",
+        SCHEDULER_TEST_TASK_STACK_WORDS,
+        SCHEDULER_TEST_TASK_PRIORITY);
+
+    ASSERT_FALSE(scheduler_test_started);
+    rtos_task_notify(scheduler_test_reader, RTOS_NOTIFY_EVENT, 1);
+    ASSERT(rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &value, rtos_ms_to_ticks(SCHEDULER_TEST_TIMEOUT_MS)));
+    ASSERT_FALSE(scheduler_test_started);
+
+    /* Room for the line */
+    rtos_task_notify(scheduler_test_log_task, RTOS_NOTIFY_EVENT, 1);
+    ASSERT(scheduler_test_started);
+    PASS();
+}
+
 /* Last: a failure leaves the tasks of the test waiting */
 SUITE(scheduler_test_log)
 {
     RUN_TEST(scheduler_test_table_full_log);
+    RUN_TEST(scheduler_test_start_full_log);
 }
 
 GREATEST_MAIN_DEFS();
