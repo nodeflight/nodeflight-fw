@@ -63,6 +63,8 @@ struct dshot_s {
     sc_client_t client;
     if_pwm_t *pwm;
     uint32_t bit_rate;
+    /* Of a pulse, in ticks: read once, since a run makes as few calls to the driver as possible */
+    uint32_t period_ticks;
     dshot_state_t state;
     union {
         /* DSHOT_STATE_START */
@@ -118,6 +120,7 @@ static int dshot_setup(
 {
     dshot->pwm = pwm;
     dshot->bit_rate = bit_rate;
+    dshot->period_ticks = pwm->get_period_ticks(pwm);
     dshot->state = DSHOT_STATE_OFF;
 
     if (lk_request(throttle, LK_TYPE_FLOAT, (const void **) &dshot->throttle) < 0 ||
@@ -280,8 +283,7 @@ static void dshot_sched_run(
         return;
     }
 
-    dshot_frame_get_widths(
-        dshot_frame_encode(dshot_get_value(dshot)), widths, dshot->pwm->get_period_ticks(dshot->pwm));
+    dshot_frame_get_widths(dshot_frame_encode(dshot_get_value(dshot)), widths, dshot->period_ticks);
     for (i = DSHOT_FRAME_BITS; i < DSHOT_BURST_BITS; i++) {
         widths[i] = 0;
     }
@@ -308,7 +310,6 @@ static void dshot_bidir_sched_run(
     dshot_bidir_t *bidir = storage;
     dshot_t *dshot = &bidir->dshot;
     if_pwm_t *pwm = dshot->pwm;
-    uint32_t period_ticks;
     uint32_t received[DSHOT_FRAME_ANSWER_BITS];
     uint32_t widths[DSHOT_FRAME_BITS];
     uint16_t answer;
@@ -321,9 +322,9 @@ static void dshot_bidir_sched_run(
     }
 
     /* The answer to the frame of the previous run; the next burst drops it */
-    period_ticks = pwm->get_period_ticks(pwm);
     count = pwm->receive(pwm, received);
-    valid = dshot_frame_decode_answer(received, count, period_ticks, &answer) && dshot_frame_get_speed(answer, &speed);
+    valid = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer) &&
+            dshot_frame_get_speed(answer, &speed);
     /* One store for each output: a schedule of higher priority may read them at any time, and must not see the
      * electrical speed */
     if (valid) {
@@ -331,6 +332,6 @@ static void dshot_bidir_sched_run(
     }
     bidir->valid = valid;
 
-    dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, period_ticks);
+    dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, dshot->period_ticks);
     pwm->send(pwm, widths);
 }
