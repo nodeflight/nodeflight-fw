@@ -24,7 +24,6 @@
 #include <stdint.h>
 
 typedef struct sc_s sc_t;
-typedef struct sc_client_s sc_client_t;
 typedef struct sc_timing_s sc_timing_t;
 typedef struct sc_tap_s sc_tap_t;
 
@@ -84,18 +83,6 @@ struct sc_tap_s {
     void *storage;
 };
 
-/**
- * An entry in a schedule, a field of the storage of the module; written by sc_register_client() and sc_set_client_check()
- */
-struct sc_client_s {
-    sc_client_t *next;
-    sc_clinet_init_t init;
-    sc_clinet_run_t run;
-    /* NULL without a check */
-    sc_client_check_t check;
-    void *storage;
-};
-
 void sc_init(void);
 
 sc_t *sc_define(
@@ -105,23 +92,28 @@ sc_t *sc_define(
 /**
  * Adds a client at the end of a schedule. It runs from the start of its stage on (sc_start()). Only the loader adds one
  *
- * @param client zeroed, in memory that lives as long as the schedule
- * @return client
+ * The entry is kernel memory, as the schedule: a module cannot change what the schedule calls.
+ *
+ * @param storage passed to init and run; lives as long as the schedule
+ * @return 0, or -1 when the memory is full, reported already, as rtos_alloc()
  */
-sc_client_t *sc_register_client(
+__attribute__((warn_unused_result)) int sc_register_client(
     sc_t *sched,
-    sc_client_t *client,
     sc_clinet_init_t init,
     sc_clinet_run_t run,
     void *storage);
 
 /**
- * Sets a check of a client, for settings whose limits depend on the period. The period is not known at the `mod` line:
- * the source of the schedule can come on a later line. Called with the client just registered.
+ * As sc_register_client(), with a check for settings whose limits depend on the period
+ *
+ * The period is not known at the `mod` line: the source of the schedule can come on a later line.
  */
-void sc_set_client_check(
-    sc_client_t *client,
-    sc_client_check_t check);
+__attribute__((warn_unused_result)) int sc_register_checked_client(
+    sc_t *sched,
+    sc_clinet_init_t init,
+    sc_clinet_run_t run,
+    sc_client_check_t check,
+    void *storage);
 
 sc_t *sc_get(const char *name);
 
@@ -216,8 +208,8 @@ void sc_trigger(sc_t *scheduler);
  * Starts the schedules defined since the last start, at the end of a configuration stage
  *
  * Fails, before any client initializes, if one of these schedules has no period source, or if the check of a new client
- * fails (sc_set_client_check()). Otherwise initializes every
- * client not yet initialized, also the clients that joined a schedule started before, and starts the new schedules.
+ * fails (sc_register_checked_client()). Otherwise initializes every client not yet initialized, also the clients that
+ * joined a schedule started before, and starts the new schedules.
  * A schedule runs only the clients initialized before the run; the links are connected before (lk_connect()), so the
  * clients need no checks of their links at run time.
  *

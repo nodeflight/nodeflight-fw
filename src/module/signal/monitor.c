@@ -34,7 +34,6 @@
 typedef struct monitor_print_s monitor_print_t;
 
 struct monitor_print_s {
-    sc_client_t client;
     const float *in;
     const char *name;
     uint32_t every;
@@ -111,7 +110,6 @@ int monitor_print_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[MONITOR_PRINT_F_ARG_SCHEDULE].sched, &p->client, monitor_print_sch_init, monitor_print_sch_run, p);
-    return 0;
+    return sc_register_client(
+        args[MONITOR_PRINT_F_ARG_SCHEDULE].sched, monitor_print_sch_init, monitor_print_sch_run, p);
 }

@@ -62,7 +62,6 @@ typedef enum dshot_state_e {
 
 /* The part that both modules have */
 struct dshot_s {
-    sc_client_t client;
     if_pwm_t *pwm;
     uint32_t bit_rate;
     /* Of a pulse, in ticks: read once, since a run makes as few calls to the driver as possible */
@@ -169,8 +168,7 @@ int dshot_init(
         return -1;
     }
 
-    sc_register_client(args[DSHOT_ARG_SCHEDULE].sched, &dshot->client, dshot_sched_init, dshot_sched_run, dshot);
-    return 0;
+    return sc_register_client(args[DSHOT_ARG_SCHEDULE].sched, dshot_sched_init, dshot_sched_run, dshot);
 }
 
 MD_STORAGE(dshot_dshot_bidir, dshot_bidir_t);
@@ -226,13 +224,8 @@ int dshot_dshot_bidir_init(
         return -1;
     }
 
-    sc_register_client(
-        args[DSHOT_DSHOT_BIDIR_ARG_SCHEDULE].sched,
-        &bidir->dshot.client,
-        dshot_bidir_sched_init,
-        dshot_bidir_sched_run,
-        bidir);
-    return 0;
+    return sc_register_client(
+        args[DSHOT_DSHOT_BIDIR_ARG_SCHEDULE].sched, dshot_bidir_sched_init, dshot_bidir_sched_run, bidir);
 }
 
 /**

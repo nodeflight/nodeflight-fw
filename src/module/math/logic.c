@@ -34,19 +34,16 @@ typedef struct logic_select_s logic_select_t;
 typedef struct logic_hold_s logic_hold_t;
 
 struct logic_s {
-    sc_client_t client;
     const md_list_t *in;
     bool out;
 };
 
 struct logic_not_s {
-    sc_client_t client;
     const bool *in;
     bool out;
 };
 
 struct logic_threshold_s {
-    sc_client_t client;
     const float *in;
     /* The output turns true above hi and false below lo */
     float hi;
@@ -55,7 +52,6 @@ struct logic_threshold_s {
 };
 
 struct logic_select_s {
-    sc_client_t client;
     const bool *sel;
     const float *on;
     const float *off;
@@ -63,7 +59,6 @@ struct logic_select_s {
 };
 
 struct logic_hold_s {
-    sc_client_t client;
     const bool *follow;
     /* Both of the type of the module: float for hold_f, bool for hold_b, int32_t for hold_i */
     const void *in;
@@ -112,8 +107,7 @@ static int logic_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_AND_B_ARG_SCHEDULE].sched, &logic->client, logic_sch_init, op, logic);
-    return 0;
+    return sc_register_client(args[LOGIC_AND_B_ARG_SCHEDULE].sched, logic_sch_init, op, logic);
 }
 
 /**
@@ -195,8 +189,7 @@ int logic_not_b_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_NOT_B_ARG_SCHEDULE].sched, &l->client, logic_sch_init, logic_sch_run_not, l);
-    return 0;
+    return sc_register_client(args[LOGIC_NOT_B_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_not, l);
 }
 
 /* Op: comparison with hysteresis. The second compare is negated: a NaN fails it and gives false, where a plain
@@ -241,9 +234,7 @@ int logic_threshold_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[LOGIC_THRESHOLD_F_ARG_SCHEDULE].sched, &t->client, logic_sch_init, logic_sch_run_threshold, t);
-    return 0;
+    return sc_register_client(args[LOGIC_THRESHOLD_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_threshold, t);
 }
 
 /* Op: selection. It copies and does not calculate: a sum weighted with 0 and 1 would let a NaN or an infinity at the
@@ -275,8 +266,7 @@ int logic_select_f_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, &s->client, logic_sch_init, logic_sch_run_select, s);
-    return 0;
+    return sc_register_client(args[LOGIC_SELECT_F_ARG_SCHEDULE].sched, logic_sch_init, logic_sch_run_select, s);
 }
 
 /**
@@ -304,8 +294,7 @@ static int logic_hold_init(
         return -1;
     }
 
-    sc_register_client(args[LOGIC_HOLD_F_ARG_SCHEDULE].sched, &h->client, logic_sch_init, op, h);
-    return 0;
+    return sc_register_client(args[LOGIC_HOLD_F_ARG_SCHEDULE].sched, logic_sch_init, op, h);
 }
 
 /* Op: follow or hold, for each type */

@@ -426,15 +426,14 @@ GREATEST_MAIN_DEFS();
 static void capture_test_task(
     void *storage)
 {
-    static sc_client_t clients[2];
     char reason[IDENTITY_REASON_SIZE];
 
     capture_test_a = sc_define("a", 0);
     capture_test_b = sc_define("b", 1);
     sc_configure_source(capture_test_a, 0.001f);
     sc_configure_source(capture_test_b, 0.001f);
-    sc_register_client(capture_test_a, &clients[0], capture_test_client_init, capture_test_client_run, NULL);
-    sc_register_client(capture_test_b, &clients[1], capture_test_client_init, capture_test_client_run, NULL);
+    RTOS_ASSERT(sc_register_client(capture_test_a, capture_test_client_init, capture_test_client_run, NULL) == 0);
+    RTOS_ASSERT(sc_register_client(capture_test_b, capture_test_client_init, capture_test_client_run, NULL) == 0);
     if (sc_start(reason) < 0) {
         fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
         exit(EXIT_FAILURE);

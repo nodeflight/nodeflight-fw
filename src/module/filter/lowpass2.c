@@ -53,7 +53,6 @@ struct lowpass2_s {
 
 /* lowpass2_f */
 struct lowpass2_fixed_s {
-    sc_client_t client;
     const float *in;
     float cutoff;
     float coef[FILTER_COEF_LOWPASS2_SIZE];
@@ -63,14 +62,12 @@ struct lowpass2_fixed_s {
 
 /* lowpass2_coef_f */
 struct lowpass2_coef_s {
-    sc_client_t client;
     filter_input_frequency_t frequency;
     float coef[FILTER_COEF_LOWPASS2_SIZE];
 };
 
 /* lowpass2_apply_f */
 struct lowpass2_apply_s {
-    sc_client_t client;
     const float *in;
     const float *coef;
     lowpass2_t filter;
@@ -157,15 +154,12 @@ int lowpass2_lowpass2_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[LOWPASS2_LOWPASS2_F_ARG_SCHEDULE].sched,
-            &fixed->client,
-            lowpass2_fixed_sch_init,
-            lowpass2_fixed_sch_run,
-            fixed),
-        lowpass2_fixed_check);
-    return 0;
+    return sc_register_checked_client(
+        args[LOWPASS2_LOWPASS2_F_ARG_SCHEDULE].sched,
+        lowpass2_fixed_sch_init,
+        lowpass2_fixed_sch_run,
+        lowpass2_fixed_check,
+        fixed);
 }
 
 static const char *lowpass2_coef_check(
@@ -213,15 +207,12 @@ int lowpass2_lowpass2_coef_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[LOWPASS2_LOWPASS2_COEF_F_ARG_SCHEDULE].sched,
-            &coef->client,
-            lowpass2_coef_sch_init,
-            lowpass2_coef_sch_run,
-            coef),
-        lowpass2_coef_check);
-    return 0;
+    return sc_register_checked_client(
+        args[LOWPASS2_LOWPASS2_COEF_F_ARG_SCHEDULE].sched,
+        lowpass2_coef_sch_init,
+        lowpass2_coef_sch_run,
+        lowpass2_coef_check,
+        coef);
 }
 
 static void lowpass2_apply_sch_init(
@@ -257,11 +248,6 @@ int lowpass2_lowpass2_apply_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[LOWPASS2_LOWPASS2_APPLY_F_ARG_SCHEDULE].sched,
-        &apply->client,
-        lowpass2_apply_sch_init,
-        lowpass2_apply_sch_run,
-        apply);
-    return 0;
+    return sc_register_client(
+        args[LOWPASS2_LOWPASS2_APPLY_F_ARG_SCHEDULE].sched, lowpass2_apply_sch_init, lowpass2_apply_sch_run, apply);
 }

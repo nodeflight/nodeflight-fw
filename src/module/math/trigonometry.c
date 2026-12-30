@@ -28,7 +28,6 @@
 typedef struct trig_s trig_t;
 
 struct trig_s {
-    sc_client_t client;
     const float *in;
     float out;
 };
@@ -63,6 +62,5 @@ int trigonometry_sin_f_init(
         return -1;
     }
 
-    sc_register_client(args[TRIGONOMETRY_SIN_F_ARG_SCHEDULE].sched, &t->client, trig_sch_init, trig_sch_run_sin, t);
-    return 0;
+    return sc_register_client(args[TRIGONOMETRY_SIN_F_ARG_SCHEDULE].sched, trig_sch_init, trig_sch_run_sin, t);
 }

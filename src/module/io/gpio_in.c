@@ -30,7 +30,6 @@
 typedef struct gpio_in_s gpio_in_t;
 
 struct gpio_in_s {
-    sc_client_t client;
     if_gpio_t *pin;
     bool active_low;
     bool out;
@@ -96,6 +95,5 @@ int gpio_in_init(
         return -1;
     }
 
-    sc_register_client(args[GPIO_IN_ARG_SCHEDULE].sched, &in->client, gpio_in_sched_init, gpio_in_sched_run, in);
-    return 0;
+    return sc_register_client(args[GPIO_IN_ARG_SCHEDULE].sched, gpio_in_sched_init, gpio_in_sched_run, in);
 }

@@ -25,7 +25,6 @@
 #include <stdbool.h>
 
 typedef struct heartbeat_source_gated_s {
-    sc_client_t client;
     const bool *healthy;
     heartbeat_t out;
 } heartbeat_source_gated_t;
@@ -65,11 +64,9 @@ int heartbeat_source_gated_init(
         return -1;
     }
 
-    sc_register_client(
+    return sc_register_client(
         args[HEARTBEAT_SOURCE_GATED_ARG_SCHEDULE].sched,
-        &source->client,
         heartbeat_source_gated_sched_init,
         heartbeat_source_gated_sched_run,
         source);
-    return 0;
 }

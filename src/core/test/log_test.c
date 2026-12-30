@@ -285,13 +285,12 @@ static void log_test_client_run(
 TEST log_test_wait_schedule(
     void)
 {
-    static sc_client_t client;
     static log_test_call_t call;
     char reason[IDENTITY_REASON_SIZE];
     sc_t *sched = sc_define("fast", 7);
 
     sc_configure_source(sched, 0.001f);
-    sc_register_client(sched, &client, log_test_client_init, log_test_client_run, &call);
+    ASSERT_EQ(0, sc_register_client(sched, log_test_client_init, log_test_client_run, &call));
     ASSERT_EQ(0, sc_start(reason));
 
     call = log_test_call_println;

@@ -36,6 +36,18 @@
 
 typedef RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_task_stack_t;
 
+typedef struct sc_client_s sc_client_t;
+
+/* An entry of a module in a schedule */
+struct sc_client_s {
+    sc_client_t *next;
+    sc_clinet_init_t init;
+    sc_clinet_run_t run;
+    /* NULL without a check */
+    sc_client_check_t check;
+    void *storage;
+};
+
 struct sc_s {
     sc_t *next;
     sc_client_t *clients;
@@ -169,22 +181,37 @@ void sc_init(
     rtos_mutex_init(&sc_mutex);
 }
 
-sc_client_t *sc_register_client(
+int sc_register_client(
     sc_t *sched,
-    sc_client_t *client,
     sc_clinet_init_t init,
     sc_clinet_run_t run,
     void *storage)
 {
+    return sc_register_checked_client(sched, init, run, NULL, storage);
+}
+
+int sc_register_checked_client(
+    sc_t *sched,
+    sc_clinet_init_t init,
+    sc_clinet_run_t run,
+    sc_client_check_t check,
+    void *storage)
+{
+    sc_client_t *client;
+
+    if (rtos_alloc((void **) &client, sizeof(*client)) < 0) {
+        return -1;
+    }
     client->init = init;
     client->run = run;
+    client->check = check;
     client->storage = storage;
 
     /* The task of a running schedule walks the clients meanwhile: this one is complete before it is linked in */
     rtos_compiler_barrier();
     *sched->clients_end = client;
     sched->clients_end = &client->next;
-    return client;
+    return 0;
 }
 
 sc_t *sc_define(
@@ -295,13 +322,6 @@ void sc_trigger(
     sc_t *sched)
 {
     rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
-}
-
-void sc_set_client_check(
-    sc_client_t *client,
-    sc_client_check_t check)
-{
-    client->check = check;
 }
 
 /**

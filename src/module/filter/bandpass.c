@@ -36,7 +36,6 @@ typedef struct bandpass_apply_s bandpass_apply_t;
 
 /* bandpass_f */
 struct bandpass_fixed_s {
-    sc_client_t client;
     const float *in;
     float frequency;
     float width;
@@ -48,7 +47,6 @@ struct bandpass_fixed_s {
 
 /* bandpass_coef_f */
 struct bandpass_coef_s {
-    sc_client_t client;
     filter_input_frequency_t frequency;
     float width;
     float coef[FILTER_COEF_ALLPASS_SIZE];
@@ -56,7 +54,6 @@ struct bandpass_coef_s {
 
 /* bandpass_apply_f */
 struct bandpass_apply_s {
-    sc_client_t client;
     const float *in;
     const float *coef;
     allpass_t filter;
@@ -136,15 +133,12 @@ int bandpass_bandpass_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[BANDPASS_BANDPASS_F_ARG_SCHEDULE].sched,
-            &fixed->client,
-            bandpass_fixed_sch_init,
-            bandpass_fixed_sch_run,
-            fixed),
-        bandpass_fixed_check);
-    return 0;
+    return sc_register_checked_client(
+        args[BANDPASS_BANDPASS_F_ARG_SCHEDULE].sched,
+        bandpass_fixed_sch_init,
+        bandpass_fixed_sch_run,
+        bandpass_fixed_check,
+        fixed);
 }
 
 static const char *bandpass_coef_check(
@@ -202,15 +196,12 @@ int bandpass_bandpass_coef_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[BANDPASS_BANDPASS_COEF_F_ARG_SCHEDULE].sched,
-            &coef->client,
-            bandpass_coef_sch_init,
-            bandpass_coef_sch_run,
-            coef),
-        bandpass_coef_check);
-    return 0;
+    return sc_register_checked_client(
+        args[BANDPASS_BANDPASS_COEF_F_ARG_SCHEDULE].sched,
+        bandpass_coef_sch_init,
+        bandpass_coef_sch_run,
+        bandpass_coef_check,
+        coef);
 }
 
 static void bandpass_apply_sch_init(
@@ -252,11 +243,6 @@ int bandpass_bandpass_apply_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[BANDPASS_BANDPASS_APPLY_F_ARG_SCHEDULE].sched,
-        &apply->client,
-        bandpass_apply_sch_init,
-        bandpass_apply_sch_run,
-        apply);
-    return 0;
+    return sc_register_client(
+        args[BANDPASS_BANDPASS_APPLY_F_ARG_SCHEDULE].sched, bandpass_apply_sch_init, bandpass_apply_sch_run, apply);
 }

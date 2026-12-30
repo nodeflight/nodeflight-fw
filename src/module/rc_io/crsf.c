@@ -102,7 +102,6 @@
 typedef struct crsf_s crsf_t;
 
 struct crsf_s {
-    sc_client_t client;
     if_serial_t *if_ser;
     sc_t *sched;
     rtos_task_t *task;
@@ -358,7 +357,9 @@ int crsf_init(
     }
 
     if (crsf->sched != NULL) {
-        sc_register_client(crsf->sched, &crsf->client, crsf_sched_init, crsf_sched_run, crsf);
+        if (sc_register_client(crsf->sched, crsf_sched_init, crsf_sched_run, crsf) < 0) {
+            return -1;
+        }
     }
 
     return RTOS_TASK_MODULE(CRSF, name, &crsf->task, &crsf->task_stack, crsf_task, crsf);

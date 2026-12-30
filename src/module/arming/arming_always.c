@@ -39,7 +39,6 @@ static void arming_always_sched_run(
 }
 
 typedef struct arming_always_s {
-    sc_client_t client;
     arming_permit_t out;
 } arming_always_t;
 
@@ -60,11 +59,6 @@ int arming_always_init(
     }
     log_synced_println("[arming warning]: Permit at all times: %s", (name != NULL) ? name : "-");
 
-    sc_register_client(
-        args[ARMING_ALWAYS_ARG_SCHEDULE].sched,
-        &always->client,
-        arming_always_sched_init,
-        arming_always_sched_run,
-        out);
-    return 0;
+    return sc_register_client(
+        args[ARMING_ALWAYS_ARG_SCHEDULE].sched, arming_always_sched_init, arming_always_sched_run, out);
 }

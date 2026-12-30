@@ -32,7 +32,6 @@
 #include <stddef.h>
 
 struct sim_in_s {
-    sc_client_t client;
     sim_in_t *next;
     const char *name;
     lk_type_t type;
@@ -101,18 +100,21 @@ static sim_in_t *sim_in_create(
     return in;
 }
 
-static void sim_in_add(
+static int sim_in_add(
     sim_in_t *in,
     sc_t *sched,
     sc_clinet_run_t run)
 {
     sim_in_t **link = &sim_ins;
 
-    sc_register_client(sched, &in->client, sim_in_sch_init, run, in);
+    if (sc_register_client(sched, sim_in_sch_init, run, in) < 0) {
+        return -1;
+    }
     while (*link != NULL) {
         link = &(*link)->next;
     }
     *link = in;
+    return 0;
 }
 
 MD_NO_STORAGE(sim_in_sim_in_f);
@@ -128,8 +130,7 @@ int sim_in_sim_in_f_init(
     if (in == NULL || lk_register(md, name, &in->u.f.out) < 0) {
         return -1;
     }
-    sim_in_add(in, args[SIM_IN_SIM_IN_F_ARG_SCHEDULE].sched, sim_in_sch_run_f);
-    return 0;
+    return sim_in_add(in, args[SIM_IN_SIM_IN_F_ARG_SCHEDULE].sched, sim_in_sch_run_f);
 }
 
 MD_NO_STORAGE(sim_in_sim_in_b);
@@ -145,8 +146,7 @@ int sim_in_sim_in_b_init(
     if (in == NULL || lk_register(md, name, &in->u.b.out) < 0) {
         return -1;
     }
-    sim_in_add(in, args[SIM_IN_SIM_IN_B_ARG_SCHEDULE].sched, sim_in_sch_run_b);
-    return 0;
+    return sim_in_add(in, args[SIM_IN_SIM_IN_B_ARG_SCHEDULE].sched, sim_in_sch_run_b);
 }
 
 sim_in_t *sim_in_get_next(

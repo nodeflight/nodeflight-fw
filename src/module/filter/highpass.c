@@ -36,7 +36,6 @@ typedef struct highpass_apply_s highpass_apply_t;
 
 /* highpass_f */
 struct highpass_fixed_s {
-    sc_client_t client;
     const float *in;
     float cutoff;
     float coef;
@@ -46,14 +45,12 @@ struct highpass_fixed_s {
 
 /* highpass_coef_f */
 struct highpass_coef_s {
-    sc_client_t client;
     filter_input_frequency_t frequency;
     float coef;
 };
 
 /* highpass_apply_f */
 struct highpass_apply_s {
-    sc_client_t client;
     const float *in;
     const float *coef;
     first_order_t filter;
@@ -118,15 +115,12 @@ int highpass_highpass_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[HIGHPASS_HIGHPASS_F_ARG_SCHEDULE].sched,
-            &fixed->client,
-            highpass_fixed_sch_init,
-            highpass_fixed_sch_run,
-            fixed),
-        highpass_fixed_check);
-    return 0;
+    return sc_register_checked_client(
+        args[HIGHPASS_HIGHPASS_F_ARG_SCHEDULE].sched,
+        highpass_fixed_sch_init,
+        highpass_fixed_sch_run,
+        highpass_fixed_check,
+        fixed);
 }
 
 static const char *highpass_coef_check(
@@ -174,15 +168,12 @@ int highpass_highpass_coef_f_init(
         return -1;
     }
 
-    sc_set_client_check(
-        sc_register_client(
-            args[HIGHPASS_HIGHPASS_COEF_F_ARG_SCHEDULE].sched,
-            &coef->client,
-            highpass_coef_sch_init,
-            highpass_coef_sch_run,
-            coef),
-        highpass_coef_check);
-    return 0;
+    return sc_register_checked_client(
+        args[HIGHPASS_HIGHPASS_COEF_F_ARG_SCHEDULE].sched,
+        highpass_coef_sch_init,
+        highpass_coef_sch_run,
+        highpass_coef_check,
+        coef);
 }
 
 static void highpass_apply_sch_init(
@@ -215,11 +206,6 @@ int highpass_highpass_apply_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[HIGHPASS_HIGHPASS_APPLY_F_ARG_SCHEDULE].sched,
-        &apply->client,
-        highpass_apply_sch_init,
-        highpass_apply_sch_run,
-        apply);
-    return 0;
+    return sc_register_client(
+        args[HIGHPASS_HIGHPASS_APPLY_F_ARG_SCHEDULE].sched, highpass_apply_sch_init, highpass_apply_sch_run, apply);
 }

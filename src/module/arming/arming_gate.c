@@ -28,7 +28,6 @@
 typedef struct arming_gate_s arming_gate_t;
 
 struct arming_gate_s {
-    sc_client_t client;
     const bool *pre_arm;
     const bool *arm;
     const bool *arm_criteria;
@@ -131,7 +130,6 @@ int arming_gate_init(
         return -1;
     }
 
-    sc_register_client(
-        args[ARMING_GATE_ARG_SCHEDULE].sched, &gate->client, arming_gate_sched_init, arming_gate_sched_run, gate);
-    return 0;
+    return sc_register_client(
+        args[ARMING_GATE_ARG_SCHEDULE].sched, arming_gate_sched_init, arming_gate_sched_run, gate);
 }

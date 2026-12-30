@@ -25,6 +25,7 @@
 #include "core/scheduler.h"
 #include "core/identity.h"
 #include "core/log.h"
+#include "integration/heap.h"
 #include "integration/rtos.h"
 
 #include "greatest.h"
@@ -204,6 +205,17 @@ TEST scheduler_test_period(
     PASS();
 }
 
+/* A module cannot reach the entry: it is not in the memory of the stage */
+TEST scheduler_test_client_memory(
+    void)
+{
+    const uint8_t *end = heap_get_stage_end();
+
+    ASSERT_EQ(0, sc_register_client(scheduler_test_b, scheduler_test_client_init, scheduler_test_client_run, NULL));
+    ASSERT_EQ(end, heap_get_stage_end());
+    PASS();
+}
+
 SUITE(scheduler_test_taps)
 {
     RUN_TEST(scheduler_test_event);
@@ -212,6 +224,7 @@ SUITE(scheduler_test_taps)
     RUN_TEST(scheduler_test_tap_move);
     RUN_TEST(scheduler_test_tap_exec_time);
     RUN_TEST(scheduler_test_period);
+    RUN_TEST(scheduler_test_client_memory);
 }
 
 /* Above the test task, so each runs until it waits */
@@ -350,11 +363,10 @@ static void scheduler_test_log_init(
 static void scheduler_test_start_task(
     void *storage)
 {
-    static sc_client_t client;
     char reason[IDENTITY_REASON_SIZE];
 
     log_waiter = rtos_task_current();
-    sc_register_client(scheduler_test_a, &client, scheduler_test_log_init, scheduler_test_client_run, NULL);
+    RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_log_init, scheduler_test_client_run, NULL) == 0);
     /* A schedule without a source ends the start before the init */
     sc_configure_source(sc_get("none"), 0.001f);
     scheduler_test_started = sc_start(reason) == 0;
@@ -403,7 +415,6 @@ GREATEST_MAIN_DEFS();
 static void scheduler_test_task(
     void *storage)
 {
-    static sc_client_t clients[3];
     char reason[IDENTITY_REASON_SIZE];
 
     log_init();
@@ -411,9 +422,9 @@ static void scheduler_test_task(
     scheduler_test_b = sc_define("b", 3);
     sc_configure_source(scheduler_test_a, 0.001f);
     sc_configure_source(scheduler_test_b, 0.002f);
-    sc_register_client(scheduler_test_a, &clients[0], scheduler_test_client_init, scheduler_test_client_run, NULL);
-    sc_register_client(scheduler_test_a, &clients[1], scheduler_test_client_init, scheduler_test_client_run, NULL);
-    sc_register_client(scheduler_test_b, &clients[2], scheduler_test_client_init, scheduler_test_client_run, NULL);
+    RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
+    RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
+    RTOS_ASSERT(sc_register_client(scheduler_test_b, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
     if (sc_start(reason) < 0) {
         fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
         exit(EXIT_FAILURE);

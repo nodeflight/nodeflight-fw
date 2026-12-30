@@ -27,7 +27,6 @@
 #include <stdint.h>
 
 typedef struct heartbeat_monitor_s {
-    sc_client_t client;
     const heartbeat_t *in;
     uint32_t max_age_ms;
     bool healthy;
@@ -72,11 +71,6 @@ int heartbeat_monitor_init(
         return -1;
     }
 
-    sc_register_client(
-        args[HEARTBEAT_MONITOR_ARG_SCHEDULE].sched,
-        &mon->client,
-        heartbeat_monitor_sched_init,
-        heartbeat_monitor_sched_run,
-        mon);
-    return 0;
+    return sc_register_client(
+        args[HEARTBEAT_MONITOR_ARG_SCHEDULE].sched, heartbeat_monitor_sched_init, heartbeat_monitor_sched_run, mon);
 }

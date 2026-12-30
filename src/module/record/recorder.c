@@ -93,7 +93,6 @@ typedef enum recorder_state_s {
 } recorder_state_t;
 
 struct recorder_s {
-    sc_client_t client;
     recorder_t *next;
     const char *name;
     sc_t *sched;
@@ -281,7 +280,9 @@ int recorder_init(
     if (RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_stack, recorder_task, rec) < 0) {
         return -1;
     }
-    sc_register_client(rec->sched, &rec->client, recorder_sch_init, recorder_sch_run, rec);
+    if (sc_register_client(rec->sched, recorder_sch_init, recorder_sch_run, rec) < 0) {
+        return -1;
+    }
 
     rec->next = recorders;
     recorders = rec;

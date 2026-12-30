@@ -23,7 +23,6 @@
 #include "module/heartbeat/heartbeat_source_md.h"
 
 typedef struct heartbeat_source_s {
-    sc_client_t client;
     heartbeat_t out;
 } heartbeat_source_t;
 
@@ -57,11 +56,6 @@ int heartbeat_source_init(
         return -1;
     }
 
-    sc_register_client(
-        args[HEARTBEAT_SOURCE_ARG_SCHEDULE].sched,
-        &source->client,
-        heartbeat_source_sched_init,
-        heartbeat_source_sched_run,
-        source);
-    return 0;
+    return sc_register_client(
+        args[HEARTBEAT_SOURCE_ARG_SCHEDULE].sched, heartbeat_source_sched_init, heartbeat_source_sched_run, source);
 }

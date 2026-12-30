@@ -27,7 +27,6 @@
 typedef struct arming_to_bool_s arming_to_bool_t;
 
 struct arming_to_bool_s {
-    sc_client_t client;
     const arming_permit_t *in;
     bool out;
 };
@@ -63,11 +62,6 @@ int arming_to_bool_init(
         return -1;
     }
 
-    sc_register_client(
-        args[ARMING_TO_BOOL_ARG_SCHEDULE].sched,
-        &conv->client,
-        arming_to_bool_sched_init,
-        arming_to_bool_sched_run,
-        conv);
-    return 0;
+    return sc_register_client(
+        args[ARMING_TO_BOOL_ARG_SCHEDULE].sched, arming_to_bool_sched_init, arming_to_bool_sched_run, conv);
 }

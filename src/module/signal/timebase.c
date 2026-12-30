@@ -33,7 +33,6 @@ typedef struct timebase_s timebase_t;
  * reads it.
  */
 struct timebase_s {
-    sc_client_t client;
     void (*step)(
         timebase_t *tb,
         model_time_t now);
@@ -87,7 +86,5 @@ int timebase_time_diff_f_init(
         return -1;
     }
 
-    sc_register_client(
-        args[TIMEBASE_TIME_DIFF_F_ARG_SCHEDULE].sched, &tb->client, timebase_sch_init, timebase_sch_run, tb);
-    return 0;
+    return sc_register_client(args[TIMEBASE_TIME_DIFF_F_ARG_SCHEDULE].sched, timebase_sch_init, timebase_sch_run, tb);
 }

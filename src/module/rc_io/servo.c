@@ -39,7 +39,6 @@
 typedef struct servo_s servo_t;
 
 struct servo_s {
-    sc_client_t client;
     if_pwm_t *if_pwm;
 
     float ms_ticks;
@@ -95,9 +94,7 @@ int servo_init(
         return -1;
     }
 
-    sc_register_client(args[SERVO_ARG_SCHEDULE].sched, &servo->client, servo_sched_init, servo_sched_run, servo);
-
-    return 0;
+    return sc_register_client(args[SERVO_ARG_SCHEDULE].sched, servo_sched_init, servo_sched_run, servo);
 }
 
 void servo_sched_init(

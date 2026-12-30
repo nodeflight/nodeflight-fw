@@ -33,19 +33,16 @@ typedef struct arith_clamp_s arith_clamp_t;
 typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
-    sc_client_t client;
     const float *in[2];
     float out;
 };
 
 struct arith_add_s {
-    sc_client_t client;
     const md_list_t *in;
     float out;
 };
 
 struct arith_clamp_s {
-    sc_client_t client;
     const float *in;
     const float *min;
     const float *max;
@@ -53,7 +50,6 @@ struct arith_clamp_s {
 };
 
 struct arith_map_s {
-    sc_client_t client;
     const float *in;
     float scale;
     float offset;
@@ -115,8 +111,7 @@ static int arith_init(
         }
     }
 
-    sc_register_client(args[ARITHMETIC_SUB_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
-    return 0;
+    return sc_register_client(args[ARITHMETIC_SUB_F_ARG_SCHEDULE].sched, arith_sch_init, op, arith);
 }
 
 /* Op: add */
@@ -146,8 +141,7 @@ int arithmetic_add_f_init(
     if (lk_register(md, name, &a->out) < 0) {
         return -1;
     }
-    sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, &a->client, arith_sch_init, arith_sch_run_add, a);
-    return 0;
+    return sc_register_client(args[ARITHMETIC_ADD_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_add, a);
 }
 
 /* Op: sub */
@@ -303,8 +297,7 @@ int arithmetic_clamp_f_init(
         return -1;
     }
 
-    sc_register_client(args[ARITHMETIC_CLAMP_F_ARG_SCHEDULE].sched, &c->client, arith_sch_init, arith_sch_run_clamp, c);
-    return 0;
+    return sc_register_client(args[ARITHMETIC_CLAMP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_clamp, c);
 }
 
 /* Op: range map. The scale and the offset come from the arguments at init, so a run is one multiply-add and two
@@ -354,6 +347,5 @@ int arithmetic_map_f_init(
         return -1;
     }
 
-    sc_register_client(args[ARITHMETIC_MAP_F_ARG_SCHEDULE].sched, &m->client, arith_sch_init, arith_sch_run_map, m);
-    return 0;
+    return sc_register_client(args[ARITHMETIC_MAP_F_ARG_SCHEDULE].sched, arith_sch_init, arith_sch_run_map, m);
 }
