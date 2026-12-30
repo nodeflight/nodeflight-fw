@@ -96,8 +96,8 @@
  * byte
  */
 #define CRSF_RX_BUFFER_SIZE 128
-/* Nothing is sent, but the port needs a buffer to drive the pin */
-#define CRSF_TX_BUFFER_SIZE 1
+/* Nothing is sent, but the port needs a buffer to drive the pin, and refuses one of size 1 */
+#define CRSF_TX_BUFFER_SIZE 2
 
 typedef struct crsf_s crsf_t;
 

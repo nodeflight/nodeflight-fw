@@ -171,6 +171,12 @@ int host_socket_configure(
 {
     host_socket_if_t *sock = (host_socket_if_t *) iface;
 
+    /* Has no ring, but refuses what a UART refuses: the test of a module then finds it, not the board */
+    if (config->tx_buf_size == 1) {
+        log_synced_println("[socket error]: TX buffer size 1, minimum 2");
+        return -1;
+    }
+
     sock->delimiter = (config->flags & IF_SERIAL_HAS_FRAME_DELIMITER) ? config->frame_delimiter : -1;
     return 0;
 }
