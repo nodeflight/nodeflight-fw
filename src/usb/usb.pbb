@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The USB device: the functions (usb_vcp, usb_msc) on the device layer (usb_device), on
 # the stack TinyUSB. Built for every Arm chip: the platform of the chip provides
-# the port of the hardware, usb_port.h.
+# the port of the hardware, core/usb_port.h.
 lib.gate (|self| self.config.arch != "native") (lib.merge [
     (lib.lang.c.mod {
         src = ["${cwd}/usb_device.c", "${cwd}/usb_vcp.c", "${cwd}/usb_msc.c",];

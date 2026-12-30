@@ -34,7 +34,7 @@
 #include "integration/heap.h"
 #include "integration/rtos.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include "core/task_trace.h"
 

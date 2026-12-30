@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "lib/map.h"
+#include "core/map.h"
 #include "lib/strops.h"
 #include "integration/rtos.h"
 #include <stdint.h>

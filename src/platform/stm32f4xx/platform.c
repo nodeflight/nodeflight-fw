@@ -23,7 +23,7 @@
 #include "platform/cortex_m/stack_guard.h"
 #include "platform/stm32/reset_cause.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 /*
  * The clocks, at the frequencies Betaflight runs: SYSCLK from the main PLL on the HSE crystal (HSE_VALUE, 8 MHz, of

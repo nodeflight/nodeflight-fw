@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The core: startup, configuration, the registries of interfaces, modules,
 # peripherals, resources, links and parameters, the scheduler, the capture of
-# samples and their record format, logging, the internal disk, the files open
+# samples and their record format, maps in the heap, logging, the internal disk, the files open
 # for writing, the fault handlers of the modules, and the identity of the device with the git commit of the build
 # (identity_commit, generated). main() (main_entry.c) is left out of the target
 # `test`, whose tests each have a main() of their own; the load sequence
@@ -27,6 +27,7 @@ lib.merge [
             "${cwd}/link.c",
             "${cwd}/log.c",
             "${cwd}/main.c",
+            "${cwd}/map.c",
             "${cwd}/module.c",
             "${cwd}/nfrec.c",
             "${cwd}/param.c",

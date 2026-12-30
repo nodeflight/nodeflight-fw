@@ -17,7 +17,7 @@
  */
 
 #include "usb/usb_device.h"
-#include "usb/usb_port.h"
+#include "core/usb_port.h"
 
 #include "core/config.h"
 #include "core/log.h"

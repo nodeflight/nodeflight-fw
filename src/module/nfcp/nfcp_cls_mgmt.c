@@ -24,7 +24,7 @@
 #include "core/log.h"
 
 #include "integration/rtos.h"
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #define NFCP_SESSION_ID_NONE 0x00000000
 

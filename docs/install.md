@@ -110,7 +110,7 @@ python3 builddef/lib/hwdesc/hwdesc_tests.py
 The unit tests use the test support of lead-lib (`lib.test_report`, the recipe *Running Tests* of the lead-build documentation) and the header-only framework [greatest](https://github.com/silentbicycle/greatest) (`vendor/greatest`, added to the build of the tests only, by `vendor/greatest.pbb`). A module lists its test files beside its sources, in `tests` of its `lib.lang.c.mod`, as `src/lib/lib.pbb` does:
 ```
 lib.lang.c.mod {
-    src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/map.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
+    src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
     tests = ["${cwd}/test/crc_test.c", "${cwd}/test/sha256_test.c",];
 }
 ```

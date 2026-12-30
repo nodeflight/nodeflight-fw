@@ -20,7 +20,7 @@
 #include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
-#include "lib/map.h"
+#include "core/map.h"
 #include "lib/strops.h"
 
 #include "integration/rtos.h"

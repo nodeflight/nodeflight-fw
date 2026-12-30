@@ -23,7 +23,7 @@
 #include "platform/stm32/reset_cause.h"
 #include "platform/stm32/resource/gpio.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include <stdbool.h>
 

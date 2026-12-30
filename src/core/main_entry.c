@@ -24,7 +24,7 @@
 
 #include "core/main.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include "integration/rtos.h"
 

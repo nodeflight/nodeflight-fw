@@ -1,5 +1,5 @@
 |{ cwd, include, pb, ... } { lib, ... }|
-# The platform: what the core needs of the hardware (platform.h). The part
+# The platform: what the core needs of the hardware (core/platform.h). The part
 # common to Cortex-M chips, the part common to all STM32 chips, and the part of
 # each family, or the RP2350, selected by the target, or the host for the native
 # target.

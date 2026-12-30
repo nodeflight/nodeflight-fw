@@ -26,7 +26,7 @@
  * empty: the configuration fails to load, and the main task stops.
  */
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include "core/log.h"
 #include "integration/rtos.h"

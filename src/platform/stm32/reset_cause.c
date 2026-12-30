@@ -25,7 +25,7 @@
 
 #include "stm32.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 static platform_reset_cause_t reset_cause;
 

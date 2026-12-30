@@ -64,7 +64,7 @@
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "lib/sha256.h"
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include "ff.h"
 

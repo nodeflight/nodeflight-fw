@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include "RP2350.h"
 

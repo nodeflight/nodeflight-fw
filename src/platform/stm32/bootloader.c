@@ -24,7 +24,7 @@
 
 #include "stm32.h"
 
-#include "platform/platform.h"
+#include "core/platform.h"
 
 /* The last backup register: other firmware uses the first ones, and its values survive a change of the firmware */
 #define BOOTLOADER_MARKER_REG RTC->BKP19R

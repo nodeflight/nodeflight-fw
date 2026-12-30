@@ -30,7 +30,7 @@
 #include "core/scheduler.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
-#include "platform/platform.h"
+#include "core/platform.h"
 
 #include <stddef.h>
 #include <string.h>

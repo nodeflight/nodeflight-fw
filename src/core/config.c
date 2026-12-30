@@ -29,7 +29,7 @@
 #include "integration/rtos.h"
 #include "integration/sys_allocation.h"
 #include "lib/strops.h"
-#include "lib/map.h"
+#include "core/map.h"
 
 #include "ff.h"
 #include "tinyprintf.h"
