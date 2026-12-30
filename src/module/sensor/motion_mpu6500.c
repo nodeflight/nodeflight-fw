@@ -27,7 +27,8 @@ static const mpu6x00_reg_t motion_mpu6500_config[] = {
     {MPU6X00_REG_PWR_MGMT_1, 0x00},
     /* DLPF_CFG 7: 3600 Hz bandwidth, 0.17 ms delay */
     {MPU6X00_REG_CONFIG, 0x07},
-    /* No filter of the accelerometer, 0.75 ms delay */
+    /* A_DLPF_CFG 0 with the filter on: 460 Hz bandwidth, 1.94 ms delay, new values at 1 kHz (RM-MPU-6500A-00 rev 2.1,
+     * 4.8, page 15) */
     {MPU6500_REG_ACCEL_CONFIG_2, 0x00},
     /* Not in use: only for the low power mode */
     {MPU6500_REG_LP_ACCEL_ODR, 0x0b},
