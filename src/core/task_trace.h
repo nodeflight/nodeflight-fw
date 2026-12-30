@@ -28,10 +28,22 @@
 void task_trace_init(void);
 
 /**
+ * Adds a task to the table, which shows the first 32 tasks
+ *
+ * The kernel calls it in a critical section for each task that it creates, also before task_trace_init(), by
+ * traceTASK_CREATE() of FreeRTOSConfig.h.
+ *
+ * @param task handle of the task
+ */
+void task_trace_task_created(void *task);
+
+/**
  * Print one task trace
  *
  * Note that it will save infomration about runtime between prints for
  * calculating moving averages
+ *
+ * Other tasks run meanwhile. The figures of the tasks are therefore not of the same instant.
  */
 void task_trace_print(void);
 

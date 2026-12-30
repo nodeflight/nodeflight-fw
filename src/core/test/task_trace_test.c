@@ -1,0 +1,219 @@
+/*
+ * NodeFlight - platform for embedded control systems
+ * Copyright (C) Max Sikström
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Checks the table of the tasks, and that no tick passes without a run of the other tasks while the table searches the
+ * free stack of all tasks. The tests run in a task of the RTOS, at the lowest priority but idle, as on a device.
+ */
+
+#include "core/task_trace.h"
+#include "core/interface.h"
+#include "core/log.h"
+#include "core/scheduler.h"
+#include "integration/rtos.h"
+
+#include "greatest.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* The most that a stack can have, 512 KB each on a 64-bit host: the search of all takes several ticks */
+#define TASK_TRACE_TEST_STACK_WORDS UINT16_MAX
+#define TASK_TRACE_TEST_STACKS      24
+#define TASK_TRACE_TEST_PRINTS      5
+
+#define TASK_TRACE_TEST_WATCH_WORDS 1024
+
+/* Above the test task and the log task */
+#define TASK_TRACE_TEST_PRIORITY       2
+#define TASK_TRACE_TEST_WATCH_PRIORITY 8
+
+/* The lines from the last "num_tasks" on */
+static char task_trace_test_lines[64][LOG_MAX_LEN + 1];
+static volatile int task_trace_test_line_count;
+
+static volatile uint32_t task_trace_test_runs;
+
+static void task_trace_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    if (strncmp(message, "num_tasks", 9) == 0) {
+        task_trace_test_line_count = 0;
+    }
+    if (task_trace_test_line_count < 64) {
+        snprintf(task_trace_test_lines[task_trace_test_line_count], LOG_MAX_LEN + 1, "%s", message);
+        task_trace_test_line_count++;
+    }
+}
+
+static void task_trace_test_idle_task(
+    void *storage)
+{
+    rtos_task_suspend_self();
+}
+
+/* Runs at each tick */
+static void task_trace_test_watch_task(
+    void *storage)
+{
+    for (;;) {
+        rtos_delay(1);
+        task_trace_test_runs++;
+    }
+}
+
+/* The line of the task, NULL without one */
+static const char *task_trace_test_find(
+    const char *name)
+{
+    int i;
+
+    for (i = 0; i < task_trace_test_line_count; i++) {
+        const char *line = task_trace_test_lines[i];
+        if (strlen(line) > 3 && strncmp(&line[3], name, strlen(name)) == 0 && line[3 + strlen(name)] == ' ') {
+            return line;
+        }
+    }
+    return NULL;
+}
+
+/* The tasks of the kernel and of the start are in the table too, with their states */
+TEST task_trace_test_table(
+    void)
+{
+    const char *line;
+
+    task_trace_print();
+    /* Lets the log task finish */
+    rtos_delay(rtos_ms_to_ticks(20));
+
+    ASSERT_STR_EQ("num_tasks = 4", task_trace_test_lines[0]);
+    ASSERT_STR_EQ("ID ................name ....state time ...prio free", task_trace_test_lines[1]);
+    line = task_trace_test_find("sys idle");
+    ASSERT(line != NULL);
+    ASSERT(strstr(line, " ready ") != NULL);
+    ASSERT(strstr(line, " 0 ( 0) ") != NULL);
+    line = task_trace_test_find("main");
+    ASSERT(line != NULL);
+    ASSERT(strstr(line, " running ") != NULL);
+    ASSERT(task_trace_test_find("sys log") != NULL);
+    line = task_trace_test_find("watch");
+    ASSERT(line != NULL);
+    ASSERT(strstr(line, " blocked ") != NULL);
+    ASSERT(strstr(line, " 8 ( 8) ") != NULL);
+    PASS();
+}
+
+/*
+ * Compares runs with ticks and not with time, as the port loses the ticks during a stall of the host. The kernel counts
+ * those of a suspended scheduler and makes them up when it resumes, with one run for all of them. On a loaded host, the
+ * switch to the task can take a tick, so half of the ticks are enough.
+ */
+TEST task_trace_test_no_pause(
+    void)
+{
+    static RTOS_TASK_MEMORY(TASK_TRACE_TEST_STACK_WORDS) memory[TASK_TRACE_TEST_STACKS];
+    const char *line;
+    rtos_tick_t ticks;
+    uint32_t runs;
+    int i;
+
+    for (i = 0; i < TASK_TRACE_TEST_STACKS; i++) {
+        rtos_task_create_system(
+            NULL,
+            &memory[i].tcb,
+            memory[i].stack,
+            task_trace_test_idle_task,
+            NULL,
+            "stack",
+            TASK_TRACE_TEST_STACK_WORDS,
+            TASK_TRACE_TEST_PRIORITY);
+    }
+
+    /* Without the creation of the tasks, which fills their stacks */
+    rtos_delay(2);
+    ticks = rtos_tick_count();
+    runs = task_trace_test_runs;
+    for (i = 0; i < TASK_TRACE_TEST_PRINTS; i++) {
+        task_trace_print();
+    }
+    ticks = rtos_tick_count() - ticks;
+    runs = task_trace_test_runs - runs;
+    /* A search within a few ticks would show nothing */
+    ASSERT_GTE(ticks, 4 * TASK_TRACE_TEST_PRINTS);
+    ASSERT_GTE(runs, ticks / 2);
+
+    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT_STR_EQ("num_tasks = 28", task_trace_test_lines[0]);
+    line = task_trace_test_find("stack");
+    ASSERT(line != NULL);
+    ASSERT(strstr(line, " suspended ") != NULL);
+    PASS();
+}
+
+/* In this order: the second adds tasks */
+SUITE(task_trace_test_suite)
+{
+    RUN_TEST(task_trace_test_table);
+    RUN_TEST(task_trace_test_no_pause);
+}
+
+GREATEST_MAIN_DEFS();
+
+static void task_trace_test_task(
+    void *storage)
+{
+    static log_output_t output;
+    static RTOS_TASK_MEMORY(TASK_TRACE_TEST_WATCH_WORDS) watch;
+
+    log_init();
+    task_trace_init();
+    log_register(&output, task_trace_test_log_handler, NULL);
+    rtos_task_create_system(
+        NULL,
+        &watch.tcb,
+        watch.stack,
+        task_trace_test_watch_task,
+        NULL,
+        "watch",
+        TASK_TRACE_TEST_WATCH_WORDS,
+        TASK_TRACE_TEST_WATCH_PRIORITY);
+
+    RUN_SUITE(task_trace_test_suite);
+    GREATEST_PRINT_REPORT();
+    exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
+int main(
+    int argc,
+    char **argv)
+{
+    GREATEST_MAIN_BEGIN();
+
+    rtos_init();
+    sc_init();
+    RTOS_TASK_SYSTEM(MAIN, NULL, task_trace_test_task, NULL);
+    rtos_start();
+    fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
+    return EXIT_FAILURE;
+}

@@ -11,8 +11,8 @@
 # handlers with a fault in one of them, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
 # the lines that a full log drops, the model time, the taps of a schedule, the table of the schedules in a full
-# log, the capture of samples, the record format and the chip select of the SPI
-# drivers.
+# log, the table of the tasks and that it does not stop the schedules, the capture of samples, the record format and
+# the chip select of the SPI drivers.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -50,6 +50,7 @@ lib.merge [
             "${cwd}/test/nfrec_test.c",
             "${cwd}/test/scheduler_test.c",
             "${cwd}/test/spi_select_test.c",
+            "${cwd}/test/task_trace_test.c",
         ];
     }),
     (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),

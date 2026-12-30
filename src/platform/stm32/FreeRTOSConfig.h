@@ -23,6 +23,7 @@
 #define xPortSysTickHandler SysTick_Handler
 
 #include "stm32.h"
+#include "core/task_trace.h"
 #include "integration/rtos_time.h"
 
 #define configUSE_PREEMPTION                    1
@@ -49,10 +50,6 @@
 #define configSTACK_DEPTH_TYPE                uint16_t
 #define configMESSAGE_BUFFER_LENGTH_TYPE      size_t
 
-/* Thread local storage */
-#define configNUM_THREAD_LOCAL_STORAGE_POINTERS 1
-#define THREAD_LOCAL_STORAGE_TIMESTAT_IDX       0
-
 /* Memory allocation related definitions. */
 /* The kernel has the memory of its own tasks, and TinyUSB that of its queues */
 #define configSUPPORT_STATIC_ALLOCATION     1
@@ -68,6 +65,7 @@
 /* Run time and task stats gathering related definitions. */
 #define configGENERATE_RUN_TIME_STATS        1
 #define configUSE_TRACE_FACILITY             1
+#define traceTASK_CREATE(task)               task_trace_task_created(task)
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
 /* The type of rtos_time_us() */
 #define configRUN_TIME_COUNTER_TYPE uint32_t
