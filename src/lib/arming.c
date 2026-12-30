@@ -17,82 +17,16 @@
  */
 
 #include "lib/arming.h"
+#include "lib/stamp.h"
 
-typedef struct arming_scramble_s arming_scramble_t;
-
-/*
- * A reversible function of 32 bits: xor with the key, then xorshifts and multiplications, which spread each bit over
- * the whole word. A word of 0 is the time key.
- */
-struct arming_scramble_s {
-    uint32_t key;
-    uint32_t factor_1;
-    uint32_t factor_2;
-    /* Multiplied with its factor, 1 modulo 2^32 */
-    uint32_t inverse_1;
-    uint32_t inverse_2;
-};
-
-/* One for each word. The keys are 20 days apart, so the null permit is not valid at any time */
-static const arming_scramble_t arming_scrambles[2] = {
-    {.key = 0x5ba9d417,
-     .factor_1 = 0x85ebca6b,
-     .factor_2 = 0xc2b2ae35,
-     .inverse_1 = 0xa5cb9243,
-     .inverse_2 = 0x7ed1b41d},
-    {.key = 0xc2a75e39,
-     .factor_1 = 0x21f0aaad,
-     .factor_2 = 0x735a2d97,
-     .inverse_1 = 0x333c4925,
-     .inverse_2 = 0x97132227},
-};
-
-static inline uint32_t arming_scramble(
-    const arming_scramble_t *scramble,
-    uint32_t ms)
-{
-    uint32_t x = ms ^ scramble->key;
-
-    x = (x ^ (x >> 16)) * scramble->factor_1;
-    x = (x ^ (x >> 15)) * scramble->factor_2;
-    return x ^ (x >> 16);
-}
-
-static inline uint32_t arming_unscramble(
-    const arming_scramble_t *scramble,
-    uint32_t word)
-{
-    uint32_t x = word;
-
-    x = (x ^ (x >> 16)) * scramble->inverse_2;
-    x = (x ^ (x >> 15) ^ (x >> 30)) * scramble->inverse_1;
-    return x ^ (x >> 16) ^ scramble->key;
-}
-
-/**
- * Checks the age of both words, modulo 2^32: a time of issue in the future has a huge age
- *
- * The words need not be equal. A producer that is interrupted between them leaves an old and a new one, both valid.
- */
-static bool arming_is_fresh(
-    uint32_t word_0,
-    uint32_t word_1,
-    model_time_t now)
-{
-    uint32_t ms = model_time_get_ms(now);
-
-    return ms - arming_unscramble(&arming_scrambles[0], word_0) < ARMING_LIFETIME_MS &&
-           ms - arming_unscramble(&arming_scrambles[1], word_1) < ARMING_LIFETIME_MS;
-}
+/* 20 days apart, so the null permit is not valid at any time */
+static const stamp_keys_t arming_keys = {{0x5ba9d417, 0xc2a75e39}};
 
 void arming_issue_at(
     arming_permit_t *permit,
     model_time_t now)
 {
-    uint32_t ms = model_time_get_ms(now);
-
-    rtos_atomic_u32_store(&permit->words[0], arming_scramble(&arming_scrambles[0], ms));
-    rtos_atomic_u32_store(&permit->words[1], arming_scramble(&arming_scrambles[1], ms));
+    stamp_write(permit->words, &arming_keys, now);
 }
 
 void arming_issue(
@@ -104,24 +38,18 @@ void arming_issue(
 void arming_revoke(
     arming_permit_t *permit)
 {
-    rtos_atomic_u32_store(&permit->words[0], 0);
-    rtos_atomic_u32_store(&permit->words[1], 0);
+    stamp_clear(permit->words);
 }
 
 bool arming_is_valid_at(
     const arming_permit_t *permit,
     model_time_t now)
 {
-    return arming_is_fresh(rtos_atomic_u32_load(&permit->words[0]), rtos_atomic_u32_load(&permit->words[1]), now);
+    return stamp_is_younger_at(permit->words, &arming_keys, ARMING_LIFETIME_MS, now);
 }
 
 bool arming_is_valid(
     const arming_permit_t *permit)
 {
-    uint32_t word_0 = rtos_atomic_u32_load(&permit->words[0]);
-    uint32_t word_1 = rtos_atomic_u32_load(&permit->words[1]);
-
-    /* The time after the words: a producer that runs in between would otherwise issue in the future */
-    rtos_compiler_barrier();
-    return arming_is_fresh(word_0, word_1, model_time_now());
+    return stamp_is_younger(permit->words, &arming_keys, ARMING_LIFETIME_MS);
 }
