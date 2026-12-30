@@ -20,7 +20,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | --------- | --------------------------------------------------------------------------- |
 | stm32f722 | supported (primary development platform)                                    |
 | stm32f746 | partial support                                                             |
-| stm32f745 | partial support: motor outputs 2 to 4 not tested                            |
+| stm32f745 | partial support: motor outputs tested without propellers only               |
 | stm32f765 | builds, not run on hardware                                                 |
 | stm32f405 | builds, not run on hardware                                                 |
 | stm32f411 | builds, not run on hardware                                                 |

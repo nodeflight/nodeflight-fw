@@ -590,7 +590,9 @@ Limits:
 - AM32 arms after 1 s of stop frames, and hears nothing during its start tune of 0.6 s or more. An ESC that gets its power later than the first 3 s, and a permit that is valid already, as from `arming_always`, do not go together: the ESC gets no stop frames and does not arm.
 - A gate that arms within the first 3 s lets the motor start at the end of them.
 - The permit covers `dshot` and `dshot_bidir` only. `servo` has no input for it, so an ESC on servo pulses is not protected.
-- `dshot` is not tested with an ESC yet. The commands of DShot are not supported.
+- The commands of DShot are not supported.
+
+`dshot` is tested with an ESC at rate 600 with a schedule of 1 kHz, on the four motor outputs of the [Holybro Kakute F7 HDV](kakute-f7-hdv.md), without propellers and with a throttle of at most 6.7 % on all four (2026-12-29). The motors start with a permit, and stop when it ends. Rate 300, other rates of the schedule and a throttle above 12 % are not tested with an ESC.
 
 ### Failsafe of the ESC
 
@@ -600,11 +602,12 @@ An ESC that gets no frames stops the motor by itself, after 0.5 s with AM32. `ds
 - Until the timeout of the ESC, the motor runs on with the last throttle.
 - A motion sensor (`motion_mpu6500`, `motion_mpu6000`) runs its schedule for good samples only. While its SPI transfers fail, a `dshot` on this schedule sends no frames. The log has `[sensor error]: Failed SPI transfers of <chip>: <count>`, at most once per second.
 - Test it before the first flight, without propellers: the motor stops when the signal wire is disconnected while it runs.
+- In a test on one output of the Kakute F7 HDV, the frames ended while the motor ran, and the ESC stopped it in less than 2 s, judged by eye (2026-12-29). The exact time is not measured, and a disconnected signal wire is not tested.
 - The failsafe acts only when the frames end. While the schedule runs, `dshot` sends frames, and the permit decides between throttle and stop.
 
 ### Speed of the motor
 
-`dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). It is not tested with an ESC yet. The STM32 supports it, on a pin that is no complementary output (`CHxN`); on other chips a configuration with this module stops loading.
+`dshot_bidir` drives an ESC as `dshot` and reads the speed of the motor from the same wire (bidirectional DShot). The STM32 supports it, on a pin that is no complementary output (`CHxN`); on other chips a configuration with this module stops loading.
 
 ```
 mod m1 dshot_bidir motor_1 motor throttle.out gate.out 600 7
@@ -615,6 +618,8 @@ The last word is the number of pole pairs: 7 for a motor with 14 magnets. `m1.sp
 - The channels of a timer turn from sending to receiving together. All modules on one timer are `dshot_bidir`, with the same rate and the same schedule.
 - A frame and its answer need a period of the schedule of at least 95 µs at rate 600 and 155 µs at rate 300. So 8 kHz needs rate 600.
 - The checksum of the answer has 4 bits. A disturbed answer can pass it with a wrong speed, so a filter or a controller on `speed` has to stand single wrong values.
+
+`dshot_bidir` is tested with an ESC on motor output 1 of the Kakute F7 HDV, at rate 600 with a schedule of 1 kHz, without a propeller and with the throttle limited to 12 % (2026-12-29). It read 1640 to 2140 rpm, and 0 with the motor stopped. `valid` was true in all samples while the motor ran, with 2 samples per second, so single missed answers are not excluded. The speed is not compared with another measurement. Rate 300, other rates of the schedule and more than one `dshot_bidir` at a time are not tested with an ESC.
 
 ## Servos
 

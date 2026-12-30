@@ -21,7 +21,7 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 | ----------- | --------------------------------------------------------------------------- |
 | STM32F722xE | supported (primary development platform)                                    |
 | STM32F746xG | partial support                                                             |
-| STM32F745xG | partial support: motion sensor and motor outputs not tested                 |
+| STM32F745xG | partial support: motor outputs tested without propellers only               |
 | STM32F765xI | builds, not run on hardware                                                 |
 | STM32F405xG | builds, not run on hardware                                                 |
 | STM32F411xE | builds, not run on hardware                                                 |
