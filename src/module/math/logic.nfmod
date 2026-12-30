@@ -60,7 +60,7 @@ module threshold_f {
 }
 
 module select_f {
-    doc "Passes one of two float links, chosen by a bool link, on each run of a schedule."
+    doc "Passes one of two float links on each run of a schedule: `on` while the bool link `sel` is true, `off` while it is false."
     symbol selection
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the selection."

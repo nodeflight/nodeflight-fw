@@ -16,7 +16,7 @@ module add_f {
 }
 
 module sub_f {
-    doc "Subtracts one float link from another on each run of a schedule."
+    doc "Subtracts the float link `neg` from `pos` on each run of a schedule."
     symbol difference
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the subtraction."
@@ -51,7 +51,7 @@ module mul_f {
 }
 
 module div_f {
-    doc "Divides one float link by another on each run of a schedule."
+    doc "Divides the float link `num` by `den` on each run of a schedule."
     symbol quotient
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the division."

@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module arming_to_bool {
-    doc "Shows on each run of a schedule whether a permit is valid, for a graph, a recorder or an LED."
+    doc "Tells on each run of a schedule whether a permit is valid: true if it is, else false. For a graph, a recorder or an LED."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that checks the permit."
     }

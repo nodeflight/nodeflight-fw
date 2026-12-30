@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module gpio_out {
-    doc "Sets a pin from a bool link on each run of a schedule, such as an LED or a relay. The pin is off from the load until the first run."
+    doc "Sets a pin from a bool link on each run of a schedule, such as an LED or a relay: high for true and low for false, or the reverse with `active_low`. The pin is off, as for false, from the load until the first run."
     arg pin kind=peripheral type=gpio {
         doc "Pin to drive, high or low (push-pull)."
     }

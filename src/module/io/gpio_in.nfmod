@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module gpio_in {
-    doc "Reads a pin as a bool on each run of a schedule, such as a button. Without interrupt and debouncing: a pulse between two runs is lost, and a bouncing contact shows as it is at each run."
+    doc "Reads a pin as a bool on each run of a schedule, such as a button: true for a high pin, or for a low one with `active_low`. Without interrupt and debouncing: a pulse between two runs is lost, and a bouncing contact shows as it is at each run."
     arg pin kind=peripheral type=gpio {
         doc "Pin to read."
     }

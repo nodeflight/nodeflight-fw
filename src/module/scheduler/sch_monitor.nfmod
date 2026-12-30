@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module sch_monitor {
-    doc "Monitors from one schedule whether another one still runs."
+    doc "Tells on each run of a schedule whether another one still runs: true while the last run of `monitored` is not older than `max_age`, else false, also before its first run. After a stop, the output is true again once `monitored` has run again. If `schedule` itself stops, the output keeps its value, also true."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that monitors: each run checks the age of the last run of `monitored` and writes the output. If this schedule stops, the output keeps its value."
     }
@@ -13,6 +13,6 @@ module sch_monitor {
         doc "Largest age of the last run of `monitored`, above 0, with a resolution of 1 us. A value below the period of `monitored` gives false between its runs."
     }
     output healthy type=bool {
-        doc "True if the last run of `monitored` was not older than `max_age` at the last run of `schedule`. False before the first run of either, and for as long as `monitored` stays stopped."
+        doc "True if the last run of `monitored` was not older than `max_age` at the last run of `schedule`; an age equal to `max_age` gives true. False before the first run of either, and for as long as `monitored` stays stopped. It changes only on a run of `schedule`."
     }
 }
