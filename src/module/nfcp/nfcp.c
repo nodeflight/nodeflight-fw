@@ -130,7 +130,9 @@ int nfcp_init(
         return 0;
     }
 
-    rtos_recursive_mutex_init(&nfcp->tx_mutex);
+    if (rtos_recursive_mutex_init(&nfcp->tx_mutex) < 0) {
+        return -1;
+    }
 
     nfcp->class_storage[NFCP_CLS_MGMT] = &instance->mgmt;
     nfcp->class_storage[NFCP_CLS_FILE] = &instance->file;

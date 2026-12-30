@@ -184,6 +184,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Cannot open, FR <n>` | File cannot be opened; `<n>` is the FatFs `FRESULT`. Reported as line 0 |
 | `Cannot read` | Read error in the file |
 | `Out of memory: <n> B, left <m> B` | The line needs a block of `<n>` bytes, `<m>` bytes are left |
+| `Kernel objects ><n>` | The line needs a lock or queue, and all `<n>` that the firmware can hold are in use |
 | `Line >509B` | Line longer than 509 bytes |
 | `Words >32` | Line of more than 32 words |
 | `Unknown instr <word>` | First word is not an instruction |

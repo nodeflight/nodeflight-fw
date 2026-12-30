@@ -29,6 +29,7 @@
 #pragma once
 
 #include "integration/heap.h"
+#include "integration/kernel_object.h"
 #include "integration/rtos_time.h"
 #include "integration/sys_allocation.h"
 
@@ -66,24 +67,37 @@ typedef TickType_t rtos_tick_t;
 #define RTOS_WAIT_FOREVER portMAX_DELAY
 
 /*
- * The FreeRTOS handle of an object in static memory is the address of that
- * memory. Each kind has a type of its own, so one does not convert to another.
- * The struct of a task stays incomplete: its memory also holds the stack, see
- * RTOS_TASK_MEMORY().
+ * The FreeRTOS handle of a task is the address of its control block. The struct stays incomplete: the control block is
+ * kernel memory, see "Tasks" below.
  */
 typedef struct rtos_task_s rtos_task_t;
 
+/*
+ * The locks and queues of modules: the index of the object, which is kernel memory (integration/kernel_object.h). Each
+ * kind has a type of its own, so one does not convert to another. Zeroed storage holds no object.
+ */
 typedef struct rtos_mutex_s {
-    StaticSemaphore_t memory;
+    uint16_t index;
 } rtos_mutex_t;
 
 typedef struct rtos_recursive_mutex_s {
-    StaticSemaphore_t memory;
+    uint16_t index;
 } rtos_recursive_mutex_t;
 
 typedef struct rtos_queue_s {
-    StaticQueue_t memory;
+    uint16_t index;
 } rtos_queue_t;
+
+/*
+ * The locks and queues of the core: the object itself, in static memory of the core. No module uses one.
+ */
+typedef struct rtos_core_mutex_s {
+    StaticSemaphore_t memory;
+} rtos_core_mutex_t;
+
+typedef struct rtos_core_queue_s {
+    StaticQueue_t memory;
+} rtos_core_queue_t;
 
 typedef void (*rtos_task_func_t)(void *storage);
 
@@ -183,15 +197,33 @@ __attribute__((warn_unused_result)) int rtos_alloc_stage(
     void **target,
     size_t size);
 
+typedef enum rtos_limit_e {
+    /** The heap: the bytes that do not fit */
+    RTOS_LIMIT_MEMORY,
+    /** The table of kernel objects (integration/kernel_object.h): the entries that it has */
+    RTOS_LIMIT_OBJECTS
+} rtos_limit_t;
+
 /**
- * Reports an allocation of size bytes that failed, from the task that asked
+ * Reports what an allocation did not fit in, from the task that asked
+ *
+ * @param count by the limit, see rtos_limit_t
  */
-typedef void (*rtos_out_of_memory_t)(size_t size);
+typedef void (*rtos_out_of_memory_t)(
+    rtos_limit_t limit,
+    size_t count);
 
 /**
  * Sets the handler of a failed allocation. Before, one halts the device
  */
 void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
+
+/**
+ * Calls the handler of a failed allocation
+ */
+void rtos_report_out_of_memory(
+    rtos_limit_t limit,
+    size_t count);
 
 /*
  * Tasks
@@ -341,6 +373,18 @@ static inline unsigned int rtos_task_priority(
     /* Any state but eInvalid skips the search for the state of the task */
     vTaskGetInfo(rtos_freertos_task(task), &status, pdFALSE, eReady);
     return (unsigned int) status.uxBasePriority;
+}
+
+/**
+ * Returns the stage whose memory and objects a task is limited to (integration/stage.h), or 0 for a task of the firmware,
+ * which has no limit; NULL, before the first task runs, counts as such
+ *
+ * The task of a schedule has the stage that defines the schedule. The task of a module has 0.
+ */
+static inline uint16_t rtos_task_stage(
+    rtos_task_t *task)
+{
+    return (uint16_t) uxTaskGetTaskNumber(rtos_freertos_task(task));
 }
 
 /**
@@ -632,14 +676,15 @@ static inline uint32_t rtos_atomic_u32_add(
 }
 
 /*
- * Mutexes
+ * Mutexes of modules
+ *
+ * The init functions allocate the object, so only the loader calls them. A failure is reported already, as rtos_alloc().
  */
 
-static inline void rtos_mutex_init(
-    rtos_mutex_t *mutex)
-{
-    xSemaphoreCreateMutexStatic(&mutex->memory);
-}
+/**
+ * @return 0, or -1 when the mutex does not fit
+ */
+__attribute__((warn_unused_result)) int rtos_mutex_init(rtos_mutex_t *mutex);
 
 /**
  * Takes a mutex
@@ -647,26 +692,24 @@ static inline void rtos_mutex_init(
  * @return true if taken, false on timeout
  */
 static inline bool rtos_mutex_take(
-    rtos_mutex_t *mutex,
+    const rtos_mutex_t *mutex,
     rtos_tick_t timeout)
 {
-    return pdTRUE == xSemaphoreTake((SemaphoreHandle_t) mutex, timeout);
+    return pdTRUE == xSemaphoreTake((SemaphoreHandle_t) kernel_object_get(mutex->index, KERNEL_OBJECT_MUTEX), timeout);
 }
 
 static inline void rtos_mutex_give(
-    rtos_mutex_t *mutex)
+    const rtos_mutex_t *mutex)
 {
-    xSemaphoreGive((SemaphoreHandle_t) mutex);
+    xSemaphoreGive((SemaphoreHandle_t) kernel_object_get(mutex->index, KERNEL_OBJECT_MUTEX));
 }
 
 /**
  * Initializes a mutex the holder can take again; each take needs its own give
+ *
+ * @return 0, or -1 when the mutex does not fit
  */
-static inline void rtos_recursive_mutex_init(
-    rtos_recursive_mutex_t *mutex)
-{
-    xSemaphoreCreateRecursiveMutexStatic(&mutex->memory);
-}
+__attribute__((warn_unused_result)) int rtos_recursive_mutex_init(rtos_recursive_mutex_t *mutex);
 
 /**
  * Takes a recursive mutex
@@ -674,37 +717,34 @@ static inline void rtos_recursive_mutex_init(
  * @return true if taken, false on timeout
  */
 static inline bool rtos_recursive_mutex_take(
-    rtos_recursive_mutex_t *mutex,
+    const rtos_recursive_mutex_t *mutex,
     rtos_tick_t timeout)
 {
-    return pdTRUE == xSemaphoreTakeRecursive((SemaphoreHandle_t) mutex, timeout);
+    return pdTRUE == xSemaphoreTakeRecursive(
+                         (SemaphoreHandle_t) kernel_object_get(mutex->index, KERNEL_OBJECT_RECURSIVE_MUTEX), timeout);
 }
 
 static inline void rtos_recursive_mutex_give(
-    rtos_recursive_mutex_t *mutex)
+    const rtos_recursive_mutex_t *mutex)
 {
-    xSemaphoreGiveRecursive((SemaphoreHandle_t) mutex);
+    xSemaphoreGiveRecursive((SemaphoreHandle_t) kernel_object_get(mutex->index, KERNEL_OBJECT_RECURSIVE_MUTEX));
 }
 
 /*
- * Queues
+ * Queues of modules
  *
  * Items are copied in and out.
  */
 
 /**
- * Initializes a queue
+ * Initializes a queue of length items of item_size bytes, with the room for the items; only the loader calls it
  *
- * @param items room for length items of item_size bytes, for the life of the queue
+ * @return 0, or -1 when the queue does not fit, reported already, as rtos_alloc()
  */
-static inline void rtos_queue_init(
+__attribute__((warn_unused_result)) int rtos_queue_init(
     rtos_queue_t *queue,
-    void *items,
     size_t length,
-    size_t item_size)
-{
-    xQueueCreateStatic(length, item_size, items, &queue->memory);
-}
+    size_t item_size);
 
 /**
  * Appends an item to a queue
@@ -712,11 +752,12 @@ static inline void rtos_queue_init(
  * @return true if sent, false on timeout
  */
 static inline bool rtos_queue_send(
-    rtos_queue_t *queue,
+    const rtos_queue_t *queue,
     const void *item,
     rtos_tick_t timeout)
 {
-    return pdTRUE == xQueueSendToBack((QueueHandle_t) queue, item, timeout);
+    return pdTRUE ==
+           xQueueSendToBack((QueueHandle_t) kernel_object_get(queue->index, KERNEL_OBJECT_QUEUE), item, timeout);
 }
 
 /**
@@ -725,7 +766,58 @@ static inline bool rtos_queue_send(
  * @return true if received, false on timeout
  */
 static inline bool rtos_queue_receive(
-    rtos_queue_t *queue,
+    const rtos_queue_t *queue,
+    void *item,
+    rtos_tick_t timeout)
+{
+    return pdTRUE == xQueueReceive((QueueHandle_t) kernel_object_get(queue->index, KERNEL_OBJECT_QUEUE), item, timeout);
+}
+
+/*
+ * Mutexes and queues of the core, as those of modules, in the memory of the caller: the init cannot fail
+ */
+
+static inline void rtos_core_mutex_init(
+    rtos_core_mutex_t *mutex)
+{
+    xSemaphoreCreateMutexStatic(&mutex->memory);
+}
+
+static inline bool rtos_core_mutex_take(
+    rtos_core_mutex_t *mutex,
+    rtos_tick_t timeout)
+{
+    return pdTRUE == xSemaphoreTake((SemaphoreHandle_t) mutex, timeout);
+}
+
+static inline void rtos_core_mutex_give(
+    rtos_core_mutex_t *mutex)
+{
+    xSemaphoreGive((SemaphoreHandle_t) mutex);
+}
+
+/**
+ * @param items room for length items of item_size bytes, for the life of the queue
+ */
+static inline void rtos_core_queue_init(
+    rtos_core_queue_t *queue,
+    void *items,
+    size_t length,
+    size_t item_size)
+{
+    xQueueCreateStatic(length, item_size, items, &queue->memory);
+}
+
+static inline bool rtos_core_queue_send(
+    rtos_core_queue_t *queue,
+    const void *item,
+    rtos_tick_t timeout)
+{
+    return pdTRUE == xQueueSendToBack((QueueHandle_t) queue, item, timeout);
+}
+
+static inline bool rtos_core_queue_receive(
+    rtos_core_queue_t *queue,
     void *item,
     rtos_tick_t timeout)
 {

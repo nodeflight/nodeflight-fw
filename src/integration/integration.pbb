@@ -4,7 +4,7 @@
 # and configuration (ffconf.h) of FatFs. The unit test checks that the task
 # notifications of the waiter kinds of rtos.h stay apart, and the busy wait.
 lib.lang.c.mod {
-    src = ["${cwd}/fatfs/ffsystem.c", "${cwd}/freertos_hooks.c", "${cwd}/heap.c", "${cwd}/rtos.c", "${cwd}/rtos_time.c", "${cwd}/stage.c"];
+    src = ["${cwd}/fatfs/ffsystem.c", "${cwd}/freertos_hooks.c", "${cwd}/heap.c", "${cwd}/kernel_object.c", "${cwd}/rtos.c", "${cwd}/rtos_time.c", "${cwd}/stage.c"];
     inc = ["${cwd}/fatfs",];
     tests = ["${cwd}/test/rtos_test.c",];
 }

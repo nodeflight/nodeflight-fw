@@ -3790,10 +3790,10 @@ static void nfcp_test_task(
 {
     /* The configuration loader of the tests of PARAM logs */
     log_init();
-    rtos_recursive_mutex_init(&nfcp_test_nfcp.tx_mutex);
+    RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp_test_nfcp.tx_mutex) == 0);
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
-    rtos_recursive_mutex_init(&nfcp_test_nfcp_other.tx_mutex);
+    RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp_test_nfcp_other.tx_mutex) == 0);
     test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
     test_nfcp_init_class(&nfcp_test_nfcp_other, &nfcp_cls_sim, sizeof(nfcp_cls_sim_t));

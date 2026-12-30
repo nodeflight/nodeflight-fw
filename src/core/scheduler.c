@@ -66,7 +66,7 @@ struct sc_s {
 };
 
 static sc_t *sc_schedulers;
-static rtos_mutex_t sc_mutex;
+static rtos_core_mutex_t sc_mutex;
 
 static void sc_task(void *storage);
 
@@ -76,7 +76,7 @@ sc_t *sc_get(
     sc_t *cur;
     sc_t *sched;
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_core_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     sched = NULL;
@@ -86,7 +86,7 @@ sc_t *sc_get(
         }
     }
 
-    rtos_mutex_give(&sc_mutex);
+    rtos_core_mutex_give(&sc_mutex);
     return sched;
 }
 
@@ -96,13 +96,13 @@ uint16_t sc_get_count(
     sc_t *cur;
     uint16_t count = 0;
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_core_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return 0;
     }
     for (cur = sc_schedulers; cur != NULL; cur = cur->next) {
         count++;
     }
-    rtos_mutex_give(&sc_mutex);
+    rtos_core_mutex_give(&sc_mutex);
     return count;
 }
 
@@ -111,13 +111,13 @@ sc_t *sc_get_by_index(
 {
     sc_t *cur;
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_core_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     for (cur = sc_schedulers; cur != NULL && index > 0; cur = cur->next) {
         index--;
     }
-    rtos_mutex_give(&sc_mutex);
+    rtos_core_mutex_give(&sc_mutex);
     return cur;
 }
 
@@ -178,7 +178,7 @@ void sc_init(
     void)
 {
     sc_schedulers = NULL;
-    rtos_mutex_init(&sc_mutex);
+    rtos_core_mutex_init(&sc_mutex);
 }
 
 int sc_register_client(
@@ -243,13 +243,13 @@ sc_t *sc_define(
         return NULL;
     }
 
-    if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
+    if (!rtos_core_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;
     }
     sched->next = sc_schedulers;
     sc_schedulers = sched;
 
-    rtos_mutex_give(&sc_mutex);
+    rtos_core_mutex_give(&sc_mutex);
     return sched;
 }
 

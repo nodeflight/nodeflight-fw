@@ -130,7 +130,9 @@ int nfcp_monitor_monitor_init(
 
     monitor->name = (name != NULL) ? name : "";
     monitor->index = index;
-    rtos_mutex_init(&monitor->mutex);
+    if (rtos_mutex_init(&monitor->mutex) < 0) {
+        return -1;
+    }
     if (capture_buffer_init(&monitor->buffer, (uint8_t) channels, (uint32_t) bytes) < 0) {
         return -1;
     }

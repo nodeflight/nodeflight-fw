@@ -211,7 +211,6 @@ struct sdcard_s {
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(SDCARD) task_stack;
     rtos_queue_t jobs;
-    sdcard_job_t job_items[SDCARD_REQUEST_QUEUE_LENGTH];
 
     /* Written by the task of the card only */
     sdcard_type_t type;
@@ -359,7 +358,9 @@ int sdcard_init(
         return -1;
     }
 
-    rtos_queue_init(&sdc->jobs, sdc->job_items, SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
+    if (rtos_queue_init(&sdc->jobs, SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t)) < 0) {
+        return -1;
+    }
 
     dacc->name = name;
     dacc->initialize = sdcard_dacc_initialize;

@@ -155,7 +155,9 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 | `RTOS_TASK_MODULE`   | Of a module instance, `md <type> <instance>` | In the storage of the module | Allocated by the macro |
 | `RTOS_TASK_SCHEDULE` | Of a schedule, `sc <name>`                   | An allocation of its own    | Allocated by the macro |
 
-A mutex or a queue is a field of the storage, set up by `rtos_mutex_init()` or `rtos_queue_init()`. Modules call the functions of `rtos.h`, not FreeRTOS.
+For a mutex or a queue, the storage holds a handle, such as `rtos_mutex_t`. `rtos_mutex_init()` or `rtos_queue_init()` allocates the object in the memory of the kernel, and can fail. On the computer, each use checks that the handle is initialized, is of the right kind, and belongs to the stage of the schedule. A chip does not check.
+
+Modules call the functions of `rtos.h`, not FreeRTOS.
 
 ### Waiting
 

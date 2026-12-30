@@ -1026,7 +1026,7 @@ static void nfcp_monitor_test_link_init(
     link->serial.tx_wait_done = nfcp_monitor_test_tx_wait_done;
     link->nfcp.if_ser = &link->serial;
     link->nfcp.prohibit_write = &nfcp_monitor_test_prohibit_write;
-    rtos_recursive_mutex_init(&link->nfcp.tx_mutex);
+    RTOS_ASSERT(rtos_recursive_mutex_init(&link->nfcp.tx_mutex) == 0);
     /* The end of a session resets every class */
     test_nfcp_init_class(&link->nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&link->nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));

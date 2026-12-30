@@ -26,6 +26,7 @@
 #include "integration/rtos.h"
 
 #include "integration/heap.h"
+#include "integration/stage.h"
 
 #include "tinyprintf.h"
 
@@ -46,6 +47,15 @@ void rtos_set_out_of_memory(
 #endif
 }
 
+void rtos_report_out_of_memory(
+    rtos_limit_t limit,
+    size_t count)
+{
+    /* Without a handler no configuration loads yet: the firmware itself does not fit */
+    configASSERT(rtos_out_of_memory != NULL);
+    rtos_out_of_memory(limit, count);
+}
+
 static int rtos_alloc_from(
     void *(*alloc)(size_t size),
     void **target,
@@ -60,9 +70,7 @@ static int rtos_alloc_from(
     block = alloc(size);
 
     if (block == NULL) {
-        /* Without a handler no configuration loads yet: the firmware itself does not fit */
-        configASSERT(rtos_out_of_memory != NULL);
-        rtos_out_of_memory(size);
+        rtos_report_out_of_memory(RTOS_LIMIT_MEMORY, size);
         return -1;
     }
 
@@ -159,5 +167,46 @@ int rtos_task_create_schedule(
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
     rtos_task_create(
         handle, tcb, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
+    /* The task may have run already, but it runs no module before the end of the stage */
+    vTaskSetTaskNumber((TaskHandle_t) tcb, stage_get_count());
+    return 0;
+}
+
+int rtos_mutex_init(
+    rtos_mutex_t *mutex)
+{
+    StaticSemaphore_t *memory = kernel_object_add(KERNEL_OBJECT_MUTEX, sizeof(*memory), &mutex->index);
+
+    if (memory == NULL) {
+        return -1;
+    }
+    xSemaphoreCreateMutexStatic(memory);
+    return 0;
+}
+
+int rtos_recursive_mutex_init(
+    rtos_recursive_mutex_t *mutex)
+{
+    StaticSemaphore_t *memory = kernel_object_add(KERNEL_OBJECT_RECURSIVE_MUTEX, sizeof(*memory), &mutex->index);
+
+    if (memory == NULL) {
+        return -1;
+    }
+    xSemaphoreCreateRecursiveMutexStatic(memory);
+    return 0;
+}
+
+int rtos_queue_init(
+    rtos_queue_t *queue,
+    size_t length,
+    size_t item_size)
+{
+    /* The items follow the control block */
+    StaticQueue_t *memory = kernel_object_add(KERNEL_OBJECT_QUEUE, sizeof(*memory) + length * item_size, &queue->index);
+
+    if (memory == NULL) {
+        return -1;
+    }
+    xQueueCreateStatic(length, item_size, (uint8_t *) &memory[1], memory);
     return 0;
 }

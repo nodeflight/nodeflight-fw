@@ -111,13 +111,20 @@ void cf_error(
 }
 
 /**
- * Reports a line that needs more memory than is left, before the errors that follow from it
+ * Reports a line that needs more memory or kernel objects than are left, before the errors that follow from it
  */
 static void cf_out_of_memory(
-    size_t size)
+    rtos_limit_t limit,
+    size_t count)
 {
+    if (limit == RTOS_LIMIT_OBJECTS) {
+        cf_error("Kernel objects >%lu", (unsigned long) count);
+        return;
+    }
     cf_error(
-        "Out of memory: %lu B, left %lu B", (unsigned long) size, (unsigned long) (heap_get_size() - heap_get_usage()));
+        "Out of memory: %lu B, left %lu B",
+        (unsigned long) count,
+        (unsigned long) (heap_get_size() - heap_get_usage()));
 }
 
 int cf_parse_value(

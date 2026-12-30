@@ -34,7 +34,7 @@
 
 #include <stddef.h>
 
-static rtos_mutex_t disk_file_mutex;
+static rtos_core_mutex_t disk_file_mutex;
 
 /* Changed with disk_file_mutex held */
 static disk_file_t *disk_files;
@@ -42,7 +42,7 @@ static disk_file_t *disk_files;
 void disk_file_init(
     void)
 {
-    rtos_mutex_init(&disk_file_mutex);
+    rtos_core_mutex_init(&disk_file_mutex);
 }
 
 /**
@@ -96,7 +96,7 @@ FRESULT disk_file_open(
 {
     FRESULT res = FR_NO_FILE;
 
-    rtos_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
+    rtos_core_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
     /* FA_CREATE_NEW never changes an existing file */
     if ((mode & FA_CREATE_NEW) == 0) {
         res = disk_file_check(path, &file->fil);
@@ -108,7 +108,7 @@ FRESULT disk_file_open(
             disk_files = file;
         }
     }
-    rtos_mutex_give(&disk_file_mutex);
+    rtos_core_mutex_give(&disk_file_mutex);
     return res;
 }
 
@@ -118,13 +118,13 @@ FRESULT disk_file_close(
     disk_file_t **link = &disk_files;
     FRESULT res;
 
-    rtos_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
+    rtos_core_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
     res = f_close(&file->fil);
     while (*link != file) {
         link = &(*link)->next;
     }
     *link = file->next;
-    rtos_mutex_give(&disk_file_mutex);
+    rtos_core_mutex_give(&disk_file_mutex);
     return res;
 }
 
@@ -134,12 +134,12 @@ FRESULT disk_file_remove(
 {
     FRESULT res;
 
-    rtos_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
+    rtos_core_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
     res = disk_file_check(path, probe);
     if (res == FR_OK || res == FR_NO_FILE) {
         res = f_unlink(path);
     }
-    rtos_mutex_give(&disk_file_mutex);
+    rtos_core_mutex_give(&disk_file_mutex);
     return res;
 }
 
@@ -151,7 +151,7 @@ FRESULT disk_file_rename(
 {
     FRESULT res;
 
-    rtos_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
+    rtos_core_mutex_take(&disk_file_mutex, RTOS_WAIT_FOREVER);
     res = disk_file_check(from, probe);
     if (res == FR_OK || res == FR_NO_FILE) {
         res = f_rename(from, to);
@@ -169,6 +169,6 @@ FRESULT disk_file_rename(
             res = FR_EXIST;
         }
     }
-    rtos_mutex_give(&disk_file_mutex);
+    rtos_core_mutex_give(&disk_file_mutex);
     return res;
 }

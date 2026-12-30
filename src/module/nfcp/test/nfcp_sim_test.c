@@ -479,7 +479,7 @@ static void nfcp_sim_test_task(
     }
     nfcp_sim_test_serial.tx_write = nfcp_sim_test_tx_write;
     nfcp->if_ser = &nfcp_sim_test_serial;
-    rtos_recursive_mutex_init(&nfcp->tx_mutex);
+    RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp->tx_mutex) == 0);
     /* The end of a session resets every class */
     test_nfcp_init_class(nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));

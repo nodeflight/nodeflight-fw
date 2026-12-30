@@ -36,7 +36,7 @@
 static void log_task(void *storage);
 
 static log_output_t *log_outputs;
-static rtos_queue_t log_queue;
+static rtos_core_queue_t log_queue;
 static log_line_t log_queue_items[LOG_QUEUE_LEN];
 
 /* Lines dropped since the start, by any task. It wraps: only the difference to the last report counts. Not static for
@@ -55,7 +55,7 @@ void log_init(
 {
     log_outputs = NULL;
 
-    rtos_queue_init(&log_queue, log_queue_items, LOG_QUEUE_LEN, sizeof(log_line_t));
+    rtos_core_queue_init(&log_queue, log_queue_items, LOG_QUEUE_LEN, sizeof(log_line_t));
 
     RTOS_TASK_SYSTEM(LOG, NULL, log_task, NULL);
 #ifdef LOG_WAIT_CHECK
@@ -90,7 +90,7 @@ static bool log_send(
         abort();
     }
 #endif
-    return rtos_queue_send(&log_queue, log_line, timeout);
+    return rtos_core_queue_send(&log_queue, log_line, timeout);
 }
 
 static bool log_vsend(
@@ -199,7 +199,7 @@ static void log_task(
         /* A report per full queue at most: one per line would slow a burst down. It comes behind the lines that filled the
          * queue, and the one that an output held meanwhile */
         timeout = rtos_ms_to_ticks(LOG_REPORT_MS);
-        for (i = 0; i <= LOG_QUEUE_LEN && rtos_queue_receive(&log_queue, &log_line, timeout); i++) {
+        for (i = 0; i <= LOG_QUEUE_LEN && rtos_core_queue_receive(&log_queue, &log_line, timeout); i++) {
             log_write_line(&log_line);
             timeout = 0;
         }

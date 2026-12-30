@@ -20,18 +20,25 @@
  * Checks that the task notifications of integration/rtos.h keep the waiter kinds apart: a notification of one kind
  * neither ends nor clears a wait of another, and stays pending for a wait of its own kind. The tests run in a task of
  * the RTOS; a notifier task of higher priority notifies the test task while it waits. Elapsed times are checked as
- * lower bounds only, which the kernel guarantees on a loaded host as well.
+ * lower bounds only, which the kernel guarantees on a loaded host as well. Also checks the memory of the RTOS, and the
+ * handles of locks and queues.
  */
 
 #include "integration/rtos.h"
+#include "integration/kernel_object.h"
+#include "integration/stage.h"
 
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
 
+#include <errno.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 /* Above the test task, so the notifier runs as soon as it is created and the test task waits after its delay */
 #define RTOS_TEST_NOTIFIER_PRIORITY    2
@@ -266,12 +273,15 @@ TEST rtos_test_busy_wait(
     PASS();
 }
 
+static rtos_limit_t rtos_test_limit;
 static size_t rtos_test_missing;
 
 static void rtos_test_out_of_memory(
-    size_t size)
+    rtos_limit_t limit,
+    size_t count)
 {
-    rtos_test_missing = size;
+    rtos_test_limit = limit;
+    rtos_test_missing = count;
 }
 
 static void rtos_test_idle_task(
@@ -323,6 +333,144 @@ TEST rtos_test_alloc_ends(
     PASS();
 }
 
+/* A handle works as the object did, and the object with the items of a queue is not in the memory of the stage */
+TEST rtos_test_handle(
+    void)
+{
+    const uint8_t *end = heap_get_stage_end();
+    rtos_mutex_t mutex = {0};
+    rtos_recursive_mutex_t recursive = {0};
+    rtos_queue_t queue = {0};
+    uint32_t item;
+
+    ASSERT_EQ(0, rtos_mutex_init(&mutex));
+    ASSERT_EQ(0, rtos_recursive_mutex_init(&recursive));
+    ASSERT_EQ(0, rtos_queue_init(&queue, 2, sizeof(item)));
+    ASSERT_EQ(end, heap_get_stage_end());
+
+    ASSERT(rtos_mutex_take(&mutex, 0));
+    ASSERT_FALSE(rtos_mutex_take(&mutex, 0));
+    rtos_mutex_give(&mutex);
+    ASSERT(rtos_mutex_take(&mutex, 0));
+    rtos_mutex_give(&mutex);
+
+    ASSERT(rtos_recursive_mutex_take(&recursive, 0));
+    ASSERT(rtos_recursive_mutex_take(&recursive, 0));
+    rtos_recursive_mutex_give(&recursive);
+    rtos_recursive_mutex_give(&recursive);
+
+    ASSERT(rtos_queue_send(&queue, &(uint32_t) {0x12345678}, 0));
+    ASSERT(rtos_queue_send(&queue, &(uint32_t) {0x9abcdef0}, 0));
+    ASSERT_FALSE(rtos_queue_send(&queue, &(uint32_t) {0}, 0));
+    ASSERT(rtos_queue_receive(&queue, &item, 0));
+    ASSERT_EQ_FMT(0x12345678u, item, "0x%x");
+    ASSERT(rtos_queue_receive(&queue, &item, 0));
+    ASSERT_EQ_FMT(0x9abcdef0u, item, "0x%x");
+    ASSERT_FALSE(rtos_queue_receive(&queue, &item, 0));
+    PASS();
+}
+
+/* An object belongs to the stage that loads, and so does the task of a schedule, but not that of a module */
+TEST rtos_test_handle_stage(
+    void)
+{
+    static RTOS_TASK_STACK_MODULE(CRSF) stack;
+    static RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack[2];
+    rtos_task_t *task[2];
+    rtos_task_t *module;
+    rtos_mutex_t mutex[2] = {0};
+    uint16_t stage[2];
+
+    for (int i = 0; i < 2; i++) {
+        ASSERT_EQ(0, stage_begin());
+        stage[i] = stage_get_count();
+        ASSERT_EQ(0, rtos_mutex_init(&mutex[i]));
+        ASSERT_EQ(0, RTOS_TASK_SCHEDULE("stage", i, &task[i], &sc_stack[i], rtos_test_idle_task, NULL));
+    }
+    ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "rx", &module, &stack, rtos_test_idle_task, NULL));
+
+    ASSERT_EQ(stage[0], rtos_task_stage(task[0]));
+    ASSERT_EQ(stage[1], rtos_task_stage(task[1]));
+    ASSERT_EQ(0, rtos_task_stage(module));
+    ASSERT_EQ(0, rtos_task_stage(rtos_task_current()));
+
+    for (int i = 0; i < 2; i++) {
+        ASSERT(kernel_object_is_valid(mutex[i].index, KERNEL_OBJECT_MUTEX, stage[i]));
+        ASSERT_FALSE(kernel_object_is_valid(mutex[i].index, KERNEL_OBJECT_MUTEX, stage[1 - i]));
+        ASSERT(kernel_object_is_valid(mutex[i].index, KERNEL_OBJECT_MUTEX, 0));
+    }
+    PASS();
+}
+
+TEST rtos_test_handle_invalid(
+    void)
+{
+    rtos_mutex_t mutex = {0};
+
+    ASSERT_FALSE(kernel_object_is_valid(mutex.index, KERNEL_OBJECT_MUTEX, 0));
+    ASSERT_FALSE(kernel_object_is_valid(mutex.index, KERNEL_OBJECT_NONE, 0));
+    ASSERT_EQ(0, rtos_mutex_init(&mutex));
+    ASSERT(kernel_object_is_valid(mutex.index, KERNEL_OBJECT_MUTEX, 0));
+    ASSERT_FALSE(kernel_object_is_valid(mutex.index, KERNEL_OBJECT_RECURSIVE_MUTEX, 0));
+    ASSERT_FALSE(kernel_object_is_valid(mutex.index, KERNEL_OBJECT_QUEUE, 0));
+    ASSERT_FALSE(kernel_object_is_valid(mutex.index + 1, KERNEL_OBJECT_MUTEX, 0));
+    ASSERT_FALSE(kernel_object_is_valid(UINT16_MAX, KERNEL_OBJECT_MUTEX, 0));
+    PASS();
+}
+
+/* The use of a handle without an init ends the program */
+TEST rtos_test_handle_halts(
+    void)
+{
+    static const rtos_mutex_t mutex;
+    int status;
+    pid_t done;
+    pid_t pid = fork();
+
+    ASSERT(pid >= 0);
+    if (pid == 0) {
+        close(STDERR_FILENO);
+        rtos_mutex_take(&mutex, 0);
+        _exit(EXIT_SUCCESS);
+    }
+    /* The tick interrupts the wait */
+    do {
+        done = waitpid(pid, &status, 0);
+    } while (done < 0 && errno == EINTR);
+    ASSERT_EQ(pid, done);
+    ASSERT(WIFSIGNALED(status));
+    ASSERT_EQ(SIGABRT, WTERMSIG(status));
+    PASS();
+}
+
+/* The indexes go on over the blocks of the table, up to its end; a full table is an error of the load */
+TEST rtos_test_handle_table_full(
+    void)
+{
+    rtos_mutex_t mutex = {0};
+    uint16_t last = 0;
+    uint32_t usage;
+
+    rtos_set_out_of_memory(rtos_test_out_of_memory);
+    rtos_test_missing = 0;
+    ASSERT_EQ(0, rtos_mutex_init(&mutex));
+    while (mutex.index < KERNEL_OBJECT_MAX) {
+        last = mutex.index;
+        ASSERT_EQ(0, rtos_mutex_init(&mutex));
+        ASSERT_EQ(last + 1, mutex.index);
+        ASSERT(rtos_mutex_take(&mutex, 0));
+    }
+    ASSERT_EQ(0, rtos_test_missing);
+
+    usage = heap_get_usage();
+    ASSERT_EQ(-1, rtos_mutex_init(&mutex));
+    ASSERT_EQ(KERNEL_OBJECT_MAX, mutex.index);
+    ASSERT_EQ(RTOS_LIMIT_OBJECTS, rtos_test_limit);
+    ASSERT_EQ(KERNEL_OBJECT_MAX, rtos_test_missing);
+    ASSERT_EQ(usage, heap_get_usage());
+    PASS();
+}
+
 /* The last tests: they take the rest of the heap */
 
 /* A block that is too large leaves the heap as it is, also with a size whose rounding wraps */
@@ -335,6 +483,7 @@ TEST rtos_test_alloc_does_not_fit(
 
     rtos_set_out_of_memory(rtos_test_out_of_memory);
     ASSERT_EQ(-1, rtos_alloc_stage(&block, left + 1));
+    ASSERT_EQ(RTOS_LIMIT_MEMORY, rtos_test_limit);
     ASSERT_EQ(left + 1, rtos_test_missing);
     ASSERT_EQ(-1, rtos_alloc(&block, left + 1));
     ASSERT_EQ(-1, rtos_alloc_stage(&block, SIZE_MAX));
@@ -394,6 +543,16 @@ SUITE(rtos_task)
     RUN_TEST(rtos_test_alloc_ends_meet);
 }
 
+/* The last test fills the table */
+SUITE(rtos_handle)
+{
+    RUN_TEST(rtos_test_handle);
+    RUN_TEST(rtos_test_handle_stage);
+    RUN_TEST(rtos_test_handle_invalid);
+    RUN_TEST(rtos_test_handle_halts);
+    RUN_TEST(rtos_test_handle_table_full);
+}
+
 SUITE(rtos_time)
 {
     RUN_TEST(rtos_test_busy_wait);
@@ -424,6 +583,7 @@ static void rtos_test_task(
     RUN_SUITE(rtos_time);
     RUN_SUITE(rtos_notify);
     RUN_SUITE(rtos_atomic);
+    RUN_SUITE(rtos_handle);
     RUN_SUITE(rtos_task);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
