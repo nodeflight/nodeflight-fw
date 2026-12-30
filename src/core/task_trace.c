@@ -85,8 +85,8 @@ void task_trace_print(
     tot_since_last = runtime - task_trace_last_runtime;
     task_trace_last_runtime = runtime;
 
-    log_println("");
-    log_println("num_tasks = %lu", num_tasks);
+    log_synced_println("");
+    log_synced_println("num_tasks = %lu", num_tasks);
     for (i = 0; i < num_tasks; i++) {
         TaskStatus_t *t = &task_trace_task_status[i];
 
@@ -105,12 +105,12 @@ void task_trace_print(
 
     qsort(task_trace_task_sorted_status, num_tasks, sizeof(task_trace_task_info_t *), task_trace_cmp);
 
-    log_println("ID ................name ....state time ...prio free");
+    log_synced_println("ID ................name ....state time ...prio free");
     for (i = 0; i < num_tasks; i++) {
         TaskStatus_t *t = task_trace_task_sorted_status[i];
         task_trace_task_info_t *ti;
         ti = pvTaskGetThreadLocalStoragePointer(t->xHandle, THREAD_LOCAL_STORAGE_TIMESTAT_IDX);
-        log_println(
+        log_synced_println(
             "%2lu %-20s %9s %3d%% %2lu (%2lu) %4u",
             t->xTaskNumber,
             t->pcTaskName,

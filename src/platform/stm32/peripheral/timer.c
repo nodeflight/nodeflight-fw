@@ -174,7 +174,7 @@ static int timer_configure_main_block(
     LL_TIM_EnableARRPreload(timer->reg);
 
     rate_centihz = clkdiv_rate_centihz(source_hz, &timer->clkdiv);
-    log_println(
+    log_synced_println(
         "[timer]: tim%d rate %lu.%02lu Hz, wanted %lu",
         if_pwm->def.timer_id + 1,
         (unsigned long) (rate_centihz / 100),

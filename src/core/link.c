@@ -164,7 +164,7 @@ int lk_connect(
         what = lk_resolve(req);
         if (what != NULL) {
             tfp_snprintf(text, sizeof(text), "%s %s", what, req->name);
-            log_println("[link error]: %s", text);
+            log_synced_println("[link error]: %s", text);
             if (status == 0) {
                 tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s", text);
             }
@@ -190,7 +190,7 @@ int lk_register(
         return 0;
     }
     if (map_get(&lk_sources, name) != NULL) {
-        log_println("[link error]: Dup source %s", name);
+        log_synced_println("[link error]: Dup source %s", name);
         return -1;
     }
 
@@ -223,11 +223,11 @@ int lk_request(
         /* A var line comes before its first use, so a parameter resolves at once */
         value = lk_find(name, &found);
         if (value == NULL) {
-            log_println("[link error]: Unknown %s", name);
+            log_synced_println("[link error]: Unknown %s", name);
             return -1;
         }
         if (found != type) {
-            log_println("[link error]: Bad type %s", name);
+            log_synced_println("[link error]: Bad type %s", name);
             return -1;
         }
         *target = value;
@@ -235,7 +235,7 @@ int lk_request(
     }
 
     if (lk_module_len(name) == 0) {
-        log_println("[link error]: Bad name %s", name);
+        log_synced_println("[link error]: Bad name %s", name);
         return -1;
     }
 

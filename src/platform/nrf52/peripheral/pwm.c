@@ -219,7 +219,7 @@ static int pwm_configure_cyclic(
     /* The channels share one sequence, so its length is the same for all: longer buffers would have to match, also
      * those of channels that are configured later */
     if (config->u.cyclic.pulses_count != 1) {
-        log_println("[pwm error]: Pulse count %u, not 1", (unsigned) config->u.cyclic.pulses_count);
+        log_synced_println("[pwm error]: Pulse count %u, not 1", (unsigned) config->u.cyclic.pulses_count);
         return -1;
     }
     if (!pwm_find_rate(frequency_hz, period_ticks_min, &clkdiv)) {
@@ -232,7 +232,7 @@ static int pwm_configure_cyclic(
     }
     /* Without a pin, no resource keeps a second `per` line from the same channel */
     if (*slot != NULL && *slot != if_pwm) {
-        log_println("[pwm error]: Channel busy");
+        log_synced_println("[pwm error]: Channel busy");
         return -1;
     }
 
@@ -262,7 +262,7 @@ static int pwm_configure_cyclic(
 
     if (starts) {
         rate_centihz = clkdiv_rate_centihz(PWM_BASE_CLOCK_HZ, &clkdiv);
-        log_println(
+        log_synced_println(
             "[pwm]: pwm%u rate %lu.%02lu Hz, wanted %lu",
             (unsigned) def->unit,
             (unsigned long) (rate_centihz / 100),
@@ -282,7 +282,7 @@ int pwm_configure(
 
     case PWM_MODE_BURST:
     case PWM_MODE_BURST_CAPTURE:
-        log_println("[pwm error]: No bursts");
+        log_synced_println("[pwm error]: No bursts");
         return -1;
     }
     return -1;

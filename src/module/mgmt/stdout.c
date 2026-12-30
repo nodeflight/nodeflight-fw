@@ -21,7 +21,7 @@
  *
  * It is intended for status from other modules, where status isn't required for real time handling.
  *
- * To send information out over this port, use the log_printf() function available in core/log.
+ * To send information out over this port, use the log_println() function available in core/log.
  */
 
 #include "core/module.h"
@@ -82,7 +82,7 @@ int stdout_init(
                 .flags = 0,
             }) != 0) {
         /* The load goes on: a stop here can take NFCP, and with it the way to correct the configuration */
-        log_println("[stdout error]: Cannot configure serial port");
+        log_synced_println("[stdout error]: Cannot configure serial port");
         return 0;
     }
 

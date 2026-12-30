@@ -42,8 +42,7 @@ struct monitor_print_s {
     uint32_t left;
 };
 
-/* tinyprintf has no float conversion: the value is split into an integer part and a fraction in thousandths. The log
- * line is queued without waiting, so a stalled log output drops lines instead of stalling the schedule. */
+/* tinyprintf has no float conversion: the value is split into an integer part and a fraction in thousandths. */
 static void monitor_print_value(
     const char *name,
     float value)
@@ -54,7 +53,7 @@ static void monitor_print_value(
     uint32_t milli;
 
     if (!(mag < MONITOR_INT_LIMIT)) {
-        log_try_println("%s %s%s", name, sign, isnan(value) ? "nan" : (mag == INFINITY ? "inf" : "ovf"));
+        log_println("%s %s%s", name, sign, isnan(value) ? "nan" : (mag == INFINITY ? "inf" : "ovf"));
         return;
     }
     whole = (uint32_t) mag;
@@ -68,7 +67,7 @@ static void monitor_print_value(
     if (whole == 0 && milli == 0) {
         sign = "";
     }
-    log_try_println("%s %s%lu.%03lu", name, sign, (unsigned long) whole, (unsigned long) milli);
+    log_println("%s %s%lu.%03lu", name, sign, (unsigned long) whole, (unsigned long) milli);
 }
 
 static void monitor_print_sch_init(

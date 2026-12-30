@@ -866,6 +866,8 @@ Each port uses two IN endpoints and one OUT endpoint, and `usb_msc` one of each.
 
 `stdout` can be loaded several times, so a log over UART continues in parallel. Each log starts with the configuration line after its own `mod` line.
 
+A burst of messages can lose lines: up to 8 lines wait for a slow output, and further ones are dropped. The log then shows `... dropped <n> messages`. The lines of the load and the table of the tasks are not dropped there: they wait.
+
 The baud rate has no effect. The log never stops the firmware:
 
 | Terminal on the host                          | Log                                                                                                                                                |

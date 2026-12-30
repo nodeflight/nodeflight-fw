@@ -41,7 +41,7 @@
 #define DEBUG_CONFIG 1
 
 #if DEBUG_CONFIG
-#define D_CONFIG_PRINTLN(...) log_println(__VA_ARGS__);
+#define D_CONFIG_PRINTLN(...) log_synced_println(__VA_ARGS__);
 #else
 #define D_CONFIG_PRINTLN(...) \
     do {                      \
@@ -103,7 +103,7 @@ void cf_error(
     tfp_vsnprintf(reason, sizeof(reason), fmt, ap);
     va_end(ap);
 
-    log_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+    log_synced_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
     identity_load_stop_config(
         cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
 }
@@ -386,7 +386,7 @@ static int cf_start_stage(
         return -1;
     }
     identity_stage_started();
-    log_println("loaded stage: %s", cf_stage.u.open.name);
+    log_synced_println("loaded stage: %s", cf_stage.u.open.name);
     cf_stage.tag = CF_STAGE_OUTSIDE;
     return 0;
 }
@@ -440,7 +440,7 @@ static int cf_process_line(
         for (i = 0; i < argc; i++) {
             log_printf(&line, " %s", argv[i]);
         }
-        log_finish_line(&line);
+        log_synced_finish_line(&line);
     }
 #endif
 

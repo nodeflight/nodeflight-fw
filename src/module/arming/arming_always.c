@@ -58,7 +58,7 @@ int arming_always_init(
     if (lk_register(md, name, out) < 0) {
         return -1;
     }
-    log_println("[arming warning]: Permit at all times: %s", (name != NULL) ? name : "-");
+    log_synced_println("[arming warning]: Permit at all times: %s", (name != NULL) ? name : "-");
 
     sc_register_client(
         args[ARMING_ALWAYS_ARG_SCHEDULE].sched,

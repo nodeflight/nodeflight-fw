@@ -282,7 +282,7 @@ void identity_log(
     if (identity_get_build_id(&bytes) < 8) {
         bytes = (const uint8_t *) "\0\0\0\0\0\0\0";
     }
-    log_println(
+    log_synced_println(
         "build: %02x%02x%02x%02x%02x%02x%02x%02x %s",
         bytes[0],
         bytes[1],
@@ -295,20 +295,20 @@ void identity_log(
         identity_commit);
     bytes = identity_get_config_digest();
     identity_hex(hex, bytes, (bytes != NULL) ? SHA256_SIZE : 0);
-    log_println("config: %s", hex);
+    log_synced_println("config: %s", hex);
 
     reason = identity_get_load_reason();
     path = identity_get_load_path(&line_no);
     if (reason == NULL) {
-        log_println("load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
+        log_synced_println("load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
         return;
     }
     /* The started stages keep running after a stop */
     degraded = (identity_stages_started > 0) ? "degraded, " : "";
     if (path != NULL) {
-        log_println("load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
+        log_synced_println("load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
     } else {
-        log_println(
+        log_synced_println(
             "load: %sstop %s: %s", degraded, (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch", reason);
     }
 }
@@ -322,8 +322,8 @@ void identity_log_degraded(
         return;
     }
     if (stage[0] != '\0') {
-        log_println("WARNING: DEGRADED, stage %s not started", stage);
+        log_synced_println("WARNING: DEGRADED, stage %s not started", stage);
     } else {
-        log_println("WARNING: DEGRADED, stop outside a stage");
+        log_synced_println("WARNING: DEGRADED, stop outside a stage");
     }
 }

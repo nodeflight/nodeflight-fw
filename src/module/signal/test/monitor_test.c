@@ -202,10 +202,11 @@ TEST monitor_test_full_queue(
     ASSERT_EQ(12, timing.runs);
     ASSERT(timing.exec_max_us < 50000);
     rtos_delay(MONITOR_TEST_STALL_TICKS + MONITOR_TEST_WAIT_TICKS);
-    /* The line in the handler and the 8 of the queue at most */
-    ASSERT(monitor_test_log_count >= 1);
-    ASSERT(monitor_test_log_count <= 9);
+    /* The line in the handler, those of the queue, and the report of the others */
+    ASSERT_EQ(1 + LOG_QUEUE_LEN + 1, monitor_test_log_count);
     ASSERT_STR_EQ("q 0.000", monitor_test_log[0]);
+    ASSERT_STR_EQ("q 8.000", monitor_test_log[LOG_QUEUE_LEN]);
+    ASSERT_STR_EQ("... dropped 3 messages", monitor_test_log[LOG_QUEUE_LEN + 1]);
     PASS();
 }
 

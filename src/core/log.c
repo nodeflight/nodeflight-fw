@@ -22,13 +22,23 @@
 
 #include "tinyprintf.h"
 
-#define LOG_QUEUE_LEN 8
+/*
+ * The longest time to the report of a dropped line that no other line follows. A task can be interrupted between the
+ * full queue and the count, while the log task empties the queue and finds nothing to report.
+ */
+#define LOG_REPORT_MS 1000
 
 static void log_task(void *storage);
 
 static log_output_t *log_outputs;
 static rtos_queue_t log_queue;
 static log_line_t log_queue_items[LOG_QUEUE_LEN];
+
+/* Lines dropped since the start, by any task. It wraps: only the difference to the last report counts. Not static for
+ * the unit test of the wrap */
+rtos_atomic_u32_t logs_dropped;
+/* logs_dropped at the last report, of the log task only */
+static uint32_t logs_dropped_last;
 
 void log_init(
     void)
@@ -74,21 +84,21 @@ void log_println(
     va_list ap;
 
     va_start(ap, fmt);
-    log_vsend(RTOS_WAIT_FOREVER, fmt, ap);
+    if (!log_vsend(0, fmt, ap)) {
+        rtos_atomic_u32_add(&logs_dropped, 1);
+    }
     va_end(ap);
 }
 
-bool log_try_println(
+void log_synced_println(
     const char *fmt,
     ...)
 {
     va_list ap;
-    bool queued;
 
     va_start(ap, fmt);
-    queued = log_vsend(0, fmt, ap);
+    log_vsend(RTOS_WAIT_FOREVER, fmt, ap);
     va_end(ap);
-    return queued;
 }
 
 void log_begin_line(
@@ -121,22 +131,50 @@ void log_printf(
     log_line->len += len;
 }
 
-void log_finish_line(
+void log_synced_finish_line(
     log_line_t *log_line)
 {
     rtos_queue_send(&log_queue, log_line, RTOS_WAIT_FOREVER);
+}
+
+static void log_write_line(
+    const log_line_t *log_line)
+{
+    log_output_t *output;
+
+    for (output = log_outputs; output != NULL; output = output->next) {
+        output->handler(log_line->task, log_line->tick, log_line->buffer, output->storage);
+    }
+}
+
+static void log_report_dropped(
+    log_line_t *log_line)
+{
+    uint32_t dropped = rtos_atomic_u32_load(&logs_dropped);
+
+    if (dropped != logs_dropped_last) {
+        log_begin_line(log_line);
+        log_printf(log_line, "... dropped %lu messages", (unsigned long) (dropped - logs_dropped_last));
+        logs_dropped_last = dropped;
+        log_write_line(log_line);
+    }
 }
 
 static void log_task(
     void *storage)
 {
     log_line_t log_line;
-    log_output_t *output;
+    rtos_tick_t timeout;
+    int i;
+
     for (;;) {
-        if (rtos_queue_receive(&log_queue, &log_line, RTOS_WAIT_FOREVER)) {
-            for (output = log_outputs; output != NULL; output = output->next) {
-                output->handler(log_line.task, log_line.tick, log_line.buffer, output->storage);
-            }
+        /* A report per full queue at most: one per line would slow a burst down. It comes behind the lines that filled the
+         * queue, and the one that an output held meanwhile */
+        timeout = rtos_ms_to_ticks(LOG_REPORT_MS);
+        for (i = 0; i <= LOG_QUEUE_LEN && rtos_queue_receive(&log_queue, &log_line, timeout); i++) {
+            log_write_line(&log_line);
+            timeout = 0;
         }
+        log_report_dropped(&log_line);
     }
 }

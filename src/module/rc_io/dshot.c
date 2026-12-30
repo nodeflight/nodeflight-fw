@@ -235,7 +235,7 @@ static void dshot_start(
     float frame_sec)
 {
     if (period_sec < frame_sec) {
-        log_try_println("[dshot error]: Schedule faster than frames, no output");
+        log_println("[dshot error]: Schedule faster than frames, no output");
         return;
     }
     dshot->state = DSHOT_STATE_READY;

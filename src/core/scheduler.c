@@ -138,7 +138,7 @@ void sc_log_timing(
     log_line_t line;
     int i;
 
-    log_println("....schedule ......runs ..period .....max ....exec .....max");
+    log_synced_println("....schedule ......runs ..period .....max ....exec .....max");
     /*
      * Walked without sc_mutex: a full log waits for the transmission of NFCP, whose task can wait for the mutex. A
      * schedule is never removed, and its next is final before the list includes it.
@@ -157,7 +157,7 @@ void sc_log_timing(
                 log_printf(&line, " %8s", "-");
             }
         }
-        log_finish_line(&line);
+        log_synced_finish_line(&line);
     }
 }
 

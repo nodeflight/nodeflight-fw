@@ -162,7 +162,7 @@ void if_log_rx_lost(
         serial = (const if_serial_t *) iface;
         lost = serial->get_rx_lost != NULL ? serial->get_rx_lost(serial) : 0;
         if (lost > 0) {
-            log_println("[serial warning]: Lost bytes on %s: %lu", iface->peripheral->tag, (unsigned long) lost);
+            log_synced_println("[serial warning]: Lost bytes on %s: %lu", iface->peripheral->tag, (unsigned long) lost);
         }
     }
 }

@@ -67,7 +67,7 @@ int arming_from_bool_init(
         lk_request(args[ARMING_FROM_BOOL_ARG_IN].name, LK_TYPE_BOOL, (void **) &conv->in) < 0) {
         return -1;
     }
-    log_println("[arming warning]: Permit without sequence: %s", (name != NULL) ? name : "-");
+    log_synced_println("[arming warning]: Permit without sequence: %s", (name != NULL) ? name : "-");
 
     sc_register_client(
         args[ARMING_FROM_BOOL_ARG_SCHEDULE].sched,

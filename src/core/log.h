@@ -24,6 +24,9 @@
 
 #define LOG_MAX_LEN 80
 
+/** Lines that wait for the log task */
+#define LOG_QUEUE_LEN 8
+
 typedef struct log_line_s log_line_t;
 
 typedef void (*log_handler_t)(
@@ -62,19 +65,22 @@ void log_register(
     log_handler_t handler,
     void *storage);
 
+/**
+ * Queues one line, and never waits: a full queue drops it
+ *
+ * The log shows the number of dropped lines, as "... dropped <n> messages", behind the lines that filled the queue.
+ */
 void log_println(
     const char *fmt,
     ...);
 
 /**
- * Queues one line as log_println() does, without waiting for room in the queue
+ * Queues one line, and waits without limit for room in the queue
  *
- * For callers that must not block, such as the clients of a schedule: log_println() waits until the log task takes a
- * line, which a slow output, such as a USB port that the host does not read, delays.
- *
- * @return true if queued, false if the queue was full and the line is dropped
+ * Only where no schedule depends on the caller: the load and the monitoring of the tasks. The wait lasts as long as an
+ * output of the log takes, such as a USB port that the host does not read.
  */
-bool log_try_println(
+void log_synced_println(
     const char *fmt,
     ...);
 
@@ -85,4 +91,7 @@ void log_printf(
     const char *fmt,
     ...);
 
-void log_finish_line(log_line_t *log_line);
+/**
+ * Queues the line, and waits as log_synced_println() does
+ */
+void log_synced_finish_line(log_line_t *log_line);

@@ -101,7 +101,7 @@ static void gpio_check_pull(
     }
     unreset_block_mask_wait_blocking(RESETS_RESET_SYSINFO_BITS);
     if ((sysinfo_hw->chip_id & SYSINFO_CHIP_ID_REVISION_BITS) >> SYSINFO_CHIP_ID_REVISION_LSB == GPIO_REVISION_A2) {
-        log_println("[gpio warning]: No pull-down on A2, needs external 8.2 kOhm");
+        log_synced_println("[gpio warning]: No pull-down on A2, needs external 8.2 kOhm");
     }
 }
 

@@ -126,7 +126,7 @@ int nfcp_init(
                 .frame_delimiter = HDLC_FRAME_BOUNDARY,
             }) != 0) {
         /* The load goes on: another NFCP port or the log can still reach the board */
-        log_println("[nfcp error]: Cannot configure serial port");
+        log_synced_println("[nfcp error]: Cannot configure serial port");
         return 0;
     }
 

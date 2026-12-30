@@ -57,7 +57,7 @@ static const char *const main_reset_causes[] = {
 static void main_log_start(
     void)
 {
-    log_println("reset: %s", main_reset_causes[platform_get_reset_cause()]);
+    log_synced_println("reset: %s", main_reset_causes[platform_get_reset_cause()]);
     identity_log();
 }
 
@@ -66,21 +66,21 @@ static void print_boot_message(
 {
     uint32_t mem_size;
     uint32_t mem_used;
-    log_println("");
-    log_println("");
-    log_println("NodeFlight loaded");
+    log_synced_println("");
+    log_synced_println("");
+    log_synced_println("NodeFlight loaded");
     identity_log_degraded();
     main_log_start();
 
     mem_size = heap_get_size();
     mem_used = heap_get_usage();
-    log_println(
+    log_synced_println(
         "memory usage: %lu / %lu (%lu%%)",
         (unsigned long) mem_used,
         (unsigned long) mem_size,
         (100UL * mem_used) / mem_size);
 
-    log_println("");
+    log_synced_println("");
 }
 
 /**

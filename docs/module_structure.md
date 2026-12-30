@@ -817,6 +817,19 @@ The owner of the file provides the list node, so opening allocates nothing. One
 mutex covers the check and the FatFs calls that depend on it. It is taken before
 the mutex of a volume, and never in a task of a schedule or above.
 
+### Log
+
+`log_println()` never waits. It drops the line if the queue of 8 lines is full,
+and counts it in `logs_dropped`. The log task writes `... dropped <n> messages`
+at most once per full queue, and within 1 s when no line follows.
+
+`log_synced_println()` and `log_synced_finish_line()` wait for room, as long as
+an output of the log takes. Only the task `main` calls them, which no schedule
+waits for: the loader, with the init functions and the `configure()` of the
+drivers that it calls, and then the table of the tasks. Code that also runs in
+another task, or in the init or the run of a schedule client, uses
+`log_println()`.
+
 ### Fault handlers
 
 A module that needs a safe state when the firmware halts registers a function

@@ -10,7 +10,7 @@
 # the protection of the files open for writing, the calls of the fault
 # handlers with a fault in one of them, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
-# the model time, the taps of a schedule, the table of the schedules in a full
+# the lines that a full log drops, the model time, the taps of a schedule, the table of the schedules in a full
 # log, the capture of samples and the record format.
 lib.merge [
     (lib.lang.c.mod {
@@ -43,6 +43,7 @@ lib.merge [
             "${cwd}/test/fault_test.c",
             "${cwd}/test/interface_test.c",
             "${cwd}/test/link_test.c",
+            "${cwd}/test/log_test.c",
             "${cwd}/test/model_time_test.c",
             "${cwd}/test/module_test.c",
             "${cwd}/test/nfrec_test.c",

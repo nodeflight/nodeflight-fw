@@ -257,6 +257,17 @@ static void scheduler_test_read_task(
     }
 }
 
+/* Fills the log: the queue, the line that the log task holds, and those that it passes before that one */
+static void scheduler_test_fill_log(
+    int passed)
+{
+    int i;
+
+    for (i = 0; i < LOG_QUEUE_LEN + 1 + passed; i++) {
+        log_synced_println("fill");
+    }
+}
+
 /* The schedules stay readable while the table waits for the log, at each of its lines */
 TEST scheduler_test_table_full_log(
     void)
@@ -270,8 +281,7 @@ TEST scheduler_test_table_full_log(
 
     scheduler_test_main = rtos_task_current();
     log_register(&output, scheduler_test_log_handler, NULL);
-    while (log_try_println("fill")) {
-    }
+    scheduler_test_fill_log(0);
 
     rtos_task_create_system(
         &scheduler_test_reader,
@@ -314,7 +324,7 @@ static void scheduler_test_log_init(
     float period_sec,
     void *storage)
 {
-    log_println("init");
+    log_synced_println("init");
 }
 
 static void scheduler_test_start_task(
@@ -330,15 +340,15 @@ static void scheduler_test_start_task(
     rtos_task_suspend_self();
 }
 
-/* The schedules stay readable while the init of a client waits for the log, as that of a recorder without channels */
+/* The schedules stay readable while the init of a client waits for the log */
 TEST scheduler_test_start_full_log(
     void)
 {
     static scheduler_test_task_memory_t start_memory;
     uint32_t value;
 
-    while (log_try_println("fill")) {
-    }
+    /* The last notification of the test before still waits */
+    scheduler_test_fill_log(1);
     rtos_task_create_system(
         NULL,
         &start_memory.tcb,

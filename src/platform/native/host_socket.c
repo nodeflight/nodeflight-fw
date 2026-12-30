@@ -153,7 +153,7 @@ int host_socket_init(
 
     if (path == NULL) {
         sock->tag = HOST_SOCKET_CLOSED;
-        log_println("host_socket: closed, no " HOST_SOCKET_ENV);
+        log_synced_println("host_socket: closed, no " HOST_SOCKET_ENV);
         return 0;
     }
     fd = host_socket_listen(path);

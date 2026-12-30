@@ -145,7 +145,7 @@ int pwm_configure(
         reg->csr = PWM_CH0_CSR_EN_BITS;
 
         rate_centihz = clkdiv_rate_centihz(clock_hz, &clkdiv);
-        log_println(
+        log_synced_println(
             "[pwm]: pwm%u rate %lu.%02lu Hz, wanted %lu",
             (unsigned) pwm->def.slice,
             (unsigned long) (rate_centihz / 100),

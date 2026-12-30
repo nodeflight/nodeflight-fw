@@ -178,7 +178,7 @@ static int uart_configure_buffer(
         if (*buf_size == size) {
             return 0;
         }
-        log_println("[uart error]: Other buffer size at second configure");
+        log_synced_println("[uart error]: Other buffer size at second configure");
         return -1;
     }
     if (rtos_alloc((void **) buf, size) < 0) {
@@ -282,7 +282,7 @@ int uart_configure(
     uint16_t rx_buf_size = if_uart->irq.rx.size;
 
     if (baudrate == 0) {
-        log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
+        log_synced_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
         return -1;
     }
     /* Before any register changes: a refused configure leaves the port as it is */
@@ -292,7 +292,7 @@ int uart_configure(
     }
 
     if (config->flags & (IF_SERIAL_INVERTED_TX | IF_SERIAL_INVERTED_RX)) {
-        log_println("[uart warning]: No inversion on nRF52, needs external inverter");
+        log_synced_println("[uart warning]: No inversion on nRF52, needs external inverter");
     }
 
     uart_stop(if_uart);

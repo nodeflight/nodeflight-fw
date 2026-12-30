@@ -127,7 +127,7 @@ static int uart_configure_buffer(
         if (*buf_size == size) {
             return 0;
         }
-        log_println("[uart error]: Other buffer size at second configure");
+        log_synced_println("[uart error]: Other buffer size at second configure");
         return -1;
     }
     if (rtos_alloc((void **) buf, size) < 0) {
@@ -152,7 +152,7 @@ int uart_configure(
     bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 1;
 
     if (div == 0) {
-        log_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
+        log_synced_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
         return -1;
     }
 
