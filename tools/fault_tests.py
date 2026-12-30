@@ -20,8 +20,9 @@ Tests of a load that runs out of memory: the stages before it run on, with
 NFCP, and a smaller project loads after a restart. Uses the program of the
 target fault, a test build of the simulator: NODEFLIGHT_FAULT_ALLOC=<n> lets
 the n-th allocation and all after it fail, an allocation by another task than
-the loader ends the program, and the module host_disk is a writable disk, on
-which the project is loaded as from an SD card.
+the loader during the load ends the program, the module host_disk is a writable
+disk, on which the project is loaded as from an SD card, and the module
+late_alloc requests memory after the load, which has to fail.
 
 Run from the root of the repository, after a build, with:
     python3 -I tools/fault_tests.py
@@ -143,6 +144,10 @@ SMALL = "begin small 0.1\nsch s 1\nmod - sch_sim s 100\nmod dt time_diff_f s\nen
 # The serial port is taken by the radio in the other projects
 LOG = "begin log 0.1\nper port host_stdio\nmod - stdout port\nend log\n"
 
+# Requests memory after the load
+LATE = "begin late 0.1\nsch s 3\nmod - sch_sim s 1000\nmod - late_alloc s 64\nend late\n"
+REFUSED = "[memory error]: Request after load: "
+
 PROJECTS = {**{name: ALL.format(rc=line) for name, line in RADIOS.items()}, "log": LOG}
 
 # The functions that take memory from the heap
@@ -152,8 +157,9 @@ ALLOCATION = re.compile(
 
 LOAD_COMPLETE, LOAD_STOPPED_AT_LINE = nfcp_check.LOAD_COMPLETE, nfcp_check.LOAD_STOPPED_AT_LINE
 
-# Operation of docs/nfcp-specification.md
+# Operations of docs/nfcp-specification.md
 MGMT_RESET = 4
+STATE_GET_HEALTH = 2
 
 
 class FaultTest(sim_tests.InteractiveTest):
@@ -225,6 +231,8 @@ class FaultTest(sim_tests.InteractiveTest):
         link = nfcp_check.Link(self.path(tag))
         try:
             self.assert_alive(link, project)
+            with open(self.path(tag + ".log"), encoding="ascii") as file:
+                self.assertNotIn(REFUSED, file.read())
             _, rsp = link.call(STATE, 1)
             if rsp[0] == LOAD_COMPLETE:
                 return None
@@ -263,13 +271,38 @@ class FaultTest(sim_tests.InteractiveTest):
                 self.assertEqual(sorted(set(lines) - {0}), expected)
                 print(f"{name}: {len(lines)} allocations, {sum(line > 0 for line in lines)} in the project")
 
+    def test_after_load(self):
+        """Each request after the load fails and leaves the memory as it is, also after a load that stopped."""
+        for name, project, load in (("complete", LATE, "load: complete"),
+                                    ("stopped", LATE + "begin bad 0.1\nmod - foo\nend bad\n", "load: degraded, stop")):
+            with self.subTest(load=name):
+                process, log = self.spawn(self.disk(name, project), name)
+                self.assertIn(": loaded stage: late\n", log)
+                self.assertIn(f": {load}", log)
+                link = nfcp_check.Link(self.path(name))
+                self.addCleanup(link.port.close)
+                link.open_session()
+                used = self.heap_used(link)
+                # The schedule runs with the simulated time, so not before
+                self.assertNotIn(REFUSED, log)
+                self.run_until(link, 2500)
+                self.assertEqual(self.heap_used(link), used)
+                self.assert_alive(link, project)
+                self.assertIsNone(process.poll())
+                with open(self.path(name + ".log"), encoding="ascii") as file:
+                    self.assertIn(REFUSED + "64 B\n", file.read())
+
+    @staticmethod
+    def heap_used(link):
+        return struct.unpack(">I", link.call(STATE, STATE_GET_HEALTH)[1][8:12])[0]
+
     def test_module_types(self):
         """The projects have every module type but those of NOT_LOADED."""
         types = set()
         for name in os.listdir(MODULES):
             with open(os.path.join(MODULES, name), encoding="utf-8") as file:
                 types.update(re.findall(r"^module (\S+)", file.read(), re.MULTILINE))
-        used = {line.split()[2] for text in (BOOT, *PROJECTS.values()) for line in text.splitlines()
+        used = {line.split()[2] for text in (BOOT, LATE, *PROJECTS.values()) for line in text.splitlines()
                 if line.startswith("mod ")}
         self.assertEqual(types - used, NOT_LOADED - {"sch_sim"})
 

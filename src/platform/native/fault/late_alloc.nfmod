@@ -1,0 +1,12 @@
+// Module descriptions of late_alloc.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module late_alloc {
+    doc "Requests memory in the load, and the same amount again in each run of its schedule, where the request has to fail. Only in the target `fault`, a test build."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule of the requests. Its first run has to be after the load."
+    }
+    arg size kind=const type=int quantity="1" min=1 {
+        doc "Bytes of each request."
+    }
+}

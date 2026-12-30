@@ -50,6 +50,7 @@ sim_batch_fail(
 /**
  * Allocates zeroed memory, or ends the process: a simulation has no USB to keep alive
  *
- * From the heap of the firmware, as malloc() takes a lock that a tick can leave held by a suspended task.
+ * From the heap of the firmware, as malloc() takes a lock that a tick can leave held by a suspended task. Also after the
+ * load, when rtos_alloc() refuses: the files of a batch are opened when the channels of the configuration are known.
  */
 void *sim_batch_malloc(size_t size);

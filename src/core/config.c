@@ -117,6 +117,11 @@ static void cf_out_of_memory(
     rtos_limit_t limit,
     size_t count)
 {
+    if (limit == RTOS_LIMIT_LOAD) {
+        /* Of any task, and no line of the configuration has caused it: no cf_error(), and no wait for the log */
+        log_println("[memory error]: Request after load: %lu B", (unsigned long) count);
+        return;
+    }
     if (limit == RTOS_LIMIT_OBJECTS) {
         cf_error("Kernel objects >%lu", (unsigned long) count);
         return;

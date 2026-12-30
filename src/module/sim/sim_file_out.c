@@ -190,6 +190,7 @@ static sim_file_out_t *sim_file_out_open(
     sim_file_out_t *file;
     uint32_t channels_size = 0;
     uint32_t count = 0;
+    uint32_t ring_size;
 
     for (out = sim_file_out_next_value(sched, NULL); out != NULL; out = sim_file_out_next_value(sched, out)) {
         channels_size += nfrec_channel_size(sim_out_get_name(out));
@@ -207,10 +208,14 @@ static sim_file_out_t *sim_file_out_open(
 
     file = sim_batch_malloc(sizeof(sim_file_out_t));
     file->path = sim_file_out_path(dir, sc_get_name(sched));
-    if (capture_buffer_init(
-            &file->capture, (uint8_t) count, SIM_FILE_OUT_SAMPLES * nfrec_sample_size((uint8_t) count)) < 0) {
-        sim_batch_fail("memory error", "Out of memory: %s", file->path);
-    }
+    /* capture_buffer_init() takes memory during the load only */
+    ring_size = SIM_FILE_OUT_SAMPLES * nfrec_sample_size((uint8_t) count);
+    file->capture = (capture_buffer_t) {
+        .ring = sim_batch_malloc(ring_size),
+        .ring_words = ring_size / sizeof(uint32_t),
+        .channels = sim_batch_malloc(count * sizeof(capture_channel_t)),
+        .channel_max = (uint8_t) count,
+    };
     sim_file_out_create(file, inputs);
     sim_file_out_put_head(file, sched, (uint8_t) count, channels_size);
     capture_start(

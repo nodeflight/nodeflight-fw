@@ -1,10 +1,11 @@
 |{ cwd, ... } { lib, ... }|
 # What only the target `fault` has, the test build of the simulator: heap.c asks
 # heap_fault.c whether an allocation is to fail (HEAP_FAULT), rtos_alloc() stops
-# at a task other than the loader, and the module host_disk is a writable disk on
-# a file of the host. tools/fault_tests.py runs it.
+# at a task other than the loader during the load, the module host_disk is a
+# writable disk on a file of the host, and the module late_alloc requests memory
+# after the load. tools/fault_tests.py runs it.
 lib.merge [
-    (lib.lang.c.mod { src = ["${cwd}/heap_fault.c", "${cwd}/host_disk.c",]; }),
+    (lib.lang.c.mod { src = ["${cwd}/heap_fault.c", "${cwd}/host_disk.c", "${cwd}/late_alloc.c",]; }),
     (lib.lang.c.config { defines = { HEAP_FAULT = "1"; }; }),
-    (lib.lang.moddesc.mod { dir = cwd; src = ["host_disk.nfmod",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["host_disk.nfmod", "late_alloc.nfmod",]; }),
 ]

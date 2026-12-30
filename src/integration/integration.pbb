@@ -3,8 +3,9 @@
 # RTOS interface of the core (rtos.h and rtos_time.h on FreeRTOS), and the system functions
 # and configuration (ffconf.h) of FatFs. The unit test checks that the task
 # notifications of the waiter kinds of rtos.h stay apart, and the busy wait.
+# rtos_alloc_test.c ends the allocation for its whole process.
 lib.lang.c.mod {
     src = ["${cwd}/fatfs/ffsystem.c", "${cwd}/freertos_hooks.c", "${cwd}/heap.c", "${cwd}/kernel_object.c", "${cwd}/rtos.c", "${cwd}/rtos_time.c", "${cwd}/stage.c"];
     inc = ["${cwd}/fatfs",];
-    tests = ["${cwd}/test/rtos_test.c",];
+    tests = ["${cwd}/test/rtos_alloc_test.c", "${cwd}/test/rtos_test.c",];
 }

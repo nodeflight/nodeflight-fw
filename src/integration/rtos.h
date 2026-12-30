@@ -178,11 +178,11 @@ static inline uint32_t rtos_cpu_clock_hz(
  * For what a module does not write itself: control blocks, the state and the buffers of a driver, and the lists of the
  * core. A privileged module (`privileged` in its description) has its storage and its buffers here too.
  *
- * An allocation that does not fit reports itself, through the handler of
+ * An allocation that does not fit, or that comes after rtos_close_alloc(), reports itself, through the handler of
  * rtos_set_out_of_memory(). The caller returns its own error without a text.
  *
- * @param target receives the memory; unchanged when it does not fit
- * @return 0, or -1 when it does not fit
+ * @param target receives the memory; unchanged when the request fails
+ * @return 0, or -1 when the request fails
  */
 __attribute__((warn_unused_result)) int rtos_alloc(
     void **target,
@@ -202,7 +202,9 @@ typedef enum rtos_limit_e {
     /** The heap: the bytes that do not fit */
     RTOS_LIMIT_MEMORY,
     /** The table of kernel objects (integration/kernel_object.h): the entries that it has */
-    RTOS_LIMIT_OBJECTS
+    RTOS_LIMIT_OBJECTS,
+    /** The end of the load, see rtos_close_alloc(): the bytes that were asked for */
+    RTOS_LIMIT_LOAD
 } rtos_limit_t;
 
 /**
@@ -218,6 +220,15 @@ typedef void (*rtos_out_of_memory_t)(
  * Sets the handler of a failed allocation. Before, one halts the device
  */
 void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
+
+/**
+ * Ends the time in which rtos_alloc() and rtos_alloc_stage() give memory: each later request fails. For the end of the
+ * load, with or without an error. There is no way back until a restart
+ *
+ * heap_alloc() does not check this: the batch mode of the simulation, in the native program only, opens its recordings
+ * after the load (module/sim/sim_batch.h).
+ */
+void rtos_close_alloc(void);
 
 /**
  * Calls the handler of a failed allocation

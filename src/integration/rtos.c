@@ -37,6 +37,8 @@ _Static_assert(
     "priorities of FreeRTOSConfig.h");
 
 static rtos_out_of_memory_t rtos_out_of_memory;
+/* The load has ended: no request is granted any more */
+static bool rtos_alloc_closed;
 #ifdef HEAP_FAULT
 /* The loader: the only task that allocates */
 static rtos_task_t *rtos_alloc_task;
@@ -49,6 +51,12 @@ void rtos_set_out_of_memory(
 #ifdef HEAP_FAULT
     rtos_alloc_task = rtos_task_current();
 #endif
+}
+
+void rtos_close_alloc(
+    void)
+{
+    rtos_alloc_closed = true;
 }
 
 void rtos_report_out_of_memory(
@@ -66,6 +74,11 @@ static int rtos_alloc_from(
     size_t size)
 {
     void *block;
+
+    if (rtos_alloc_closed) {
+        rtos_report_out_of_memory(RTOS_LIMIT_LOAD, size);
+        return -1;
+    }
 
 #ifdef HEAP_FAULT
     /* Nothing allocates before the load, and no other task than the loader */

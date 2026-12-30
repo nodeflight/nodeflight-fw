@@ -186,7 +186,7 @@ A lower priority does not make a wait harmless: with the scheduler suspended or 
 
 ### Memory
 
-[Memory](system/memory.md) is taken during the load only.
+[Memory](system/memory.md#heap) is taken during the load only: in the init function of the module, or in a function that it calls. After the load, `rtos_alloc()` and `rtos_alloc_stage()` return -1 and log the request.
 
 | Rule                                                        | Enforced by                                                          |
 | ----------------------------------------------------------- | -------------------------------------------------------------------- |
