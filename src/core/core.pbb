@@ -2,12 +2,13 @@
 # The core: startup, configuration, the registries of interfaces, modules,
 # peripherals, resources, links and parameters, the scheduler, the capture of
 # samples and their record format, logging, the internal disk, the files open
-# for writing, and the identity of the device with the git commit of the build
+# for writing, the fault handlers of the modules, and the identity of the device with the git commit of the build
 # (identity_commit, generated). main() (main_entry.c) is left out of the target
 # `test`, whose tests each have a main() of their own; the load sequence
 # (main.c) stays in every build. The unit tests check the line reader and the
 # configuration stages, the handover of a disk between FatFs and the USB host,
-# the protection of the files open for writing, the order of the table of module
+# the protection of the files open for writing, the calls of the fault
+# handlers with a fault in one of them, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
 # the model time, the taps of a schedule, the table of the schedules in a full
 # log, the capture of samples and the record format.
@@ -19,6 +20,7 @@ lib.merge [
             "${cwd}/disk_access.c",
             "${cwd}/disk_file.c",
             "${cwd}/disk_int.c",
+            "${cwd}/fault.c",
             "${cwd}/identity.c",
             "${cwd}/interface.c",
             "${cwd}/link.c",
@@ -38,6 +40,7 @@ lib.merge [
             "${cwd}/test/config_test.c",
             "${cwd}/test/disk_access_test.c",
             "${cwd}/test/disk_file_test.c",
+            "${cwd}/test/fault_test.c",
             "${cwd}/test/interface_test.c",
             "${cwd}/test/link_test.c",
             "${cwd}/test/model_time_test.c",

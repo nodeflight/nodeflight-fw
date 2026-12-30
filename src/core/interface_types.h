@@ -301,6 +301,14 @@ struct if_pwm_s {
     int (*receive)(
         if_pwm_t *iface,
         uint32_t *widths);
+
+    /**
+     * Takes the pin from the timer and holds it low until a reset, in any mode; valid after configure()
+     *
+     * For a fault handler (core/fault.h), so it is called with interrupts masked. It does not wait: a running pulse
+     * ends early. The other channels of the timer go on with their last widths.
+     */
+    void (*hold_low)(if_pwm_t *iface);
 };
 
 #define IF_PWM(_INTERFACE) ((if_pwm_t *) (_INTERFACE))

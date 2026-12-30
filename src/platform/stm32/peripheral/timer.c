@@ -96,6 +96,8 @@ static int timer_receive(
     if_pwm_t *iface,
     uint32_t *widths);
 
+static void timer_hold_low(if_pwm_t *iface);
+
 static void timer_update_values_cb(
     const dma_stream_def_t *def,
     void *storage);
@@ -114,6 +116,7 @@ int timer_init(
     if_pwm->header.get_period_sec = timer_get_period_sec;
     if_pwm->header.send = timer_send;
     if_pwm->header.receive = timer_receive;
+    if_pwm->header.hold_low = timer_hold_low;
 
     if_pwm->def = *((const timer_def_t *) if_pwm->header.header.peripheral->storage);
     if_pwm->timer = &timers[if_pwm->def.timer_id];
@@ -663,6 +666,20 @@ static int timer_receive(
         widths[i] = edges[i + 1] - edges[i] + (edges[i + 1] < edges[i] ? period_ticks : 0);
     }
     return i;
+}
+
+/* The pin leaves the timer, so neither the DMA nor the other channels need a change */
+static void timer_hold_low(
+    if_pwm_t *iface)
+{
+    GPIO_TypeDef *port;
+    uint16_t mask;
+
+    if (gpio_get_pin(&iface->header.rscs[TIMER_ARG_PIN], &port, &mask)) {
+        /* The level before the output, so the pin has no pulse */
+        gpio_set_value(port, mask, false);
+        gpio_configure_out(port, mask);
+    }
 }
 
 /* The transfer of a burst with capture is complete: its last pulse is over. Also called at the end of a capture that

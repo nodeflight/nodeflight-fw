@@ -88,6 +88,8 @@ static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
 
+static void pwm_hold_low(if_pwm_t *iface);
+
 static inline const pwm_def_t *pwm_get_def(
     const pwm_if_t *if_pwm)
 {
@@ -109,6 +111,7 @@ int pwm_init(
     if_pwm->header.get_period_ticks = pwm_get_period_ticks;
     if_pwm->header.get_period_sec = pwm_get_period_sec;
     if_pwm->header.send = pwm_send;
+    if_pwm->header.hold_low = pwm_hold_low;
     return 0;
 }
 
@@ -303,6 +306,32 @@ int pwm_send(
 {
     /* No PWM_MODE_BURST */
     return -1;
+}
+
+/*
+ * A pin that is not connected has the level of the GPIO, and PSEL is written only while the unit is disabled. A STOP
+ * would first take up to a whole period, so the unit is disabled at once: the other channels start their period over.
+ */
+void pwm_hold_low(
+    if_pwm_t *iface)
+{
+    pwm_if_t *if_pwm = (pwm_if_t *) iface;
+    const pwm_def_t *def = pwm_get_def(if_pwm);
+    pwm_unit_t *unit = &pwm_units[def->unit];
+    NRF_GPIO_Type *port;
+    uint32_t mask;
+
+    if (!gpio_get_pin(pwm_get_pin(if_pwm), &port, &mask)) {
+        return;
+    }
+    /* High if the unit has stopped with a constant high */
+    gpio_set_value(port, mask, false);
+    /* pwm_enable() leaves the pin of an empty slot alone */
+    unit->channels[def->channel] = NULL;
+    def->reg->ENABLE = PWM_ENABLE_ENABLE_Disabled << PWM_ENABLE_ENABLE_Pos;
+    def->reg->PSEL.OUT[def->channel] = PWM_PSEL_OUT_CONNECT_Disconnected << PWM_PSEL_OUT_CONNECT_Pos;
+    pwm_enable(def->reg, unit);
+    pwm_start_sequence(def->reg);
 }
 
 static inline void pwm_update_values(

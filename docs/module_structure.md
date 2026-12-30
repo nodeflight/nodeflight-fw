@@ -378,7 +378,7 @@ specific type with `IF_PWM()`, `IF_SPI()`, `IF_GPIO()`, `IF_SERIAL()`.
 | ------------ | ------------- | ---------------------------------------------- |
 | `PP_GPIO`    | `if_gpio_t`   | `configure`, `set_value`, `get_value`          |
 | `PP_SERIAL`  | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`, `get_rx_lost` |
-| `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, bursts, or bursts with capture), `get_period_ticks`, `get_period_sec`, `send` (burst), `receive` (capture) |
+| `PP_PWM`     | `if_pwm_t`    | `configure` (cyclic with a callback, bursts, or bursts with capture), `get_period_ticks`, `get_period_sec`, `send` (burst), `receive` (capture), `hold_low` (for a fault handler) |
 | `PP_SPI`     | `if_spi_t`    | `configure`, `transfer`                        |
 
 `transfer` of an SPI returns 0, or -1 for a transfer that ended early: a bus
@@ -507,6 +507,9 @@ Typical init:
    schedule.
 
 An init returns negative when `lk_register()` or `lk_request()` fails.
+
+A module whose hardware runs on without the firmware, such as a timer that
+repeats a pulse, registers a [fault handler](#fault-handlers) after step 2.
 
 A module that drives a schedule calls `sc_configure_source()` to set its
 period and `sc_trigger()` or `sc_trigger_from_isr()` to start each run.
@@ -813,6 +816,45 @@ compares directory entries, as a file has several names (letter case, 8.3 name).
 The owner of the file provides the list node, so opening allocates nothing. One
 mutex covers the check and the FatFs calls that depend on it. It is taken before
 the mutex of a volume, and never in a task of a schedule or above.
+
+### Fault handlers
+
+A module that needs a safe state when the firmware halts registers a function
+with `fault_register_handler()` (`src/core/fault.h`). The module decides what is
+safe: to hold a position can be, as well as to switch an output off. The core
+keeps up to 16 handlers in a table, and a further one stops the load with
+`Fault handlers >16`. `servo` registers one, which holds its pin low.
+
+```mermaid
+flowchart TB
+  A["RTOS_ASSERT, stack overflow:<br>bkpt 255"] --> HF["HardFault_Handler"]
+  B["BusFault, UsageFault,<br>not enabled"] --> HF
+  M["MemManage_Handler (STM32F7)"] --> P
+  HF --> P["fault_irq_prepare():<br>masks the interrupts,<br>sets up a stack of its own"]
+  P -->|"exception return"| H["fault_irq_halt(), in Thread mode:<br>next handler that has not been called"]
+  H -->|"fault in a handler"| HF
+  H -->|"all called"| E["endless loop"]
+```
+
+`src/platform/cortex_m/fault_irq.c` runs the handlers after it has left the
+exception. A second fault inside `HardFault_Handler` would lock the core up, and
+timers and DMA would run on. In Thread mode it is a new HardFault, and the
+handlers that are left still run. No handler runs twice. The rules for a handler
+are in `src/core/fault.h`: no kernel, no lock, no memory allocation, no log, and
+an end in a bounded time.
+
+| Halt                                                     | Handlers run                                        |
+| -------------------------------------------------------- | --------------------------------------------------- |
+| HardFault, MemManage, BusFault, UsageFault               | Yes                                                 |
+| `RTOS_ASSERT`, assert of FreeRTOS, stack overflow        | Yes, over `bkpt 255`, which is a HardFault          |
+| The same with a debugger connected                       | No: the core stops at the `bkpt`                    |
+| Interrupt without a handler, NMI (`Default_Handler`)     | No                                                  |
+| Out of memory, or another error of the load              | No: the load stops, and the stages before run on    |
+| Endless loop in a task or an interrupt                   | No: nothing detects it                              |
+| Native target                                            | No: a failed assert ends the process                |
+
+`fault_irq_first` holds the exception, its EXC_RETURN and the main stack pointer
+of the first fault, for a debugger.
 
 ### Model time and RTOS time
 

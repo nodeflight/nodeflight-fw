@@ -248,6 +248,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `No rate <f> on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: the timer cannot run at `<f>` Hz |
 | `Other rate on <timer>`  | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: a channel of the timer has another rate |
 | `Other mode on tim<n>`   | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
+| `Fault handlers >16`     | `servo`: 16 modules with a fault handler defined before                        |
 | `No bursts`              | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts                      |
 | `Cannot init <name>`     | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Bad <word>, need > 0`   | `der_f` and the [filters](filters.md): `cutoff`, `frequency`, `width` or `min` is 0, negative or not finite |
@@ -645,9 +646,11 @@ mod - servo pwm_1 control position.out
 | From the `mod` line to the first run | Low, no pulses, also when the stage fails after the line |
 | Each run of the schedule             | Pulses of the value, from the next period of 20 ms on    |
 | The schedule does not run any more   | Pulses of the last value                                 |
+| The firmware halts after a fault     | Low, no pulses, until a reset. A running pulse ends early |
 
 - The first pulse has the first value of the configuration, and a servo that has power moves to it. Most servos do not hold a position without pulses.
 - `servo` has no input for a permit, see [Motors with DShot](#motors-with-dshot).
+- With a debugger connected, a failed assert stops the core before the fault handler runs, and the pulses go on. See [Fault handlers](module_structure.md#fault-handlers).
 
 ## Pins
 

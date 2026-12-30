@@ -19,6 +19,7 @@
 #include "core/module.h"
 #include "core/peripheral.h"
 #include "core/config.h"
+#include "core/fault.h"
 #include "core/interface_types.h"
 #include "core/scheduler.h"
 #include "core/link.h"
@@ -59,6 +60,8 @@ static void servo_sched_init(
 
 static void servo_sched_run(void *storage);
 
+static void servo_fault(void *storage);
+
 MD_STORAGE(servo, servo_t);
 
 int servo_init(
@@ -89,6 +92,10 @@ int servo_init(
                 },
         });
     if (status != 0) {
+        return -1;
+    }
+    /* The timer would repeat the last pulse after a fault, without end */
+    if (fault_register_handler(servo_fault, servo) < 0) {
         return -1;
     }
 
@@ -133,4 +140,12 @@ void servo_sched_run(
     }
     /* The conversion truncates: 0.5 rounds to the nearest tick */
     servo->raw_value = (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f);
+}
+
+/* A servo without pulses gets no command, and an ESC on servo pulses stops its motor */
+void servo_fault(
+    void *storage)
+{
+    servo_t *servo = storage;
+    servo->if_pwm->hold_low(servo->if_pwm);
 }

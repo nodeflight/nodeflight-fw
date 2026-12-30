@@ -61,6 +61,8 @@ static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
 
+static void pwm_hold_low(if_pwm_t *iface);
+
 typedef struct pwm_slice_s {
     /* Wanted periods per second, 0 until the slice runs */
     uint32_t frequency_hz;
@@ -79,6 +81,7 @@ int pwm_init(
     pwm->header.get_period_ticks = pwm_get_period_ticks;
     pwm->header.get_period_sec = pwm_get_period_sec;
     pwm->header.send = pwm_send;
+    pwm->header.hold_low = pwm_hold_low;
     pwm->def = *((const pwm_def_t *) pwm->header.header.peripheral->storage);
 
     /* All slices are one block. platform_init() has reset it, so the first instance only releases it */
@@ -199,6 +202,19 @@ static int pwm_send(
     (void) iface;
     (void) widths;
     return -1;
+}
+
+/* The pin leaves the slice, so its other channel needs no change */
+static void pwm_hold_low(
+    if_pwm_t *iface)
+{
+    uint8_t pin;
+
+    if (gpio_get_pin(&iface->header.rscs[PWM_ARG_PIN], &pin)) {
+        /* The level before the output, so the pin has no pulse */
+        gpio_set_value(pin, false);
+        gpio_configure_out(pin);
+    }
 }
 
 /*

@@ -105,6 +105,9 @@ void platform_post_init(
  * Region 0: 0x20000000 to 0x2007ffff, all SRAM of the F722 to the F765, normal memory, not cacheable (TEX 1, C 0, B
  * 0; PM0253 rev 6, 4.6.6, table 91, page 228). PRIVDEFENA keeps the default memory map elsewhere, for the tasks too,
  * as they run privileged. The MPU is set before the D-cache is enabled, so no SRAM line is allocated.
+ *
+ * HFNMIENA keeps the region in HardFault, where the MPU is off otherwise. The default map makes the SRAM cacheable: the
+ * return frame that fault_irq.c writes there would stay in the D-cache, and the exception return reads the SRAM.
  */
 static void platform_cache_config(
     void)
@@ -112,7 +115,7 @@ static void platform_cache_config(
     ARM_MPU_Disable();
     ARM_MPU_SetRegion(
         ARM_MPU_RBAR(0, RAMDTCM_BASE), ARM_MPU_RASR(0, ARM_MPU_AP_FULL, 1, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_512KB));
-    ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk);
+    ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_HFNMIENA_Msk);
 
     SCB_EnableICache();
     SCB_EnableDCache();

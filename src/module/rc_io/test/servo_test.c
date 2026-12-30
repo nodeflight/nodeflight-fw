@@ -18,10 +18,11 @@
 
 /*
  * Checks the pulse widths of the module servo on a PWM interface in memory: none from the `mod` line to the first run
- * of the schedule, also in a stage that fails, then those of the value.
+ * of the schedule, also in a stage that fails, then those of the value. A fault holds the output low.
  */
 
 #include "core/config.h"
+#include "core/fault.h"
 #include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
@@ -51,6 +52,7 @@ typedef struct servo_test_pwm_s {
     if_pwm_cf_t config;
     /* In the interrupts during configure() */
     uint32_t configure_width;
+    int hold_low_count;
     /* The inputs of the module: the next load resets the tables that find them by name */
     float *value;
     sc_t *sched;
@@ -83,12 +85,19 @@ static uint32_t servo_test_get_period_ticks(
     return SERVO_TEST_PERIOD_TICKS;
 }
 
+static void servo_test_hold_low(
+    if_pwm_t *iface)
+{
+    ((servo_test_pwm_t *) iface)->hold_low_count++;
+}
+
 #define SERVO_TEST_PWM                                           \
     {                                                            \
         .pwm =                                                   \
             {                                                    \
                 .configure = servo_test_configure,               \
                 .get_period_ticks = servo_test_get_period_ticks, \
+                .hold_low = servo_test_hold_low,                 \
             },                                                   \
     }
 
@@ -213,6 +222,12 @@ TEST servo_test_failed_stage(
     ASSERT_EQ(-1, sc_start(reason));
     ASSERT_EQ(0, servo_test_run(&schedules));
     ASSERT_EQ(0, servo_test_run(&schedules));
+
+    /* A module of a failed stage has its output, so its handler runs too */
+    ASSERT_EQ(0, links.hold_low_count);
+    fault_run_handlers();
+    ASSERT_EQ(1, links.hold_low_count);
+    ASSERT_EQ(1, schedules.hold_low_count);
     PASS();
 }
 

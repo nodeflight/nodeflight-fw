@@ -17,22 +17,132 @@
  */
 
 /*
- * Don't do anything special, but keeping them separate from Default_Handler will make it easier to identify the faults
- * from other unimplemented interrupts in GDB backtrace
+ * The fault handlers of the core: they run the handlers that the modules have registered (core/fault.h), then halt.
+ *
+ * A second fault inside HardFault locks the core up, while the timers and their DMA run on (PM0214 rev 10, 2.4.4). So
+ * the module handlers do not run inside the exception: it returns to Thread mode, into fault_irq_halt(), with interrupts
+ * masked. A fault there is a new HardFault, which enters fault_irq_halt() again for the handlers that are left.
+ *
+ * Thread mode has to read what the exception has written: a chip whose MPU sets the cache attributes of the RAM keeps the
+ * MPU on in HardFault (MPU_CTRL.HFNMIENA).
+ *
+ * BusFault and UsageFault are not enabled, and `bkpt 255` of a failed assert has no debugger to stop for: all of them
+ * escalate to HardFault. With a debugger connected, the core stops at the bkpt instead, and no handler runs.
  */
-void HardFault_Handler(
+
+#include "core/fault.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Registers of the architecture. The CMSIS header that has them differs between the chips. */
+#define FAULT_IRQ_CCR   (*(volatile uint32_t *) 0xE000ED14)
+#define FAULT_IRQ_FPCCR (*(volatile uint32_t *) 0xE000EF34)
+
+#define FAULT_IRQ_CCR_NONBASETHRDENA UINT32_C(1)
+#define FAULT_IRQ_FPCCR_LSPACT       UINT32_C(1)
+
+/* The T bit: Thumb state, no exception number */
+#define FAULT_IRQ_XPSR_THREAD UINT32_C(0x01000000)
+
+#define FAULT_IRQ_STACK_WORDS 128
+
+/* What the core stacks at an exception, without floating point */
+typedef struct fault_irq_frame_s {
+    uint32_t r[4];
+    uint32_t r12;
+    uint32_t lr;
+    uint32_t pc;
+    uint32_t xpsr;
+} fault_irq_frame_t;
+
+/* The main stack may be broken, and holds the trace of a fault in an interrupt. The core needs 8 bytes of alignment. */
+static struct {
+    uint32_t words[FAULT_IRQ_STACK_WORDS];
+    fault_irq_frame_t frame;
+} fault_irq_stack __attribute__((aligned(8)));
+
+/*
+ * The first fault, for a debugger: number of the exception (3 HardFault, 4 MemManage), its EXC_RETURN and the main stack
+ * pointer. The registers of the faulting code are at PSP if bit 2 of exc_return is set, else at msp.
+ */
+static volatile struct {
+    uint32_t exception;
+    uint32_t exc_return;
+    uint32_t msp;
+} fault_irq_first __attribute__((used));
+
+__attribute__((noreturn)) static void fault_irq_halt(
     void)
 {
+    fault_run_handlers();
     for (;;) {
     }
+}
+
+/* Runs inside the exception, where a fault is a lockup: registers of the core and static memory only */
+__attribute__((used)) static void fault_irq_prepare(
+    uint32_t msp,
+    uint32_t exc_return)
+{
+    volatile fault_irq_frame_t *frame = &fault_irq_stack.frame;
+    uint32_t exception;
+
+    /* Stays set in Thread mode. Exceptions of a configurable priority then escalate to HardFault. */
+    asm volatile("cpsid i");
+
+    if (fault_irq_first.exception == 0) {
+        asm volatile("mrs %0, ipsr" : "=r"(exception));
+        fault_irq_first.exception = exception;
+        fault_irq_first.exc_return = exc_return;
+        fault_irq_first.msp = msp;
+    }
+
+    /* The fault may be in an interrupt, which stays active below Thread mode. ARMv8-M always allows it. */
+    FAULT_IRQ_CCR |= FAULT_IRQ_CCR_NONBASETHRDENA;
+    /* Drops a pending save of the FPU registers, whose address may be what faults */
+    FAULT_IRQ_FPCCR &= ~FAULT_IRQ_FPCCR_LSPACT;
+
+    frame->lr = UINT32_MAX;
+    frame->pc = (uint32_t) fault_irq_halt & ~UINT32_C(1);
+    frame->xpsr = FAULT_IRQ_XPSR_THREAD;
+    asm volatile("dsb\n"
+                 "isb");
+}
+
+/* ARMv8-M: a stack pointer below the limit faults, so the limit moves first */
+#if __ARM_ARCH >= 8
+#define FAULT_IRQ_SET_LIMIT              \
+    "ldr r2, =%c[limit]              \n" \
+    "msr msplim, r2                  \n"
+#else
+#define FAULT_IRQ_SET_LIMIT ""
+#endif
+
+/* EXC_RETURN 0xfffffff9: to Thread mode on the main stack, without floating point registers in the frame */
+#define FAULT_IRQ_ENTER()                                                                             \
+    asm volatile(                                                                                     \
+        "mov r0, sp                      \n"                                                          \
+        "mov r1, lr                      \n" FAULT_IRQ_SET_LIMIT "ldr r2, =%c[frame]              \n" \
+        "mov sp, r2                      \n"                                                          \
+        "bl %c[prepare]                  \n"                                                          \
+        "mvn r0, #6                      \n"                                                          \
+        "bx r0                           \n"                                                          \
+        ".ltorg                          \n"                                                          \
+        :                                                                                             \
+        : [limit] "i"(&fault_irq_stack), [frame] "i"(&fault_irq_stack.frame), [prepare] "i"(fault_irq_prepare))
+
+__attribute__((naked)) void HardFault_Handler(
+    void)
+{
+    FAULT_IRQ_ENTER();
 }
 
 /*
  * An access that the MPU forbids. Enabled by ARM_MPU_Enable(); otherwise the fault escalates to a HardFault.
  */
-void MemManage_Handler(
+__attribute__((naked)) void MemManage_Handler(
     void)
 {
-    for (;;) {
-    }
+    FAULT_IRQ_ENTER();
 }
