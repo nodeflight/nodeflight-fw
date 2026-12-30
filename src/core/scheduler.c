@@ -249,6 +249,8 @@ int sc_register_checked_client(
     sc_client_check_t check,
     void *storage)
 {
+    /* The loader refuses the schedule of another stage before, see core/module.c */
+    RTOS_ASSERT(sc_is_of_stage(sched));
     return sc_add_client(&sched->clients, init, run, check, storage);
 }
 

@@ -59,7 +59,7 @@ from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
 # Version 2 adds the link types arming and heartbeat, the size and the list of a link, the unit of a value, the
-# use of a peripheral, and class, warning, symbol and privileged of a module
+# use of a peripheral, any_stage of a schedule, and class, warning, symbol and privileged of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -98,6 +98,8 @@ PWM_MODES = ("capture",)
 DISPLAY_UNITS = ("Hz", "rpm")
 MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
+# An argument that accepts a schedule of an earlier stage
+SCHEDULER_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("any_stage",)}
 MODULE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("privileged",)}
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
 
@@ -418,8 +420,11 @@ class _Validator:
             type_name = self.string_prop(node, "type", PERIPHERAL_TYPES)
             self.peripheral_use(node, type_name)
         elif kind == "scheduler":
-            self.props(node, ("kind", "optional", "dir", "rate"), ("dir",))
+            self.props(node, ("kind", "optional", "dir", "rate") + SCHEDULER_PROPS[self.version], ("dir",))
             type_name = self.string_prop(node, "dir", SCHEDULER_DIRS)
+            self.bool_prop(node, "any_stage")
+            if type_name != "in" and "any_stage" in node.props:
+                self.error(node, "Invalid any_stage for dir=out")
             self.rate(node, type_name)
         elif kind == "string":
             self.props(node, ("kind", "optional"), ())
@@ -1110,7 +1115,8 @@ def generate_source(path: str, modules: List[Module], header: str) -> str:
             for arg in module.args:
                 name, mode, kind, type_name = arg.sig
                 out.append(f'    {{ .name = "{name}", .mode = {MODES[mode]}, .type = {c_arg_type(kind)}, '
-                           f".subtype = {c_subtype(kind, type_name)} }},")
+                           f".subtype = {c_subtype(kind, type_name)}"
+                           f"{', .any_stage = true' if arg.node.props.get('any_stage') else ''} }},")
             out += ["    { 0 }", "};"]
         if module.outputs:
             outputs = f"{names.decl}_outputs"

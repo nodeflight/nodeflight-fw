@@ -288,11 +288,12 @@ TEST config_test_link_later(
     PASS();
 }
 
-/* A later stage joins a running schedule of an earlier one, and links to its outputs; across files */
-TEST config_test_join(
+/* A schedule follows a running one of an earlier stage, and its modules link to outputs there; across files */
+TEST config_test_follow(
     void)
 {
-    static const char stage_2[] = "begin j2 0.1\nmod y add_f jn_a x.out x.out\nend j2\n";
+    static const char stage_2[] = "begin j2 0.1\nsch jn_b 1\nmod - sch_decim jn_a jn_b 2 1\n"
+                                  "mod y add_f jn_b x.out x.out\nend j2\n";
     const float *x;
     const float *y;
 
@@ -313,7 +314,43 @@ TEST config_test_join(
     ASSERT(x != NULL && y != NULL);
     ASSERT_EQ(1, config_test_run("jn_a"));
     ASSERT_EQ(2.0f, *x);
+    ASSERT_EQ(0.0f, *y);
+    ASSERT_EQ(2, config_test_run("jn_a"));
     ASSERT_EQ(4.0f, *y);
+    PASS();
+}
+
+/* A module joins no schedule of another stage, and is no source of one. The earlier stage runs on */
+TEST config_test_other_stage(
+    void)
+{
+    static const struct {
+        const char *text;
+        uint32_t line;
+    } later[] = {
+        {"begin o2 0.1\nvar ok float 1\nmod y add_f %s @ok @ok\nend o2\n", 7},
+        {"begin o2 0.1\nsch ot_c 1\nmod - sch_decim ot_c %s 2 1\nend o2\n", 7},
+    };
+    char text[256];
+    char name[8];
+    char reason[32];
+    size_t i;
+
+    for (i = 0; i < sizeof(later) / sizeof(later[0]); i++) {
+        int len;
+
+        snprintf(name, sizeof(name), "ot_%u", (unsigned) i);
+        len = snprintf(
+            text, sizeof(text), "begin o1 0.1\nsch %s 0\nmod - sch_decim %s %s 1000 1\nend o1\n", name, name, name);
+        snprintf(&text[len], sizeof(text) - len, later[i].text, name);
+        snprintf(reason, sizeof(reason), "Sch %s of other stage", name);
+        ASSERT_EQ(-1, config_test_load(text));
+        CHECK_CALL(config_test_stop_at(later[i].line, reason));
+        ASSERT_EQ(1, identity_get_stages_started());
+        ASSERT_EQ(1, config_test_run(name));
+    }
+    /* Later loads start all schedules */
+    config_test_give_period("ot_c");
     PASS();
 }
 
@@ -321,9 +358,9 @@ TEST config_test_join(
 TEST config_test_stage_memory(
     void)
 {
-    static const char later[] = "begin m2 0.1\nmod my add_f m_a mx.out mx.out\nend m2\n"
+    static const char later[] = "begin m2 0.1\nvar my float 3\nend m2\n"
                                 "begin m3 0.1\nvar mv float 2\nsch m_c 1\nmod - sch_decim m_a m_c 1000 1\n"
-                                "mod mz add_f m_c my.out @mv\nend m3\n";
+                                "mod mz add_f m_c @my @mv\nend m3\n";
     const uint16_t before = stage_get_count();
     stage_range_t range[3];
     lk_type_t type;
@@ -347,7 +384,7 @@ TEST config_test_stage_memory(
     /* The name and the range of a parameter are not */
     ASSERT_EQ(0, stage_get_by_address(param_get("mk")));
     ASSERT_EQ(0, stage_get_by_address(param_get_name(param_get("mk"))));
-    ASSERT_EQ(before + 2, stage_get_by_address(lk_find("my.out", &type)));
+    ASSERT_EQ(before + 2, stage_get_by_address(lk_find("@my", &type)));
     ASSERT_EQ(before + 3, stage_get_by_address(lk_find("mz.out", &type)));
     ASSERT_EQ(before + 3, stage_get_by_address(lk_find("@mv", &type)));
     ASSERT_EQ(0, stage_get_by_address(sc_get("m_a")));
@@ -434,7 +471,9 @@ TEST config_test_nested_later(
             "mod ctrl/roll/kp add_f hl_a @gen/omega @gen/omega\n"
             "end h2\n"
             "begin h3 0.1\n"
-            "mod ctrl/out add_f hl_a ctrl/roll/kp.out ctrl/roll/kp.out\n"
+            "sch hl_b 1\n"
+            "mod - sch_decim hl_a hl_b 1 1\n"
+            "mod ctrl/out add_f hl_b ctrl/roll/kp.out ctrl/roll/kp.out\n"
             "end h3\n"));
     ASSERT_EQ(3, identity_get_stages_started());
     kp = config_test_output("ctrl/roll/kp.out");
@@ -506,7 +545,7 @@ TEST config_test_nested_unknown(
 
 typedef struct {
     const char *name;
-    /* Lines of stage 2 after its first, which joins fs_a with y */
+    /* Lines of stage 2 after those of its schedule fs_a and of z, which reads y */
     const char *stage_2;
     identity_load_state_t state;
     const char *reason;
@@ -552,21 +591,23 @@ static const config_test_fail_t config_test_fails[] = {
 
 /*
  * Stage 1 starts and keeps running when stage 2 fails: its links are connected, its clients initialized, its
- * schedule runs. The client of stage 2 in the schedule of stage 1 never runs.
+ * schedule runs. The schedule of stage 2, which follows that of stage 1, never runs.
  */
 TEST config_test_fail(
     const config_test_fail_t *test)
 {
     static int count;
     char text[512];
+    char first[16];
     char sched[16];
     const float *x;
     const float *y;
     const float *z;
     char *at;
 
-    /* A schedule of its own per load, with a name of the length of fs_a: fs_A to fs_Z. A client of a failed stage stays in
-     * it and initializes in a later load, so its constants fit the period of 1 s */
+    /* Schedules of their own per load: f1_A to f1_Z, and fs_A to fs_Z in place of fs_a. The clients of a failed stage stay
+     * in its schedule and initialize in a later load, so their constants fit the period of 1 s */
+    snprintf(first, sizeof(first), "f1_%c", 'A' + count);
     snprintf(sched, sizeof(sched), "fs_%c", 'A' + count++);
     snprintf(
         text,
@@ -579,12 +620,17 @@ TEST config_test_fail(
         "mod y add_f %s x.out x.out\n"
         "end f1\n"
         "begin f2 0.1\n"
+        "sch %s 1\n"
+        "mod - sch_decim %s %s 1 1\n"
         "mod z add_f %s y.out y.out\n"
         "%s",
+        first,
+        first,
+        first,
+        first,
+        first,
         sched,
-        sched,
-        sched,
-        sched,
+        first,
         sched,
         sched,
         test->stage_2);
@@ -603,7 +649,7 @@ TEST config_test_fail(
     y = config_test_output("y.out");
     z = config_test_output("z.out");
     ASSERT(x != NULL && y != NULL && z != NULL);
-    ASSERT_EQ(1, config_test_run(sched));
+    ASSERT_EQ(1, config_test_run(first));
     ASSERT_EQ(2.0f, *x);
     ASSERT_EQ(4.0f, *y);
     ASSERT_EQ(0.0f, *z);
@@ -732,7 +778,8 @@ SUITE(config_suite)
     RUN_TEST(config_test_versions);
     RUN_TEST(config_test_name_31);
     RUN_TEST(config_test_link_later);
-    RUN_TEST(config_test_join);
+    RUN_TEST(config_test_follow);
+    RUN_TEST(config_test_other_stage);
     RUN_TEST(config_test_stage_memory);
     RUN_TEST(config_test_stage_memory_stopped);
     RUN_TEST(config_test_nested_name);

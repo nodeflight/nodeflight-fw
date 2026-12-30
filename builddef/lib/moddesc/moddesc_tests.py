@@ -374,6 +374,26 @@ class Descriptions(unittest.TestCase):
                         describe(text % f" {prop}")
                 self.assertIn(message, str(cm.exception))
 
+    def test_any_stage(self):
+        """The property of an argument for a schedule with dir=in, of version 2, false without it."""
+        text = 'module m {\n doc "M."\n arg s kind=%s {\n doc "S."\n }\n}'
+        for prop, expected in (("", False), (" any_stage=#false", False), (" any_stage=#true", True)):
+            with self.subTest(prop=prop):
+                source = moddesc.generate_source("m.nfmod", describe(text % ("scheduler dir=in" + prop)), "m_md.h")
+                self.assertEqual(".subtype = SC_DIR_IN, .any_stage = true }" in source, expected)
+                self.assertEqual(".subtype = SC_DIR_IN }" in source, not expected)
+        for header, arg, message in ((HEADER_1, "scheduler dir=in any_stage=#true", "Unknown property any_stage of arg"),
+                                     (None, "scheduler dir=in any_stage=1", "Expected #true or #false for any_stage"),
+                                     (None, "scheduler dir=out any_stage=#true", "Invalid any_stage for dir=out"),
+                                     (None, "string any_stage=#true", "Unknown property any_stage of arg")):
+            with self.subTest(arg=arg, header=header):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    if header:
+                        moddesc.parse_description("t.nfmod", header + text % arg, UNITS)
+                    else:
+                        describe(text % arg)
+                self.assertIn(message, str(cm.exception))
+
     def test_heartbeat(self):
         """The type heartbeat, as arming: of links and outputs of version 2 only, without properties of a value."""
         out = "output o type=heartbeat {\n doc \"O.\"\n }\n"

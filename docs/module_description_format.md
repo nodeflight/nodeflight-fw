@@ -75,7 +75,7 @@ The file name without `.nfmod` is a C identifier and unique across the source tr
 | `warning`       | Effect of the module. Tools show it and ask for a confirmation before they add the module  |
 | `privileged=#true` | The loader takes the storage from the [memory of the kernel](system/memory.md#heap), not from that of the stage. Required for a module that gives the firmware a function pointer in its storage, or that serves several stages |
 
-The generator also reads version 1, which has no `class`, `warning`, `symbol`, `size`, `list` and `privileged`, and no types `arming` and `heartbeat`.
+The generator also reads version 1, which has no `class`, `warning`, `symbol`, `size`, `list`, `any_stage` and `privileged`, and no types `arming` and `heartbeat`.
 
 ## Kinds and structural types
 
@@ -100,6 +100,7 @@ The kind of an argument is the kind of word that a `mod` line gives. The structu
 | `min`, `max`              |     |     | yes | yes |     | [Range](#ranges-and-defaults)                           |
 | `default`                 |     |     |     | yes |     | [Default](#ranges-and-defaults)                         |
 | `downsample`              |     |     | yes |     |     | [Reads single samples](#rates)                          |
+| `any_stage=#true`         |     | yes |     |     |     | With `dir=in`: accepts a schedule of an earlier stage too |
 | `rate`                    | yes | yes |     |     |     | [Rate of a source](#rates), or [of shared hardware](#use-of-shared-hardware) |
 | `factor`, `mode`, `edge`  | yes |     |     |     |     | [Use of shared hardware](#use-of-shared-hardware)       |
 

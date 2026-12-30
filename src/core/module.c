@@ -127,6 +127,10 @@ static int md_init_mod(
                     cf_error("Unknown sch %s", argv[curarg]);
                     return -1;
                 }
+                if (!argdecl->any_stage && !sc_is_of_stage(args[curarg].sched)) {
+                    cf_error("Sch %s of other stage", argv[curarg]);
+                    return -1;
+                }
                 break;
 
             case MD_ARG_TYPE_LINK:

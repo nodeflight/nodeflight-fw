@@ -96,7 +96,7 @@ sc_t *sc_define(
     int priority);
 
 /**
- * Adds a client at the end of a schedule. It runs from the start of the stage on (sc_start()).
+ * Adds a client at the end of a schedule of the stage that loads. It runs from the start of the stage on (sc_start()).
  * Only the loader adds one
  *
  * The entry is kernel memory, as the schedule: a module cannot change what the schedule calls.

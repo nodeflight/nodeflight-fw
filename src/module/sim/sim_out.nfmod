@@ -3,7 +3,7 @@ nodeflight-modules version=2
 
 module sim_out_f {
     doc "A recorded float of a simulation, on the native target only. In batch mode each run of the schedule gives one sample in the record of the schedule, taken after its last module. In interactive mode the module does nothing: the host reads values with NFCP MONITOR. See docs/simulation.md."
-    arg schedule kind=scheduler dir=in {
+    arg schedule kind=scheduler dir=in any_stage=#true {
         doc "Schedule that is sampled."
     }
     arg name kind=string {
@@ -16,7 +16,7 @@ module sim_out_f {
 
 module sim_out_b {
     doc "A recorded bool of a simulation, as `sim_out_f`. A permit to arm is recorded through `arming_to_bool`."
-    arg schedule kind=scheduler dir=in {
+    arg schedule kind=scheduler dir=in any_stage=#true {
         doc "Schedule that is sampled."
     }
     arg name kind=string {

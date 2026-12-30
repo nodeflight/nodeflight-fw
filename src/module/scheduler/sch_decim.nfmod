@@ -3,7 +3,7 @@ nodeflight-modules version=2
 
 module sch_decim {
     doc "Triggers a schedule on every n-th run of another schedule."
-    arg schedule_in kind=scheduler dir=in {
+    arg schedule_in kind=scheduler dir=in any_stage=#true {
         doc "Schedule whose runs are counted, also one of an earlier stage."
     }
     arg schedule_out kind=scheduler dir=out {

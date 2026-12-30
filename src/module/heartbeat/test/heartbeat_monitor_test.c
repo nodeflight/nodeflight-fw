@@ -46,7 +46,8 @@
 
 /*
  * The sources are in one stage and their monitors in the next one, in each direction, as either schedule can have the
- * higher priority. sch_decim gives the schedules a source, whose triggers the test does not reach.
+ * higher priority. The schedules of the monitors run once after each run of low and of high. sch_decim gives the
+ * schedules a source, whose triggers the test does not reach.
  */
 static const char heartbeat_monitor_test_cfg[] = "begin m 0.1\n"
                                                  "var ok bool true\n"
@@ -59,9 +60,13 @@ static const char heartbeat_monitor_test_cfg[] = "begin m 0.1\n"
                                                  "mod gated heartbeat_source_gated high @ok\n"
                                                  "end m\n"
                                                  "begin n 0.1\n"
-                                                 "mod from_low heartbeat_monitor low high_beat.out 0.01\n"
-                                                 "mod from_high heartbeat_monitor high low_beat.out 0.01\n"
-                                                 "mod from_gated heartbeat_monitor low gated.out 0.01\n"
+                                                 "sch at_low 1\n"
+                                                 "sch at_high 4\n"
+                                                 "mod - sch_decim low at_low 1 1\n"
+                                                 "mod - sch_decim high at_high 1 1\n"
+                                                 "mod from_low heartbeat_monitor at_low high_beat.out 0.01\n"
+                                                 "mod from_high heartbeat_monitor at_high low_beat.out 0.01\n"
+                                                 "mod from_gated heartbeat_monitor at_low gated.out 0.01\n"
                                                  "end n\n";
 
 static const bool *heartbeat_monitor_test_from_low;

@@ -489,8 +489,8 @@ static bool mpu6x00_test_wait_restart(
 }
 
 /*
- * A chip that loses its setup: the module stops the schedule and starts the chip again. The gate in the schedule then
- * needs the whole sequence, also with both switches still on
+ * A chip that loses its setup: the module stops the schedule and starts the chip again. The gate in a schedule that
+ * follows then needs the whole sequence, also with both switches still on
  */
 TEST mpu6x00_test_reset_chip(
     void)
@@ -500,7 +500,9 @@ TEST mpu6x00_test_reset_chip(
                                  "var g_pre bool false\n"
                                  "var g_arm bool false\n"
                                  "var g_ok bool true\n"
-                                 "mod g arming_gate d @g_pre @g_arm @g_ok @g_ok\n"
+                                 "sch g 1\n"
+                                 "mod - sch_decim d g 1 1000\n"
+                                 "mod g arming_gate g @g_pre @g_arm @g_ok @g_ok\n"
                                  "end g\n";
     sc_tap_t tap = {.run = mpu6x00_test_count};
     const arming_permit_t *permit;

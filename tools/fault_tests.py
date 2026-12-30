@@ -93,34 +93,36 @@ mod sin sin_f ctrl int.out
 mod dt time_diff_f ctrl
 end first
 begin second 0.1
-mod and and_b ctrl rc.failsafe @on
-mod or or_b ctrl and.out @on rc.failsafe
-mod not not_b ctrl or.out
-mod thr threshold_f ctrl sin.out 0 0.1
-mod sel select_f ctrl thr.out add.out sub.out
-mod hf hold_f ctrl sel.out @on
-mod hb hold_b ctrl not.out @on
-mod hi hold_i ctrl @count @on
-mod always arming_always ctrl
-mod from arming_from_bool ctrl @on
-mod gate arming_gate ctrl thr.out not.out @on rc.signal_loss
-mod to arming_to_bool ctrl gate.out
-mod lp lowpass_f ctrl sel.out 10
-mod lpc lowpass_coef_f ctrl @gain 1
-mod lpa lowpass_apply_f ctrl sel.out lpc.coef
-mod hp highpass_f ctrl sel.out 10
-mod hpc highpass_coef_f ctrl @gain 1
-mod hpa highpass_apply_f ctrl sel.out hpc.coef
-mod lp2 lowpass2_f ctrl sel.out 10
-mod lp2c lowpass2_coef_f ctrl @gain 1
-mod lp2a lowpass2_apply_f ctrl sel.out lp2c.coef
-mod bp bandpass_f ctrl sel.out 10 5
-mod bpc bandpass_coef_f ctrl @gain 5 1
-mod bpa bandpass_apply_f ctrl sel.out bpc.coef
-mod no notch_f ctrl sel.out 10 5
-mod noc notch_coef_f ctrl @gain 5 1
-mod noa notch_apply_f ctrl sel.out noc.coef
-mod - print_f slow lp.out 10
+sch late 3
+mod - sch_decim ctrl late 1 100
+mod and and_b late rc.failsafe @on
+mod or or_b late and.out @on rc.failsafe
+mod not not_b late or.out
+mod thr threshold_f late sin.out 0 0.1
+mod sel select_f late thr.out add.out sub.out
+mod hf hold_f late sel.out @on
+mod hb hold_b late not.out @on
+mod hi hold_i late @count @on
+mod always arming_always late
+mod from arming_from_bool late @on
+mod gate arming_gate late thr.out not.out @on rc.signal_loss
+mod to arming_to_bool late gate.out
+mod lp lowpass_f late sel.out 10
+mod lpc lowpass_coef_f late @gain 1
+mod lpa lowpass_apply_f late sel.out lpc.coef
+mod hp highpass_f late sel.out 10
+mod hpc highpass_coef_f late @gain 1
+mod hpa highpass_apply_f late sel.out hpc.coef
+mod lp2 lowpass2_f late sel.out 10
+mod lp2c lowpass2_coef_f late @gain 1
+mod lp2a lowpass2_apply_f late sel.out lp2c.coef
+mod bp bandpass_f late sel.out 10 5
+mod bpc bandpass_coef_f late @gain 5 1
+mod bpa bandpass_apply_f late sel.out bpc.coef
+mod no notch_f late sel.out 10 5
+mod noc notch_coef_f late @gain 5 1
+mod noa notch_apply_f late sel.out noc.coef
+mod - print_f late lp.out 10
 mod mon2 monitor 4 2048
 mod rec recorder ctrl ext 3 4096 1 @on
 mod - rec_f rec lp.out

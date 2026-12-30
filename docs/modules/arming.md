@@ -71,7 +71,7 @@ mod control_ok heartbeat_monitor radio control_beat.out 0.01
 | This run was complete | No |
 | The health input was true in this run | Yes, with `heartbeat_source_gated` |
 | The values of the schedule are correct | No |
-| Modules after the source ran, such as those of a later stage | No |
+| Modules after the source ran | No |
 | The monitored schedule runs, after the monitor itself has stopped | No. `healthy` keeps its last value, also true |
 
 A source after the control modules issues its heartbeat only once they have returned.

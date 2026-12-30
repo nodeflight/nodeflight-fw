@@ -50,7 +50,7 @@ A `per` line is only a template and occupies nothing. The `mod` line creates the
 | Version | Version of nodeflight-fw that the stage is written for. The major equals that of the firmware, the minor is at most that of the firmware. The firmware is version 0.1 (`src/core/version.h`). The syntax may change in any version until the first release |
 | File | A stage begins and ends in one file, without an `inc` inside |
 | Nesting | Not possible |
-| Schedules | A module can join a schedule of an earlier stage, and runs from the `end` of its own stage on. A schedule needs its source by the `end` of its own stage |
+| Schedules | A module runs only in a schedule of its own stage. A schedule can follow one of an earlier stage through `sch_decim`, and a `recorder` can sample one. A schedule needs its source by the `end` of its own stage |
 
 A file cut short inside a stage lacks the `end`, so the stage does not start. A file cut between two stages, or before an `inc` line, loads as complete.
 
@@ -227,6 +227,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Prio <n>, 0<=x<8` | `sch`: priority out of range |
 | `Dup sch <name>` | `sch`: schedule `<name>` defined before |
 | `Unknown sch <name>` | `mod`: no `sch` line with name `<name>` |
+| `Sch <name> of other stage` | `mod`: schedule `<name>` belongs to an earlier stage, and the argument takes only one of the own stage |
 | `Sch <name> has source` | `mod`: schedule `<name>` has a period source from a module before |
 | `No rate <f> on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: the timer cannot run at `<f>` Hz |
 | `Other rate on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: a channel of the timer has another rate |

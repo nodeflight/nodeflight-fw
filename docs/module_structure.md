@@ -148,6 +148,15 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 
 [Scheduling](system/scheduling.md) describes the behaviour.
 
+### Schedule of an earlier stage
+
+The loader refuses it, except for an argument with [`any_stage`](module_description_format.md#kinds-and-structural-types):
+
+| Call | Use | Example |
+| ---- | --- | ------- |
+| `sc_follow()` | A schedule of the own stage runs after every n-th run of it | `sch_decim` |
+| `sc_register_observer()` | The kernel runs a function after the modules of each run. For privileged modules only | `recorder` |
+
 ### Tasks
 
 `src/integration/sys_allocation.h` lists the stack size and the priority of every task. A macro creates the task from its entry:

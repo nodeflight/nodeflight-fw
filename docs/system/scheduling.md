@@ -180,7 +180,7 @@ sequenceDiagram
 
 *Stage load sequence*
 
-- A later stage can add modules to a running schedule. They join at the end of that stage, behind the existing modules.
+- A module runs only in a schedule of its own [stage](startup.md#stages), so a later stage runs no code in an earlier one.
 - A schedule of a later stage can follow a running one. The kernel counts the runs of the source from the start of the later stage on, and triggers after the last module of the source. If the later stage fails to load, nothing is triggered.
 - Driver tasks start during the load already, before the stage end.
 

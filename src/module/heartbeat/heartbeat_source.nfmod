@@ -4,7 +4,7 @@ nodeflight-modules version=2
 module heartbeat_source {
     doc "Issues a heartbeat on each run of a schedule, for a `heartbeat_monitor` in another schedule, also of another stage. It proves that the schedule runs. It does not prove that the values of the schedule are right; `heartbeat_source_gated` adds a condition."
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that is monitored. The modules that run after this one, such as those of a later stage, are not covered."
+        doc "Schedule that is monitored. The modules that run after this one are not covered."
     }
     output out type=heartbeat {
         doc "Time of the last run, for `heartbeat_monitor`. No permit to arm. Before the first run it is too old at any age."

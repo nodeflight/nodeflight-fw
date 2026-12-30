@@ -69,6 +69,7 @@ struct md_arg_decl_s {
     md_arg_mode_t mode;
     md_arg_type_t type;
     uint8_t subtype; /** Depends on type */
+    bool any_stage;  /**< A schedule of an earlier stage is accepted too */
 };
 
 /**
