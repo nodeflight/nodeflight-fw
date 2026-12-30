@@ -92,7 +92,7 @@ typedef struct mpu6x00_s {
     if_gpio_t *pin_int;
 
     rtos_task_t *task;
-    RTOS_TASK_MEMORY_MODULE(MPU6X00) task_memory;
+    RTOS_TASK_STACK_MODULE(MPU6X00) task_stack;
 
     sc_t *sched;
 
@@ -184,7 +184,9 @@ int mpu6x00_init(
 
     /* The interrupt needs the task. That waits for the start below, so with a busy interrupt line it never uses the
      * bus */
-    RTOS_TASK_MODULE_STATIC(MPU6X00, name, &mpu->task, &mpu->task_memory, mpu6x00_task, mpu);
+    if (RTOS_TASK_MODULE(MPU6X00, name, &mpu->task, &mpu->task_stack, mpu6x00_task, mpu) < 0) {
+        return -1;
+    }
 
     status = mpu->pin_int->configure(
         mpu->pin_int,

@@ -29,6 +29,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "integration/heap.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "module/sensor/motion_mpu6000_md.h"
@@ -51,6 +52,8 @@ typedef struct mpu6x00_test_sensor_s {
     if_spi_t spi;
     if_gpio_t cs;
     if_gpio_t irq;
+    /* Of the module, or NULL to allocate it */
+    void *storage;
 
     uint32_t baud_rate;
     uint8_t cs_hold_us;
@@ -77,7 +80,7 @@ typedef struct mpu6x00_test_sensor_s {
     bool early;
 } mpu6x00_test_sensor_t;
 
-#define MPU6X00_TEST_SENSORS 6
+#define MPU6X00_TEST_SENSORS 8
 
 /* Longer than the time that the task gives the supply before the first transfer */
 #define MPU6X00_TEST_EARLY_MS 150
@@ -269,7 +272,7 @@ static const md_decl_t *mpu6x00_test_decl(
 }
 
 /**
- * Creates an instance of the module on a sensor, and its schedule, both named name
+ * Creates an instance of the module on a sensor, and its schedule unless it exists, both named name
  */
 static bool mpu6x00_test_create(
     mpu6x00_test_sensor_t *sensor,
@@ -282,6 +285,7 @@ static bool mpu6x00_test_create(
         .get_value = mpu6x00_test_gpio_get,
     };
     const md_decl_t *decl = mpu6x00_test_decl(module);
+    sc_t *sched = sc_get(name);
     md_arg_t args[4];
 
     _Static_assert(
@@ -296,9 +300,10 @@ static bool mpu6x00_test_create(
     args[MOTION_MPU6500_ARG_SPI].iface = &sensor->spi.header;
     args[MOTION_MPU6500_ARG_CS].iface = &sensor->cs.header;
     args[MOTION_MPU6500_ARG_INT].iface = &sensor->irq.header;
-    args[MOTION_MPU6500_ARG_SCHEDULE].sched = sc_define(name, 0);
+    args[MOTION_MPU6500_ARG_SCHEDULE].sched = sched != NULL ? sched : sc_define(name, 0);
     return decl != NULL && args[MOTION_MPU6500_ARG_SCHEDULE].sched != NULL &&
-           decl->init(decl, name, args, test_alloc(*decl->storage_size)) == 0;
+           decl->init(decl, name, args, sensor->storage != NULL ? sensor->storage : test_alloc(*decl->storage_size)) ==
+               0;
 }
 
 static float mpu6x00_test_output(
@@ -575,6 +580,40 @@ TEST mpu6x00_test_busy_line(
     PASS();
 }
 
+/**
+ * Allocates what is not of the init: the schedule and the storage
+ */
+static void mpu6x00_test_prepare(
+    mpu6x00_test_sensor_t *sensor,
+    const char *name)
+{
+    sc_define(name, 0);
+    sensor->storage = test_alloc(*mpu6x00_test_decl("motion_mpu6500")->storage_size);
+}
+
+/* No room for the last allocation, the control block of the task: the init fails before the interrupt has a task */
+TEST mpu6x00_test_full_heap(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[7];
+    uint32_t used;
+
+    mpu6x00_test_prepare(&mpu6x00_test_sensors[6], "k");
+    mpu6x00_test_prepare(sensor, "l");
+    used = heap_get_usage();
+    ASSERT(mpu6x00_test_create(&mpu6x00_test_sensors[6], "motion_mpu6500", "k", 0x70));
+    used = heap_get_usage() - used;
+
+    ASSERT(heap_alloc(heap_get_size() - heap_get_usage() - used + sizeof(StaticTask_t) / 2) != NULL);
+    ASSERT_FALSE(mpu6x00_test_create(sensor, "motion_mpu6500", "l", 0x70));
+    /* The init came as far as the task */
+    ASSERT(isfinite(mpu6x00_test_output("l.accel_x")));
+    ASSERT_EQ(NULL, sensor->irq_config.u.in_edge.event.task);
+    rtos_delay(rtos_ms_to_ticks(MPU6X00_TEST_EARLY_MS));
+    ASSERT_EQ(0, sensor->transfers);
+    PASS();
+}
+
 SUITE(mpu6x00_suite)
 {
     RUN_TEST(mpu6x00_test_6500);
@@ -583,6 +622,8 @@ SUITE(mpu6x00_suite)
     RUN_TEST(mpu6x00_test_reset_chip);
     RUN_TEST(mpu6x00_test_no_interrupt);
     RUN_TEST(mpu6x00_test_busy_line);
+    /* Last, as it leaves no memory */
+    RUN_TEST(mpu6x00_test_full_heap);
 }
 
 GREATEST_MAIN_DEFS();

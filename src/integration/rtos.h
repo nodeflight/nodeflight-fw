@@ -187,11 +187,6 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
     }
 
 /**
- * As RTOS_TASK_MEMORY(), of the entry SYS_ALLOCATION_MD_<_id>, for RTOS_TASK_MODULE_STATIC()
- */
-#define RTOS_TASK_MEMORY_MODULE(_id) RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id))
-
-/**
  * The type of a stack of _words
  */
 #define RTOS_TASK_STACK(_words)    \
@@ -239,18 +234,6 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
      rtos_task_create_module(_handle, (_stack)->words, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id))
 
 /**
- * As RTOS_TASK_MODULE(), with the control block in the memory of the caller: cannot fail
- *
- * Only for mpu6x00, until its control block moves out of its storage.
- *
- * @param _memory of the type RTOS_TASK_MEMORY_MODULE(_id)
- */
-#define RTOS_TASK_MODULE_STATIC(_id, _instance, _handle, _memory, _func, _storage) \
-    (RTOS_TASK_STACK_CHECK(_id, (_memory)->stack),                                 \
-     rtos_task_create_module_static(                                               \
-         _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id))
-
-/**
  * Creates the task of schedule _name at offset _offset in the schedule
  * priority band, named "sc <name>"
  *
@@ -272,17 +255,6 @@ void rtos_task_create_system(
 
 __attribute__((warn_unused_result)) int rtos_task_create_module(
     rtos_task_t **handle,
-    StackType_t *stack,
-    rtos_task_func_t func,
-    void *storage,
-    const char *instance,
-    const char *type,
-    uint16_t stack_words,
-    unsigned int priority);
-
-void rtos_task_create_module_static(
-    rtos_task_t **handle,
-    StaticTask_t *tcb,
     StackType_t *stack,
     rtos_task_func_t func,
     void *storage,

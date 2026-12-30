@@ -101,23 +101,6 @@ void rtos_task_create_system(
     rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
 }
 
-void rtos_task_create_module_static(
-    rtos_task_t **handle,
-    StaticTask_t *tcb,
-    StackType_t *stack,
-    rtos_task_func_t func,
-    void *storage,
-    const char *instance,
-    const char *type,
-    uint16_t stack_words,
-    unsigned int priority)
-{
-    char name[configMAX_TASK_NAME_LEN];
-
-    tfp_snprintf(name, configMAX_TASK_NAME_LEN, "md %s %s", type, instance == NULL ? "-" : instance);
-    rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
-}
-
 int rtos_task_create_module(
     rtos_task_t **handle,
     StackType_t *stack,
@@ -128,12 +111,15 @@ int rtos_task_create_module(
     uint16_t stack_words,
     unsigned int priority)
 {
+    char task_name[configMAX_TASK_NAME_LEN];
     StaticTask_t *tcb;
 
     if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
         return -1;
     }
-    rtos_task_create_module_static(handle, tcb, stack, func, storage, instance, type, stack_words, priority);
+
+    tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "md %s %s", type, instance == NULL ? "-" : instance);
+    rtos_task_create(handle, tcb, stack, func, storage, task_name, stack_words, priority);
     return 0;
 }
 
