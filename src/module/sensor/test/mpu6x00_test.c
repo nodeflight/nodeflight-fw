@@ -18,7 +18,7 @@
 
 /*
  * Runs the modules motion_mpu6500 and motion_mpu6000 on a sensor in memory: a register file behind the SPI and GPIO
- * interfaces. Its interrupt pin stays low, so the module reads a sample at each of its timeouts.
+ * interfaces, with a sample and an interrupt at each tick once it has its setup.
  */
 
 #include "core/identity.h"
@@ -26,8 +26,11 @@
 #include "core/link.h"
 #include "core/log.h"
 #include "core/module.h"
+#include "core/param.h"
 #include "core/scheduler.h"
+#include "core/test/test_disk.h"
 #include "integration/rtos.h"
+#include "lib/arming.h"
 #include "module/sensor/motion_mpu6000_md.h"
 #include "module/sensor/motion_mpu6500_md.h"
 
@@ -36,6 +39,7 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,9 +62,72 @@ typedef struct mpu6x00_test_sensor_s {
     /* Each transfer fails, and leaves other bytes in the rx buffer */
     volatile bool fail;
     volatile uint32_t resets;
+    /* Samples without an interrupt */
+    volatile bool silent;
+    /* A sample waits to be read, and holds the interrupt pin low */
+    volatile bool pending;
+    if_gpio_cf_t irq_config;
 } mpu6x00_test_sensor_t;
 
-static mpu6x00_test_sensor_t mpu6x00_test_sensors[3];
+#define MPU6X00_TEST_SENSORS 5
+
+static mpu6x00_test_sensor_t mpu6x00_test_sensors[MPU6X00_TEST_SENSORS];
+
+/* Interrupts at the data rate, active low and held until a read */
+static bool mpu6x00_test_is_set_up(
+    const mpu6x00_test_sensor_t *sensor)
+{
+    return sensor->regs[55] == 0xb0 && sensor->regs[56] == 0x01;
+}
+
+/* The level at rest is low in a chip without its setup: active high */
+static bool mpu6x00_test_pin(
+    const mpu6x00_test_sensor_t *sensor)
+{
+    return mpu6x00_test_is_set_up(sensor) && !sensor->pending;
+}
+
+static void mpu6x00_test_edge(
+    const mpu6x00_test_sensor_t *sensor)
+{
+    sensor->irq_config.u.in_edge.callback(sensor->irq_config.u.in_edge.storage);
+}
+
+/**
+ * Resets the chip as a dip of its supply does: all registers are 0, and the pin goes to low
+ */
+static void mpu6x00_test_reset(
+    mpu6x00_test_sensor_t *sensor)
+{
+    bool high = mpu6x00_test_pin(sensor);
+
+    memset(sensor->regs, 0, sizeof(sensor->regs));
+    memset(sensor->written, 0, sizeof(sensor->written));
+    sensor->pending = false;
+    if (high) {
+        mpu6x00_test_edge(sensor);
+    }
+}
+
+/* As the tasks of the modules, the highest one: a sample comes at each tick, before their timeout of 2 ticks */
+#define MPU6X00_TEST_CHIP_PRIORITY    15
+#define MPU6X00_TEST_CHIP_STACK_WORDS 1024
+
+static void mpu6x00_test_chip_task(
+    void *storage)
+{
+    mpu6x00_test_sensor_t *sensor;
+
+    for (;;) {
+        rtos_delay(1);
+        for (sensor = mpu6x00_test_sensors; sensor < &mpu6x00_test_sensors[MPU6X00_TEST_SENSORS]; sensor++) {
+            if (mpu6x00_test_is_set_up(sensor) && !sensor->silent && !sensor->pending) {
+                sensor->pending = true;
+                mpu6x00_test_edge(sensor);
+            }
+        }
+    }
+}
 
 static int mpu6x00_test_spi_configure(
     if_spi_t *iface,
@@ -68,6 +135,39 @@ static int mpu6x00_test_spi_configure(
 {
     ((mpu6x00_test_sensor_t *) iface)->baud_rate = config->max_baud_rate;
     return 0;
+}
+
+static uint8_t mpu6x00_test_read(
+    const mpu6x00_test_sensor_t *sensor,
+    int reg)
+{
+    static const uint8_t data[14] = {
+        /* Acceleration 4096, -4096 and -32768: 1 g, -1 g and the end of the range */
+        0x10,
+        0x00,
+        0xf0,
+        0x00,
+        0x80,
+        0x00,
+        /* Temperature 340 */
+        0x01,
+        0x54,
+        /* Gyroscope 164, -164 and 32767: 10 °/s, -10 °/s and the end of the range */
+        0x00,
+        0xa4,
+        0xff,
+        0x5c,
+        0x7f,
+        0xff};
+
+    if (reg == 117) {
+        return sensor->who_am_i;
+    }
+    if (reg >= 59 && reg < 59 + (int) sizeof(data)) {
+        /* Without the setup other values than with it */
+        return mpu6x00_test_is_set_up(sensor) ? data[reg - 59] : 0x22;
+    }
+    return sensor->regs[reg];
 }
 
 static int mpu6x00_test_spi_transfer(
@@ -90,10 +190,11 @@ static int mpu6x00_test_spi_transfer(
     memset(rx_buf, 0, length);
     if (tx_buf[0] & 0x80) {
         for (i = 1; i < length; i++) {
-            rx_buf[i] = (reg + i - 1 == 117) ? sensor->who_am_i : sensor->regs[reg + i - 1];
+            rx_buf[i] = mpu6x00_test_read(sensor, reg + i - 1);
         }
+        sensor->pending = false;
     } else if (reg == 107 && tx_buf[1] & 0x80) {
-        memset(sensor->written, 0, sizeof(sensor->written));
+        mpu6x00_test_reset(sensor);
         sensor->resets++;
     } else {
         sensor->regs[reg] = tx_buf[1];
@@ -109,6 +210,20 @@ static int mpu6x00_test_gpio_configure(
     return 0;
 }
 
+static mpu6x00_test_sensor_t *mpu6x00_test_of_irq(
+    if_gpio_t *iface)
+{
+    return (mpu6x00_test_sensor_t *) ((char *) iface - offsetof(mpu6x00_test_sensor_t, irq));
+}
+
+static int mpu6x00_test_irq_configure(
+    if_gpio_t *iface,
+    const if_gpio_cf_t *config)
+{
+    mpu6x00_test_of_irq(iface)->irq_config = *config;
+    return 0;
+}
+
 static void mpu6x00_test_gpio_set(
     if_gpio_t *iface,
     bool value)
@@ -118,7 +233,7 @@ static void mpu6x00_test_gpio_set(
 static bool mpu6x00_test_gpio_get(
     if_gpio_t *iface)
 {
-    return false;
+    return mpu6x00_test_pin(mpu6x00_test_of_irq(iface));
 }
 
 static const md_decl_t *mpu6x00_test_decl(
@@ -143,27 +258,12 @@ static bool mpu6x00_test_create(
     const char *name,
     uint8_t who_am_i)
 {
-    static const uint8_t data[14] = {
-        /* Acceleration 4096, -4096 and -32768: 1 g, -1 g and the end of the range */
-        0x10,
-        0x00,
-        0xf0,
-        0x00,
-        0x80,
-        0x00,
-        /* Temperature 340 */
-        0x01,
-        0x54,
-        /* Gyroscope 164, -164 and 32767: 10 °/s, -10 °/s and the end of the range */
-        0x00,
-        0xa4,
-        0xff,
-        0x5c,
-        0x7f,
-        0xff};
-    static const if_gpio_t gpio = {
+    static const if_gpio_t cs = {
         .configure = mpu6x00_test_gpio_configure,
         .set_value = mpu6x00_test_gpio_set,
+    };
+    static const if_gpio_t irq = {
+        .configure = mpu6x00_test_irq_configure,
         .get_value = mpu6x00_test_gpio_get,
     };
     const md_decl_t *decl = mpu6x00_test_decl(module);
@@ -175,10 +275,9 @@ static bool mpu6x00_test_create(
         "the arguments of both modules have the same order");
     sensor->spi.configure = mpu6x00_test_spi_configure;
     sensor->spi.transfer = mpu6x00_test_spi_transfer;
-    sensor->cs = gpio;
-    sensor->irq = gpio;
+    sensor->cs = cs;
+    sensor->irq = irq;
     sensor->who_am_i = who_am_i;
-    memcpy(&sensor->regs[59], data, sizeof(data));
 
     args[MOTION_MPU6500_ARG_SPI].iface = &sensor->spi.header;
     args[MOTION_MPU6500_ARG_CS].iface = &sensor->cs.header;
@@ -333,11 +432,126 @@ TEST mpu6x00_test_failed_transfer(
     PASS();
 }
 
+/**
+ * Waits until the module has started the chip once more after a number of resets, and samples of it have come
+ */
+static bool mpu6x00_test_wait_restart(
+    const mpu6x00_test_sensor_t *sensor,
+    uint32_t resets)
+{
+    uint32_t runs;
+    int i;
+
+    for (i = 0; i < 500 && (sensor->resets == resets || !mpu6x00_test_is_set_up(sensor)); i++) {
+        rtos_delay(rtos_ms_to_ticks(10));
+    }
+    runs = mpu6x00_test_runs;
+    rtos_delay(rtos_ms_to_ticks(50));
+    return sensor->resets == resets + 1 && mpu6x00_test_runs > runs + 10;
+}
+
+/*
+ * A chip that loses its setup: the module stops the schedule and starts the chip again. The gate in the schedule then
+ * needs the whole sequence, also with both switches still on
+ */
+TEST mpu6x00_test_reset_chip(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[3];
+    static const char config[] = "begin g 0.1\n"
+                                 "var g_pre bool false\n"
+                                 "var g_arm bool false\n"
+                                 "var g_ok bool true\n"
+                                 "mod g arming_gate d @g_pre @g_arm @g_ok @g_ok\n"
+                                 "end g\n";
+    sc_tap_t tap = {.run = mpu6x00_test_count};
+    const arming_permit_t *permit;
+    const float *accel;
+    lk_type_t type;
+    bool *pre_arm;
+    bool *arm;
+    uint32_t runs;
+
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6000", "d", 0x68));
+    /* The load removes the links of the sensor */
+    accel = lk_find("d.accel_x", &type);
+    ASSERT(accel != NULL && type == LK_TYPE_FLOAT);
+    ASSERT_EQ(0, test_disk_load(config, strlen(config)));
+    permit = lk_find("g.out", &type);
+    ASSERT(permit != NULL && type == LK_TYPE_ARMING);
+    pre_arm = (bool *) param_get_value_ptr(param_get("g_pre"));
+    arm = (bool *) param_get_value_ptr(param_get("g_arm"));
+    sc_add_tap(sc_get("d"), &tap);
+    ASSERT(mpu6x00_test_wait_restart(sensor, 0));
+    *pre_arm = true;
+    rtos_delay(rtos_ms_to_ticks(20));
+    *arm = true;
+    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(arming_is_valid(permit));
+
+    mpu6x00_test_reset(sensor);
+    /* Of the edge of the reset at most one run */
+    rtos_delay(rtos_ms_to_ticks(10));
+    runs = mpu6x00_test_runs;
+    rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+    ASSERT_EQ(runs, mpu6x00_test_runs);
+    ASSERT_FALSE(arming_is_valid(permit));
+
+    ASSERT(mpu6x00_test_wait_restart(sensor, 1));
+    ASSERT_IN_RANGE(9.80665f, *accel, 1e-4f);
+    ASSERT_FALSE(sensor->bad_transfer);
+    ASSERT_FALSE(arming_is_valid(permit));
+    *pre_arm = false;
+    *arm = false;
+    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT_FALSE(arming_is_valid(permit));
+    *pre_arm = true;
+    rtos_delay(rtos_ms_to_ticks(20));
+    *arm = true;
+    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(arming_is_valid(permit));
+    sc_remove_tap(sc_get("d"), &tap);
+    PASS();
+}
+
+/*
+ * A chip that stops its interrupts with the pin high. The restart finds no interrupt either, until the chip gives them
+ * again
+ */
+TEST mpu6x00_test_no_interrupt(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[4];
+    char reason[IDENTITY_REASON_SIZE];
+    sc_tap_t tap = {.run = mpu6x00_test_count};
+    uint32_t runs;
+
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "e", 0x70));
+    ASSERT_EQ(0, sc_start(reason));
+    sc_add_tap(sc_get("e"), &tap);
+    ASSERT(mpu6x00_test_wait("e.accel_x"));
+
+    sensor->silent = true;
+    rtos_delay(rtos_ms_to_ticks(10));
+    runs = mpu6x00_test_runs;
+    rtos_delay(rtos_ms_to_ticks(700));
+    ASSERT_EQ(runs, mpu6x00_test_runs);
+    ASSERT_EQ(2, sensor->resets);
+
+    sensor->silent = false;
+    ASSERT(mpu6x00_test_wait_restart(sensor, 2));
+    CHECK_CALL(mpu6x00_test_motion("e"));
+    sc_remove_tap(sc_get("e"), &tap);
+    PASS();
+}
+
 SUITE(mpu6x00_suite)
 {
     RUN_TEST(mpu6x00_test_6500);
     RUN_TEST(mpu6x00_test_6000);
     RUN_TEST(mpu6x00_test_failed_transfer);
+    RUN_TEST(mpu6x00_test_reset_chip);
+    RUN_TEST(mpu6x00_test_no_interrupt);
 }
 
 GREATEST_MAIN_DEFS();
@@ -345,8 +559,22 @@ GREATEST_MAIN_DEFS();
 static void mpu6x00_test_task(
     void *storage)
 {
-    log_init();
+    static RTOS_TASK_MEMORY(MPU6X00_TEST_CHIP_STACK_WORDS) chip_memory;
+
     lk_init();
+    if (!test_disk_start()) {
+        fprintf(stderr, "[test error]: Cannot create disk\n");
+        exit(EXIT_FAILURE);
+    }
+    rtos_task_create_system(
+        NULL,
+        &chip_memory.tcb,
+        chip_memory.stack,
+        mpu6x00_test_chip_task,
+        NULL,
+        "chip",
+        MPU6X00_TEST_CHIP_STACK_WORDS,
+        MPU6X00_TEST_CHIP_PRIORITY);
     RUN_SUITE(mpu6x00_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

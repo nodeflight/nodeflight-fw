@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "core/log.h"
+#include "lib/arming.h"
 #include "module/sensor/mpu6x00.h"
 
 /* Specificataions from datasheet */
@@ -60,6 +61,9 @@
 #define MPU6X00_REG_WHO_AM_I          117
 #define MPU6X00_REG_READ              0x80
 
+/* The byte received with the address, acceleration, temperature and gyro */
+#define MPU6X00_SAMPLE_SIZE 15
+
 /* From a failed startup to the next one */
 #define MPU6X00_RETRY_MS 1000
 
@@ -69,10 +73,14 @@
 #define MPU6X00_NOTIFY_INT     0x00000001
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
 
+/* From the end of the startup to the first interrupt, at most */
+#define MPU6X00_FIRST_MS 100
+
 typedef enum mpu6x00_startup_e {
     MPU6X00_STARTUP_DONE = 0,
     MPU6X00_STARTUP_TRANSFER_FAILED,
-    MPU6X00_STARTUP_UNKNOWN_CHIP
+    MPU6X00_STARTUP_UNKNOWN_CHIP,
+    MPU6X00_STARTUP_NO_INTERRUPT
 } mpu6x00_startup_t;
 
 typedef struct mpu6x00_s {
@@ -87,9 +95,16 @@ typedef struct mpu6x00_s {
 
     sc_t *sched;
 
+    /* The address of a sample, then 0. In RAM, since the DMA of the STM32F4 does not reach the flash */
+    uint8_t tx_sample[MPU6X00_SAMPLE_SIZE];
+
     float out_gyro[3];
     float out_acc[3];
     float out_temp;
+
+    /* Failed transfers of samples, and the time of the last line in the log about them */
+    uint32_t failures;
+    rtos_tick_t failure_logged;
 } mpu6x00_t;
 
 /* Of the module types that call mpu6x00_init(), so that the struct stays in this file */
@@ -115,6 +130,7 @@ int mpu6x00_init(
     mpu->pin_cs = args->pin_cs;
     mpu->pin_int = args->pin_int;
     mpu->sched = args->sched;
+    mpu->tx_sample[0] = MPU6X00_REG_READ | MPU6X00_REG_ACCEL_XOUT_H;
 
     status = mpu->spi->configure(
         mpu->spi,
@@ -232,7 +248,7 @@ static bool mpu6x00_write_reg(
  * Resets the chip, checks its type and configures it
  *
  * @param who_am_i takes the type that the chip reports, 0x00 or 0xff without a chip; not set if a transfer fails
- * @return MPU6X00_STARTUP_DONE for the chip of the module, which then samples
+ * @return MPU6X00_STARTUP_DONE for the chip of the module, which then samples; its first sample is not read
  */
 static mpu6x00_startup_t mpu6x00_startup(
     mpu6x00_t *mpu,
@@ -277,9 +293,57 @@ static mpu6x00_startup_t mpu6x00_startup(
      * bit 3-0 - fsync and bypass, 0 = disabled
      */
     ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_INT_PIN_CFG, 0xb0);
+    /* The reset moves the pin to low, its level at rest until the setup: that edge is not a sample */
+    rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, 0);
     /* Data ready */
     ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_INT_ENABLE, 0x01);
-    return ok ? MPU6X00_STARTUP_DONE : MPU6X00_STARTUP_TRANSFER_FAILED;
+    if (!ok) {
+        return MPU6X00_STARTUP_TRANSFER_FAILED;
+    }
+    if (!rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, rtos_ms_to_ticks(MPU6X00_FIRST_MS))) {
+        return MPU6X00_STARTUP_NO_INTERRUPT;
+    }
+    return MPU6X00_STARTUP_DONE;
+}
+
+static void mpu6x00_set_baud_rate(
+    mpu6x00_t *mpu,
+    uint32_t max_baud_rate)
+{
+    mpu->spi->configure(
+        mpu->spi,
+        &(const if_spi_cf_t) {
+            .max_baud_rate = max_baud_rate,
+            .mode = MPU6X00_SPI_MODE,
+        });
+}
+
+/**
+ * Starts the chip, and tries again until it samples: it finds a chip that gets power later
+ */
+static void mpu6x00_start(
+    mpu6x00_t *mpu)
+{
+    uint8_t who_am_i;
+    mpu6x00_startup_t result;
+    mpu6x00_startup_t reported = MPU6X00_STARTUP_DONE;
+
+    mpu6x00_set_baud_rate(mpu, MPU6X00_SPI_FREQ_STARTUP_HZ);
+    while ((result = mpu6x00_startup(mpu, &who_am_i)) != MPU6X00_STARTUP_DONE) {
+        if (result != reported) {
+            if (result == MPU6X00_STARTUP_UNKNOWN_CHIP) {
+                log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
+            } else {
+                log_println(
+                    "[sensor error]: Cannot start %s, %s",
+                    mpu->chip->name,
+                    result == MPU6X00_STARTUP_NO_INTERRUPT ? "no interrupt" : "SPI transfer failed");
+            }
+            reported = result;
+        }
+        vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));
+    }
+    mpu6x00_set_baud_rate(mpu, MPU6X00_SPI_FREQ_RUNNING_HZ);
 }
 
 /**
@@ -291,88 +355,85 @@ static float mpu6x00_raw(
     return (float) (int16_t) ((uint16_t) buf[0] << 8 | buf[1]);
 }
 
+/**
+ * Reads the registers of a sample, from MPU6X00_REG_ACCEL_XOUT_H on, which releases the interrupt pin:
+ *
+ * 1 - accel x, y, z
+ * 7 - temperature
+ * 9 - gyro x, y, z
+ *
+ * @return false if the transfer fails, after a line in the log
+ */
+static inline bool mpu6x00_read_sample(
+    mpu6x00_t *mpu,
+    uint8_t rx_buf[MPU6X00_SAMPLE_SIZE])
+{
+    int status;
+
+    mpu->pin_cs->set_value(mpu->pin_cs, false);
+    status = mpu->spi->transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE);
+    mpu->pin_cs->set_value(mpu->pin_cs, true);
+    if (status == 0) {
+        return true;
+    }
+    if (mpu->failures++ == 0 || rtos_tick_count() - mpu->failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {
+        mpu->failure_logged = rtos_tick_count();
+        log_println("[sensor error]: Failed SPI transfers of %s: %lu", mpu->chip->name, (unsigned long) mpu->failures);
+    }
+    return false;
+}
+
+/**
+ * Brings the interrupts back after a time without one
+ *
+ * The pin is low while a sample waits, as after a failed transfer, and the next edge comes after a read. It is also low
+ * at rest in a chip that has lost its setup. So the sample is read and dropped: it can have other ranges. Only a chip
+ * with its setup sends an interrupt after that.
+ *
+ * @return true after an interrupt, false if the chip has stopped
+ */
+static bool mpu6x00_resume(
+    mpu6x00_t *mpu)
+{
+    uint8_t rx_buf[MPU6X00_SAMPLE_SIZE];
+    bool released = false;
+
+    while (!released && !mpu->pin_int->get_value(mpu->pin_int)) {
+        released = mpu6x00_read_sample(mpu, rx_buf);
+        if (rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, MPU6X00_NOTIFY_TIMEOUT)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void mpu6x00_task(
     void *storage)
 {
     mpu6x00_t *mpu = storage;
-    uint8_t tx_buf[16];
-    uint8_t rx_buf[16];
+    uint8_t rx_buf[MPU6X00_SAMPLE_SIZE];
     uint32_t notify_value;
-    uint8_t who_am_i;
-    mpu6x00_startup_t result;
-    mpu6x00_startup_t reported = MPU6X00_STARTUP_DONE;
-    uint32_t failures = 0;
-    rtos_tick_t failure_logged = 0;
-    int status;
     int i;
-
-    for (i = 0; i < 16; i++) {
-        tx_buf[i] = 0;
-    }
 
     /* If the board has different power rails, give the system some margin to power up */
     vTaskDelay(pdMS_TO_TICKS(100));
-
-    /* Without its chip the module never triggers the schedule, but it finds a chip that gets power later */
-    while ((result = mpu6x00_startup(mpu, &who_am_i)) != MPU6X00_STARTUP_DONE) {
-        if (result != reported) {
-            if (result == MPU6X00_STARTUP_UNKNOWN_CHIP) {
-                log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
-            } else {
-                log_println("[sensor error]: Cannot start %s, SPI transfer failed", mpu->chip->name);
-            }
-            reported = result;
-        }
-        vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));
-    }
-
-    /*
-     * Reconfigure driver for higher speed
-     */
-    mpu->spi->configure(
-        mpu->spi,
-        &(const if_spi_cf_t) {
-            .max_baud_rate = MPU6X00_SPI_FREQ_RUNNING_HZ,
-            .mode = MPU6X00_SPI_MODE,
-        });
+    mpu6x00_start(mpu);
 
     for (;;) {
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, MPU6X00_NOTIFY_TIMEOUT);
 
-        /* Abort request if interrupt hasn't triggered (active low). failsafe */
-        if (!(notify_value & MPU6X00_NOTIFY_INT) && mpu->pin_int->get_value(mpu->pin_int)) {
+        if (!(notify_value & MPU6X00_NOTIFY_INT) && !mpu6x00_resume(mpu)) {
+            log_println("[sensor error]: No interrupt of %s, starts again", mpu->chip->name);
+            /*
+             * The startup alone can be shorter than the life of a permit. A gate in the schedule of the sensor would
+             * stay armed then, and the motors would go on with a sensor that has just started
+             */
+            rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
+            mpu6x00_start(mpu);
             continue;
         }
-        /*
-         * Read all values:
-         *
-         * 59 - accel x high
-         * 60 - accel x low
-         * 61 - accel y high
-         * 62 - accel y low
-         * 63 - accel z high
-         * 64 - accel z low
-         * 65 - temperature high
-         * 66 - temperature low
-         * 67 - gyro x high
-         * 68 - gyro x low
-         * 69 - gyro y high
-         * 70 - gyro y low
-         * 71 - gyro z high
-         * 72 - gyro z low
-         */
-        tx_buf[0] = MPU6X00_REG_READ | MPU6X00_REG_ACCEL_XOUT_H;
-        tx_buf[1] = 0;
-        mpu->pin_cs->set_value(mpu->pin_cs, false);
-        status = mpu->spi->transfer(mpu->spi, tx_buf, rx_buf, 15);
-        mpu->pin_cs->set_value(mpu->pin_cs, true);
-        if (status != 0) {
-            /* No sample: the outputs keep the last good one, and the schedule does not run on it a second time */
-            if (failures++ == 0 || rtos_tick_count() - failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {
-                failure_logged = rtos_tick_count();
-                log_println(
-                    "[sensor error]: Failed SPI transfers of %s: %lu", mpu->chip->name, (unsigned long) failures);
-            }
+        /* No sample: the outputs keep the last good one, and the schedule does not run on it a second time */
+        if (!mpu6x00_read_sample(mpu, rx_buf)) {
             continue;
         }
 
