@@ -53,12 +53,15 @@ typedef struct mpu6x00_test_sensor_s {
     if_gpio_t irq;
 
     uint32_t baud_rate;
+    uint8_t cs_hold_us;
     volatile uint8_t who_am_i;
     uint8_t regs[MPU6X00_TEST_REGS];
     /* The registers written since the reset */
     bool written[MPU6X00_TEST_REGS];
     /* A transfer that a chip does not allow: a write or a register other than a data register above 1 MHz */
     volatile bool bad_transfer;
+    /* A transfer that leaves the chip selected, or startup clocks without the hold time */
+    volatile bool bad_select;
     /* Each transfer fails, and leaves other bytes in the rx buffer */
     volatile bool fail;
     volatile uint32_t resets;
@@ -133,8 +136,11 @@ static int mpu6x00_test_spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config)
 {
-    ((mpu6x00_test_sensor_t *) iface)->baud_rate = config->max_baud_rate;
-    return 0;
+    mpu6x00_test_sensor_t *sensor = (mpu6x00_test_sensor_t *) iface;
+
+    sensor->baud_rate = config->max_baud_rate;
+    sensor->cs_hold_us = config->cs_hold_us;
+    return config->cs == &sensor->cs ? 0 : -1;
 }
 
 static uint8_t mpu6x00_test_read(
@@ -174,12 +180,16 @@ static int mpu6x00_test_spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length)
+    int length,
+    if_spi_cs_t cs)
 {
     mpu6x00_test_sensor_t *sensor = (mpu6x00_test_sensor_t *) iface;
     uint8_t reg = tx_buf[0] & 0x7f;
     int i;
 
+    if (cs != SPI_CS_RELEASE || (sensor->baud_rate <= 1000000 && sensor->cs_hold_us == 0)) {
+        sensor->bad_select = true;
+    }
     if (sensor->baud_rate > 1000000 && !(tx_buf[0] & 0x80 && reg >= 58 && reg + length - 2 <= 72)) {
         sensor->bad_transfer = true;
     }
@@ -203,13 +213,6 @@ static int mpu6x00_test_spi_transfer(
     return 0;
 }
 
-static int mpu6x00_test_gpio_configure(
-    if_gpio_t *iface,
-    const if_gpio_cf_t *config)
-{
-    return 0;
-}
-
 static mpu6x00_test_sensor_t *mpu6x00_test_of_irq(
     if_gpio_t *iface)
 {
@@ -222,12 +225,6 @@ static int mpu6x00_test_irq_configure(
 {
     mpu6x00_test_of_irq(iface)->irq_config = *config;
     return 0;
-}
-
-static void mpu6x00_test_gpio_set(
-    if_gpio_t *iface,
-    bool value)
-{
 }
 
 static bool mpu6x00_test_gpio_get(
@@ -258,10 +255,6 @@ static bool mpu6x00_test_create(
     const char *name,
     uint8_t who_am_i)
 {
-    static const if_gpio_t cs = {
-        .configure = mpu6x00_test_gpio_configure,
-        .set_value = mpu6x00_test_gpio_set,
-    };
     static const if_gpio_t irq = {
         .configure = mpu6x00_test_irq_configure,
         .get_value = mpu6x00_test_gpio_get,
@@ -275,7 +268,6 @@ static bool mpu6x00_test_create(
         "the arguments of both modules have the same order");
     sensor->spi.configure = mpu6x00_test_spi_configure;
     sensor->spi.transfer = mpu6x00_test_spi_transfer;
-    sensor->cs = cs;
     sensor->irq = irq;
     sensor->who_am_i = who_am_i;
 
@@ -349,6 +341,7 @@ TEST mpu6x00_test_6500(
     ASSERT(sensor->written[29]);
     ASSERT_FALSE(sensor->written[106]);
     ASSERT_FALSE(sensor->bad_transfer);
+    ASSERT_FALSE(sensor->bad_select);
     PASS();
 }
 

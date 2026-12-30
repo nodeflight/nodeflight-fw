@@ -57,17 +57,21 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
+static void spi_release(if_spi_t *iface);
+
 static int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length);
+    int length,
+    if_spi_cs_t cs);
 
 static int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length);
+    int length,
+    if_spi_cs_t cs);
 
 static void spi_dma_irq(void *storage);
 
@@ -91,6 +95,7 @@ int spi_init(
 
     spi->def = *((const spi_def_t *) spi->header.header.peripheral->storage);
     spi->header.configure = spi_configure;
+    spi->header.release = spi_release;
     spi_interfaces[spi->def.id] = spi;
 
     reset_block_mask(spi->def.reset_bits);
@@ -188,6 +193,10 @@ int spi_configure(
         break;
     }
 
+    if (spi_select_configure(&spi->select, config) < 0) {
+        return -1;
+    }
+
     /* Master mode, the reset value; changed only while disabled (12.3.4.2, page 946) */
     reg->cr1 = 0;
     reg->cpsr = divider.cpsdvsr;
@@ -207,9 +216,15 @@ int spi_configure(
     return 0;
 }
 
+void spi_release(
+    if_spi_t *iface)
+{
+    spi_select_release(&((spi_if_t *) iface)->select);
+}
+
 /**
- * Waits until the interrupt has ended the transfer that the calling task started, and the last bit is out: the caller
- * raises the chip select on return
+ * Waits until the interrupt has ended the transfer that the calling task started, and the last bit is out: the chip
+ * select rises next
  */
 static inline void spi_wait_done(
     spi_if_t *spi)
@@ -236,13 +251,12 @@ static void spi_notify(
 }
 
 /* The DMA reads the flash through the XIP window and reaches all of the SRAM, so the buffers can be anywhere */
-int spi_transfer_dma(
-    if_spi_t *iface,
+static inline int spi_exchange_dma(
+    spi_if_t *spi,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length)
 {
-    spi_if_t *spi = (spi_if_t *) iface;
     spi_hw_t *reg = spi->def.reg;
     dma_channel_t rx = spi->mode.dma.rx;
     dma_channel_t tx = spi->mode.dma.tx;
@@ -290,14 +304,28 @@ int spi_transfer_dma(
     return 0;
 }
 
-int spi_transfer_irq(
+int spi_transfer_dma(
     if_spi_t *iface,
+    const uint8_t *tx_buf,
+    uint8_t *rx_buf,
+    int length,
+    if_spi_cs_t cs)
+{
+    spi_if_t *spi = (spi_if_t *) iface;
+    int status;
+
+    spi_select_begin(&spi->select, cs);
+    status = spi_exchange_dma(spi, tx_buf, rx_buf, length);
+    spi_select_end(&spi->select, cs);
+    return status;
+}
+
+static inline int spi_exchange_irq(
+    spi_if_t *spi,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length)
 {
-    spi_if_t *spi = (spi_if_t *) iface;
-
     spi->mode.irq.tx_ptr = tx_buf;
     spi->mode.irq.tx_left = length;
     spi->mode.irq.rx_ptr = rx_buf;
@@ -310,6 +338,22 @@ int spi_transfer_irq(
 
     spi_wait_done(spi);
     return 0;
+}
+
+int spi_transfer_irq(
+    if_spi_t *iface,
+    const uint8_t *tx_buf,
+    uint8_t *rx_buf,
+    int length,
+    if_spi_cs_t cs)
+{
+    spi_if_t *spi = (spi_if_t *) iface;
+    int status;
+
+    spi_select_begin(&spi->select, cs);
+    status = spi_exchange_irq(spi, tx_buf, rx_buf, length);
+    spi_select_end(&spi->select, cs);
+    return status;
 }
 
 /*

@@ -64,11 +64,14 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
+static void spi_release(if_spi_t *iface);
+
 static int spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length);
+    int length,
+    if_spi_cs_t cs);
 
 static spi_if_t *spi_interfaces[PERIPHERAL_INDEX_SPI_UNITS] = {0};
 
@@ -85,6 +88,7 @@ int spi_init(
     const spi_def_t *def = spi_get_def(spi);
 
     spi->header.configure = spi_configure;
+    spi->header.release = spi_release;
     spi->header.transfer = spi_transfer;
     spi_interfaces[def->id] = spi;
 
@@ -150,6 +154,10 @@ int spi_configure(
         break;
     }
 
+    if (spi_select_configure(&spi->select, config) < 0) {
+        return -1;
+    }
+
     /*
      * PSEL is written while the SPIM is disabled, and the pins have their idle levels before it is enabled (6.25.3,
      * page 412)
@@ -171,6 +179,12 @@ int spi_configure(
     reg->CONFIG = cf;
     reg->ENABLE = SPIM_ENABLE_ENABLE_Enabled << SPIM_ENABLE_ENABLE_Pos;
     return 0;
+}
+
+void spi_release(
+    if_spi_t *iface)
+{
+    spi_select_release(&((spi_if_t *) iface)->select);
 }
 
 /**
@@ -218,7 +232,8 @@ int spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length)
+    int length,
+    if_spi_cs_t cs)
 {
     spi_if_t *spi = (spi_if_t *) iface;
     const bool copy = tx_buf != NULL && !spi_is_ram(tx_buf);
@@ -227,6 +242,7 @@ int spi_transfer(
     const int count_max = (copy || sink) ? SPI_BOUNCE_SIZE : SPI_COUNT_MAX;
     int count;
 
+    spi_select_begin(&spi->select, cs);
     for (; length > 0; length -= count) {
         count = (length < count_max) ? length : count_max;
         if (copy) {
@@ -245,6 +261,7 @@ int spi_transfer(
             rx_buf += count;
         }
     }
+    spi_select_end(&spi->select, cs);
     return 0;
 }
 

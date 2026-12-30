@@ -115,6 +115,35 @@ static void mpu6x00_task(void *storage);
 
 static void mpu6x00_wakeup(void *storage);
 
+/*
+ * The chip select stays low for tHD.CS, 500 ns after the last clock at 1 MHz (PS-MPU-6500A-01 rev 1.1, table 7, page
+ * 16; PS-MPU-6000A-00 rev 3.4, 6.8, page 19)
+ */
+static int mpu6x00_configure_startup(
+    mpu6x00_t *mpu)
+{
+    return mpu->spi->configure(
+        mpu->spi,
+        &(const if_spi_cf_t) {
+            .max_baud_rate = MPU6X00_SPI_FREQ_STARTUP_HZ,
+            .mode = MPU6X00_SPI_MODE,
+            .cs = mpu->pin_cs,
+            .cs_hold_us = 1,
+        });
+}
+
+static int mpu6x00_configure_running(
+    mpu6x00_t *mpu)
+{
+    return mpu->spi->configure(
+        mpu->spi,
+        &(const if_spi_cf_t) {
+            .max_baud_rate = MPU6X00_SPI_FREQ_RUNNING_HZ,
+            .mode = MPU6X00_SPI_MODE,
+            .cs = mpu->pin_cs,
+        });
+}
+
 int mpu6x00_init(
     const md_decl_t *md,
     const char *name,
@@ -132,25 +161,9 @@ int mpu6x00_init(
     mpu->sched = args->sched;
     mpu->tx_sample[0] = MPU6X00_REG_READ | MPU6X00_REG_ACCEL_XOUT_H;
 
-    status = mpu->spi->configure(
-        mpu->spi,
-        &(const if_spi_cf_t) {
-            .max_baud_rate = MPU6X00_SPI_FREQ_STARTUP_HZ,
-            .mode = MPU6X00_SPI_MODE,
-        });
-    if (status != 0) {
+    if (mpu6x00_configure_startup(mpu) != 0) {
         return -1;
     }
-
-    status = mpu->pin_cs->configure(
-        mpu->pin_cs,
-        &(const if_gpio_cf_t) {
-            .mode = GPIO_MODE_OUT,
-        });
-    if (status != 0) {
-        return -1;
-    }
-    mpu->pin_cs->set_value(mpu->pin_cs, true);
 
     if (0 != sc_configure_source(mpu->sched, 1.0f / args->rate)) {
         return -1;
@@ -216,16 +229,12 @@ static bool mpu6x00_transfer_reg(
     uint8_t rx_buf[2];
     int status;
 
-    mpu->pin_cs->set_value(mpu->pin_cs, false);
-    status = mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2);
+    status = mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2, SPI_CS_RELEASE);
     /*
-     * CS stays low for tHD.CS, 500 ns after the last clock at 1 MHz (PS-MPU-6500A-01 rev 1.1, table 7, page 16;
-     * PS-MPU-6000A-00 rev 3.4, 6.8, page 19), and high for a while before the next transfer. The datasheets give no
-     * time for the latter; on the bench, writes back to back to a MPU-6500 are lost with the F7 I-cache on, which
-     * shortens the gap between them, and kept with 1 us.
+     * The chip select stays high for a while before the next transfer. The datasheets give no time for it; on the
+     * bench, writes back to back to a MPU-6500 are lost with the F7 I-cache on, which shortens the gap between them,
+     * and kept with 1 us.
      */
-    rtos_busy_wait_us(1);
-    mpu->pin_cs->set_value(mpu->pin_cs, true);
     rtos_busy_wait_us(1);
     if (status != 0) {
         return false;
@@ -306,18 +315,6 @@ static mpu6x00_startup_t mpu6x00_startup(
     return MPU6X00_STARTUP_DONE;
 }
 
-static void mpu6x00_set_baud_rate(
-    mpu6x00_t *mpu,
-    uint32_t max_baud_rate)
-{
-    mpu->spi->configure(
-        mpu->spi,
-        &(const if_spi_cf_t) {
-            .max_baud_rate = max_baud_rate,
-            .mode = MPU6X00_SPI_MODE,
-        });
-}
-
 /**
  * Starts the chip, and tries again until it samples: it finds a chip that gets power later
  */
@@ -328,7 +325,7 @@ static void mpu6x00_start(
     mpu6x00_startup_t result;
     mpu6x00_startup_t reported = MPU6X00_STARTUP_DONE;
 
-    mpu6x00_set_baud_rate(mpu, MPU6X00_SPI_FREQ_STARTUP_HZ);
+    mpu6x00_configure_startup(mpu);
     while ((result = mpu6x00_startup(mpu, &who_am_i)) != MPU6X00_STARTUP_DONE) {
         if (result != reported) {
             if (result == MPU6X00_STARTUP_UNKNOWN_CHIP) {
@@ -343,7 +340,7 @@ static void mpu6x00_start(
         }
         vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));
     }
-    mpu6x00_set_baud_rate(mpu, MPU6X00_SPI_FREQ_RUNNING_HZ);
+    mpu6x00_configure_running(mpu);
 }
 
 /**
@@ -368,12 +365,7 @@ static inline bool mpu6x00_read_sample(
     mpu6x00_t *mpu,
     uint8_t rx_buf[MPU6X00_SAMPLE_SIZE])
 {
-    int status;
-
-    mpu->pin_cs->set_value(mpu->pin_cs, false);
-    status = mpu->spi->transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE);
-    mpu->pin_cs->set_value(mpu->pin_cs, true);
-    if (status == 0) {
+    if (mpu->spi->transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE, SPI_CS_RELEASE) == 0) {
         return true;
     }
     if (mpu->failures++ == 0 || rtos_tick_count() - mpu->failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {

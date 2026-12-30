@@ -223,9 +223,9 @@ struct sdcard_s {
     } u;
 };
 
-static void sdcard_spi_configure_statup(sdcard_t *sdc);
+static int sdcard_spi_configure_startup(sdcard_t *sdc);
 
-static void sdcard_spi_configure_running(sdcard_t *sdc);
+static int sdcard_spi_configure_running(sdcard_t *sdc);
 
 static uint8_t sdcard_crc7(
     const uint8_t *ptr,
@@ -354,15 +354,10 @@ int sdcard_init(
     sdc->type = SDCARD_TYPE_NONE;
 
     sdc->if_spi = IF_SPI(args[SDCARD_ARG_SPI].iface);
-    sdcard_spi_configure_statup(sdc);
-
     sdc->if_cs = IF_GPIO(args[SDCARD_ARG_CS].iface);
-    sdc->if_cs->configure(
-        sdc->if_cs,
-        &(if_gpio_cf_t) {
-            .mode = GPIO_MODE_OUT,
-        });
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    if (sdcard_spi_configure_startup(sdc) != 0) {
+        return -1;
+    }
 
     rtos_queue_init(&sdc->jobs, sdc->job_items, SDCARD_REQUEST_QUEUE_LENGTH, sizeof(sdcard_job_t));
 
@@ -381,25 +376,27 @@ int sdcard_init(
     return disk_access_register(dacc);
 }
 
-void sdcard_spi_configure_statup(
+int sdcard_spi_configure_startup(
     sdcard_t *sdc)
 {
-    sdc->if_spi->configure(
+    return sdc->if_spi->configure(
         sdc->if_spi,
         &(if_spi_cf_t) {
             .max_baud_rate = SDCARD_SPI_STARTUP_BAUD_RATE,
             .mode = SPI_MODE_LEADING_LOW,
+            .cs = sdc->if_cs,
         });
 }
 
-void sdcard_spi_configure_running(
+int sdcard_spi_configure_running(
     sdcard_t *sdc)
 {
-    sdc->if_spi->configure(
+    return sdc->if_spi->configure(
         sdc->if_spi,
         &(if_spi_cf_t) {
             .max_baud_rate = SDCARD_SPI_RUNNING_BAUD_RATE,
             .mode = SPI_MODE_LEADING_LOW,
+            .cs = sdc->if_cs,
         });
 }
 
@@ -443,7 +440,7 @@ uint8_t sdcard_wait_token(
 {
     uint8_t rx;
     do {
-        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1) != 0) {
+        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1, SPI_CS_KEEP) != 0) {
             return 0xff;
         }
     } while (rx == 0xff && !sdcard_expired(deadline));
@@ -457,7 +454,7 @@ int sdcard_wait_ready(
     /* A busy card holds DO low (SanDisk SD Card Product Manual v2.2, 5.5) */
     uint8_t rx;
     for (;;) {
-        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1) != 0) {
+        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &rx, 1, SPI_CS_KEEP) != 0) {
             return -1;
         }
         if (rx == 0xff) {
@@ -492,7 +489,7 @@ int sdcard_send_command(
 
     buf[5] = sdcard_crc7(buf, 5); /* CRC + end bit */
 
-    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 6) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 6, SPI_CS_KEEP) != 0) {
         D_COMMAND_PRINTLN("!cmd=%u: transfer", command);
         return -1;
     }
@@ -509,7 +506,7 @@ uint8_t sdcard_read_r1(
     uint8_t r1;
     int bytes_left = SDCARD_NCR_MAX_BYTES;
     do {
-        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &r1, 1) != 0) {
+        if (sdc->if_spi->transfer(sdc->if_spi, NULL, &r1, 1, SPI_CS_KEEP) != 0) {
             return 0xff;
         }
     } while ((r1 & 0x80) != 0 && --bytes_left > 0);
@@ -533,7 +530,7 @@ int sdcard_read_u32(
     uint32_t *value)
 {
     uint8_t buf[4];
-    if (sdc->if_spi->transfer(sdc->if_spi, NULL, buf, 4) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, NULL, buf, 4, SPI_CS_KEEP) != 0) {
         return -1;
     }
     *value = ((uint32_t) buf[0]) << 24 | ((uint32_t) buf[1]) << 16 | ((uint32_t) buf[2]) << 8 |
@@ -552,8 +549,6 @@ int sdcard_read_block(
     uint8_t crc[2];
     uint16_t exp_crc;
 
-    sdc->if_cs->set_value(sdc->if_cs, false);
-
     if (sdcard_command(sdc, command, arg, deadline) != 0x00) {
         goto error;
     }
@@ -561,8 +556,8 @@ int sdcard_read_block(
     if (sdcard_wait_token(sdc, deadline) != SDCARD_TOKEN_START_BLOCK) {
         goto error;
     }
-    if (sdc->if_spi->transfer(sdc->if_spi, NULL, dst, size) != 0 ||
-        sdc->if_spi->transfer(sdc->if_spi, NULL, crc, 2) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, NULL, dst, size, SPI_CS_KEEP) != 0 ||
+        sdc->if_spi->transfer(sdc->if_spi, NULL, crc, 2, SPI_CS_KEEP) != 0) {
         goto error;
     }
 
@@ -571,10 +566,10 @@ int sdcard_read_block(
         goto error;
     }
 
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
     return 0;
 error:
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
     return -1;
 }
 
@@ -588,15 +583,15 @@ int sdcard_write_data(
     uint8_t buf[2] = {0xff, token};
     uint8_t response;
 
-    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2) != 0 ||
-        sdc->if_spi->transfer(sdc->if_spi, src, NULL, SDCARD_BLOCK_SIZE) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2, SPI_CS_KEEP) != 0 ||
+        sdc->if_spi->transfer(sdc->if_spi, src, NULL, SDCARD_BLOCK_SIZE, SPI_CS_KEEP) != 0) {
         return -1;
     }
     buf[0] = crc >> 8;
     buf[1] = crc & 0xff;
     /* The data response token follows the CRC, then the card holds DO low while it programs (5.5, 5.18.6) */
-    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2) != 0 ||
-        sdc->if_spi->transfer(sdc->if_spi, NULL, &response, 1) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, buf, NULL, 2, SPI_CS_KEEP) != 0 ||
+        sdc->if_spi->transfer(sdc->if_spi, NULL, &response, 1, SPI_CS_KEEP) != 0) {
         return -1;
     }
     if ((response & SDCARD_DATA_RESPONSE_MASK) != SDCARD_DATA_RESPONSE_ACCEPTED) {
@@ -636,8 +631,6 @@ DRESULT sdcard_write_blocks(
     uint8_t status;
     rtos_tick_t deadline = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
 
-    sdc->if_cs->set_value(sdc->if_cs, false);
-
     if (count == 1) {
         res = sdcard_command(sdc, SDCARD_CMD_WRITE_BLOCK, sdcard_address(sdc, sector), deadline) == 0x00 ? 0 : -1;
         if (res == 0) {
@@ -653,7 +646,7 @@ DRESULT sdcard_write_blocks(
             if (res == 0) {
                 /* Stop Tran token, then NBR: up to one byte before the busy (5.19, 5.24 Table 5-5) */
                 uint8_t stop[2] = {SDCARD_TOKEN_STOP_TRAN, 0xff};
-                res = sdc->if_spi->transfer(sdc->if_spi, stop, NULL, 2);
+                res = sdc->if_spi->transfer(sdc->if_spi, stop, NULL, 2, SPI_CS_KEEP);
                 if (res == 0) {
                     res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
                 }
@@ -668,11 +661,11 @@ DRESULT sdcard_write_blocks(
 
     /* Errors such as a write protect violation show only after programming, in the status (5.5) */
     status = sdcard_command(sdc, SDCARD_CMD_SEND_STATUS, 0, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
-    if (status == 0x00 && sdc->if_spi->transfer(sdc->if_spi, NULL, &status, 1) != 0) {
+    if (status == 0x00 && sdc->if_spi->transfer(sdc->if_spi, NULL, &status, 1, SPI_CS_KEEP) != 0) {
         status = 0xff;
     }
 
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
     return (res == 0 && status == 0x00) ? RES_OK : RES_ERROR;
 }
 
@@ -706,9 +699,8 @@ DRESULT sdcard_ioctl(
     switch (cmd) {
     case CTRL_SYNC:
         /* Writes end after the busy of the card; this covers a card that still programs */
-        sdc->if_cs->set_value(sdc->if_cs, false);
         res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
-        sdc->if_cs->set_value(sdc->if_cs, true);
+        sdc->if_spi->release(sdc->if_spi);
         return res == 0 ? RES_OK : RES_ERROR;
 
     case GET_SECTOR_COUNT:
@@ -757,18 +749,16 @@ int sdcard_init_card(
     int tries = SDCARD_GO_IDLE_TRIES;
 
     /* Startup with >=74 clock pulses deselected */
-    sdc->if_cs->set_value(sdc->if_cs, true);
-    if (sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, 16) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, 16, SPI_CS_OFF) != 0) {
         goto error;
     }
-    sdc->if_cs->set_value(sdc->if_cs, false);
 
     /*
      * End a transfer that a reset interrupted, and the programming of a write. A card fresh from power-up is in SD bus
      * mode and drives DO only after CMD0 (5.2), so a low DO is a busy card or an undriven line held low: the wait ends
      * after the longest programming of a write, within the budget, and CMD0 follows either way
      */
-    if (sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, SDCARD_DRAIN_BYTES) != 0) {
+    if (sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, SDCARD_DRAIN_BYTES, SPI_CS_KEEP) != 0) {
         goto error;
     }
     ready = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
@@ -825,7 +815,7 @@ int sdcard_init_card(
         }
     }
 
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
 
     if (sdcard_read_block(sdc, SDCARD_CMD_SEND_CSD, 0, card->csd, 16, deadline) != 0) {
         D_ERROR_PRINTLN("sdcard:! can't read CSD");
@@ -852,7 +842,7 @@ int sdcard_init_card(
     return 0;
 
 error:
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
     return -1;
 }
 
@@ -871,11 +861,15 @@ uint8_t sdcard_initialize(
     }
 
     deadline = sdcard_deadline(SDCARD_INIT_BUDGET_MS);
-    sdcard_spi_configure_statup(sdc);
+    /*
+     * Neither configure can fail here: sdcard_init() ends the load if the bus rejects the pin or has no rate at or below
+     * the startup limit. The pin stays the same, and the running limit is higher
+     */
+    (void) sdcard_spi_configure_startup(sdc);
     do {
         res = sdcard_init_card(sdc, deadline, &type, &card);
     } while (res != 0 && !sdcard_expired(deadline));
-    sdcard_spi_configure_running(sdc);
+    (void) sdcard_spi_configure_running(sdc);
 
     if (res != 0) {
         sdc->type = SDCARD_TYPE_FAILED;
@@ -902,14 +896,13 @@ bool sdcard_check_card(
 {
     uint8_t r1;
 
-    sdc->if_cs->set_value(sdc->if_cs, false);
     /* 0xff also for a card still busy at the deadline */
     r1 = sdcard_command(sdc, SDCARD_CMD_SEND_STATUS, 0, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
     /* The second byte of R2: errors of the failed access, which the card clears by sending them */
-    if ((r1 & 0x80) == 0 && sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, 1) != 0) {
+    if ((r1 & 0x80) == 0 && sdc->if_spi->transfer(sdc->if_spi, NULL, NULL, 1, SPI_CS_KEEP) != 0) {
         r1 = 0xff;
     }
-    sdc->if_cs->set_value(sdc->if_cs, true);
+    sdc->if_spi->release(sdc->if_spi);
 
     if (r1 != 0x00) {
         D_ERROR_PRINTLN("sdcard:! status r1 %02x", r1);

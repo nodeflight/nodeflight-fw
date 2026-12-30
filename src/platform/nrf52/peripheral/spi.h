@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include "core/interface_types.h"
+#include "core/spi_select.h"
 #include "platform/nrf52/peripheral/spi_md.h"
 
 #include "integration/rtos.h"
@@ -47,6 +48,7 @@ struct spi_def_s {
 /* Defined here, not in spi.c: the generated spi_md.c takes its size */
 struct spi_if_s {
     if_spi_t header;
+    spi_select_t select;
 
     /* The task in a transfer; NULL once the transfer has ended */
     rtos_task_t *volatile current_task;

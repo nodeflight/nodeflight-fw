@@ -37,17 +37,21 @@ static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
 
+static void spi_release(if_spi_t *iface);
+
 static int spi_transfer_dma(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length);
+    int length,
+    if_spi_cs_t cs);
 
 static int spi_transfer_irq(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length);
+    int length,
+    if_spi_cs_t cs);
 
 static void spi_dma_rx_done_irq(
     const dma_stream_def_t *def,
@@ -111,6 +115,7 @@ int spi_init(
 
     spi->def = *((const spi_def_t *) spi->header.header.peripheral->storage);
     spi->header.configure = spi_configure;
+    spi->header.release = spi_release;
 
     if (rx_dma != NULL) {
         spi->mode.dma.rx = rx_dma;
@@ -166,6 +171,10 @@ int spi_configure(
 {
     spi_if_t *spi = (spi_if_t *) iface;
     if_rs_t *rscs = spi->header.header.rscs;
+
+    if (spi_select_configure(&spi->select, config) < 0) {
+        return -1;
+    }
 
     LL_SPI_Disable(spi->def.reg);
 
@@ -225,6 +234,12 @@ int spi_configure(
     return 0;
 }
 
+void spi_release(
+    if_spi_t *iface)
+{
+    spi_select_release(&((spi_if_t *) iface)->select);
+}
+
 /**
  * Drops the bytes left in the receive buffer by an earlier transfer
  */
@@ -239,7 +254,7 @@ static inline void spi_flush_rx(
 /**
  * Leaves the bus idle and the receiver without an overrun, after a transfer that ended early
  *
- * The transmitter still holds bytes, and the caller raises the chip select on return: the order of the flags is that of
+ * The transmitter still holds bytes, and the chip select rises next: the order of the flags is that of
  * RM0090 rev 23, 28.3.8, page 889, and RM0431 rev 5, page 967.
  */
 static void spi_recover(
@@ -287,13 +302,12 @@ static void spi_notify(
  * flash ends the transfer with a DMA error there. On the F7 the MPU keeps the SRAM out of the D-cache
  * (stm32f7xx/platform.c), so the buffers need no cache maintenance.
  */
-int spi_transfer_dma(
-    if_spi_t *iface,
+static inline int spi_exchange_dma(
+    spi_if_t *spi,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length)
 {
-    spi_if_t *spi = (spi_if_t *) iface;
     SPI_TypeDef *reg = spi->def.reg;
     const dma_stream_def_t *rx = spi->mode.dma.rx;
     const dma_stream_def_t *tx = spi->mode.dma.tx;
@@ -349,7 +363,7 @@ int spi_transfer_dma(
         }
         /*
          * The end of a DMA transfer waits for BSY low before the bus is released (RM0090 rev 23, page 890; RM0431 rev
-         * 5, page 968): the caller raises the chip select on return
+         * 5, page 968): the chip select rises next
          */
         while (LL_SPI_IsActiveFlag_BSY(reg)) {
         }
@@ -366,14 +380,28 @@ int spi_transfer_dma(
     return 0;
 }
 
-int spi_transfer_irq(
+int spi_transfer_dma(
     if_spi_t *iface,
+    const uint8_t *tx_buf,
+    uint8_t *rx_buf,
+    int length,
+    if_spi_cs_t cs)
+{
+    spi_if_t *spi = (spi_if_t *) iface;
+    int status;
+
+    spi_select_begin(&spi->select, cs);
+    status = spi_exchange_dma(spi, tx_buf, rx_buf, length);
+    spi_select_end(&spi->select, cs);
+    return status;
+}
+
+static inline int spi_exchange_irq(
+    spi_if_t *spi,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length)
 {
-    spi_if_t *spi = (spi_if_t *) iface;
-
     spi->failed = false;
     spi->current_task = rtos_task_current();
 
@@ -393,6 +421,22 @@ int spi_transfer_irq(
         return -1;
     }
     return 0;
+}
+
+int spi_transfer_irq(
+    if_spi_t *iface,
+    const uint8_t *tx_buf,
+    uint8_t *rx_buf,
+    int length,
+    if_spi_cs_t cs)
+{
+    spi_if_t *spi = (spi_if_t *) iface;
+    int status;
+
+    spi_select_begin(&spi->select, cs);
+    status = spi_exchange_irq(spi, tx_buf, rx_buf, length);
+    spi_select_end(&spi->select, cs);
+    return status;
 }
 
 void spi_dma_rx_done_irq(

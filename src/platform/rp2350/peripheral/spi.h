@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "core/interface_types.h"
+#include "core/spi_select.h"
 #include "platform/rp2350/peripheral/spi_md.h"
 #include "platform/rp2350/resource/dma.h"
 
@@ -50,6 +51,7 @@ struct spi_def_s {
 /* Defined here, not in spi.c: the generated spi_md.c takes its size */
 struct spi_if_s {
     if_spi_t header;
+    spi_select_t select;
     spi_def_t def;
 
     /* The task in a transfer; NULL once the transfer has ended */

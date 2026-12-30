@@ -324,6 +324,16 @@ typedef enum if_spi_mode_s {
     SPI_MODE_TRAILING_LOW
 } if_spi_mode_t;
 
+/* The chip select during and after a transfer */
+typedef enum if_spi_cs_e {
+    /* Low during the transfer, high after it */
+    SPI_CS_RELEASE = 0,
+    /* Low during the transfer and after it, until a transfer with another value or release() */
+    SPI_CS_KEEP,
+    /* High: clocks for a device that is not selected */
+    SPI_CS_OFF
+} if_spi_cs_t;
+
 struct if_spi_cf_s {
     /**
      * Maximum allowed baud rate
@@ -341,13 +351,27 @@ struct if_spi_cf_s {
      * Sampling can either be done on leading or trailing edge of clock. Clock can either be active high or low.
      */
     if_spi_mode_t mode;
+
+    /**
+     * Chip select of the device, active low, not NULL
+     *
+     * The driver configures the pin and moves it.
+     */
+    if_gpio_t *cs;
+
+    /**
+     * Shortest time from the last clock to the rise of the chip select, in microseconds
+     */
+    uint8_t cs_hold_us;
 };
 
 struct if_spi_s {
     if_header_t header;
 
     /**
-     * Configure SPI output
+     * Configures the bus and raises the chip select; a later call replaces the configuration
+     *
+     * @return 0, or -1 after reporting the reason with cf_error()
      */
     int (*configure)(
         if_spi_t *iface,
@@ -357,7 +381,7 @@ struct if_spi_s {
      * Sends and receives length bytes, and waits for the end
      *
      * After an error the content of rx_buf is undefined, and the device may have received a part of tx_buf. The bus is
-     * idle, so the caller can raise the chip select and start another transfer.
+     * idle, and the chip select has the level that cs gives, as after a success.
      *
      * @param tx_buf NULL sends 0xff
      * @param rx_buf NULL drops the received bytes
@@ -367,7 +391,13 @@ struct if_spi_s {
         if_spi_t *iface,
         const uint8_t *tx_buf,
         uint8_t *rx_buf,
-        int length);
+        int length,
+        if_spi_cs_t cs);
+
+    /**
+     * Raises the chip select after a transfer with SPI_CS_KEEP
+     */
+    void (*release)(if_spi_t *iface);
 };
 
 #define IF_SPI(_INTERFACE) ((if_spi_t *) (_INTERFACE))

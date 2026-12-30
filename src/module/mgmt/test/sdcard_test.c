@@ -50,9 +50,12 @@ typedef struct sdcard_test_card_s {
     /* First, so the interface is the card */
     if_spi_t spi;
     if_gpio_t cs;
+    if_gpio_t *spi_cs;
 
     sdcard_test_state_t state;
     bool selected;
+    /* Clocks without the chip select */
+    int clocks_off;
     bool idle;
     bool multiple;
     uint32_t sector;
@@ -70,6 +73,8 @@ typedef struct sdcard_test_card_s {
     /* The transfers up to the one that fails, 0 for none, and what a failed one leaves in the rx buffer */
     int fail_in;
     uint8_t fail_fill;
+
+    bool fail_configure;
 } sdcard_test_card_t;
 
 static sdcard_test_card_t sdcard_test_card;
@@ -194,7 +199,21 @@ static int sdcard_test_spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config)
 {
+    /* As a driver without a matching rate, which returns before it stores the chip select */
+    if (((sdcard_test_card_t *) iface)->fail_configure) {
+        return -1;
+    }
+    ((sdcard_test_card_t *) iface)->spi_cs = config->cs;
+    config->cs->set_value(config->cs, true);
     return 0;
+}
+
+static void sdcard_test_spi_release(
+    if_spi_t *iface)
+{
+    if_gpio_t *cs = ((sdcard_test_card_t *) iface)->spi_cs;
+
+    cs->set_value(cs, true);
 }
 
 /* A failed transfer reaches the card with half of its bytes */
@@ -202,7 +221,8 @@ static int sdcard_test_spi_transfer(
     if_spi_t *iface,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
-    int length)
+    int length,
+    if_spi_cs_t cs)
 {
     sdcard_test_card_t *card = (sdcard_test_card_t *) iface;
     bool fail = card->fail_in > 0 && --card->fail_in == 0;
@@ -210,6 +230,8 @@ static int sdcard_test_spi_transfer(
     uint8_t rx;
     int i;
 
+    card->spi_cs->set_value(card->spi_cs, cs == SPI_CS_OFF);
+    card->clocks_off += cs == SPI_CS_OFF ? 8 * length : 0;
     for (i = 0; i < count; i++) {
         rx = card->selected ? sdcard_test_exchange(card, tx_buf != NULL ? tx_buf[i] : 0xff) : 0xff;
         if (rx_buf != NULL) {
@@ -219,14 +241,10 @@ static int sdcard_test_spi_transfer(
     if (fail && rx_buf != NULL) {
         memset(rx_buf, card->fail_fill, length);
     }
+    if (cs == SPI_CS_RELEASE) {
+        card->spi_cs->set_value(card->spi_cs, true);
+    }
     return fail ? -1 : 0;
-}
-
-static int sdcard_test_gpio_configure(
-    if_gpio_t *iface,
-    const if_gpio_cf_t *config)
-{
-    return 0;
 }
 
 static void sdcard_test_cs(
@@ -268,14 +286,23 @@ TEST sdcard_test_create(
 
     sdcard_test_card.spi.configure = sdcard_test_spi_configure;
     sdcard_test_card.spi.transfer = sdcard_test_spi_transfer;
-    sdcard_test_card.cs.configure = sdcard_test_gpio_configure;
+    sdcard_test_card.spi.release = sdcard_test_spi_release;
     sdcard_test_card.cs.set_value = sdcard_test_cs;
     args[SDCARD_ARG_SPI].iface = &sdcard_test_card.spi.header;
     args[SDCARD_ARG_CS].iface = &sdcard_test_card.cs.header;
+
+    sdcard_test_card.fail_configure = true;
+    ASSERT_EQ(-1, decl->init(decl, "ext", args, test_alloc(*decl->storage_size)));
+    ASSERT_EQ(NULL, disk_access_get("ext"));
+    sdcard_test_card.fail_configure = false;
+
     ASSERT_EQ(0, decl->init(decl, "ext", args, test_alloc(*decl->storage_size)));
     sdcard_test_disk = disk_access_get("ext");
     ASSERT(sdcard_test_disk != NULL);
     ASSERT(sdcard_test_ready());
+    /* At least 74 clocks before CMD0; and the card is free after each job */
+    ASSERT(sdcard_test_card.clocks_off >= 74);
+    ASSERT_FALSE(sdcard_test_card.selected);
     PASS();
 }
 
@@ -301,6 +328,7 @@ TEST sdcard_test_write(
         result = sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count);
         left = sdcard_test_card.fail_in;
         sdcard_test_card.fail_in = 0;
+        ASSERT_FALSE(sdcard_test_card.selected);
         if (left > 0) {
             break;
         }
