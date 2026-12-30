@@ -863,6 +863,10 @@ an end in a bounded time.
 | Endless loop in a task or an interrupt                   | No: nothing detects it                              |
 | Native target                                            | No: a failed assert ends the process                |
 
+On the STM32F7, the MPU forbids each access to the first 1 MiB of the address
+space (`src/platform/stm32f7xx/platform.c`), so a read or a write through a null
+pointer is a MemManage fault.
+
 `fault_irq_first` holds the exception, its EXC_RETURN and the main stack pointer
 of the first fault, for a debugger.
 

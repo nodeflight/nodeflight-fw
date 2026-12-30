@@ -56,7 +56,7 @@
 #define PLATFORM_HSE_TICKS_ERROR_MAX (PLATFORM_HSE_TICKS / 8)
 
 static void platform_clock_config(void);
-static void platform_cache_config(void);
+static void platform_memory_config(void);
 
 void platform_init(
     void)
@@ -84,7 +84,7 @@ void platform_init(
     RCC->APB2ENR = 0xffffffff;
     __DSB();
 
-    platform_cache_config();
+    platform_memory_config();
 
     LL_RNG_Enable(RNG);
 }
@@ -95,26 +95,34 @@ void platform_post_init(
 }
 
 /*
- * Enables the L1 caches. The I-cache and the D-cache serve the code and the constants in flash, which the CPU reads on
- * the AXIM interface without the ART accelerator. The SRAM is not cacheable: the drivers hand buffers in SRAM to DMA
- * (UART TX, SPI, timer pulses) without cache maintenance. Write-through would keep DMA reads coherent, but Arm erratum
- * 1259864 can return stale data from write-through memory and has no workaround (ES0360 rev 5, 2.1.1, page 6; ES0290
- * rev 7, 2.1.1, page 7). Flash stays write-through by the default memory map, which the erratum does not affect, as it
- * takes no stores. The DTCM, the first 64 KiB of the region (128 KiB on the F765), bypasses the cache anyway.
+ * Sets the MPU and enables the L1 caches. The I-cache and the D-cache serve the code and the constants in flash, which
+ * the CPU reads on the AXIM interface without the ART accelerator. The SRAM is not cacheable: the drivers hand buffers
+ * in SRAM to DMA (UART TX, SPI, timer pulses) without cache maintenance. Write-through would keep DMA reads coherent,
+ * but Arm erratum 1259864 can return stale data from write-through memory and has no workaround (ES0360 rev 5, 2.1.1,
+ * page 6; ES0290 rev 7, 2.1.1, page 7). Flash stays write-through by the default memory map, which the erratum does not
+ * affect, as it takes no stores. The DTCM, the first 64 KiB of the region (128 KiB on the F765), bypasses the cache
+ * anyway.
  *
- * Region 0: 0x20000000 to 0x2007ffff, all SRAM of the F722 to the F765, normal memory, not cacheable (TEX 1, C 0, B
- * 0; PM0253 rev 6, 4.6.6, table 91, page 228). PRIVDEFENA keeps the default memory map elsewhere, for the tasks too,
- * as they run privileged. The MPU is set before the D-cache is enabled, so no SRAM line is allocated.
+ * Region 0: 0x20000000 to 0x2007ffff, all SRAM of the F722 to the F765, normal memory, not cacheable (TEX 1, C 0, B 0;
+ * PM0253 rev 6, 4.6.6, table 91, page 228). PRIVDEFENA keeps the default memory map elsewhere, for the tasks too, as
+ * they run privileged. The MPU is set before the D-cache is enabled, so no SRAM line is allocated.
  *
- * HFNMIENA keeps the region in HardFault, where the MPU is off otherwise. The default map makes the SRAM cacheable: the
- * return frame that fault_irq.c writes there would stay in the D-cache, and the exception return reads the SRAM.
+ * Region 1: 0x00000000 to 0x000fffff, no access and no code. The ITCM RAM of 16 KiB lies there, which nothing uses,
+ * below a reserved range (RM0385 rev 9, page 70; RM0410 rev 5, page 77; RM0431 rev 5, page 58). Without the region, a
+ * write through a null pointer changes that RAM and goes unnoticed; with it, the access ends in MemManage. The size
+ * covers the fields of a struct at a null pointer too. The ROM boot loader starts at 0x00100000.
+ *
+ * HFNMIENA keeps the regions in HardFault, where the MPU is off otherwise. The default map makes the SRAM cacheable:
+ * the return frame that fault_irq.c writes there would stay in the D-cache, and the exception return reads the SRAM.
  */
-static void platform_cache_config(
+static void platform_memory_config(
     void)
 {
     ARM_MPU_Disable();
     ARM_MPU_SetRegion(
         ARM_MPU_RBAR(0, RAMDTCM_BASE), ARM_MPU_RASR(0, ARM_MPU_AP_FULL, 1, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_512KB));
+    ARM_MPU_SetRegion(
+        ARM_MPU_RBAR(1, RAMITCM_BASE), ARM_MPU_RASR(1, ARM_MPU_AP_NONE, 0, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_1MB));
     ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_HFNMIENA_Msk);
 
     SCB_EnableICache();
