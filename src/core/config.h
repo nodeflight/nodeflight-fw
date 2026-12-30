@@ -29,7 +29,7 @@
  * status (identity_load_stop_config()), or at a stage that fails to start (identity_load_stop_link(),
  * identity_load_stop_clients()). After the last file, the load ends as complete (identity_load_complete()).
  *
- * A line that needs more memory than is left stops the load in the same way (rtos_alloc()).
+ * A line that needs more memory than is left stops the load in the same way (rtos_alloc(), rtos_alloc_stage()).
  *
  * @return 0, or -1 after a stop
  */

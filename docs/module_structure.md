@@ -153,7 +153,7 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 | -------------------- | -------------------------------------------- | --------------------------- | ------------- |
 | `RTOS_TASK_SYSTEM`   | Loader, log, USB, simulation                 | Static                      | Static        |
 | `RTOS_TASK_MODULE`   | Of a module instance, `md <type> <instance>` | In the storage of the module | Allocated by the macro |
-| `RTOS_TASK_SCHEDULE` | Of a schedule, `sc <name>`                   | In the schedule             | Allocated by the macro |
+| `RTOS_TASK_SCHEDULE` | Of a schedule, `sc <name>`                   | An allocation of its own    | Allocated by the macro |
 
 A mutex or a queue is a field of the storage, set up by `rtos_mutex_init()` or `rtos_queue_init()`. Modules call the functions of `rtos.h`, not FreeRTOS.
 
@@ -177,12 +177,12 @@ A lower priority does not make a wait harmless: with the scheduler suspended or 
 | Rule                                                        | Enforced by                                                          |
 | ----------------------------------------------------------- | -------------------------------------------------------------------- |
 | Storage comes from the loader, before it reads the arguments | `MD_STORAGE()`                                                      |
-| A module allocates only what has a size from the configuration, with `rtos_alloc()` in its init function | `tools/fault_tests.py`, with the list of modules that may |
+| A module allocates only what has a size from the configuration, with `rtos_alloc_stage()` in its init function | `tools/fault_tests.py`, with the list of modules that may |
 | No allocation by another task than the loader               | The same tests, on the computer: drivers of the chips are not covered |
 | No dynamic objects of FreeRTOS                              | Do not compile                                                       |
 | The result of an allocation is checked                      | Does not compile otherwise                                           |
 
-`rtos_alloc()` reports `Out of memory` itself. The caller returns its own error without a text.
+`rtos_alloc_stage()` reports `Out of memory` itself. The caller returns its own error without a text.
 
 ### Log
 

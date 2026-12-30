@@ -163,7 +163,7 @@ int param_define(
 
     /* Allocated only for an accepted line: the heap never frees */
     size = (type == LK_TYPE_BOOL) ? sizeof(param_t) : sizeof(param_num_t);
-    if (rtos_alloc((void **) &param, size + strlen(argv[0]) + 1) < 0) {
+    if (rtos_alloc_stage((void **) &param, size + strlen(argv[0]) + 1) < 0) {
         return -1;
     }
     memcpy(param, &def, size);

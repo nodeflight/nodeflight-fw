@@ -12,12 +12,12 @@ flowchart LR
   end
   subgraph ram["RAM"]
     direction TB
-    isr["Interrupt stack"] --- st["Static data<br/>kernel, drivers, system tasks"] --- heap["Heap<br/>application, grows upwards"] --- hf["Free"]
+    isr["Interrupt stack"] --- st["Static data<br/>kernel, drivers, system tasks"] --- heap["Heap, from its start<br/>memory of the stages"] --- hf["Free"] --- kh["Heap, from its end<br/>kernel and driver objects"]
   end
   classDef fwc fill:#eaf1fa,stroke:#7a9cc6
   classDef app fill:#eaf6ec,stroke:#7fb08a
   classDef none fill:#ffffff,stroke:#aaaaaa,stroke-dasharray:4
-  class prog,st,isr fwc
+  class prog,st,kh,isr fwc
   class int,heap app
   class free,hf none
   style flash fill:#fdf0e3,stroke:#d09a6a
@@ -47,18 +47,20 @@ Chips differ mainly in RAM. The heap limits the application size:
 
 ## Heap
 
-The heap fills in configuration order:
+The heap fills from both ends, in configuration order:
 
 ```mermaid
 flowchart LR
-  a["Stage 1<br/>modules, interfaces,<br/>task stacks"] --> b["Stage 2"] --> c["Stage 3"] --> d["Unused"]
+  a["Stage 1<br/>modules, parameters,<br/>task stacks"] --- b["Stage 2"] --- c["Stage 3"] --- d["Unused"] --- k["Kernel memory<br/>of all stages<br/>tasks, drivers, links"]
+  classDef fwc fill:#eaf1fa,stroke:#7a9cc6
   classDef app fill:#eaf6ec,stroke:#7fb08a
   classDef none fill:#ffffff,stroke:#aaaaaa,stroke-dasharray:4
   class a,b,c app
   class d none
+  class k fwc
 ```
 
-*Heap content after the load*
+*Heap content after the load. The memory of a stage is one block, and holds what its modules write.*
 
 - Only the loader takes memory. A task cannot run out of heap in operation.
 - A line that needs too much memory stops the load, and the error gives the missing size. Started stages continue.

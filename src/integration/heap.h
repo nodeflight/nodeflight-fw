@@ -27,13 +27,20 @@
 void heap_init(void);
 
 /**
- * Allocates memory from the bump heap, aligned to portBYTE_ALIGNMENT
+ * Allocates kernel memory, from the end of the heap downwards, aligned to portBYTE_ALIGNMENT
  *
- * Returns NULL when the heap is exhausted. Memory is neither cleared nor ever
- * freed.
+ * Returns NULL when the block does not fit. Memory is neither cleared nor ever freed.
  */
 void *heap_alloc(size_t size);
 
+/**
+ * As heap_alloc(), for the memory of a stage, from the start of the heap upwards
+ */
+void *heap_alloc_stage(size_t size);
+
 uint32_t heap_get_size(void);
 
+/**
+ * Returns the bytes in use at both ends
+ */
 uint32_t heap_get_usage(void);

@@ -159,7 +159,10 @@ static inline uint32_t rtos_cpu_clock_hz(
  */
 
 /**
- * Allocates zeroed memory from the heap, which never frees
+ * Allocates zeroed memory for the kernel, the core and the drivers, from the heap, which never frees
+ *
+ * For what a module does not write itself: control blocks, the state and the buffers of a driver, and the lists of the
+ * core. A module takes rtos_alloc_stage().
  *
  * An allocation that does not fit reports itself, through the handler of
  * rtos_set_out_of_memory(). The caller returns its own error without a text.
@@ -168,6 +171,15 @@ static inline uint32_t rtos_cpu_clock_hz(
  * @return 0, or -1 when it does not fit
  */
 __attribute__((warn_unused_result)) int rtos_alloc(
+    void **target,
+    size_t size);
+
+/**
+ * As rtos_alloc(), for memory that the modules of the stage write: their storage, their buffers and the task stacks
+ *
+ * It lies at the other end of the heap, where the memory of each stage is one block.
+ */
+__attribute__((warn_unused_result)) int rtos_alloc_stage(
     void **target,
     size_t size);
 

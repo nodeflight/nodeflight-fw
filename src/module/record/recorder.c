@@ -262,9 +262,9 @@ int recorder_init(
     rec->dir_len = (uint32_t) strlen(dacc->name) + sizeof("//" RECORDER_DIR) - 1;
     path_size = rec->dir_len + RECORDER_NAME_SIZE;
     if (capture_buffer_init(&rec->capture, channels, (uint32_t) args[RECORDER_ARG_BUFFER].const_int) < 0 ||
-        rtos_alloc((void **) &rec->names, channels * sizeof(char *)) < 0 ||
-        rtos_alloc((void **) &rec->chunk, RECORDER_CHUNK + part_size) < 0 ||
-        rtos_alloc((void **) &rec->path, path_size) < 0) {
+        rtos_alloc_stage((void **) &rec->names, channels * sizeof(char *)) < 0 ||
+        rtos_alloc_stage((void **) &rec->chunk, RECORDER_CHUNK + part_size) < 0 ||
+        rtos_alloc_stage((void **) &rec->path, path_size) < 0) {
         return -1;
     }
     tfp_snprintf(rec->path, path_size, "/%s/" RECORDER_DIR, dacc->name);

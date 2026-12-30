@@ -46,7 +46,8 @@ void rtos_set_out_of_memory(
 #endif
 }
 
-int rtos_alloc(
+static int rtos_alloc_from(
+    void *(*alloc)(size_t size),
     void **target,
     size_t size)
 {
@@ -56,7 +57,7 @@ int rtos_alloc(
     /* Nothing allocates before the load, and no other task than the loader */
     configASSERT(rtos_alloc_task != NULL && rtos_task_current() == rtos_alloc_task);
 #endif
-    block = heap_alloc(size);
+    block = alloc(size);
 
     if (block == NULL) {
         /* Without a handler no configuration loads yet: the firmware itself does not fit */
@@ -69,6 +70,20 @@ int rtos_alloc(
     memset(block, 0, size);
     *target = block;
     return 0;
+}
+
+int rtos_alloc(
+    void **target,
+    size_t size)
+{
+    return rtos_alloc_from(heap_alloc, target, size);
+}
+
+int rtos_alloc_stage(
+    void **target,
+    size_t size)
+{
+    return rtos_alloc_from(heap_alloc_stage, target, size);
 }
 
 static void rtos_task_create(

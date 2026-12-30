@@ -17,12 +17,15 @@
  */
 
 /*
- * Integration for freertos heap.
+ * The memory between the symbols of the linker script, handed out from both ends and never freed:
  *
- * Quite similar to heap_1, but uses symbols from linker to allocate memory for the buffer.
+ *   __heap_start                                          __heap_end
+ *   | memory of the stages ->      free      <- kernel memory |
  *
- * heap_alloc() serves rtos_alloc() (integration/rtos.h). FreeRTOS is built without dynamic allocation. Nothing is ever
- * freed.
+ * So the memory of a stage is one block, without an object of the kernel in it.
+ *
+ * heap_alloc() and heap_alloc_stage() serve rtos_alloc() and rtos_alloc_stage() (integration/rtos.h). FreeRTOS is built
+ * without dynamic allocation.
  */
 
 #include "FreeRTOS.h"
@@ -30,56 +33,77 @@
 
 #include "integration/heap.h"
 
+#include <stdbool.h>
+
 #ifdef HEAP_FAULT
 #include "platform/native/fault/heap_fault.h"
 #endif
 
-#define ALIGN_BYTES 4
-
-#if ALIGN_BYTES & (ALIGN_BYTES - 1)
-#error ALIGN_BYTES must be a power of 2
-#endif
-
-/* Heap defined by linker script */
+/* Defined by the linker script, both aligned to portBYTE_ALIGNMENT */
 extern uint8_t __heap_start[];
 extern uint8_t __heap_end[];
 
-static uint8_t *cur_alloc;
+/* The free memory: from the end of the memory of the stages to the start of the kernel memory */
+static uint8_t *heap_free_start;
+static uint8_t *heap_free_end;
+
+/**
+ * Rounds a size up to the size of its block; returns false when that does not fit. Runs with the scheduler suspended
+ */
+static bool heap_fits(
+    size_t *size)
+{
+#ifdef HEAP_FAULT
+    if (heap_fault_next()) {
+        return false;
+    }
+#endif
+    /*
+     * Before the rounding, which wraps for a size near the limit of size_t. The free memory is a multiple of the
+     * alignment, so a size that fits still does after it
+     */
+    if (*size > (size_t) (heap_free_end - heap_free_start)) {
+        return false;
+    }
+    *size = (*size + portBYTE_ALIGNMENT_MASK) & ~(size_t) portBYTE_ALIGNMENT_MASK;
+    return true;
+}
 
 void *heap_alloc(
     size_t size)
 {
     uint8_t *block = NULL;
-    size_t req_size;
-
-    /* Always allocate aligned */
-    req_size = (size + portBYTE_ALIGNMENT_MASK) & ~portBYTE_ALIGNMENT_MASK;
 
     vTaskSuspendAll();
-
-#ifdef HEAP_FAULT
-    if (heap_fault_next()) {
-        xTaskResumeAll();
-        return NULL;
+    if (heap_fits(&size)) {
+        heap_free_end -= size;
+        block = heap_free_end;
     }
-#endif
-
-    /* Compares sizes: the address behind a large block can wrap */
-    if (req_size <= (size_t) (__heap_end - cur_alloc)) {
-        /* Successful allocation */
-        block = cur_alloc;
-        cur_alloc += req_size;
-    }
-
     xTaskResumeAll();
 
-    return (void *) block;
+    return block;
+}
+
+void *heap_alloc_stage(
+    size_t size)
+{
+    uint8_t *block = NULL;
+
+    vTaskSuspendAll();
+    if (heap_fits(&size)) {
+        block = heap_free_start;
+        heap_free_start += size;
+    }
+    xTaskResumeAll();
+
+    return block;
 }
 
 void heap_init(
     void)
 {
-    cur_alloc = __heap_start;
+    heap_free_start = __heap_start;
+    heap_free_end = __heap_end;
 }
 
 uint32_t heap_get_size(
@@ -91,5 +115,5 @@ uint32_t heap_get_size(
 uint32_t heap_get_usage(
     void)
 {
-    return cur_alloc - __heap_start;
+    return heap_get_size() - (uint32_t) (heap_free_end - heap_free_start);
 }

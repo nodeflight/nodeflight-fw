@@ -301,7 +301,50 @@ TEST rtos_test_task_control_block(
     PASS();
 }
 
-/* The last test: it takes the rest of the heap */
+/* Stage memory grows upwards without a gap, kernel memory downwards, and both count as in use */
+TEST rtos_test_alloc_ends(
+    void)
+{
+    uint32_t usage = heap_get_usage();
+    uint8_t *stage[2];
+    uint8_t *kernel[2];
+
+    ASSERT_EQ(0, rtos_alloc_stage((void **) &stage[0], 1));
+    ASSERT_EQ(0, rtos_alloc((void **) &kernel[0], 12));
+    ASSERT_EQ(0, rtos_alloc_stage((void **) &stage[1], 8));
+    ASSERT_EQ(0, rtos_alloc((void **) &kernel[1], 8));
+
+    ASSERT_EQ(stage[0] + 8, stage[1]);
+    ASSERT_EQ(kernel[0] - 8, kernel[1]);
+    ASSERT(stage[1] < kernel[1]);
+    ASSERT_EQ(0, (uintptr_t) stage[0] % 8);
+    ASSERT_EQ(0, (uintptr_t) kernel[0] % 8);
+    ASSERT_EQ(8 + 16 + 8 + 8, heap_get_usage() - usage);
+    PASS();
+}
+
+/* The last tests: they take the rest of the heap */
+
+/* A block that is too large leaves the heap as it is, also with a size whose rounding wraps */
+TEST rtos_test_alloc_does_not_fit(
+    void)
+{
+    uint32_t usage = heap_get_usage();
+    uint32_t left = heap_get_size() - usage;
+    void *block = NULL;
+
+    rtos_set_out_of_memory(rtos_test_out_of_memory);
+    ASSERT_EQ(-1, rtos_alloc_stage(&block, left + 1));
+    ASSERT_EQ(left + 1, rtos_test_missing);
+    ASSERT_EQ(-1, rtos_alloc(&block, left + 1));
+    ASSERT_EQ(-1, rtos_alloc_stage(&block, SIZE_MAX));
+    ASSERT_EQ(-1, rtos_alloc(&block, SIZE_MAX));
+    ASSERT_EQ(SIZE_MAX, rtos_test_missing);
+    ASSERT_EQ(NULL, block);
+    ASSERT_EQ(usage, heap_get_usage());
+    PASS();
+}
+
 TEST rtos_test_task_does_not_fit(
     void)
 {
@@ -309,8 +352,7 @@ TEST rtos_test_task_does_not_fit(
     static RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack;
     rtos_task_t *task = NULL;
 
-    rtos_set_out_of_memory(rtos_test_out_of_memory);
-    ASSERT(heap_alloc(heap_get_size() - heap_get_usage() - sizeof(StaticTask_t) / 2) != NULL);
+    ASSERT(heap_alloc_stage(heap_get_size() - heap_get_usage() - sizeof(StaticTask_t) / 2) != NULL);
 
     ASSERT_EQ(-1, RTOS_TASK_MODULE(CRSF, "rx", &task, &stack, rtos_test_idle_task, NULL));
     ASSERT_EQ(sizeof(StaticTask_t), rtos_test_missing);
@@ -323,10 +365,33 @@ TEST rtos_test_task_does_not_fit(
     PASS();
 }
 
+/* The two ends meet: the last bytes go to either of them, and then nothing fits */
+TEST rtos_test_alloc_ends_meet(
+    void)
+{
+    uint8_t *stage;
+    uint8_t *kernel;
+    void *block = NULL;
+
+    ASSERT_EQ(0, rtos_alloc_stage((void **) &stage, heap_get_size() - heap_get_usage() - 16));
+    ASSERT_EQ(0, rtos_alloc((void **) &kernel, 8));
+    ASSERT_EQ(0, rtos_alloc_stage((void **) &stage, 8));
+    ASSERT_EQ(stage + 8, kernel);
+    ASSERT_EQ(heap_get_size(), heap_get_usage());
+
+    ASSERT_EQ(-1, rtos_alloc_stage(&block, 1));
+    ASSERT_EQ(-1, rtos_alloc(&block, 1));
+    ASSERT_EQ(NULL, block);
+    PASS();
+}
+
 SUITE(rtos_task)
 {
+    RUN_TEST(rtos_test_alloc_ends);
     RUN_TEST(rtos_test_task_control_block);
+    RUN_TEST(rtos_test_alloc_does_not_fit);
     RUN_TEST(rtos_test_task_does_not_fit);
+    RUN_TEST(rtos_test_alloc_ends_meet);
 }
 
 SUITE(rtos_time)

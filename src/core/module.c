@@ -85,7 +85,7 @@ static int md_init_mod(
 
     /* First, so that a line that does not fit has claimed nothing */
     if (*md->storage_size + list_size + name_size > 0) {
-        if (rtos_alloc((void **) &memory, *md->storage_size + list_size + name_size) < 0) {
+        if (rtos_alloc_stage((void **) &memory, *md->storage_size + list_size + name_size) < 0) {
             return -1;
         }
         if (*md->storage_size > 0) {

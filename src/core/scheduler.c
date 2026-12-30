@@ -34,6 +34,8 @@
 #define SCHEDULER_NOTIFY_EXECUTE (1 << 0)
 #define SCHEDULER_TIMEOUT_MS     1000
 
+typedef RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_task_stack_t;
+
 struct sc_s {
     sc_t *next;
     sc_client_t *clients;
@@ -48,7 +50,6 @@ struct sc_s {
     volatile bool started;
     /* Written by sc_task only */
     sc_timing_t timing;
-    RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) task_stack;
     char name[];
 };
 
@@ -191,6 +192,7 @@ sc_t *sc_define(
     int priority)
 {
     sc_t *sched;
+    sc_task_stack_t *task_stack;
 
     if (priority < 0 || priority >= SYS_ALLOCATION_SC_PRIORITY_COUNT) {
         return NULL;
@@ -202,14 +204,15 @@ sc_t *sc_define(
     }
 
     /* Complete before the other tasks can find it */
-    if (rtos_alloc((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0) {
+    if (rtos_alloc((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0 ||
+        rtos_alloc_stage((void **) &task_stack, sizeof(*task_stack)) < 0) {
         return NULL;
     }
     strcpy(sched->name, name);
     sched->clients_end = &sched->clients;
     sched->period_sec = -1.0f;
 
-    if (RTOS_TASK_SCHEDULE(name, priority, &sched->task, &sched->task_stack, sc_task, sched) < 0) {
+    if (RTOS_TASK_SCHEDULE(name, priority, &sched->task, task_stack, sc_task, sched) < 0) {
         return NULL;
     }
 

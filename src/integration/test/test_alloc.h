@@ -28,6 +28,6 @@ static inline void *test_alloc(
 {
     void *block = NULL;
 
-    RTOS_ASSERT(rtos_alloc(&block, size) == 0);
+    RTOS_ASSERT(rtos_alloc_stage(&block, size) == 0);
     return block;
 }
