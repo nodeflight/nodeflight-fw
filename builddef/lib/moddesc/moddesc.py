@@ -58,8 +58,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, the size and the list of a link, the unit of a value, and class, warning and
-# symbol of a module
+# Version 2 adds the link type arming, the size and the list of a link, the unit of a value, the use of a peripheral,
+# and class, warning and symbol of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -74,6 +74,8 @@ PP_INTERFACE_TYPES = PERIPHERAL_TYPES[1:]
 # The resource kinds of the arguments of a peripheral type: the prefix of the
 # resource names, pin_* and dma_*
 RESOURCE_KINDS = ("pin", "dma")
+# What the pins that share one edge interrupt have in common
+EDGE_SHARED = ("member",)
 SCHEDULER_DIRS = ("in", "out")
 VALUE_TYPES = ("float", "bool", "int")
 # The types of links and outputs, by the version of the file: a permit to arm has no constant
@@ -89,6 +91,9 @@ LIST_MODES = ("list", "list_nonempty")
 # The units in which host tools show a value of DISPLAY_QUANTITY; the firmware and all files keep rad/s
 UNIT_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("unit",)}
 DISPLAY_QUANTITY = "angle/time"
+# What a module asks of the hardware that a peripheral shares with others, by the type of the peripheral
+USE_PROPS: Dict[int, Dict[str, Tuple[str, ...]]] = {1: {}, 2: {"pwm": ("rate", "factor", "mode"), "gpio": ("edge",)}}
+PWM_MODES = ("capture",)
 DISPLAY_UNITS = ("Hz", "rpm")
 MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
@@ -353,11 +358,31 @@ class _Validator:
             return
         if direction != "out":
             self.error(node, f"Invalid rate for dir={direction}")
-        value = node.props["rate"]
+        self.positive(node, "rate")
+
+    def positive(self, node: Node, key: str) -> None:
+        value = node.props[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            self.error(node, "Expected number for rate")
+            self.error(node, f"Expected number for {key}")
         if not 0 < value < math.inf:
-            self.error(node, f"Invalid rate {value}, expected more than 0")
+            self.error(node, f"Invalid {key} {value}, expected more than 0")
+
+    def peripheral_use(self, node: Node, type_name: str) -> None:
+        """Validates what a module asks of a peripheral. `module()` checks the argument that `rate` names."""
+        uses = USE_PROPS[self.version]
+        for props in uses.values():
+            for key in props:
+                if key in node.props and key not in uses.get(type_name, ()):
+                    self.error(node, f"Invalid {key} for type={type_name}")
+        if "rate" in node.props and not isinstance(node.props["rate"], str):
+            self.positive(node, "rate")
+        if "factor" in node.props:
+            if not isinstance(node.props.get("rate"), str):
+                self.error(node, "Invalid factor, only beside a rate that names an argument")
+            self.positive(node, "factor")
+        if "mode" in node.props:
+            self.string_prop(node, "mode", PWM_MODES)
+        self.bool_prop(node, "edge")
 
     def link_type(self, node: Node) -> str:
         """Validates the type and the size of a link or an output; returns float[<size>] for a vector."""
@@ -384,8 +409,10 @@ class _Validator:
         mode = "optional" if optional else "normal"
         variables: List[str] = []
         if kind == "peripheral":
-            self.props(node, ("kind", "optional", "type"), ("type",))
+            uses = tuple(key for props in USE_PROPS[self.version].values() for key in props)
+            self.props(node, ("kind", "optional", "type") + uses, ("type",))
             type_name = self.string_prop(node, "type", PERIPHERAL_TYPES)
+            self.peripheral_use(node, type_name)
         elif kind == "scheduler":
             self.props(node, ("kind", "optional", "dir", "rate"), ("dir",))
             type_name = self.string_prop(node, "dir", SCHEDULER_DIRS)
@@ -500,6 +527,11 @@ class _Validator:
                 if item.sig[0] in seen:
                     raise ModdescError(f"{self.path}:{item.line}", f"Duplicate {what} {item.sig[0]}")
                 seen.add(item.sig[0])
+        rates = {arg.sig[0] for arg in module.args if arg.sig[1:] == ("normal", "const", "int")}
+        for arg in module.args:
+            rate = arg.node.props.get("rate")
+            if isinstance(rate, str) and rate not in rates:
+                self.error(arg.node, f"Invalid rate {rate}, expected number or const argument of type int")
         for child, variables in out_vars:
             for var in variables:
                 if var not in bound:
@@ -755,10 +787,12 @@ class _Validator:
         self.doc(node)
         return Item((name, kind), node)
 
-    def pp_units(self, node: Node) -> Numbered:
+    def pp_units(self, node: Node, type_name: str) -> Numbered:
         if node.args or node.children:
-            self.error(node, "Expected only properties storage and first in unit")
-        self.props(node, ("storage", "first"), ("storage", "first"))
+            self.error(node, "Expected only properties storage, first and shared in unit")
+        self.props(node, ("storage", "first", "shared"), ("storage", "first"))
+        if self.bool_prop(node, "shared") and type_name != "pwm":
+            self.error(node, f"Invalid shared for type={type_name}")
         values = []
         for key, minimum in (("storage", 1), ("first", 0)):
             value = node.props[key]
@@ -767,20 +801,36 @@ class _Validator:
             values.append(value)
         return Numbered(values[0], values[1], node.line)
 
+    def pp_edge(self, node: Node, type_name: str) -> None:
+        """Validates the limit of the edge interrupts of a gpio type."""
+        if type_name != "gpio":
+            self.error(node, f"Invalid edge for type={type_name}")
+        if node.args or node.children or len(node.props) != 1:
+            self.error(node, "Expected only property shared or max in edge")
+        self.props(node, ("shared", "max"), ())
+        if "shared" in node.props:
+            self.string_prop(node, "shared", EDGE_SHARED)
+            return
+        value = node.props["max"]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            self.error(node, f"Invalid max {value!r}, expected integer >= 1")
+
     def peripheral(self, node: Node) -> PeripheralType:
         name = self.name_arg(node)
         self.props(node, ("type",), ("type",))
         type_name = self.string_prop(node, "type", PP_INTERFACE_TYPES)
-        self.children(node, ("doc", "unit", "arg"))
+        allowed = ("doc", "unit", "edge", "arg")
+        self.children(node, allowed)
         self.doc(node)
-        # doc, at most one unit, then the args
+        # doc, at most one unit and one edge, then the args
         order = [c.name for c in node.children]
         units: Units = Unnumbered()
-        if order[0] != "doc" or order.count("unit") > 1 or \
-                ("unit" in order and any(n == "arg" for n in order[:order.index("unit")])):
-            self.error(node, f"Invalid order in peripheral {name}, expected doc, unit, args")
+        if order != sorted(order, key=allowed.index) or order.count("unit") > 1 or order.count("edge") > 1:
+            self.error(node, f"Invalid order in peripheral {name}, expected doc, unit, edge, args")
         if "unit" in order:
-            units = self.pp_units(node.children[order.index("unit")])
+            units = self.pp_units(node.children[order.index("unit")], type_name)
+        if "edge" in order:
+            self.pp_edge(node.children[order.index("edge")], type_name)
         pp = PeripheralType(name, type_name, node.line, units,
                             [self.pp_arg(c) for c in node.children if c.name == "arg"])
         seen = set()
@@ -1038,7 +1088,7 @@ def generate_header(path: str, modules: List[Module]) -> str:
         ]
         out += [f"#define {names.arg_index(arg.sig[0])} {i}" for i, arg in enumerate(module.args)]
         out += [f"#define {names.rate(arg.sig[0])} {float(arg.node.props['rate'])!r}f"
-                for arg in module.args if "rate" in arg.node.props]
+                for arg in module.args if arg.sig[2] == "scheduler" and "rate" in arg.node.props]
     return "\n".join(out) + "\n"
 
 

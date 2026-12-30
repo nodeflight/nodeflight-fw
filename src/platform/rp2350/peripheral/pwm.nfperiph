@@ -4,7 +4,7 @@ nodeflight-peripherals version=1
 peripheral pwm type=pwm {
     doc "One channel of a PWM slice of the RP2350 as a pulse output, one pulse width per update and no bursts, so `dshot` and `dshot_bidir` do not run on it. The two channels of a slice share its rate, 9 Hz or more. It is the closest one that the divider of the 150 MHz clock, 1 to 256 in steps of 1/16, gives with a whole number of ticks per period, at most 65535."
     // PWM_DEF(slice, channel): pwm_slices[] of pwm.c is indexed by slice
-    unit storage=1 first=0
+    unit storage=1 first=0 shared=#true
     arg pin kind=pin {
         doc "Output pin of the channel, or `pin_none` for no output."
     }

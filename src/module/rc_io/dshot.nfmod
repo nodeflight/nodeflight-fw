@@ -3,7 +3,7 @@ nodeflight-modules version=2
 
 module dshot {
     doc "Drives an ESC with DShot: one frame on each run of a schedule. A throttle of 0 is the lowest speed, not stop: the motor stops without a valid permit on `armed`. Sends only stop for the first 3 s, on which the ESC arms. Without a running schedule there are no frames, and the ESC stops after its own timeout."
-    arg pwm kind=peripheral type=pwm {
+    arg pwm kind=peripheral type=pwm rate=rate factor=1000 {
         doc "Timer channel of the signal, with a pin and a DMA stream. Modules on the channels of one timer have the same rate."
     }
     arg schedule kind=scheduler dir=in {
@@ -22,7 +22,7 @@ module dshot {
 
 module dshot_bidir {
     doc "Drives an ESC as `dshot`, with bidirectional DShot: the ESC answers each frame on the same wire with the speed of the motor. The ESC has to support it. Only the STM32 captures the answer; on other chips the module stops the load."
-    arg pwm kind=peripheral type=pwm {
+    arg pwm kind=peripheral type=pwm rate=rate factor=1000 mode=capture {
         doc "Timer channel of the signal, with a pin and a DMA stream. The other channels of the timer are free or drive `dshot_bidir` too, with the same rate and the same schedule."
     }
     arg schedule kind=scheduler dir=in {

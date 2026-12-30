@@ -9,7 +9,7 @@ module motion_mpu6500 {
     arg cs kind=peripheral type=gpio {
         doc "Chip select pin of the sensor, low while selected."
     }
-    arg int kind=peripheral type=gpio {
+    arg int kind=peripheral type=gpio edge=#true {
         doc "Interrupt pin of the sensor, active low."
     }
     arg schedule kind=scheduler dir=out rate=8000 {

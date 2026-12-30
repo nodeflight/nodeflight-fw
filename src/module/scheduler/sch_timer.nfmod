@@ -3,7 +3,7 @@ nodeflight-modules version=2
 
 module sch_timer {
     doc "Triggers a schedule at a fixed rate from a hardware timer."
-    arg timer kind=peripheral type=pwm {
+    arg timer kind=peripheral type=pwm rate=frequency {
         doc "Timer that generates the rate, with its pin as `pin_none`."
     }
     arg schedule kind=scheduler dir=out {

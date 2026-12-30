@@ -806,6 +806,56 @@ class Install(unittest.TestCase):
                       str(cm.exception))
 
 
+class PeripheralUse(unittest.TestCase):
+    RATE = 'arg f kind=const type=int quantity="1" {\n doc "F."\n}\n'
+
+    def module(self, props: str, more: str = "") -> str:
+        return f'module m {{\n doc "M."\n arg p kind=peripheral {props} {{\n doc "P."\n }}\n{more}}}\n'
+
+    def test_valid(self):
+        for props in ("type=pwm rate=50", "type=pwm rate=12.5 mode=capture", "type=pwm rate=f",
+                      "type=pwm rate=f factor=1000 mode=capture", "type=gpio edge=#true", "type=gpio edge=#false"):
+            with self.subTest(props=props):
+                (module,) = describe(self.module(props, self.RATE))
+                self.assertEqual(module.args[0].sig[2], "peripheral")
+                # For the tools only
+                (plain,) = describe(self.module(props.split()[0], self.RATE))
+                self.assertEqual(moddesc.generate_header("m.nfmod", [module]), moddesc.generate_header("m.nfmod", [plain]))
+                self.assertEqual(moddesc.generate_source("m.nfmod", [module], "m_md.h"),
+                                 moddesc.generate_source("m.nfmod", [plain], "m_md.h"))
+
+    def test_rejected(self):
+        cases = {
+            "type=gpio rate=50": "Invalid rate for type=gpio",
+            "type=any mode=capture": "Invalid mode for type=any",
+            "type=pwm edge=#true": "Invalid edge for type=pwm",
+            "type=pwm rate=0": "Invalid rate 0, expected more than 0",
+            "type=pwm rate=#true": "Expected number for rate",
+            "type=pwm rate=g": "Invalid rate g, expected number or const argument of type int",
+            "type=pwm rate=p": "Invalid rate p, expected number or const argument of type int",
+            "type=pwm rate=50 factor=1000": "Invalid factor, only beside a rate that names an argument",
+            "type=pwm factor=1000": "Invalid factor, only beside a rate that names an argument",
+            "type=pwm rate=f factor=0": "Invalid factor 0, expected more than 0",
+            "type=pwm rate=f mode=burst": "Invalid mode burst, expected one of capture",
+            "type=gpio edge=1": "Expected #true or #false for edge",
+        }
+        for props, message in cases.items():
+            with self.subTest(props=props):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(self.module(props, self.RATE))
+                self.assertIn(message, str(cm.exception))
+        for rate in (self.RATE.replace("type=int", "type=float"), self.RATE.replace("const", "const optional=#true")):
+            with self.subTest(rate=rate):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe(self.module("type=pwm rate=f", rate))
+                self.assertIn("Invalid rate f, expected number or const argument", str(cm.exception))
+
+    def test_version_1(self):
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.nfmod", "nodeflight-modules version=1\n" + self.module("type=pwm rate=50"), UNITS)
+        self.assertIn("Unknown property rate of arg", str(cm.exception))
+
+
 class Peripherals(unittest.TestCase):
     def test_valid(self):
         (pp,) = describe_pp(UART)
@@ -820,6 +870,31 @@ class Peripherals(unittest.TestCase):
                             ' arg pin kind=pin {\n doc "P."\n }\n}\n')
         self.assertEqual(pp.units, moddesc.Numbered(2, 0, 4))
         self.assertEqual([a.sig for a in pp.args], [("pin", "pin")])
+
+    def test_shared(self):
+        for text in ('type=pwm {\n doc "P."\n unit storage=1 first=1 shared=#true\n}',
+                     'type=serial {\n doc "P."\n unit storage=1 first=1 shared=#false\n}',
+                     'type=gpio {\n doc "P."\n edge shared=member\n}',
+                     'type=gpio {\n doc "P."\n unit storage=1 first=1\n edge max=8\n}'):
+            with self.subTest(text=text):
+                describe_pp(f"peripheral p {text}\n")
+        cases = {
+            'type=serial {\n doc "P."\n unit storage=1 first=1 shared=#true\n}': "Invalid shared for type=serial",
+            'type=pwm {\n doc "P."\n unit storage=1 first=1 shared=1\n}': "Expected #true or #false for shared",
+            'type=pwm {\n doc "P."\n edge max=8\n}': "Invalid edge for type=pwm",
+            'type=gpio {\n doc "P."\n edge\n}': "Expected only property shared or max in edge",
+            'type=gpio {\n doc "P."\n edge max=8 shared=member\n}': "Expected only property shared or max in edge",
+            'type=gpio {\n doc "P."\n edge min=8\n}': "Unknown property min of edge",
+            'type=gpio {\n doc "P."\n edge max=0\n}': "Invalid max 0, expected integer >= 1",
+            'type=gpio {\n doc "P."\n edge shared=unit\n}': "Invalid shared unit, expected one of member",
+            'type=gpio {\n doc "P."\n edge max=8\n edge max=8\n}': "Invalid order in peripheral p",
+            'type=gpio {\n doc "P."\n edge max=8\n unit storage=1 first=1\n}': "Invalid order in peripheral p",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_pp(f"peripheral p {text}\n")
+                self.assertIn(message, str(cm.exception))
 
     def test_rejected(self):
         arg = 'arg pin kind=pin {\n doc "P."\n}\n'
@@ -844,7 +919,7 @@ class Peripherals(unittest.TestCase):
             'peripheral p type=gpio {\n doc "P."\n unit storage=1 first=-1\n}': "Invalid first -1, expected integer >= 0",
             'peripheral p type=gpio {\n doc "P."\n unit storage=1\n}': "Missing property first of unit",
             'peripheral p type=gpio {\n doc "P."\n unit 1 storage=1 first=1\n}':
-                "Expected only properties storage and first in unit",
+                "Expected only properties storage, first and shared in unit",
             UART + UART: "Duplicate peripheral uart",
             'module m {\n doc "M."\n}': "Unknown node module, expected peripheral",
             "": "Missing peripheral",

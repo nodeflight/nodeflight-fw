@@ -132,7 +132,7 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 
 | Kind         | Properties of `arg`                                                  |
 | ------------ | -------------------------------------------------------------------- |
-| `peripheral` | `kind`, `type`, `optional`                                           |
+| `peripheral` | `kind`, `type`, `optional`, `rate`, `factor`, `mode`, `edge`         |
 | `scheduler`  | `kind`, `dir`, `rate`, `optional`                                    |
 | `link`       | `kind`, `type`, `size`, `quantity`, `unit`, `min`, `max`, `downsample`, `optional`, `list` |
 | `const`      | `kind`, `type`, `quantity`, `unit`, `min`, `max`, `default`, `optional` |
@@ -180,6 +180,38 @@ firmware does not check them.
 
 The input of a low-pass filter does not get `downsample`. On a slower schedule
 it reads single samples before it filters.
+
+## Use of shared hardware
+
+The channels of one timer share its rate, and pins can share an interrupt. On
+an argument of `kind=peripheral`, a module states what it asks of such
+hardware, so that a tool finds two modules that exclude each other before the
+load. The firmware does not read these properties: the driver refuses the load,
+for example with `Other rate on tim3`. The peripheral type states what is
+shared, see [Peripheral type descriptions](peripheral_descriptions.md#shared-hardware).
+
+| Property | With        | Value                                                      |
+| -------- | ----------- | ---------------------------------------------------------- |
+| `rate`   | `type=pwm`  | Rate in Hz that the module sets: a number above 0, or the name of an argument of the module with `kind=const type=int`, not optional |
+| `factor` | `type=pwm`  | Number above 0 by which the argument named in `rate` is multiplied to give Hz. 1 without it. Only beside a `rate` that names an argument |
+| `mode`   | `type=pwm`  | `capture`: the module also captures the signal on the pin. Without it, the module only drives the pin |
+| `edge`   | `type=gpio` | `#true`: the module waits for an edge on the pin            |
+
+```kdl
+arg pwm_out kind=peripheral type=pwm rate=50 {                  // servo
+arg timer kind=peripheral type=pwm rate=frequency {             // sch_timer
+arg pwm kind=peripheral type=pwm rate=rate factor=1000 {        // dshot, rate in kbit/s
+arg int kind=peripheral type=gpio edge=#true {                  // motion_mpu6000
+```
+
+- A module that sets a rate or waits for an edge states it. Without the
+  property, a tool has nothing to compare and reports nothing.
+- `rate` is the rate that the module asks for, and the drivers compare it as it
+  is, not the closest rate that the timer has. Equal rates are necessary, not
+  sufficient: a module can need a finer resolution than the first one has set
+  up, and the timer may not have the rate at all.
+- All `dshot_bidir` on one timer also need the same schedule. Only the
+  documentation of the module says so.
 
 ## Quantities
 
@@ -324,7 +356,8 @@ the target, at the path of `<file>.c` below it
   without outputs has NULL for the array.
 - `<file>_md.h`: per module, `extern const md_decl_t <file>_md_<module>;`,
   the declarations of its init function and of the size of its storage, the
-  index of each argument in `args[]`, and each `rate` as a float in Hz.
+  index of each argument in `args[]`, and each `rate` of a `scheduler`
+  argument as a float in Hz.
 
 | Name           | Module named as its file (`sch_decim` in `sch_decim.nfmod`) | Other module (`add_f` in `arithmetic.nfmod`) |
 | -------------- | ----------------------------------------------------------- | -------------------------------------------- |

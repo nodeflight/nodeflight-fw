@@ -2,7 +2,8 @@
 nodeflight-peripherals version=1
 
 peripheral gpio type=gpio {
-    doc "One pin of the STM32 as a digital input or output, with an edge interrupt on its EXTI line."
+    doc "One pin of the STM32 as a digital input or output, with an edge interrupt on its EXTI line. The pins with the same number, such as `pin_a04` and `pin_c04`, share one line: one of them at a time waits for an edge."
+    edge shared=member
     arg pin kind=pin {
         doc "The pin; a gpio instance accepts only its own pin."
     }

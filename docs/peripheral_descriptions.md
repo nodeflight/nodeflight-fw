@@ -56,8 +56,9 @@ beside it.
 | Node                     | Arguments | Properties  | Children              |
 | ------------------------ | --------- | ----------- | --------------------- |
 | `nodeflight-peripherals` | none      | `version=1` | none                  |
-| `peripheral`             | name      | `type`      | `doc`, `unit`, then `arg`s |
-| `unit`                   | none      | `storage`, `first` | none           |
+| `peripheral`             | name      | `type`      | `doc`, `unit`, `edge`, then `arg`s |
+| `unit`                   | none      | `storage`, `first`, `shared` | none |
+| `edge`                   | none      | `shared` or `max` | none            |
 | `arg`                    | name      | `kind`      | `doc`                 |
 | `doc`                    | text      | none        | none                  |
 
@@ -91,10 +92,36 @@ beside it.
   peripheral timer type=pwm {
       doc "..."
       // TIMER_DEF(timer, channel, irq): timers[] of timer.c is indexed by timer - 1
-      unit storage=1 first=1
+      unit storage=1 first=1 shared=#true
       arg pin kind=pin {
           ...
   ```
+- `shared` of `unit` and the node `edge` describe
+  [shared hardware](#shared-hardware).
+
+## Shared hardware
+
+Instances of a type can share hardware that has one setting. The description
+states it for the tools, which compare it with what the modules ask for (see
+[Use of shared hardware](module_description_format.md#use-of-shared-hardware)).
+The firmware does not contain it: its drivers check the same at the load.
+
+- `shared=#true` of `unit`, only with `type=pwm`: the instances of one unit,
+  the channels of a timer, run at one rate and in one `mode`. Two modules on
+  the same unit fit together only with an equal `rate` and the same `mode`.
+  `#false` without it.
+- `edge`, at most one, after `unit`, only with `type=gpio`: the limit of the
+  edge interrupts. It counts only the pins whose module argument has
+  `edge=#true`, not other inputs, outputs and chip selects. It has one of two
+  properties:
+  - `shared=member`: the pins with the same member in different units
+    (`pin_a04` and `pin_c04`, see
+    [Hardware descriptions](hardware_descriptions.md)) share one interrupt,
+    and one of them at a time waits for an edge.
+  - `max=<n>`, an integer of 1 or more: at most n pins at a time wait for an
+    edge.
+
+  Without `edge`, no limit is described.
 
 The firmware does not check `kind`: a `per` line is checked against the
 resource lists of the instance. The generator of the hardware tables checks
