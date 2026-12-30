@@ -34,7 +34,8 @@ struct param_s {
     param_t *next_by_name;
     const char *name;
     lk_type_t type;
-    param_value_t value;
+    /* In the memory of the stage, since links read it. The rest is kernel memory */
+    param_value_t *value;
 };
 
 /* A float or int parameter: the range follows the common part */
@@ -105,7 +106,8 @@ int param_define(
     char *const *argv)
 {
     param_num_t def = {0};
-    param_value_t *const dest[] = {&def.head.value, &def.min, &def.max};
+    param_value_t value;
+    param_value_t *const dest[] = {&value, &def.min, &def.max};
     param_t *param;
     param_t **by_name;
     char *name;
@@ -156,16 +158,18 @@ int param_define(
         }
     }
     /* A value inside the range also proves min <= max */
-    if (!param_in_range(&def.head, def.head.value)) {
+    if (!param_in_range(&def.head, value)) {
         cf_error("Range %s", argv[2]);
         return -1;
     }
 
     /* Allocated only for an accepted line: the heap never frees */
     size = (type == LK_TYPE_BOOL) ? sizeof(param_t) : sizeof(param_num_t);
-    if (rtos_alloc_stage((void **) &param, size + strlen(argv[0]) + 1) < 0) {
+    if (rtos_alloc_stage((void **) &def.head.value, sizeof(*def.head.value)) < 0 ||
+        rtos_alloc((void **) &param, size + strlen(argv[0]) + 1) < 0) {
         return -1;
     }
+    *def.head.value = value;
     memcpy(param, &def, size);
     name = (char *) param + size;
     strcpy(name, argv[0]);
@@ -229,7 +233,7 @@ lk_type_t param_get_type(
 param_value_t param_get_value(
     const param_t *param)
 {
-    return param->value;
+    return *param->value;
 }
 
 void param_get_range(
@@ -275,7 +279,7 @@ void param_get_digest(
 
     sha256_init(&ctx);
     for (param = param_first_by_name; param != NULL; param = param->next_by_name) {
-        word = param_value_to_word(param->type, param->value);
+        word = param_value_to_word(param->type, *param->value);
         tail[0] = 0x00;
         tail[1] = (uint8_t) param->type;
         tail[2] = (uint8_t) (word >> 24);
@@ -292,7 +296,7 @@ void *param_get_value_ptr(
     param_t *param)
 {
     /* Points to every member of the union */
-    return &param->value;
+    return param->value;
 }
 
 int param_set_value(
@@ -303,7 +307,7 @@ int param_set_value(
     if (param->type != type || !param_in_range(param, value)) {
         return -1;
     }
-    param->value = value;
+    *param->value = value;
     /* Several nfcp instances write from separate tasks: a plain increment loses a count when two writes interleave. */
     rtos_atomic_u32_add(&param_change_count, 1);
     return 0;

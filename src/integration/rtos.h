@@ -189,8 +189,8 @@ __attribute__((warn_unused_result)) int rtos_alloc(
     size_t size);
 
 /**
- * As rtos_alloc(), for memory that the modules of the stage write: their storage with their task stacks, and the
- * stacks of the schedules
+ * As rtos_alloc(), for memory that the modules of the stage write: their storage with their task stacks, the
+ * values of the parameters, and the stacks of the schedules
  *
  * It lies at the other end of the heap, where the memory of each stage is one block.
  */

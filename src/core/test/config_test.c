@@ -344,6 +344,9 @@ TEST config_test_stage_memory(
 
     ASSERT_EQ(before + 1, stage_get_by_address(lk_find("mx.out", &type)));
     ASSERT_EQ(before + 1, stage_get_by_address(lk_find("@mk", &type)));
+    /* The name and the range of a parameter are not */
+    ASSERT_EQ(0, stage_get_by_address(param_get("mk")));
+    ASSERT_EQ(0, stage_get_by_address(param_get_name(param_get("mk"))));
     ASSERT_EQ(before + 2, stage_get_by_address(lk_find("my.out", &type)));
     ASSERT_EQ(before + 3, stage_get_by_address(lk_find("mz.out", &type)));
     ASSERT_EQ(before + 3, stage_get_by_address(lk_find("@mv", &type)));
