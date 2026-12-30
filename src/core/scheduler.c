@@ -48,7 +48,7 @@ struct sc_s {
     volatile bool started;
     /* Written by sc_task only */
     sc_timing_t timing;
-    RTOS_TASK_MEMORY(SYS_ALLOCATION_SC_STACK_WORDS) task_memory;
+    RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) task_stack;
     char name[];
 };
 
@@ -209,7 +209,9 @@ sc_t *sc_define(
     sched->clients_end = &sched->clients;
     sched->period_sec = -1.0f;
 
-    RTOS_TASK_SCHEDULE(name, priority, &sched->task, &sched->task_memory, sc_task, sched);
+    if (RTOS_TASK_SCHEDULE(name, priority, &sched->task, &sched->task_stack, sc_task, sched) < 0) {
+        return NULL;
+    }
 
     if (!rtos_mutex_take(&sc_mutex, RTOS_WAIT_FOREVER)) {
         return NULL;

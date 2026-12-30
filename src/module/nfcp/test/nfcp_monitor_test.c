@@ -1066,13 +1066,15 @@ int main(
     int argc,
     char **argv)
 {
-    static RTOS_TASK_MEMORY_MODULE(NFCP) memory;
+    static RTOS_TASK_STACK_MODULE(NFCP) stack;
 
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
     sc_init();
-    RTOS_TASK_MODULE(NFCP, "test", NULL, &memory, nfcp_monitor_test_task, NULL);
+    if (RTOS_TASK_MODULE(NFCP, "test", NULL, &stack, nfcp_monitor_test_task, NULL) < 0) {
+        return EXIT_FAILURE;
+    }
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");
     return EXIT_FAILURE;

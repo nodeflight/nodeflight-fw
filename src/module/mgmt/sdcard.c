@@ -209,7 +209,7 @@ struct sdcard_s {
     if_gpio_t *if_cs;
 
     rtos_task_t *task;
-    RTOS_TASK_MEMORY_MODULE(SDCARD) task_memory;
+    RTOS_TASK_STACK_MODULE(SDCARD) task_stack;
     rtos_queue_t jobs;
     sdcard_job_t job_items[SDCARD_REQUEST_QUEUE_LENGTH];
 
@@ -375,7 +375,9 @@ int sdcard_init(
     dacc->storage = sdc;
 
     /* Before the disk is known: a task that reads the disk waits for this one */
-    RTOS_TASK_MODULE(SDCARD, name, &sdc->task, &sdc->task_memory, sdcard_task, sdc);
+    if (RTOS_TASK_MODULE(SDCARD, name, &sdc->task, &sdc->task_stack, sdcard_task, sdc) < 0) {
+        return -1;
+    }
     return disk_access_register(dacc);
 }
 

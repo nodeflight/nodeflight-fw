@@ -101,7 +101,7 @@ struct recorder_s {
     /* NULL for `-`, always true */
     const bool *run;
     rtos_task_t *task;
-    RTOS_TASK_MEMORY_MODULE(RECORDER) task_memory;
+    RTOS_TASK_STACK_MODULE(RECORDER) task_stack;
     capture_buffer_t capture;
     /* Of the channels that are set in the capture */
     const char **names;
@@ -277,7 +277,9 @@ int recorder_init(
         disk_access_release(dacc);
     }
 
-    RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_memory, recorder_task, rec);
+    if (RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_stack, recorder_task, rec) < 0) {
+        return -1;
+    }
     sc_register_client(rec->sched, &rec->client, recorder_sch_init, recorder_sch_run, rec);
 
     rec->next = recorders;

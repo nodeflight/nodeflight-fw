@@ -75,7 +75,7 @@ struct fport_s {
     if_serial_t *if_ser;
     sc_t *target_scheduler;
     rtos_task_t *task;
-    RTOS_TASK_MEMORY_MODULE(FPORT) task_memory;
+    RTOS_TASK_STACK_MODULE(FPORT) task_stack;
 
     /* Outputs */
     float f_chn[RC_CHANNELS_COUNT];
@@ -155,9 +155,7 @@ int fport_init(
         return -1;
     }
 
-    RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_memory, fport_task, fport_if);
-
-    return 0;
+    return RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_stack, fport_task, fport_if);
 }
 
 void fport_task(

@@ -266,6 +266,69 @@ TEST rtos_test_busy_wait(
     PASS();
 }
 
+static size_t rtos_test_missing;
+
+static void rtos_test_out_of_memory(
+    size_t size)
+{
+    rtos_test_missing = size;
+}
+
+static void rtos_test_idle_task(
+    void *storage)
+{
+    rtos_task_suspend_self();
+}
+
+/* The control block comes from the heap, not from the memory of the caller */
+TEST rtos_test_task_control_block(
+    void)
+{
+    static RTOS_TASK_STACK_MODULE(CRSF) stack;
+    static RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack;
+    uint32_t usage = heap_get_usage();
+    rtos_task_t *task = NULL;
+
+    ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "rx", &task, &stack, rtos_test_idle_task, NULL));
+    ASSERT_STR_EQ("md crsf rx", rtos_task_name(task));
+    ASSERT(heap_get_usage() - usage >= sizeof(StaticTask_t));
+
+    usage = heap_get_usage();
+    ASSERT_EQ(0, RTOS_TASK_SCHEDULE("fast", 2, &task, &sc_stack, rtos_test_idle_task, NULL));
+    ASSERT_STR_EQ("sc fast", rtos_task_name(task));
+    ASSERT_EQ(SYS_ALLOCATION_SC_PRIORITY_BASE + 2, rtos_task_priority(task));
+    ASSERT(heap_get_usage() - usage >= sizeof(StaticTask_t));
+    PASS();
+}
+
+/* The last test: it takes the rest of the heap */
+TEST rtos_test_task_does_not_fit(
+    void)
+{
+    static RTOS_TASK_STACK_MODULE(CRSF) stack;
+    static RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack;
+    rtos_task_t *task = NULL;
+
+    rtos_set_out_of_memory(rtos_test_out_of_memory);
+    ASSERT(heap_alloc(heap_get_size() - heap_get_usage() - sizeof(StaticTask_t) / 2) != NULL);
+
+    ASSERT_EQ(-1, RTOS_TASK_MODULE(CRSF, "rx", &task, &stack, rtos_test_idle_task, NULL));
+    ASSERT_EQ(sizeof(StaticTask_t), rtos_test_missing);
+    ASSERT_EQ(NULL, task);
+
+    rtos_test_missing = 0;
+    ASSERT_EQ(-1, RTOS_TASK_SCHEDULE("fast", 2, &task, &sc_stack, rtos_test_idle_task, NULL));
+    ASSERT_EQ(sizeof(StaticTask_t), rtos_test_missing);
+    ASSERT_EQ(NULL, task);
+    PASS();
+}
+
+SUITE(rtos_task)
+{
+    RUN_TEST(rtos_test_task_control_block);
+    RUN_TEST(rtos_test_task_does_not_fit);
+}
+
 SUITE(rtos_time)
 {
     RUN_TEST(rtos_test_busy_wait);
@@ -296,6 +359,7 @@ static void rtos_test_task(
     RUN_SUITE(rtos_time);
     RUN_SUITE(rtos_notify);
     RUN_SUITE(rtos_atomic);
+    RUN_SUITE(rtos_task);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

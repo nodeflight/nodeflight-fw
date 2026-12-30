@@ -168,12 +168,17 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
  *
  * Stack size and priority come from integration/sys_allocation.h. Each macro
  * stores the task handle in *_handle before the task can run; _handle may be
- * NULL. The caller gives the memory, except for a system task, so that a
+ * NULL.
+ *
+ * The control block of a task is an object of the kernel, so it does not lie
+ * in the storage of a module: the creation of the task of a module or a
+ * schedule allocates it, as rtos_alloc(), and only the loader creates one.
+ * The caller gives the stack. A system task has both in static memory, so its
  * creation cannot fail.
  */
 
 /**
- * The type of the memory of a task with a stack of _words
+ * The type of the memory of a task with a stack of _words, control block included
  */
 #define RTOS_TASK_MEMORY(_words)   \
     struct {                       \
@@ -182,9 +187,22 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
     }
 
 /**
- * The type of the memory of a task of the entry SYS_ALLOCATION_MD_<_id>
+ * As RTOS_TASK_MEMORY(), of the entry SYS_ALLOCATION_MD_<_id>, for RTOS_TASK_MODULE_STATIC()
  */
 #define RTOS_TASK_MEMORY_MODULE(_id) RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id))
+
+/**
+ * The type of a stack of _words
+ */
+#define RTOS_TASK_STACK(_words)    \
+    struct {                       \
+        StackType_t words[_words]; \
+    }
+
+/**
+ * The type of the stack of a task of the entry SYS_ALLOCATION_MD_<_id>
+ */
+#define RTOS_TASK_STACK_MODULE(_id) RTOS_TASK_STACK(RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id))
 
 /* The stack words of an entry of integration/sys_allocation.h; the second macro takes the expanded entry apart */
 #define RTOS_TASK_STACK_WORDS(...)                       RTOS_TASK_STACK_WORDS_(__VA_ARGS__)
@@ -200,30 +218,47 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
         rtos_task_create_system(_handle, &memory.tcb, memory.stack, _func, _storage, SYS_ALLOCATION_TASK_##_id); \
     } while (0)
 
+/* Fails the build unless the array _stack has the size of the entry SYS_ALLOCATION_MD_<_id>; an expression */
+#define RTOS_TASK_STACK_CHECK(_id, _stack)                                                          \
+    ((void) sizeof(struct {                                                                         \
+        _Static_assert(                                                                             \
+            sizeof(_stack) == RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id) * sizeof(StackType_t), \
+            "stack of another task");                                                               \
+        char unused;                                                                                \
+    }))
+
 /**
  * Creates the task of module instance _instance (NULL for none) from the
  * entry SYS_ALLOCATION_MD_<_id>, named "md <type> <instance>"
  *
+ * @param _stack of the type RTOS_TASK_STACK_MODULE(_id)
+ * @return 0, or -1 when the control block does not fit
+ */
+#define RTOS_TASK_MODULE(_id, _instance, _handle, _stack, _func, _storage) \
+    (RTOS_TASK_STACK_CHECK(_id, (_stack)->words),                          \
+     rtos_task_create_module(_handle, (_stack)->words, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id))
+
+/**
+ * As RTOS_TASK_MODULE(), with the control block in the memory of the caller: cannot fail
+ *
+ * Only for mpu6x00, until its control block moves out of its storage.
+ *
  * @param _memory of the type RTOS_TASK_MEMORY_MODULE(_id)
  */
-#define RTOS_TASK_MODULE(_id, _instance, _handle, _memory, _func, _storage)                                   \
-    do {                                                                                                      \
-        _Static_assert(                                                                                       \
-            sizeof((_memory)->stack) == RTOS_TASK_STACK_WORDS(SYS_ALLOCATION_MD_##_id) * sizeof(StackType_t), \
-            "memory of another task");                                                                        \
-        rtos_task_create_module(                                                                              \
-            _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id); \
-    } while (0)
+#define RTOS_TASK_MODULE_STATIC(_id, _instance, _handle, _memory, _func, _storage) \
+    (RTOS_TASK_STACK_CHECK(_id, (_memory)->stack),                                 \
+     rtos_task_create_module_static(                                               \
+         _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _instance, SYS_ALLOCATION_MD_##_id))
 
 /**
  * Creates the task of schedule _name at offset _offset in the schedule
  * priority band, named "sc <name>"
  *
- * @param _memory of the type RTOS_TASK_MEMORY(SYS_ALLOCATION_SC_STACK_WORDS)
+ * @param _stack of the type RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS)
+ * @return 0, or -1 when the control block does not fit
  */
-#define RTOS_TASK_SCHEDULE(_name, _offset, _handle, _memory, _func, _storage) \
-    rtos_task_create_schedule(                                                \
-        _handle, &(_memory)->tcb, (_memory)->stack, _func, _storage, _name, _offset, SYS_ALLOCATION_SC_STACK_WORDS)
+#define RTOS_TASK_SCHEDULE(_name, _offset, _handle, _stack, _func, _storage) \
+    rtos_task_create_schedule(_handle, (_stack)->words, _func, _storage, _name, _offset, SYS_ALLOCATION_SC_STACK_WORDS)
 
 void rtos_task_create_system(
     rtos_task_t **handle,
@@ -235,7 +270,17 @@ void rtos_task_create_system(
     uint16_t stack_words,
     unsigned int priority);
 
-void rtos_task_create_module(
+__attribute__((warn_unused_result)) int rtos_task_create_module(
+    rtos_task_t **handle,
+    StackType_t *stack,
+    rtos_task_func_t func,
+    void *storage,
+    const char *instance,
+    const char *type,
+    uint16_t stack_words,
+    unsigned int priority);
+
+void rtos_task_create_module_static(
     rtos_task_t **handle,
     StaticTask_t *tcb,
     StackType_t *stack,
@@ -246,9 +291,8 @@ void rtos_task_create_module(
     uint16_t stack_words,
     unsigned int priority);
 
-void rtos_task_create_schedule(
+__attribute__((warn_unused_result)) int rtos_task_create_schedule(
     rtos_task_t **handle,
-    StaticTask_t *tcb,
     StackType_t *stack,
     rtos_task_func_t func,
     void *storage,

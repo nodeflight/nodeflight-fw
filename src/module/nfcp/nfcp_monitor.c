@@ -58,7 +58,7 @@ struct nfcp_monitor_s {
     nfcp_monitor_t *next;
     const char *name;
     rtos_task_t *task;
-    RTOS_TASK_MEMORY_MODULE(MONITOR) task_memory;
+    RTOS_TASK_STACK_MODULE(MONITOR) task_stack;
     /* Position of the `mod` line among those of monitors */
     uint8_t index;
     /*
@@ -134,7 +134,9 @@ int nfcp_monitor_monitor_init(
     if (capture_buffer_init(&monitor->buffer, (uint8_t) channels, (uint32_t) bytes) < 0) {
         return -1;
     }
-    RTOS_TASK_MODULE(MONITOR, name, &monitor->task, &monitor->task_memory, nfcp_monitor_task, monitor);
+    if (RTOS_TASK_MODULE(MONITOR, name, &monitor->task, &monitor->task_stack, nfcp_monitor_task, monitor) < 0) {
+        return -1;
+    }
 
     /* The end of a session walks the list during the load too: the monitor is complete before it is linked in */
     rtos_compiler_barrier();

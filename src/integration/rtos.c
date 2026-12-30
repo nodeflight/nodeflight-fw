@@ -101,7 +101,7 @@ void rtos_task_create_system(
     rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
 }
 
-void rtos_task_create_module(
+void rtos_task_create_module_static(
     rtos_task_t **handle,
     StaticTask_t *tcb,
     StackType_t *stack,
@@ -118,9 +118,27 @@ void rtos_task_create_module(
     rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
 }
 
-void rtos_task_create_schedule(
+int rtos_task_create_module(
     rtos_task_t **handle,
-    StaticTask_t *tcb,
+    StackType_t *stack,
+    rtos_task_func_t func,
+    void *storage,
+    const char *instance,
+    const char *type,
+    uint16_t stack_words,
+    unsigned int priority)
+{
+    StaticTask_t *tcb;
+
+    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
+        return -1;
+    }
+    rtos_task_create_module_static(handle, tcb, stack, func, storage, instance, type, stack_words, priority);
+    return 0;
+}
+
+int rtos_task_create_schedule(
+    rtos_task_t **handle,
     StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
@@ -129,10 +147,16 @@ void rtos_task_create_schedule(
     uint16_t stack_words)
 {
     char task_name[configMAX_TASK_NAME_LEN];
+    StaticTask_t *tcb;
 
     configASSERT(offset >= 0 && offset < SYS_ALLOCATION_SC_PRIORITY_COUNT);
+
+    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
+        return -1;
+    }
 
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
     rtos_task_create(
         handle, tcb, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
+    return 0;
 }

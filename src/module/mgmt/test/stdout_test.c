@@ -102,14 +102,16 @@ static void stdout_test_writer(
 TEST stdout_test_longest_line(
     void)
 {
-    static RTOS_TASK_MEMORY_MODULE(NFCP) memory;
+    static RTOS_TASK_STACK_MODULE(NFCP) stack;
     char expected[sizeof(stdout_test_line)];
     rtos_task_t *writer;
 
     memset(stdout_test_text, 'x', LOG_MAX_LEN);
     /* The task name is cut to its limit */
-    RTOS_TASK_MODULE(
-        NFCP, "an_instance_with_a_name_of_more_than_31_characters", &writer, &memory, stdout_test_writer, NULL);
+    ASSERT_EQ(
+        0,
+        RTOS_TASK_MODULE(
+            NFCP, "an_instance_with_a_name_of_more_than_31_characters", &writer, &stack, stdout_test_writer, NULL));
     ASSERT_EQ(configMAX_TASK_NAME_LEN - 1, strlen(rtos_task_name(writer)));
     rtos_delay(STDOUT_TEST_WAIT_TICKS);
 

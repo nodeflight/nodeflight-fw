@@ -32,8 +32,8 @@ rejects a call whose result is not used, also of `lk_register()`,
 A module gets its storage from the loader, and allocates in its init function
 only what has a size from the configuration: before other tasks can reach the
 object, and with no lock held. Only the loader allocates: the tasks of the
-firmware use static memory, and those of the modules use the storage. FreeRTOS
-is built without dynamic allocation, so `xTaskCreate()` or `xQueueCreate()`
+firmware use static memory, and a task of a module or a schedule gets its
+control block from its creation, during the load. FreeRTOS is built without dynamic allocation, so `xTaskCreate()` or `xQueueCreate()`
 does not compile. `tools/fault_tests.py` lists the modules that may allocate,
 except those of the simulator, and its program ends when another task than the
 loader does. It runs on the computer, so it does not cover the drivers of the
@@ -521,15 +521,19 @@ period and `sc_trigger()` or `sc_trigger_from_isr()` to start each run.
 `src/integration/sys_allocation.h` lists the stack size (words) and priority
 of every task. The task macros of `src/integration/rtos.h` read the entries
 by identifier. Each macro stores the task handle in `*_handle` before the
-task can run; `_handle` may be NULL. `_memory` points to the control block and
-the stack, a field of the storage of type `RTOS_TASK_MEMORY_MODULE(_id)` for a
-module, so the creation cannot fail. The memory of a system task is static.
+task can run; `_handle` may be NULL. `_stack` points to the stack, a field of
+the storage of type `RTOS_TASK_STACK_MODULE(_id)` for a module. The control
+block is an object of the kernel and does not lie in the storage of a module:
+`RTOS_TASK_MODULE` and `RTOS_TASK_SCHEDULE` allocate it, and return -1 when it
+does not fit. The init function then returns -1 too, as after `rtos_alloc()`.
+The memory of a system task is static, so its creation cannot fail. `mpu6x00`
+still has its control block in its storage, by `RTOS_TASK_MODULE_STATIC`.
 
 | Macro                                                                   | Entry                     | Task name               |
 | ----------------------------------------------------------------------- | ------------------------- | ----------------------- |
 | `RTOS_TASK_SYSTEM(_id, _handle, _func, _storage)`                       | `SYS_ALLOCATION_TASK_<id>` (`MAIN`, `LOG`, `USB`, `SIM`) | from the entry (`main`, `sys log`, `sys usb`, `sys sim`) |
-| `RTOS_TASK_MODULE(_id, _instance, _handle, _memory, _func, _storage)`   | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `CRSF`, `FPORT`, `MPU6X00`) | `md <type> <instance>`  |
-| `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _memory, _func, _storage)` | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
+| `RTOS_TASK_MODULE(_id, _instance, _handle, _stack, _func, _storage)`    | `SYS_ALLOCATION_MD_<id>` (`NFCP`, `MONITOR`, `RECORDER`, `SDCARD`, `CRSF`, `FPORT`, `MPU6X00`) | `md <type> <instance>`  |
+| `RTOS_TASK_SCHEDULE(_name, _offset, _handle, _stack, _func, _storage)`  | `SYS_ALLOCATION_SC_*`     | `sc <name>`             |
 
 A schedule runs at priority `SYS_ALLOCATION_SC_PRIORITY_BASE` (8) plus its
 offset, offset 0 to `SYS_ALLOCATION_SC_PRIORITY_COUNT - 1` (7). All schedule
@@ -537,7 +541,7 @@ tasks share `SYS_ALLOCATION_SC_STACK_WORDS`.
 
 ```c
 /* src/module/rc_io/fport.c */
-RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_memory, fport_task, fport_if);
+return RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_stack, fport_task, fport_if);
 ```
 
 Code that runs at run time calls the `static inline` wrappers of `rtos.h`
@@ -949,8 +953,8 @@ frequency from the source.
 | `UART_DEF` etc.          | `src/platform/<arch>/peripheral/*.h` | Constant definition of an instance, its `storage` | by driver                 |
 | `IF_GPIO` etc.           | `src/core/interface_types.h` | Cast an interface to its type          | interface pointer                           |
 | `RTOS_TASK_SYSTEM`       | `src/integration/rtos.h`  | Create a system task                      | id, handle, function, storage               |
-| `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, memory, function, storage |
-| `RTOS_TASK_SCHEDULE`     | `src/integration/rtos.h`  | Create a schedule task                    | name, priority offset, handle, memory, function, storage |
+| `RTOS_TASK_MODULE`       | `src/integration/rtos.h`  | Create the task of a module instance      | id, instance, handle, stack, function, storage |
+| `RTOS_TASK_SCHEDULE`     | `src/integration/rtos.h`  | Create a schedule task                    | name, priority offset, handle, stack, function, storage |
 | `RTOS_ASSERT`            | `src/integration/rtos.h`  | Halt the device when the condition is false | condition                                 |
 
 ## 9. Open points in the code

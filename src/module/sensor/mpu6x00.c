@@ -187,7 +187,7 @@ int mpu6x00_init(
         return -1;
     }
 
-    RTOS_TASK_MODULE(MPU6X00, name, &mpu->task, &mpu->task_memory, mpu6x00_task, mpu);
+    RTOS_TASK_MODULE_STATIC(MPU6X00, name, &mpu->task, &mpu->task_memory, mpu6x00_task, mpu);
     return 0;
 }
 

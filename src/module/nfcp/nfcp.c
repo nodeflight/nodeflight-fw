@@ -143,8 +143,7 @@ int nfcp_init(
         }
     }
 
-    RTOS_TASK_MODULE(NFCP, name, &nfcp->task, &nfcp->task_memory, nfcp_task, nfcp);
-    return 0;
+    return RTOS_TASK_MODULE(NFCP, name, &nfcp->task, &nfcp->task_stack, nfcp_task, nfcp);
 }
 
 int nfcp_tx_packet(
