@@ -225,6 +225,8 @@ typedef RTOS_TASK_MEMORY(SCHEDULER_TEST_TASK_STACK_WORDS) scheduler_test_task_me
 static rtos_task_t *scheduler_test_main;
 static rtos_task_t *scheduler_test_log_task;
 static rtos_task_t *scheduler_test_reader;
+/* Of log.c: the task that may wait for the log, here the one that prints or starts */
+extern rtos_task_t *log_waiter;
 /* The names in the lines of the table, in order, each with a space after it */
 static char scheduler_test_table[64];
 static volatile bool scheduler_test_table_done;
@@ -255,6 +257,7 @@ static void scheduler_test_log_handler(
 static void scheduler_test_print_task(
     void *storage)
 {
+    log_waiter = rtos_task_current();
     sc_log_timing();
     scheduler_test_table_done = true;
     rtos_task_suspend_self();
@@ -279,6 +282,7 @@ static void scheduler_test_fill_log(
 {
     int i;
 
+    log_waiter = rtos_task_current();
     for (i = 0; i < LOG_QUEUE_LEN + 1 + passed; i++) {
         log_synced_println("fill");
     }
@@ -349,6 +353,7 @@ static void scheduler_test_start_task(
     static sc_client_t client;
     char reason[IDENTITY_REASON_SIZE];
 
+    log_waiter = rtos_task_current();
     sc_register_client(scheduler_test_a, &client, scheduler_test_log_init, scheduler_test_client_run, NULL);
     /* A schedule without a source ends the start before the init */
     sc_configure_source(sc_get("none"), 0.001f);

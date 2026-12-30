@@ -53,6 +53,9 @@ struct log_output_s {
     void *storage;
 };
 
+/**
+ * Starts the log. Only the calling task may use the calls that wait, see log_synced_println()
+ */
 void log_init(void);
 
 /**
@@ -79,6 +82,9 @@ void log_println(
  *
  * Only where no schedule depends on the caller: the load and the monitoring of the tasks. The wait lasts as long as an
  * output of the log takes, such as a USB port that the host does not read.
+ *
+ * On the host, a call from another task than that of log_init() ends the program with an error. A device waits: an end in
+ * flight would be worse.
  */
 void log_synced_println(
     const char *fmt,

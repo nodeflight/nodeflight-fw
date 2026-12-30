@@ -10,9 +10,9 @@
 # the protection of the files open for writing, the calls of the fault
 # handlers with a fault in one of them, the order of the table of module
 # types, that a failed interface gives back its resources, the lookup of links,
-# the lines that a full log drops, the model time, the taps of a schedule, the table of the schedules in a full
-# log, the table of the tasks and that it does not stop the schedules, the capture of samples, the record format and
-# the chip select of the SPI drivers.
+# the lines that a full log drops, that only the loader waits for the log, the model time, the taps of a schedule, the
+# table of the schedules in a full log, the table of the tasks and that it does not stop the schedules, the capture of
+# samples, the record format and the chip select of the SPI drivers.
 lib.merge [
     (lib.lang.c.mod {
         src = [

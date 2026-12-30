@@ -19,9 +19,13 @@
 /*
  * Checks a full log: log_println() drops the line and returns, log_synced_println() waits, and the log task reports the
  * number of dropped lines. An output holds the log task, as a USB port does that the host does not read.
+ *
+ * Checks also that a call that waits ends the program in a schedule and in any other task than that of log_init().
  */
 
 #include "core/log.h"
+#include "core/identity.h"
+#include "core/scheduler.h"
 #include "integration/rtos.h"
 
 #include "greatest.h"
@@ -31,6 +35,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 /* Longer than the time to a report without a line */
 #define LOG_TEST_TIMEOUT_MS 3000
@@ -47,6 +56,8 @@ typedef RTOS_TASK_MEMORY(LOG_TEST_TASK_STACK_WORDS) log_test_task_memory_t;
 
 /* Of log.c, for the wrap */
 extern rtos_atomic_u32_t logs_dropped;
+/* Of log.c, for a wait in another task than that of log_init() */
+extern rtos_task_t *log_waiter;
 
 static volatile bool log_test_hold;
 static rtos_task_t *log_test_log_task;
@@ -159,6 +170,7 @@ TEST log_test_wrap(
 static void log_test_synced_task(
     void *storage)
 {
+    log_waiter = rtos_task_current();
     log_synced_println("synced");
     rtos_atomic_u32_add(&log_test_done, 1);
     rtos_task_suspend_self();
@@ -181,12 +193,148 @@ TEST log_test_synced(
         LOG_TEST_TASK_STACK_WORDS,
         LOG_TEST_PRIORITY_HIGH);
     rtos_delay(rtos_ms_to_ticks(20));
+    log_waiter = rtos_task_current();
     ASSERT_EQ(0, rtos_atomic_u32_load(&log_test_done));
 
     log_test_release();
     ASSERT(log_test_wait_count(LOG_QUEUE_LEN + 2));
     ASSERT_EQ(1, rtos_atomic_u32_load(&log_test_done));
     ASSERT_STR_EQ("synced", log_test_lines[LOG_QUEUE_LEN + 1]);
+    PASS();
+}
+
+/* What a child process did in the calling task: its error output, and the signal that ended it, 0 for an exit */
+static char log_test_child_error[128];
+static int log_test_child_signal;
+
+typedef void (*log_test_call_t)(void);
+
+/*
+ * Calls in a child process. The queue has room. The child has the calling task only, so that task needs a priority above
+ * the log task: a switch to the log task would never end
+ */
+static void log_test_child(
+    log_test_call_t call)
+{
+    const struct rlimit no_core = {0};
+    size_t len = 0;
+    ssize_t part;
+    int fds[2];
+    int status = 0;
+    pid_t pid;
+
+    log_test_child_signal = -1;
+    if (pipe(fds) != 0) {
+        return;
+    }
+    pid = fork();
+    if (pid == 0) {
+        setrlimit(RLIMIT_CORE, &no_core);
+        dup2(fds[1], STDERR_FILENO);
+        call();
+        _exit(0);
+    }
+    close(fds[1]);
+    /* The tick interrupts both calls */
+    while ((part = read(fds[0], &log_test_child_error[len], sizeof(log_test_child_error) - 1 - len)) > 0 ||
+           (part < 0 && errno == EINTR)) {
+        len += part > 0 ? (size_t) part : 0;
+    }
+    log_test_child_error[len] = '\0';
+    close(fds[0]);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    log_test_child_signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+}
+
+static void log_test_call_println(
+    void)
+{
+    log_println("line %d", 1);
+}
+
+static void log_test_call_synced(
+    void)
+{
+    log_synced_println("line %d", 1);
+}
+
+static void log_test_call_finish_line(
+    void)
+{
+    log_line_t line;
+
+    log_begin_line(&line);
+    log_printf(&line, "line %d", 1);
+    log_synced_finish_line(&line);
+}
+
+static void log_test_client_init(
+    float period_sec,
+    void *storage)
+{
+}
+
+static void log_test_client_run(
+    void *storage)
+{
+    log_test_child(*(const log_test_call_t *) storage);
+}
+
+/* A schedule may drop lines, but not wait for the log. The schedule is above the test task: it runs at the trigger */
+TEST log_test_wait_schedule(
+    void)
+{
+    static sc_client_t client;
+    static log_test_call_t call;
+    char reason[IDENTITY_REASON_SIZE];
+    sc_t *sched = sc_define("fast", 7);
+
+    sc_configure_source(sched, 0.001f);
+    sc_register_client(sched, &client, log_test_client_init, log_test_client_run, &call);
+    ASSERT_EQ(0, sc_start(reason));
+
+    call = log_test_call_println;
+    sc_trigger(sched);
+    ASSERT_EQ(0, log_test_child_signal);
+    ASSERT_STR_EQ("", log_test_child_error);
+
+    call = log_test_call_synced;
+    sc_trigger(sched);
+    ASSERT_EQ(SIGABRT, log_test_child_signal);
+    ASSERT_STR_EQ("[log error]: Waiting log call in task sc fast: line 1\n", log_test_child_error);
+
+    call = log_test_call_finish_line;
+    sc_trigger(sched);
+    ASSERT_EQ(SIGABRT, log_test_child_signal);
+    ASSERT_STR_EQ("[log error]: Waiting log call in task sc fast: line 1\n", log_test_child_error);
+    PASS();
+}
+
+static void log_test_driver_task(
+    void *storage)
+{
+    log_test_child(log_test_call_synced);
+    rtos_task_suspend_self();
+}
+
+/* Also a task that is no schedule, such as that of a sensor, which triggers one */
+TEST log_test_wait_task(
+    void)
+{
+    static log_test_task_memory_t memory;
+
+    rtos_task_create_system(
+        NULL,
+        &memory.tcb,
+        memory.stack,
+        log_test_driver_task,
+        NULL,
+        "driver",
+        LOG_TEST_TASK_STACK_WORDS,
+        LOG_TEST_PRIORITY_HIGH);
+    ASSERT_EQ(SIGABRT, log_test_child_signal);
+    ASSERT_STR_EQ("[log error]: Waiting log call in task driver: line 1\n", log_test_child_error);
     PASS();
 }
 
@@ -247,6 +395,8 @@ SUITE(log_suite)
     RUN_TEST(log_test_late_count);
     RUN_TEST(log_test_wrap);
     RUN_TEST(log_test_synced);
+    RUN_TEST(log_test_wait_schedule);
+    RUN_TEST(log_test_wait_task);
     RUN_TEST(log_test_drop_tasks);
 }
 
@@ -271,6 +421,7 @@ int main(
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
+    sc_init();
     RTOS_TASK_SYSTEM(MAIN, NULL, log_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");

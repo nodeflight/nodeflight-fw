@@ -180,6 +180,8 @@ A mutex or a queue is a field of the storage, set up by `rtos_mutex_init()` or `
 
 The log reports dropped lines as `... dropped <n> messages`.
 
+On the computer, in the unit tests and the simulation, a call that waits ends the program in any other task than `main`, also while the queue has room: `[log error]: Waiting log call in task <task>: <line>`. A device waits.
+
 ### Time
 
 | | Model time | RTOS time |

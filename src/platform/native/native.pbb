@@ -23,6 +23,8 @@ lib.merge [
     (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.nfperiph", "host_socket.nfperiph", "host_stdio.nfperiph", "host_unusable.nfperiph",]; }),
     (lib.lang.hwdesc.mod { src = "${cwd}/native.nfchip"; chip = "native"; }),
     (lib.lang.c.config {
+        # A log call that waits, in another task than the loader, ends the program (core/log.c)
+        defines = { LOG_WAIT_CHECK = "1"; };
         cflags = ["-pthread",];
         ldflags = ["-Wl,-T,${cwd}/native.ld", "-pthread", "-lm",];
     }),

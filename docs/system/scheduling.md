@@ -205,6 +205,6 @@ A stopped or late schedule raises no exception by itself: its outputs keep their
 | Endless loop in a module | The schedule and all tasks with equal or lower priority stop | No watchdog. In schedules with a higher priority, permits expire and heartbeat monitors report the stop |
 | Wrong priority order | A slow schedule delays a fast one | None. The log shows the measured periods |
 | Stack overflow | Damaged memory behind the stack | A check at each task switch finds most cases and stops the firmware |
-| Full log | Lost log lines, counted | Schedules never wait for the log |
+| Full log | Lost log lines, counted | Schedules never wait for the log: only the load and the timing output do. Tests and simulation stop at any other call that waits |
 
 The log prints timing figures for each schedule, see [Schedule timing](../configuration.md#schedule-timing).

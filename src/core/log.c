@@ -22,6 +22,11 @@
 
 #include "tinyprintf.h"
 
+#ifdef LOG_WAIT_CHECK
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+
 /*
  * The longest time to the report of a dropped line that no other line follows. A task can be interrupted between the
  * full queue and the count, while the log task empties the queue and finds nothing to report.
@@ -40,6 +45,11 @@ rtos_atomic_u32_t logs_dropped;
 /* logs_dropped at the last report, of the log task only */
 static uint32_t logs_dropped_last;
 
+#ifdef LOG_WAIT_CHECK
+/* The only task that may wait for the log. Not static for the unit tests, which wait in tasks of their own */
+rtos_task_t *log_waiter;
+#endif
+
 void log_init(
     void)
 {
@@ -48,6 +58,9 @@ void log_init(
     rtos_queue_init(&log_queue, log_queue_items, LOG_QUEUE_LEN, sizeof(log_line_t));
 
     RTOS_TASK_SYSTEM(LOG, NULL, log_task, NULL);
+#ifdef LOG_WAIT_CHECK
+    log_waiter = rtos_task_current();
+#endif
 }
 
 void log_register(
@@ -65,6 +78,21 @@ void log_register(
     rtos_critical_exit();
 }
 
+static bool log_send(
+    const log_line_t *log_line,
+    rtos_tick_t timeout)
+{
+#ifdef LOG_WAIT_CHECK
+    /* Also with room in the queue: a call that waits only sometimes would pass most tests */
+    if (timeout != 0 && log_line->task != log_waiter) {
+        fprintf(
+            stderr, "[log error]: Waiting log call in task %s: %s\n", rtos_task_name(log_line->task), log_line->buffer);
+        abort();
+    }
+#endif
+    return rtos_queue_send(&log_queue, log_line, timeout);
+}
+
 static bool log_vsend(
     rtos_tick_t timeout,
     const char *fmt,
@@ -74,7 +102,7 @@ static bool log_vsend(
 
     log_begin_line(&log_line);
     tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
-    return rtos_queue_send(&log_queue, &log_line, timeout);
+    return log_send(&log_line, timeout);
 }
 
 void log_println(
@@ -134,7 +162,7 @@ void log_printf(
 void log_synced_finish_line(
     log_line_t *log_line)
 {
-    rtos_queue_send(&log_queue, log_line, RTOS_WAIT_FOREVER);
+    log_send(log_line, RTOS_WAIT_FOREVER);
 }
 
 static void log_write_line(
