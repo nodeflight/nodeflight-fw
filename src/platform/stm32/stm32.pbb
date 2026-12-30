@@ -1,12 +1,13 @@
 |{ cwd, include, ... } { lib, ... }|
 # What all STM32 chips share: the peripherals and resources on the LL
-# drivers with the descriptions of the peripheral types, the configuration of
-# FreeRTOS, and the port of src/usb.
+# drivers with the descriptions of the peripheral types, the startup, the
+# configuration of FreeRTOS, and the port of src/usb.
 lib.merge [
     (lib.lang.c.mod {
         src = [
             "${cwd}/bootloader.c",
             "${cwd}/reset_cause.c",
+            "${cwd}/startup.S",
             "${cwd}/peripheral/gpio.c",
             "${cwd}/peripheral/spi.c",
             "${cwd}/peripheral/timer.c",

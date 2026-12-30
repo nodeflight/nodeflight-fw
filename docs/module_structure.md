@@ -253,12 +253,12 @@ The argument of a handler is an object in the memory of the kernel, such as the 
 | `RTOS_ASSERT`, assert of FreeRTOS, stack overflow        | Yes, over `bkpt 255`, which is a HardFault          |
 | The same with a debugger connected                       | No: the core stops at the `bkpt`                    |
 | Overflow of the main stack, in an interrupt              | Yes. On STM32 and nRF52, also when the core cannot store the exception frame |
-| Interrupt without a handler, NMI                         | No                                                  |
+| Interrupt without a handler, NMI                         | Yes                                                 |
 | Out of memory, or another error of the load              | No: the load stops, and the stages before run on    |
 | Endless loop in a task or an interrupt                   | No: nothing detects it                              |
 | Native target                                            | No: a failed assert ends the process                |
 
-On the STM32F7, an access to the first 1 MiB of the address space, as through a null pointer, is a MemManage fault. `fault_irq_first` holds the exception, its EXC_RETURN and the main stack pointer of the first fault for a debugger.
+On the STM32F7, an access to the first 1 MiB of the address space, as through a null pointer, is a MemManage fault. `fault_irq_first` holds the exception, its EXC_RETURN and the main stack pointer of the first fault for a debugger. An interrupt has the number 16 plus its number in the vector table.
 
 ## Load
 

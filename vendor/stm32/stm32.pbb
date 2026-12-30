@@ -13,11 +13,12 @@ let
         inc = ["${cwd}/cmsis_device_${device}/Include", "${cwd}/${fam}_hal_driver/Inc",];
     };
 
-    # The vector table and reset handler of a chip, startup_<startup>.s, and
-    # the define that selects it in the device headers
+    # The vector table and reset handler of a chip, startup_<startup>.s, which
+    # src/platform/stm32/startup.S includes, and the define that selects the
+    # chip in the device headers
     chip = |device startup define| lib.lang.c.mod {
-        src = ["${cwd}/cmsis_device_${device}/Source/Templates/gcc/startup_${startup}.s",];
-        defines = { |d| (d, 1) for [define] };
+        inc = ["${cwd}/cmsis_device_${device}/Source/Templates/gcc",];
+        defines = { |d| (d, 1) for [define] } // { STARTUP_VENDOR = "\\\"startup_${startup}.s\\\""; };
     };
 in
 lib.merge [

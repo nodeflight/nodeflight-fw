@@ -56,11 +56,11 @@ int main(void);
 void Reset_Handler(void);
 void HardFault_Handler(void);
 
-void Default_Handler(
+/* An unexpected interrupt halts as a fault does. The stack pointer and LR have to stay as the exception set them */
+__attribute__((naked)) void Default_Handler(
     void)
 {
-    for (;;) {
-    }
+    asm volatile("b.w HardFault_Handler");
 }
 
 /* A handler that is defined nowhere else is Default_Handler */

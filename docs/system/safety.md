@@ -38,7 +38,7 @@ Some reactions are part of the firmware. Others exist only when the configuratio
 | ----- | --------- | ----------------- | ------------------ |
 | Configuration error | Load | The stage does not start, see [Load errors](startup.md#load-errors) | Order stages by importance |
 | Exhausted memory | Load | As configuration error. Not possible in operation | None |
-| Invalid memory access, failed internal check, stack overflow | Processor and kernel | [Fault halt](#fault-halt) | Select outputs with a suitable [halt state](#output-states) |
+| Invalid memory access, failed internal check, stack overflow, unexpected interrupt | Processor and kernel | [Fault halt](#fault-halt) | Select outputs with a suitable [halt state](#output-states) |
 | Stopped arming gate | Permit age | The permit expires after 200 ms | Use outputs with a permit input |
 | Invalid number at `dshot` or `dshot_bidir` | Motor output | Stop command | None |
 | Invalid number at `servo` | Servo output | **Pulses of the last value** | Select a safe value with [`threshold_f` and `select_f`](../modules/calculation.md#invalid-numbers) |
@@ -119,7 +119,6 @@ The firmware has no complete protection against the faults in this table. For ea
 | No memory protection between functions | A faulty module can damage any other data before the processor detects a fault |
 | No plausibility check | Wrong but valid sensor or receiver values reach the control loop. The configuration can add limits and comparisons |
 | No redundancy | One processor, one configuration, and no second channel |
-| Unexpected interrupt, or an interrupt that cannot be masked | The firmware halts without fault handlers. Servo pulses can continue |
 | Late [stack check](memory.md#task-stacks) on most CPU families | A short overflow between two task switches can damage memory unseen |
 | Chip counter failure | A permit does not expire and a heartbeat does not age if the microsecond counter stops |
 | Time without a restart above 8.9 years, STM32 only | The model time starts again from 0. A permit or heartbeat that its schedule neither renewed nor revoked is valid again 8.9 years after its issue, for the length of its age limit |

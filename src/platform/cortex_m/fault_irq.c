@@ -28,6 +28,11 @@
  *
  * BusFault and UsageFault are not enabled, and `bkpt 255` of a failed assert has no debugger to stop for: all of them
  * escalate to HardFault. With a debugger connected, the core stops at the bkpt instead, and no handler runs.
+ *
+ * An interrupt without a handler and the NMI branch to HardFault_Handler from Default_Handler (startup of the platform).
+ * PRIMASK keeps the interrupt from entering again, although its source stays pending. It does not mask the NMI, whose
+ * source must not stay pending: no code enables one, so only software raises it. An NMI inside HardFault leaves that
+ * exception active, and a fault in a module handler is a lockup then.
  */
 
 #include "core/fault.h"
@@ -63,8 +68,9 @@ static struct {
 } fault_irq_stack __attribute__((aligned(8)));
 
 /*
- * The first fault, for a debugger: number of the exception (3 HardFault, 4 MemManage), its EXC_RETURN and the main stack
- * pointer. The registers of the faulting code are at PSP if bit 2 of exc_return is set, else at msp.
+ * The first fault, for a debugger: number of the exception (2 NMI, 3 HardFault, 4 MemManage, from 16 on the
+ * interrupts, 16 for number 0), its EXC_RETURN and the main stack pointer. The registers of the faulting code are at
+ * PSP if bit 2 of exc_return is set, else at msp.
  */
 static volatile struct {
     uint32_t exception;
