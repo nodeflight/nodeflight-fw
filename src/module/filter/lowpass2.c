@@ -153,7 +153,7 @@ int lowpass2_lowpass2_f_init(
     fixed->cutoff = args[LOWPASS2_LOWPASS2_F_ARG_CUTOFF].const_float;
 
     if (lk_register(md, name, &fixed->out) < 0 ||
-        lk_request(args[LOWPASS2_LOWPASS2_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &fixed->in) < 0) {
+        lk_request(args[LOWPASS2_LOWPASS2_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &fixed->in) < 0) {
         return -1;
     }
 
@@ -249,11 +249,11 @@ int lowpass2_lowpass2_apply_f_init(
     lowpass2_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
-        lk_request(args[LOWPASS2_LOWPASS2_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||
+        lk_request(args[LOWPASS2_LOWPASS2_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &apply->in) < 0 ||
         lk_request(
             args[LOWPASS2_LOWPASS2_APPLY_F_ARG_COEF].name,
             LK_TYPE_FLOAT_VECTOR(FILTER_COEF_LOWPASS2_SIZE),
-            (void **) &apply->coef) < 0) {
+            (const void **) &apply->coef) < 0) {
         return -1;
     }
 

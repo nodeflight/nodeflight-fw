@@ -52,7 +52,7 @@ static int arithmetic_test_load(
     const char *args)
 {
     char cfg[256];
-    float *out = NULL;
+    const float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
     snprintf(
@@ -77,7 +77,7 @@ static int arithmetic_test_load(
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
-    if (lk_request("m.out", LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
+    if (lk_request("m.out", LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect(reason) < 0) {
         return -1;
     }
     arithmetic_test_out = out;

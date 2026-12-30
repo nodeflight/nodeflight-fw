@@ -124,10 +124,10 @@ int arming_gate_init(
     gate->last_run = model_time_now();
     arming_revoke(&gate->out);
     if (lk_register(md, name, &gate->out) < 0 ||
-        lk_request(args[ARMING_GATE_ARG_PRE_ARM].name, LK_TYPE_BOOL, (void **) &gate->pre_arm) < 0 ||
-        lk_request(args[ARMING_GATE_ARG_ARM].name, LK_TYPE_BOOL, (void **) &gate->arm) < 0 ||
-        lk_request(args[ARMING_GATE_ARG_ARM_CRITERIA].name, LK_TYPE_BOOL, (void **) &gate->arm_criteria) < 0 ||
-        lk_request(args[ARMING_GATE_ARG_RUN_CRITERIA].name, LK_TYPE_BOOL, (void **) &gate->run_criteria) < 0) {
+        lk_request(args[ARMING_GATE_ARG_PRE_ARM].name, LK_TYPE_BOOL, (const void **) &gate->pre_arm) < 0 ||
+        lk_request(args[ARMING_GATE_ARG_ARM].name, LK_TYPE_BOOL, (const void **) &gate->arm) < 0 ||
+        lk_request(args[ARMING_GATE_ARG_ARM_CRITERIA].name, LK_TYPE_BOOL, (const void **) &gate->arm_criteria) < 0 ||
+        lk_request(args[ARMING_GATE_ARG_RUN_CRITERIA].name, LK_TYPE_BOOL, (const void **) &gate->run_criteria) < 0) {
         return -1;
     }
 

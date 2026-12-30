@@ -132,7 +132,7 @@ int bandpass_bandpass_f_init(
     fixed->width = args[BANDPASS_BANDPASS_F_ARG_WIDTH].const_float;
 
     if (lk_register(md, name, &fixed->out) < 0 ||
-        lk_request(args[BANDPASS_BANDPASS_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &fixed->in) < 0) {
+        lk_request(args[BANDPASS_BANDPASS_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &fixed->in) < 0) {
         return -1;
     }
 
@@ -244,11 +244,11 @@ int bandpass_bandpass_apply_f_init(
     bandpass_apply_t *apply = storage;
 
     if (lk_register(md, name, &apply->out) < 0 ||
-        lk_request(args[BANDPASS_BANDPASS_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &apply->in) < 0 ||
+        lk_request(args[BANDPASS_BANDPASS_APPLY_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &apply->in) < 0 ||
         lk_request(
             args[BANDPASS_BANDPASS_APPLY_F_ARG_COEF].name,
             LK_TYPE_FLOAT_VECTOR(FILTER_COEF_ALLPASS_SIZE),
-            (void **) &apply->coef) < 0) {
+            (const void **) &apply->coef) < 0) {
         return -1;
     }
 

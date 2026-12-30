@@ -207,10 +207,10 @@ TEST servo_test_failed_stage(
     static servo_test_pwm_t links = SERVO_TEST_PWM;
     static servo_test_pwm_t schedules = SERVO_TEST_PWM;
     char reason[IDENTITY_REASON_SIZE];
-    float *missing;
+    const float *missing;
 
     ASSERT_EQ(0, servo_test_create(&links, "sb", 0.5f));
-    ASSERT_EQ(0, lk_request("sb_none.out", LK_TYPE_FLOAT, (void **) &missing));
+    ASSERT_EQ(0, lk_request("sb_none.out", LK_TYPE_FLOAT, (const void **) &missing));
     ASSERT_EQ(-1, lk_connect(reason));
     ASSERT_EQ(0, servo_test_run(&links));
     ASSERT_EQ(0, servo_test_run(&links));

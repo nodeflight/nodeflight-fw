@@ -35,7 +35,7 @@ struct sim_out_s {
     sc_t *sched;
     /* LK_TYPE_FLOAT or LK_TYPE_BOOL, the type of the storage at in */
     lk_type_t type;
-    void *in;
+    const void *in;
 };
 
 /* In the order of the `mod` lines; only the loader adds one */

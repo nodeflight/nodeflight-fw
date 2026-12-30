@@ -250,7 +250,7 @@ int recorder_init(
     rec->dacc = dacc;
     rec->decimation = (uint32_t) args[RECORDER_ARG_DECIMATION].const_int;
     if (args[RECORDER_ARG_RUN].name != NULL &&
-        lk_request(args[RECORDER_ARG_RUN].name, LK_TYPE_BOOL, (void **) &rec->run) < 0) {
+        lk_request(args[RECORDER_ARG_RUN].name, LK_TYPE_BOOL, (const void **) &rec->run) < 0) {
         return -1;
     }
 

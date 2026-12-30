@@ -30,7 +30,7 @@ int filter_input_frequency_request(
         return -1;
     }
     frequency->min = min;
-    return lk_request(link, LK_TYPE_FLOAT, (void **) &frequency->in);
+    return lk_request(link, LK_TYPE_FLOAT, (const void **) &frequency->in);
 }
 
 void filter_input_frequency_init(

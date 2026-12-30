@@ -191,7 +191,7 @@ int logic_not_b_init(
     if (lk_register(md, name, &l->out) < 0) {
         return -1;
     }
-    if (lk_request(args[LOGIC_NOT_B_ARG_IN].name, LK_TYPE_BOOL, (void **) &l->in) < 0) {
+    if (lk_request(args[LOGIC_NOT_B_ARG_IN].name, LK_TYPE_BOOL, (const void **) &l->in) < 0) {
         return -1;
     }
 
@@ -237,7 +237,7 @@ int logic_threshold_f_init(
     if (lk_register(md, name, &t->out) < 0) {
         return -1;
     }
-    if (lk_request(args[LOGIC_THRESHOLD_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &t->in) < 0) {
+    if (lk_request(args[LOGIC_THRESHOLD_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &t->in) < 0) {
         return -1;
     }
 
@@ -269,9 +269,9 @@ int logic_select_f_init(
     if (lk_register(md, name, &s->out) < 0) {
         return -1;
     }
-    if (lk_request(args[LOGIC_SELECT_F_ARG_SEL].name, LK_TYPE_BOOL, (void **) &s->sel) < 0 ||
-        lk_request(args[LOGIC_SELECT_F_ARG_ON].name, LK_TYPE_FLOAT, (void **) &s->on) < 0 ||
-        lk_request(args[LOGIC_SELECT_F_ARG_OFF].name, LK_TYPE_FLOAT, (void **) &s->off) < 0) {
+    if (lk_request(args[LOGIC_SELECT_F_ARG_SEL].name, LK_TYPE_BOOL, (const void **) &s->sel) < 0 ||
+        lk_request(args[LOGIC_SELECT_F_ARG_ON].name, LK_TYPE_FLOAT, (const void **) &s->on) < 0 ||
+        lk_request(args[LOGIC_SELECT_F_ARG_OFF].name, LK_TYPE_FLOAT, (const void **) &s->off) < 0) {
         return -1;
     }
 
@@ -299,8 +299,8 @@ static int logic_hold_init(
     if (lk_register(md, name, &h->out) < 0) {
         return -1;
     }
-    if (lk_request(args[LOGIC_HOLD_F_ARG_IN].name, type, (void **) &h->in) < 0 ||
-        lk_request(args[LOGIC_HOLD_F_ARG_FOLLOW].name, LK_TYPE_BOOL, (void **) &h->follow) < 0) {
+    if (lk_request(args[LOGIC_HOLD_F_ARG_IN].name, type, (const void **) &h->in) < 0 ||
+        lk_request(args[LOGIC_HOLD_F_ARG_FOLLOW].name, LK_TYPE_BOOL, (const void **) &h->follow) < 0) {
         return -1;
     }
 

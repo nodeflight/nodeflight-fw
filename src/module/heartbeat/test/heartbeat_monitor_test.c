@@ -25,6 +25,7 @@
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/module.h"
+#include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
@@ -69,12 +70,12 @@ static const bool *heartbeat_monitor_test_from_gated;
 static heartbeat_t *heartbeat_monitor_test_high_beat;
 static bool *heartbeat_monitor_test_ok;
 
-static void *heartbeat_monitor_test_link(
+static const void *heartbeat_monitor_test_link(
     const char *name,
     lk_type_t expected)
 {
     lk_type_t type = LK_TYPE_NULL;
-    void *value = lk_find(name, &type);
+    const void *value = lk_find(name, &type);
 
     if (value == NULL || type != expected) {
         fprintf(stderr, "[test error]: Missing link %s\n", name);
@@ -332,8 +333,9 @@ static void heartbeat_monitor_test_task(
     heartbeat_monitor_test_from_low = heartbeat_monitor_test_link("from_low.healthy", LK_TYPE_BOOL);
     heartbeat_monitor_test_from_high = heartbeat_monitor_test_link("from_high.healthy", LK_TYPE_BOOL);
     heartbeat_monitor_test_from_gated = heartbeat_monitor_test_link("from_gated.healthy", LK_TYPE_BOOL);
-    heartbeat_monitor_test_high_beat = heartbeat_monitor_test_link("high_beat.out", LK_TYPE_HEARTBEAT);
-    heartbeat_monitor_test_ok = heartbeat_monitor_test_link("@ok", LK_TYPE_BOOL);
+    /* A test writes the heartbeat in place of its source */
+    heartbeat_monitor_test_high_beat = (heartbeat_t *) heartbeat_monitor_test_link("high_beat.out", LK_TYPE_HEARTBEAT);
+    heartbeat_monitor_test_ok = param_get_value_ptr(param_get("ok"));
     RUN_SUITE(heartbeat_monitor_test);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

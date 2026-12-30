@@ -68,7 +68,7 @@ int heartbeat_monitor_init(
     mon->healthy = false;
 
     if (lk_register(md, name, &mon->healthy) < 0 ||
-        lk_request(args[HEARTBEAT_MONITOR_ARG_IN].name, LK_TYPE_HEARTBEAT, (void **) &mon->in) < 0) {
+        lk_request(args[HEARTBEAT_MONITOR_ARG_IN].name, LK_TYPE_HEARTBEAT, (const void **) &mon->in) < 0) {
         return -1;
     }
 

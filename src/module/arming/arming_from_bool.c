@@ -64,7 +64,7 @@ int arming_from_bool_init(
 
     arming_revoke(&conv->out);
     if (lk_register(md, name, &conv->out) < 0 ||
-        lk_request(args[ARMING_FROM_BOOL_ARG_IN].name, LK_TYPE_BOOL, (void **) &conv->in) < 0) {
+        lk_request(args[ARMING_FROM_BOOL_ARG_IN].name, LK_TYPE_BOOL, (const void **) &conv->in) < 0) {
         return -1;
     }
     log_synced_println("[arming warning]: Permit without sequence: %s", (name != NULL) ? name : "-");

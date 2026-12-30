@@ -133,26 +133,26 @@ TEST link_test_connect(
     void)
 {
     char reason[IDENTITY_REASON_SIZE];
-    float *out = NULL;
-    float *kp = NULL;
-    int32_t *count = NULL;
+    const float *out = NULL;
+    const float *kp = NULL;
+    const int32_t *count = NULL;
 
     /* A parameter resolves at once, an output in lk_connect() */
-    ASSERT_EQ(0, lk_request("@kp", LK_TYPE_FLOAT, (void **) &kp));
+    ASSERT_EQ(0, lk_request("@kp", LK_TYPE_FLOAT, (const void **) &kp));
     ASSERT_EQ(param_get_value_ptr(param_get("kp")), kp);
-    ASSERT_EQ(0, lk_request("ab.out", LK_TYPE_FLOAT, (void **) &out));
+    ASSERT_EQ(0, lk_request("ab.out", LK_TYPE_FLOAT, (const void **) &out));
     ASSERT_EQ(NULL, out);
     ASSERT_EQ(0, lk_connect(reason));
     ASSERT_EQ(&link_test_ab.out, out);
 
-    ASSERT_EQ(-1, lk_request("a", LK_TYPE_FLOAT, (void **) &out));
-    ASSERT_EQ(-1, lk_request("@ki", LK_TYPE_FLOAT, (void **) &out));
-    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_INT, (void **) &count));
+    ASSERT_EQ(-1, lk_request("a", LK_TYPE_FLOAT, (const void **) &out));
+    ASSERT_EQ(-1, lk_request("@ki", LK_TYPE_FLOAT, (const void **) &out));
+    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_INT, (const void **) &count));
 
-    ASSERT_EQ(0, lk_request("a.out", LK_TYPE_INT, (void **) &count));
+    ASSERT_EQ(0, lk_request("a.out", LK_TYPE_INT, (const void **) &count));
     ASSERT_EQ(-1, lk_connect(reason));
     ASSERT_STR_EQ("Bad type a.out", reason);
-    ASSERT_EQ(0, lk_request("c.out", LK_TYPE_INT, (void **) &count));
+    ASSERT_EQ(0, lk_request("c.out", LK_TYPE_INT, (const void **) &count));
     ASSERT_EQ(-1, lk_connect(reason));
     ASSERT_STR_EQ("Unknown c.out", reason);
     ASSERT_EQ(NULL, count);
@@ -173,23 +173,23 @@ TEST link_test_connect_vector(
     };
     char reason[IDENTITY_REASON_SIZE];
     char expected[IDENTITY_REASON_SIZE];
-    float *coef = NULL;
+    const float *coef = NULL;
     size_t i;
 
-    ASSERT_EQ(0, lk_request("a.coef", LK_TYPE_FLOAT_VECTOR(4), (void **) &coef));
+    ASSERT_EQ(0, lk_request("a.coef", LK_TYPE_FLOAT_VECTOR(4), (const void **) &coef));
     ASSERT_EQ(0, lk_connect(reason));
     ASSERT_EQ(link_test_a.coef, coef);
 
     coef = NULL;
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-        ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, (void **) &coef));
+        ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, (const void **) &coef));
         ASSERT_EQ(-1, lk_connect(reason));
         snprintf(expected, sizeof(expected), "Bad type %s", bad[i].name);
         ASSERT_STR_EQ(expected, reason);
         ASSERT_EQ(NULL, coef);
     }
     /* A parameter is one value */
-    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_FLOAT_VECTOR(4), (void **) &coef));
+    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_FLOAT_VECTOR(4), (const void **) &coef));
     PASS();
 }
 
@@ -210,7 +210,7 @@ TEST link_test_connect_valueless(
     };
     char reason[IDENTITY_REASON_SIZE];
     char expected[IDENTITY_REASON_SIZE];
-    void *value = NULL;
+    const void *value = NULL;
     size_t i;
 
     ASSERT_EQ(0, lk_request("v.beat", LK_TYPE_HEARTBEAT, &value));

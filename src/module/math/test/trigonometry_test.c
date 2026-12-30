@@ -55,7 +55,7 @@ static int trigonometry_test_load(
 {
     char cfg[256];
     char name[32];
-    float *out = NULL;
+    const float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
     snprintf(
@@ -76,7 +76,7 @@ static int trigonometry_test_load(
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
-    if (lk_request("s.out", LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
+    if (lk_request("s.out", LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect(reason) < 0) {
         return -1;
     }
     snprintf(name, sizeof(name), "%s_s", stage);

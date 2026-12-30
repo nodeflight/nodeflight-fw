@@ -59,7 +59,7 @@ int arming_to_bool_init(
 
     conv->out = false;
     if (lk_register(md, name, &conv->out) < 0 ||
-        lk_request(args[ARMING_TO_BOOL_ARG_IN].name, LK_TYPE_ARMING, (void **) &conv->in) < 0) {
+        lk_request(args[ARMING_TO_BOOL_ARG_IN].name, LK_TYPE_ARMING, (const void **) &conv->in) < 0) {
         return -1;
     }
 

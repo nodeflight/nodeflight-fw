@@ -61,7 +61,7 @@ int gpio_out_init(
     out->pin = IF_GPIO(args[GPIO_OUT_ARG_PIN].iface);
     out->active_low = args[GPIO_OUT_ARG_ACTIVE_LOW].const_bool;
 
-    if (lk_request(args[GPIO_OUT_ARG_IN].name, LK_TYPE_BOOL, (void **) &out->in) < 0) {
+    if (lk_request(args[GPIO_OUT_ARG_IN].name, LK_TYPE_BOOL, (const void **) &out->in) < 0) {
         return -1;
     }
 

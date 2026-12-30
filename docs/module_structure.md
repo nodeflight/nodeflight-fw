@@ -500,7 +500,7 @@ Typical init:
 3. `lk_register(md, name, &storage->out, ...)`: publish outputs, one pointer
    per entry of `md->outputs`, in declaration order. Fails on a duplicate
    instance name. An unnamed instance (`name` NULL) registers nothing.
-4. `lk_request(args[...].name, type, (void **) &storage->in)`: request inputs.
+4. `lk_request(args[...].name, type, (const void **) &storage->in)`: request inputs.
    Fails on a name without `<module>.<output>` form.
 5. `sc_register_client(args[...].sched, &storage->client, init_cb, run_cb,
    storage)`, with a field `sc_client_t client` in the struct: the entry in the
@@ -590,7 +590,7 @@ MD_STORAGE(arithmetic_sub_f, arith_t);
 /* arith_init(), shared by the operations with one or two operands, which have the arguments of sub_f */
 arith_t *arith = storage;
 lk_register(md, name, &arith->out);
-lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]);
+lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (const void **) &arith->in[i]);
 sc_register_client(args[ARITHMETIC_SUB_F_ARG_SCHEDULE].sched, &arith->client, arith_sch_init, op, arith);
 
 /* run: arith_sch_run_sub() */
@@ -925,7 +925,7 @@ flowchart TB
 
 Solid arrows show control flow. Dotted arrows show pointer links.
 
-A link is a `float *` in the consumer, set once by `lk_connect()`, at the
+A link is a `const float *` in the consumer, set once by `lk_connect()`, at the
 `end` of its stage, to the
 address of the producer's output. A read is one
 pointer dereference. No copy, lock or queue is involved. A consumer in the

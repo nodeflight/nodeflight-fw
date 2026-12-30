@@ -91,10 +91,10 @@ static enum greatest_test_res config_test_stop_at(
 static const float *config_test_output(
     const char *name)
 {
-    float *out = NULL;
+    const float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
 
-    if (lk_request(name, LK_TYPE_FLOAT, (void **) &out) < 0 || lk_connect(reason) < 0) {
+    if (lk_request(name, LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect(reason) < 0) {
         return NULL;
     }
     return out;

@@ -180,7 +180,7 @@ int capture_request_channel(
         return -1;
     }
     capture_set_channel(buffer, channel, type, NULL);
-    return lk_request(name, type, (void **) &buffer->channels[channel].value);
+    return lk_request(name, type, (const void **) &buffer->channels[channel].value);
 }
 
 uint8_t capture_get_channel_count(

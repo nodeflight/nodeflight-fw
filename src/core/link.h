@@ -90,13 +90,14 @@ __attribute__((warn_unused_result)) int lk_register(
  *
  * @param name name of the link, as <module>.<output>, or @<param>; copied
  * @param type expected type of the link
- * @param target receives the pointer to the source storage in lk_connect()
+ * @param target receives the pointer to the source storage in lk_connect(); points to const, since only the source writes
+ *               its value
  * @return 0 on success, negative on error
  */
 __attribute__((warn_unused_result)) int lk_request(
     const char *name,
     lk_type_t type,
-    void **target);
+    const void **target);
 
 /**
  * Looks up a module output, as <module>.<output>, or a parameter, as @<param>
@@ -111,6 +112,6 @@ __attribute__((warn_unused_result)) int lk_request(
  *         valid for the life time of the firmware;
  *         NULL for an unknown name
  */
-void *lk_find(
+const void *lk_find(
     const char *name,
     lk_type_t *type);

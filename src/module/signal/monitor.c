@@ -35,7 +35,7 @@ typedef struct monitor_print_s monitor_print_t;
 
 struct monitor_print_s {
     sc_client_t client;
-    float *in;
+    const float *in;
     const char *name;
     uint32_t every;
     /* Runs up to the next line; 1 before the first run, so the first run logs */
@@ -107,7 +107,7 @@ int monitor_print_f_init(
     p->every = (uint32_t) every;
     p->left = 1;
 
-    if (lk_request(args[MONITOR_PRINT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &p->in) < 0) {
+    if (lk_request(args[MONITOR_PRINT_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &p->in) < 0) {
         return -1;
     }
 

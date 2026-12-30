@@ -63,12 +63,12 @@ static bool timebase_test_run(
 TEST timebase_test_runs(
     void)
 {
-    float *out = NULL;
+    const float *out = NULL;
     char reason[IDENTITY_REASON_SIZE];
     sc_t *sched;
 
     ASSERT_EQ(0, test_disk_load(timebase_test_cfg, sizeof(timebase_test_cfg) - 1));
-    ASSERT_EQ(0, lk_request("t.out", LK_TYPE_FLOAT, (void **) &out));
+    ASSERT_EQ(0, lk_request("t.out", LK_TYPE_FLOAT, (const void **) &out));
     ASSERT_EQ(0, lk_connect(reason));
     sched = sc_get("tb_s");
     ASSERT(sched != NULL);

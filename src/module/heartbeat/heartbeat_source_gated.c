@@ -61,7 +61,7 @@ int heartbeat_source_gated_init(
 
     heartbeat_revoke(&source->out);
     if (lk_register(md, name, &source->out) < 0 ||
-        lk_request(args[HEARTBEAT_SOURCE_GATED_ARG_HEALTHY].name, LK_TYPE_BOOL, (void **) &source->healthy) < 0) {
+        lk_request(args[HEARTBEAT_SOURCE_GATED_ARG_HEALTHY].name, LK_TYPE_BOOL, (const void **) &source->healthy) < 0) {
         return -1;
     }
 

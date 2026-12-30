@@ -47,7 +47,7 @@ struct servo_s {
     uint32_t raw_value;
 
     /* Source value */
-    float *f_value;
+    const float *f_value;
 };
 
 static void servo_new_values(
@@ -101,7 +101,7 @@ int servo_init(
 
     servo->ms_ticks = (float) servo->if_pwm->get_period_ticks(servo->if_pwm) / SERVO_PERIOD_MS;
 
-    if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (void **) &servo->f_value) < 0) {
+    if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (const void **) &servo->f_value) < 0) {
         return -1;
     }
 

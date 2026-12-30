@@ -120,8 +120,8 @@ static int dshot_setup(
     dshot->bit_rate = bit_rate;
     dshot->state = DSHOT_STATE_OFF;
 
-    if (lk_request(throttle, LK_TYPE_FLOAT, (void **) &dshot->throttle) < 0 ||
-        lk_request(armed, LK_TYPE_ARMING, (void **) &dshot->armed) < 0) {
+    if (lk_request(throttle, LK_TYPE_FLOAT, (const void **) &dshot->throttle) < 0 ||
+        lk_request(armed, LK_TYPE_ARMING, (const void **) &dshot->armed) < 0) {
         return -1;
     }
     return 0;

@@ -34,7 +34,7 @@ typedef struct arith_map_s arith_map_t;
 
 struct arith_s {
     sc_client_t client;
-    float *in[2];
+    const float *in[2];
     float out;
 };
 
@@ -46,15 +46,15 @@ struct arith_add_s {
 
 struct arith_clamp_s {
     sc_client_t client;
-    float *in;
-    float *min;
-    float *max;
+    const float *in;
+    const float *min;
+    const float *max;
     float out;
 };
 
 struct arith_map_s {
     sc_client_t client;
-    float *in;
+    const float *in;
     float scale;
     float offset;
     /* The output interval, ordered: out_min > out_max is allowed */
@@ -110,7 +110,7 @@ static int arith_init(
         return -1;
     }
     for (i = 0; i < num_args; i++) {
-        if (lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (void **) &arith->in[i]) < 0) {
+        if (lk_request(args[ARITHMETIC_SUB_F_ARG_POS + i].name, LK_TYPE_FLOAT, (const void **) &arith->in[i]) < 0) {
             return -1;
         }
     }
@@ -297,9 +297,9 @@ int arithmetic_clamp_f_init(
     if (lk_register(md, name, &c->out) < 0) {
         return -1;
     }
-    if (lk_request(args[ARITHMETIC_CLAMP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &c->in) < 0 ||
-        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MIN].name, LK_TYPE_FLOAT, (void **) &c->min) < 0 ||
-        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MAX].name, LK_TYPE_FLOAT, (void **) &c->max) < 0) {
+    if (lk_request(args[ARITHMETIC_CLAMP_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &c->in) < 0 ||
+        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MIN].name, LK_TYPE_FLOAT, (const void **) &c->min) < 0 ||
+        lk_request(args[ARITHMETIC_CLAMP_F_ARG_MAX].name, LK_TYPE_FLOAT, (const void **) &c->max) < 0) {
         return -1;
     }
 
@@ -350,7 +350,7 @@ int arithmetic_map_f_init(
     if (lk_register(md, name, &m->out) < 0) {
         return -1;
     }
-    if (lk_request(args[ARITHMETIC_MAP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &m->in) < 0) {
+    if (lk_request(args[ARITHMETIC_MAP_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &m->in) < 0) {
         return -1;
     }
 

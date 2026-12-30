@@ -38,14 +38,14 @@ typedef struct derivative_client_s derivative_client_t;
 
 struct integrate_s {
     sc_client_t client;
-    float *in;
+    const float *in;
     integral_t integral;
     float period_sec;
 };
 
 struct integrate_wrap_s {
     sc_client_t client;
-    float *in;
+    const float *in;
     integral_t integral;
     float period_sec;
     float min;
@@ -102,7 +102,7 @@ int calculus_int_f_init(
     if (lk_register(md, name, &integrate->integral.sum) < 0) {
         return -1;
     }
-    if (lk_request(args[CALCULUS_INT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &integrate->in) < 0) {
+    if (lk_request(args[CALCULUS_INT_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &integrate->in) < 0) {
         return -1;
     }
 
@@ -180,7 +180,7 @@ int calculus_int_wrap_f_init(
     if (lk_register(md, name, &w->integral.sum) < 0) {
         return -1;
     }
-    if (lk_request(args[CALCULUS_INT_WRAP_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &w->in) < 0) {
+    if (lk_request(args[CALCULUS_INT_WRAP_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &w->in) < 0) {
         return -1;
     }
 
@@ -237,14 +237,14 @@ int calculus_int_limit_f_init(
     if (lk_register(md, name, &l->out) < 0) {
         return -1;
     }
-    if (lk_request(args[CALCULUS_INT_LIMIT_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &l->in) < 0 ||
-        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_RESET].name, LK_TYPE_BOOL, (void **) &l->reset) < 0 ||
-        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MIN].name, LK_TYPE_FLOAT, (void **) &l->min) < 0 ||
-        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MAX].name, LK_TYPE_FLOAT, (void **) &l->max) < 0) {
+    if (lk_request(args[CALCULUS_INT_LIMIT_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &l->in) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_RESET].name, LK_TYPE_BOOL, (const void **) &l->reset) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MIN].name, LK_TYPE_FLOAT, (const void **) &l->min) < 0 ||
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_MAX].name, LK_TYPE_FLOAT, (const void **) &l->max) < 0) {
         return -1;
     }
     if (args[CALCULUS_INT_LIMIT_F_ARG_START].name != NULL &&
-        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_START].name, LK_TYPE_FLOAT, (void **) &l->start) < 0) {
+        lk_request(args[CALCULUS_INT_LIMIT_F_ARG_START].name, LK_TYPE_FLOAT, (const void **) &l->start) < 0) {
         return -1;
     }
 
@@ -303,7 +303,7 @@ int calculus_der_f_init(
     if (lk_register(md, name, &d->out) < 0) {
         return -1;
     }
-    if (lk_request(args[CALCULUS_DER_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &d->in) < 0) {
+    if (lk_request(args[CALCULUS_DER_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &d->in) < 0) {
         return -1;
     }
 

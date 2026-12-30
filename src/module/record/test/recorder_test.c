@@ -770,7 +770,6 @@ TEST recorder_test_load_dir_error(
                               "mod late recorder late int 1 384 1 @late\n"
                               "mod - rec_i late @n\n"
                               "end late\n";
-    lk_type_t type;
     FILINFO fno;
     sc_t *sched;
     bool *run;
@@ -789,7 +788,7 @@ TEST recorder_test_load_dir_error(
     CHECK_CALL(recorder_test_not_held());
 
     sched = sc_get("late");
-    run = lk_find("@late", &type);
+    run = param_get_value_ptr(param_get("late"));
     *run = true;
     sc_trigger(sched);
     *run = false;
@@ -996,7 +995,6 @@ static bool recorder_test_start(
     void)
 {
     static log_output_t output;
-    lk_type_t type;
 
     if (!test_disk_start()) {
         return false;
@@ -1016,11 +1014,11 @@ static bool recorder_test_start(
         return false;
     }
     recorder_test_sched = sc_get("fast");
-    recorder_test_x = lk_find("@x", &type);
-    recorder_test_b = lk_find("@b", &type);
-    recorder_test_n = lk_find("@n", &type);
-    recorder_test_run = lk_find("@run", &type);
-    recorder_test_run_wide = lk_find("@run_wide", &type);
+    recorder_test_x = param_get_value_ptr(param_get("x"));
+    recorder_test_b = param_get_value_ptr(param_get("b"));
+    recorder_test_n = param_get_value_ptr(param_get("n"));
+    recorder_test_run = param_get_value_ptr(param_get("run"));
+    recorder_test_run_wide = param_get_value_ptr(param_get("run_wide"));
     return true;
 }
 

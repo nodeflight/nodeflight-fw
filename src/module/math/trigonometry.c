@@ -29,7 +29,7 @@ typedef struct trig_s trig_t;
 
 struct trig_s {
     sc_client_t client;
-    float *in;
+    const float *in;
     float out;
 };
 
@@ -59,7 +59,7 @@ int trigonometry_sin_f_init(
     if (lk_register(md, name, &t->out) < 0) {
         return -1;
     }
-    if (lk_request(args[TRIGONOMETRY_SIN_F_ARG_IN].name, LK_TYPE_FLOAT, (void **) &t->in) < 0) {
+    if (lk_request(args[TRIGONOMETRY_SIN_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &t->in) < 0) {
         return -1;
     }
 

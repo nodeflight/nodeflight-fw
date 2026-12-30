@@ -110,7 +110,7 @@ int nfcp_init(
     int i;
 
     /* Before the task starts, which reads it */
-    if (lk_request(args[NFCP_ARG_PROHIBIT_WRITE].name, LK_TYPE_BOOL, (void **) &nfcp->prohibit_write) < 0) {
+    if (lk_request(args[NFCP_ARG_PROHIBIT_WRITE].name, LK_TYPE_BOOL, (const void **) &nfcp->prohibit_write) < 0) {
         return -1;
     }
 

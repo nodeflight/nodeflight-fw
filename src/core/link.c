@@ -38,13 +38,13 @@ typedef struct lk_request_s lk_request_t;
 
 struct lk_source_s {
     const lk_named_type_t *outputs; /**< Output declaration of the module, terminated by LK_TYPE_NULL */
-    void *storage[];                /**< Storage of each output, in the order of outputs */
+    const void *storage[];          /**< Storage of each output, in the order of outputs */
 };
 
 struct lk_request_s {
     lk_request_t *next;
     lk_type_t type;
-    void **target;
+    const void **target;
     char name[]; /**< Link name, <module>.<output> */
 };
 
@@ -81,7 +81,7 @@ static size_t lk_module_len(
     return (name[dot] == '\0' || name[dot + 1] == '\0') ? 0 : dot;
 }
 
-void *lk_find(
+const void *lk_find(
     const char *name,
     lk_type_t *type)
 {
@@ -130,7 +130,7 @@ static const char *lk_resolve(
     const lk_request_t *req)
 {
     lk_type_t type;
-    void *storage = lk_find(req->name, &type);
+    const void *storage = lk_find(req->name, &type);
 
     if (storage == NULL) {
         return "Unknown";
@@ -213,11 +213,11 @@ int lk_register(
 int lk_request(
     const char *name,
     lk_type_t type,
-    void **target)
+    const void **target)
 {
     lk_request_t *req;
     lk_type_t found;
-    void *value;
+    const void *value;
 
     if (name[0] == '@') {
         /* A var line comes before its first use, so a parameter resolves at once */
