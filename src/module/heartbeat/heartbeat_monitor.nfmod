@@ -1,0 +1,18 @@
+// Module descriptions of heartbeat_monitor.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module heartbeat_monitor {
+    doc "Tells on each run of a schedule whether a heartbeat is younger than `max_age`, and so whether the schedule of its source still runs. If the schedule of the monitor stops, the output keeps its last value, also true: a schedule that the monitored one triggers, such as through `sch_decim`, stops with it, so it cannot monitor it. True does not mean that the values of the monitored schedule are right, only that its source ran."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that checks the heartbeat and writes the output. Its trigger does not come from the monitored schedule, neither directly nor through other schedules."
+    }
+    arg in kind=link type=heartbeat {
+        doc "Heartbeat to check, of a `heartbeat_source` or `heartbeat_source_gated`."
+    }
+    arg max_age kind=const type=float quantity="time" min=0.001 max=60.0 {
+        doc "Age from which on the heartbeat is too old, rounded to 1 ms. At least the longest time between two runs of the source plus 1 ms: a lower value gives false between its runs."
+    }
+    output healthy type=bool {
+        doc "True if the heartbeat was younger than `max_age` at the last run of `schedule`. False before the first run of either schedule, for a heartbeat that is too old, revoked or damaged. It changes only on a run of `schedule`. Once the monitored schedule has stood still for 49.7 days, it is true again for the time `max_age`."
+    }
+}

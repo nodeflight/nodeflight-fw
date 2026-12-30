@@ -254,6 +254,7 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Bad <word>, need > 0`   | `der_f` and the [filters](filters.md): `cutoff`, `frequency`, `width` or `min` is 0, negative or not finite |
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
+| `Bad max_age, 0.001<=x<=60` | `heartbeat_monitor`: `max_age` in seconds out of range                      |
 | `Bad max_age, 0<x<=60`   | `sch_monitor`: `max_age` in seconds out of range                               |
 | `Sch <name> monitors itself` | `sch_monitor`: `schedule` and `monitored` are the same                     |
 | `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
@@ -549,12 +550,49 @@ mod gate arming_gate radio sw_pre.out sw_arm.out thr_low.out link_ok.out
 
 - Several criteria go through an `and_b` in front of the input. An output that has no value yet is false, so a module that has not run prevents arming.
 - `arm_criteria` and `run_criteria` have no default. A graph without a condition links a `var` that is true, which makes the choice visible.
-- A criterion from another schedule keeps its last value when that schedule stops, also true. A [monitor of the schedule](#monitor-of-a-schedule) belongs to `run_criteria` then.
+- A criterion from another schedule keeps its last value when that schedule stops, also true. A [heartbeat of the schedule](#heartbeat-of-a-schedule) belongs to `run_criteria` then.
 - The schedule of the gate runs more often than every 200 ms, else the gate never arms. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
 - The end of a permit relies on the microsecond counter of the chip. If it stood still while schedules run on, a permit would not end by itself, and only a disarm by the issuing module would stop the outputs.
 - A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. They are of the class `dangerous`, carry a warning in their description, and write a line to the log at the load. Motors can start as soon as the netlist is loaded or a switch is found on. They suit a device that no one can get hurt by, or a test bench.
+
+### Heartbeat of a schedule
+
+A module writes its outputs on the runs of its schedule. If the schedule stops, the outputs keep their last values, also one that says that all is well. A link of type `heartbeat` shows another schedule, also one of another [stage](#stages), whether the first one still runs. The source is the last module of the monitored schedule, the monitor is in the schedule that reads:
+
+```
+mod control_beat heartbeat_source control
+mod control_ok heartbeat_monitor radio control_beat.out 0.01
+```
+
+| Module                   | Schedule      | Function                                                             |
+| ------------------------ | ------------- | -------------------------------------------------------------------- |
+| `heartbeat_source`       | The monitored one | Issues a heartbeat on each run                                   |
+| `heartbeat_source_gated` | The monitored one | Issues a heartbeat on each run in which its input `healthy` is true, and revokes it on the others |
+| `heartbeat_monitor`      | The reading one | `healthy` is true while the heartbeat is younger than `max_age`     |
+
+`control_ok.healthy` is false before the first run of `control`, and once its last run is 0.01 s old. It belongs to the `run_criteria` of the gate, or selects between a value of `control` and a fallback with `select_f`.
+
+A heartbeat proves:
+
+- The source ran less than `max_age` ago. With the source as the last module of its schedule, that run was complete.
+- With `heartbeat_source_gated`, `healthy` was true in that run.
+
+A heartbeat does not prove:
+
+- That the values of the monitored schedule are right. The source sees a run, not its results.
+- That modules after the source ran. A later stage that adds modules to the schedule adds them after the source.
+- Anything while the monitor itself stands still: `healthy` then keeps its last value, also true. **A schedule that is triggered by the monitored one, such as through `sch_decim`, stops with it, so a monitor in it never reports the stop, nor does one in the monitored schedule itself.** Such a configuration loads. The monitor needs a schedule with a trigger of its own. With the gate on the schedule of the monitor, its permit ends after 200 ms in that case. A `servo` there repeats its last pulse.
+
+Properties of the monitor:
+
+- `max_age` is 0.001 to 60 s, rounded to 1 ms. It is at least the longest time between two runs of the source plus 1 ms, as the monitor compares whole milliseconds; a lower value gives false between the runs.
+- The time from a stop to the change of `healthy` is up to `max_age` plus one period of the monitoring schedule.
+- Zeroed or overwritten memory is no heartbeat. A heartbeat that is too old stays too old if one of its two words changes.
+- The time wraps after 2^32 ms: once the monitored schedule has stood still for 49.7 days, `healthy` is true again for the time `max_age`.
+
+A heartbeat is no permit: the types `heartbeat` and `arming` do not connect, so a heartbeat arms nothing. A configuration without a monitor loads. Whether a value from another schedule needs one is the decision of the project.
 
 ### Monitor of a schedule
 

@@ -1,0 +1,7 @@
+|{ cwd, include, ... } { lib, ... }|
+# Heartbeats, which show in one schedule whether another one runs: the sources and the monitor. The unit test checks
+# the age at which the monitor reports a stopped schedule.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/heartbeat_monitor.c", "${cwd}/heartbeat_source.c", "${cwd}/heartbeat_source_gated.c",]; tests = ["${cwd}/test/heartbeat_monitor_test.c",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["heartbeat_monitor.nfmod", "heartbeat_source.nfmod", "heartbeat_source_gated.nfmod",]; },
+]
