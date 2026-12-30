@@ -30,6 +30,7 @@
 #include "core/log.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "module/rc_io/crsf_md.h"
@@ -453,7 +454,7 @@ TEST crsf_test_configure_refused(
 {
     static log_output_t output;
     md_arg_t args[3] = {
-        [CRSF_ARG_SERIAL] = {.iface = &crsf_test_refused.header},
+        [CRSF_ARG_SERIAL] = {.iface = test_if_handle(&crsf_test_refused.header, PP_SERIAL)},
         [CRSF_ARG_SCHEDULE] = {.sched = NULL},
         [CRSF_ARG_FREQUENCY] = {.const_int = 250},
     };

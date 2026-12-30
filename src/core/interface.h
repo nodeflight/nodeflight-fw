@@ -24,6 +24,15 @@
 typedef struct if_rs_s if_rs_t;
 typedef struct if_header_s if_header_t;
 
+/**
+ * An interface as a module holds it, see integration/kernel_object.h; index 0 is none
+ *
+ * IF_GPIO(), IF_SERIAL(), IF_PWM() and IF_SPI() give the handle of the type (core/interface_types.h).
+ */
+typedef struct if_handle_s {
+    uint16_t index;
+} if_handle_t;
+
 #include "core/peripheral.h"
 #include "core/resource.h"
 
@@ -58,6 +67,16 @@ if_header_t *if_create(
     int argc,
     char *const *argv,
     pp_type_t type);
+
+/**
+ * Gives an interface of the type its handle, for modules of the stage that loads
+ *
+ * @return 0, or -1 after reporting the reason with cf_error()
+ */
+__attribute__((warn_unused_result)) int if_register(
+    if_header_t *iface,
+    pp_type_t type,
+    if_handle_t *handle);
 
 /**
  * Logs a line for each serial port that has lost received bytes, with their number

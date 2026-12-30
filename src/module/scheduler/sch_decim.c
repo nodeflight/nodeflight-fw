@@ -27,8 +27,7 @@
 typedef struct sch_decim_s sch_decim_t;
 
 struct sch_decim_s {
-    sc_t *src_sched;
-    sc_t *tgt_sched;
+    sc_handle_t tgt_sched;
     int32_t decimation_factor;
     int32_t current_counter;
 };
@@ -48,18 +47,18 @@ int sch_decim_init(
     void *storage)
 {
     sch_decim_t *decim = storage;
+    sc_t *tgt_sched = args[SCH_DECIM_ARG_SCHEDULE_OUT].sched;
 
-    decim->src_sched = args[SCH_DECIM_ARG_SCHEDULE_IN].sched;
-    decim->tgt_sched = args[SCH_DECIM_ARG_SCHEDULE_OUT].sched;
+    decim->tgt_sched = sc_get_handle(tgt_sched);
     decim->decimation_factor = args[SCH_DECIM_ARG_DECIMATION_FACTOR].const_int;
     decim->current_counter = decim->decimation_factor;
 
     /* TODO: Determine frequency from source */
-    if (sc_configure_source(decim->tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int) < 0) {
+    if (sc_configure_source(tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int) < 0) {
         return -1;
     }
 
-    return sc_register_client(decim->src_sched, sch_decim_src_init, sch_decim_src_run, decim);
+    return sc_register_client(args[SCH_DECIM_ARG_SCHEDULE_IN].sched, sch_decim_src_init, sch_decim_src_run, decim);
 }
 
 void sch_decim_src_init(
@@ -76,6 +75,6 @@ void sch_decim_src_run(
     decim->current_counter--;
     if (decim->current_counter == 0) {
         decim->current_counter = decim->decimation_factor;
-        sc_trigger(decim->tgt_sched);
+        sc_trigger_handle(decim->tgt_sched);
     }
 }

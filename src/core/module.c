@@ -30,18 +30,23 @@
 #include <stddef.h>
 #include <string.h>
 
-static if_header_t *md_load_interface(
+static int md_load_interface(
     const char *tag,
-    pp_type_t type)
+    pp_type_t type,
+    if_handle_t *handle)
 {
     char *const *pp_argv = cf_get_pp_config(tag);
     if (pp_argv == NULL) {
         cf_error("Unknown per %s", tag);
-        return NULL;
+        return -1;
     }
     int pp_argc = strops_get_argc(pp_argv);
 
-    return if_create(pp_argc, pp_argv, type);
+    if_header_t *iface = if_create(pp_argc, pp_argv, type);
+    if (iface == NULL) {
+        return -1;
+    }
+    return if_register(iface, iface->peripheral->decl->type, handle);
 }
 
 static int md_init_mod(
@@ -107,12 +112,11 @@ static int md_init_mod(
     for (curarg = 0; curarg < num_words; curarg++) {
         const md_arg_decl_t *argdecl = &md->args[curarg];
         if (argdecl->mode == MD_ARG_MODE_OPTIONAL && strops_cmp("-", argv[curarg]) == 0) {
-            args[curarg].iface = NULL; /* Union, all optionals are pointers, everything will be NULL */
+            memset(&args[curarg], 0, sizeof(args[curarg])); /* NULL, or the handle of none */
         } else {
             switch (argdecl->type) {
             case MD_ARG_TYPE_PERIPHERAL:
-                args[curarg].iface = md_load_interface(argv[curarg], argdecl->subtype);
-                if (args[curarg].iface == NULL) {
+                if (md_load_interface(argv[curarg], argdecl->subtype, &args[curarg].iface) < 0) {
                     return -1;
                 }
                 break;

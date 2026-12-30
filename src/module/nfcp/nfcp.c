@@ -116,7 +116,7 @@ int nfcp_init(
 
     nfcp->if_ser = IF_SERIAL(args[NFCP_ARG_SERIAL].iface);
 
-    if (nfcp->if_ser->configure(
+    if (if_serial_configure(
             nfcp->if_ser,
             &(const if_serial_cf_t) {
                 .baudrate = NFCP_SERIAL_BAUDRATE,
@@ -164,7 +164,7 @@ int nfcp_tx_packet(
     len = nfcp_frame_encode(buf, len);
 
     if (0 == nfcp_tx_take(nfcp)) {
-        nfcp->if_ser->tx_write(nfcp->if_ser, buf, len);
+        if_serial_tx_write(nfcp->if_ser, buf, len);
         nfcp_tx_give(nfcp);
         return 0;
     }
@@ -175,7 +175,7 @@ int nfcp_tx_abort(
     nfcp_t *nfcp)
 {
     if (0 == nfcp_tx_take(nfcp)) {
-        nfcp->if_ser->tx_write(nfcp->if_ser, nfcp_abort_sequence, sizeof(nfcp_abort_sequence));
+        if_serial_tx_write(nfcp->if_ser, nfcp_abort_sequence, sizeof(nfcp_abort_sequence));
         nfcp_tx_give(nfcp);
         return 0;
     }
@@ -216,7 +216,7 @@ int nfcp_rx_packet(
             return -1;
         }
 
-        len += nfcp->if_ser->rx_read(nfcp->if_ser, buf + len, size - len, diff);
+        len += if_serial_rx_read(nfcp->if_ser, buf + len, size - len, diff);
     }
     return nfcp_frame_decode(buf, len);
 }

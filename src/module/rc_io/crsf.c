@@ -102,8 +102,9 @@
 typedef struct crsf_s crsf_t;
 
 struct crsf_s {
-    if_serial_t *if_ser;
-    sc_t *sched;
+    if_serial_handle_t if_ser;
+    /* None without a schedule */
+    sc_handle_t sched;
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(CRSF) task_stack;
 
@@ -141,8 +142,8 @@ static void crsf_set_losses(
     crsf->signal_loss = losses > 0;
     crsf->failsafe = losses >= CRSF_LOSSES_FAILSAFE;
     crsf->wait_start = rtos_tick_count();
-    if (crsf->sched != NULL) {
-        sc_trigger(crsf->sched);
+    if (crsf->sched.index != 0) {
+        sc_trigger_handle(crsf->sched);
     }
 }
 
@@ -172,10 +173,10 @@ static void crsf_handle_command(
         crc8(frame, size, 0, CRSF_COMMAND_CRC_POLY) != frame[size]) {
         return;
     }
-    if (crsf->sched != NULL) {
+    if (crsf->sched.index != 0) {
         crsf->force_disarm_received = true;
         /* Without a wait for the next channel frame */
-        sc_trigger(crsf->sched);
+        sc_trigger_handle(crsf->sched);
     }
 }
 
@@ -271,7 +272,7 @@ static void crsf_task(
     crsf->wait_start = rtos_tick_count();
     for (;;) {
         waited = rtos_tick_count() - crsf->wait_start;
-        res = crsf->if_ser->rx_read(
+        res = if_serial_rx_read(
             crsf->if_ser, &buf[len], CRSF_FRAME_SIZE_MAX - len, (waited < loss_ticks) ? loss_ticks - waited : 0);
         if (res > 0) {
             len = crsf_handle_bytes(crsf, buf, len + (uint8_t) res);
@@ -295,6 +296,7 @@ int crsf_init(
     void *storage)
 {
     int32_t frequency = args[CRSF_ARG_FREQUENCY].const_int;
+    sc_t *sched = args[CRSF_ARG_SCHEDULE].sched;
     crsf_t *crsf = storage;
     float *ch;
 
@@ -304,17 +306,17 @@ int crsf_init(
     }
 
     crsf->if_ser = IF_SERIAL(args[CRSF_ARG_SERIAL].iface);
-    crsf->sched = args[CRSF_ARG_SCHEDULE].sched;
+    crsf->sched = sc_get_handle(sched);
     crsf->losses = CRSF_LOSSES_FAILSAFE;
     crsf->failsafe = true;
     crsf->signal_loss = true;
     crsf_clear_link_statistics(crsf);
 
-    if (crsf->sched != NULL && sc_configure_source(crsf->sched, 1.0f / (float) frequency) != 0) {
+    if (sched != NULL && sc_configure_source(sched, 1.0f / (float) frequency) != 0) {
         return -1;
     }
 
-    if (crsf->if_ser->configure(
+    if (if_serial_configure(
             crsf->if_ser,
             &(const if_serial_cf_t) {
                 .baudrate = CRSF_BAUDRATE,
@@ -356,8 +358,8 @@ int crsf_init(
         return -1;
     }
 
-    if (crsf->sched != NULL) {
-        if (sc_register_client(crsf->sched, crsf_sched_init, crsf_sched_run, crsf) < 0) {
+    if (crsf->sched.index != 0) {
+        if (sc_register_client(sched, crsf_sched_init, crsf_sched_run, crsf) < 0) {
             return -1;
         }
     }

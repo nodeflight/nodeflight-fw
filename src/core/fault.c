@@ -20,6 +20,7 @@
 
 #include "core/config.h"
 #include "integration/rtos.h"
+#include "integration/stage.h"
 
 #include <stdint.h>
 
@@ -40,6 +41,7 @@ int fault_register_handler(
 {
     uint8_t count = fault_handlers_count;
 
+    RTOS_ASSERT(stage_get_by_address(storage) == 0);
     if (count >= FAULT_HANDLERS_MAX) {
         cf_error("Fault handlers >%d", FAULT_HANDLERS_MAX);
         return -1;

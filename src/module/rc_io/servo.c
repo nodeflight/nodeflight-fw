@@ -39,7 +39,7 @@
 typedef struct servo_s servo_t;
 
 struct servo_s {
-    if_pwm_t *if_pwm;
+    if_pwm_handle_t if_pwm;
 
     float ms_ticks;
 
@@ -70,7 +70,7 @@ int servo_init(
 
     /* No pulse before the first run, which sets the width: a stage that fails never runs, and an actuator must not move
      * to a value that the configuration does not give */
-    status = servo->if_pwm->configure(
+    status = if_pwm_configure(
         servo->if_pwm,
         &(const if_pwm_cf_t) {
             .mode = PWM_MODE_CYCLIC,
@@ -83,12 +83,13 @@ int servo_init(
     if (status != 0) {
         return -1;
     }
-    /* The timer would repeat the last pulse after a fault, without end */
-    if (fault_register_handler(servo_fault, servo) < 0) {
+    /* The timer would repeat the last pulse after a fault, without end. The handler gets the driver, which is kernel
+     * memory: another module can have overwritten the storage of this one */
+    if (fault_register_handler(servo_fault, if_pwm_get(servo->if_pwm)) < 0) {
         return -1;
     }
 
-    servo->ms_ticks = (float) servo->if_pwm->get_period_ticks(servo->if_pwm) / SERVO_PERIOD_MS;
+    servo->ms_ticks = (float) if_pwm_get_period_ticks(servo->if_pwm) / SERVO_PERIOD_MS;
 
     if (lk_request(args[SERVO_ARG_VALUE].name, LK_TYPE_FLOAT, (const void **) &servo->f_value) < 0) {
         return -1;
@@ -122,13 +123,14 @@ void servo_sched_run(
         value = 1.0f;
     }
     /* The conversion truncates: 0.5 rounds to the nearest tick */
-    servo->if_pwm->set_width(servo->if_pwm, (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f));
+    if_pwm_set_width(servo->if_pwm, (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f));
 }
 
 /* A servo without pulses gets no command, and an ESC on servo pulses stops its motor */
 void servo_fault(
     void *storage)
 {
-    servo_t *servo = storage;
-    servo->if_pwm->hold_low(servo->if_pwm);
+    if_pwm_t *pwm = storage;
+
+    pwm->hold_low(pwm);
 }

@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "integration/kernel_object.h"
 #include "integration/rtos.h"
 
 #include "core/log.h"
@@ -62,6 +63,7 @@ struct sc_s {
     volatile bool started;
     /* Written by sc_task only */
     sc_timing_t timing;
+    sc_handle_t handle;
     char name[];
 };
 
@@ -232,7 +234,8 @@ sc_t *sc_define(
 
     /* Complete before the other tasks can find it */
     if (rtos_alloc((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0 ||
-        rtos_alloc_stage((void **) &task_stack, sizeof(*task_stack)) < 0) {
+        rtos_alloc_stage((void **) &task_stack, sizeof(*task_stack)) < 0 ||
+        kernel_object_register(KERNEL_OBJECT_SCHEDULE, sched, &sched->handle.index) < 0) {
         return NULL;
     }
     strcpy(sched->name, name);
@@ -322,6 +325,18 @@ void sc_trigger(
     sc_t *sched)
 {
     rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
+}
+
+sc_handle_t sc_get_handle(
+    const sc_t *sched)
+{
+    return sched != NULL ? sched->handle : (sc_handle_t) {0};
+}
+
+void sc_trigger_handle(
+    sc_handle_t handle)
+{
+    sc_trigger(kernel_object_get(handle.index, KERNEL_OBJECT_SCHEDULE));
 }
 
 /**

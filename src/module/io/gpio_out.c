@@ -27,7 +27,7 @@
 typedef struct gpio_out_s gpio_out_t;
 
 struct gpio_out_s {
-    if_gpio_t *pin;
+    if_gpio_handle_t pin;
     const bool *in;
     bool active_low;
 };
@@ -44,7 +44,7 @@ static void gpio_out_sched_run(
 {
     gpio_out_t *out = storage;
 
-    out->pin->set_value(out->pin, *out->in != out->active_low);
+    if_gpio_set_value(out->pin, *out->in != out->active_low);
 }
 
 MD_STORAGE(gpio_out, gpio_out_t);
@@ -65,8 +65,8 @@ int gpio_out_init(
     }
 
     /* The level first: the output starts with off, also where off is high */
-    out->pin->set_value(out->pin, out->active_low);
-    if (out->pin->configure(out->pin, &(const if_gpio_cf_t) {.mode = GPIO_MODE_OUT}) < 0) {
+    if_gpio_set_value(out->pin, out->active_low);
+    if (if_gpio_configure(out->pin, &(const if_gpio_cf_t) {.mode = GPIO_MODE_OUT}) < 0) {
         return -1;
     }
 

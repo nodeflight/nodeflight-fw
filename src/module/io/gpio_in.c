@@ -30,7 +30,7 @@
 typedef struct gpio_in_s gpio_in_t;
 
 struct gpio_in_s {
-    if_gpio_t *pin;
+    if_gpio_handle_t pin;
     bool active_low;
     bool out;
 };
@@ -54,7 +54,7 @@ static void gpio_in_sched_run(
 {
     gpio_in_t *in = storage;
 
-    in->out = in->pin->get_value(in->pin) != in->active_low;
+    in->out = if_gpio_get_value(in->pin) != in->active_low;
 }
 
 MD_STORAGE(gpio_in, gpio_in_t);
@@ -83,7 +83,7 @@ int gpio_in_init(
     if (lk_register(md, name, &in->out) < 0) {
         return -1;
     }
-    if (in->pin->configure(
+    if (if_gpio_configure(
             in->pin,
             &(const if_gpio_cf_t) {
                 .mode = GPIO_MODE_IN,

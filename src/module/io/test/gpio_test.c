@@ -28,6 +28,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "module/io/gpio_in_md.h"
 #include "module/io/gpio_out_md.h"
@@ -168,7 +169,7 @@ static enum greatest_test_res gpio_test_out(
     snprintf(link, sizeof(link), "@%s_v", stage);
     value = (bool *) param_get_value_ptr(param_get(&link[1]));
 
-    args[GPIO_OUT_ARG_PIN].iface = &pin->gpio.header;
+    args[GPIO_OUT_ARG_PIN].iface = test_if_handle(&pin->gpio.header, PP_GPIO);
     args[GPIO_OUT_ARG_SCHEDULE].sched = sched;
     args[GPIO_OUT_ARG_IN].name = link;
     args[GPIO_OUT_ARG_ACTIVE_LOW].const_bool = active_low;
@@ -225,7 +226,7 @@ static enum greatest_test_res gpio_test_in(
     ASSERT(decl != NULL && sched != NULL);
     pin->level = !active_low;
 
-    args[GPIO_IN_ARG_PIN].iface = &pin->gpio.header;
+    args[GPIO_IN_ARG_PIN].iface = test_if_handle(&pin->gpio.header, PP_GPIO);
     args[GPIO_IN_ARG_SCHEDULE].sched = sched;
     args[GPIO_IN_ARG_PULL].name = pull;
     args[GPIO_IN_ARG_ACTIVE_LOW].const_bool = active_low;
@@ -265,7 +266,7 @@ TEST gpio_test_in_refuses(
     const md_decl_t *decl = gpio_test_decl("gpio_in");
     md_arg_t args[4];
 
-    args[GPIO_IN_ARG_PIN].iface = &pin.gpio.header;
+    args[GPIO_IN_ARG_PIN].iface = test_if_handle(&pin.gpio.header, PP_GPIO);
     args[GPIO_IN_ARG_SCHEDULE].sched = gpio_test_load("ir");
     args[GPIO_IN_ARG_PULL].name = "u";
     args[GPIO_IN_ARG_ACTIVE_LOW].const_bool = false;

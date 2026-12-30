@@ -30,6 +30,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "module/rc_io/servo_md.h"
 
@@ -57,6 +58,8 @@ typedef struct servo_test_pwm_s {
     /* The inputs of the module: the next load resets the tables that find them by name */
     float *value;
     sc_t *sched;
+    /* Of the module */
+    void *storage;
 } servo_test_pwm_t;
 
 static int servo_test_configure(
@@ -144,12 +147,13 @@ static int servo_test_create(
     *output->value = value;
     output->sched = sc_get(schedule);
 
-    args[SERVO_ARG_PWM_OUT].iface = &output->pwm.header;
+    args[SERVO_ARG_PWM_OUT].iface = test_if_handle(&output->pwm.header, PP_PWM);
     args[SERVO_ARG_SCHEDULE].sched = output->sched;
     args[SERVO_ARG_VALUE].name = name;
     for (i = 0; i < md_get_decl_count(); i++) {
         if (strcmp(md_get_decl_by_id(i)->name, "servo") == 0) {
-            return servo_init(md_get_decl_by_id(i), "-", args, test_alloc(servo_storage_size));
+            output->storage = test_alloc(servo_storage_size);
+            return servo_init(md_get_decl_by_id(i), "-", args, output->storage);
         }
     }
     return -2;
@@ -254,7 +258,9 @@ TEST servo_test_failed_stage(
     ASSERT_EQ(0, servo_test_run(&schedules));
     ASSERT_EQ(0, servo_test_run(&schedules));
 
-    /* A module of a failed stage has its output, so its handler runs too */
+    /* A module of a failed stage has its output, so its handler runs too, also when another module has overwritten the
+     * storage */
+    memset(links.storage, 0xff, servo_storage_size);
     ASSERT_EQ(0, links.hold_low_count);
     fault_run_handlers();
     ASSERT_EQ(1, links.hold_low_count);

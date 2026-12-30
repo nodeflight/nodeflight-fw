@@ -23,6 +23,7 @@
 
 #include "core/interface_types.h"
 #include "core/log.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "module/mgmt/stdout_md.h"
 
@@ -125,7 +126,7 @@ TEST stdout_test_longest_line(
 TEST stdout_test_configure_refused(
     void)
 {
-    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = &stdout_test_refused.header}};
+    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_refused.header, PP_SERIAL)}};
 
     ASSERT_EQ(0, stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)));
     rtos_delay(STDOUT_TEST_WAIT_TICKS);
@@ -149,7 +150,7 @@ GREATEST_MAIN_DEFS();
 static void stdout_test_task(
     void *storage)
 {
-    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = &stdout_test_serial.header}};
+    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_serial.header, PP_SERIAL)}};
 
     log_init();
     if (stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)) != 0) {

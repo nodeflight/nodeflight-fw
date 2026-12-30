@@ -31,34 +31,57 @@ static kernel_object_t *kernel_object_entry(
     return &kernel_object_blocks[index / KERNEL_OBJECT_BLOCK_ENTRIES][index % KERNEL_OBJECT_BLOCK_ENTRIES];
 }
 
+/**
+ * Makes room for the next entry; reports a full table or heap
+ */
+static int kernel_object_reserve(
+    void)
+{
+    uint16_t next = kernel_object_count + 1;
+    kernel_object_t **block;
+
+    if (next > KERNEL_OBJECT_MAX) {
+        rtos_report_out_of_memory(RTOS_LIMIT_OBJECTS, KERNEL_OBJECT_MAX);
+        return -1;
+    }
+    /* Also after a failed call, which can leave a block without an object */
+    block = &kernel_object_blocks[next / KERNEL_OBJECT_BLOCK_ENTRIES];
+    if (*block != NULL) {
+        return 0;
+    }
+    return rtos_alloc((void **) block, KERNEL_OBJECT_BLOCK_ENTRIES * sizeof(kernel_object_t));
+}
+
+int kernel_object_register(
+    kernel_object_kind_t kind,
+    void *object,
+    uint16_t *index)
+{
+    if (kernel_object_reserve() < 0) {
+        return -1;
+    }
+    kernel_object_count++;
+    *kernel_object_entry(kernel_object_count) = (kernel_object_t) {
+        .object = object,
+        .stage = stage_get_count(),
+        .kind = kind,
+    };
+    *index = kernel_object_count;
+    return 0;
+}
+
 void *kernel_object_add(
     kernel_object_kind_t kind,
     size_t size,
     uint16_t *index)
 {
-    uint16_t next = kernel_object_count + 1;
-    kernel_object_t **block;
     void *object;
 
-    if (next > KERNEL_OBJECT_MAX) {
-        rtos_report_out_of_memory(RTOS_LIMIT_OBJECTS, KERNEL_OBJECT_MAX);
+    /* A full table takes no memory for the object */
+    if (kernel_object_reserve() < 0 || rtos_alloc(&object, size) < 0 ||
+        kernel_object_register(kind, object, index) < 0) {
         return NULL;
     }
-    /* Also after a failed call, which can leave a block without an object */
-    block = &kernel_object_blocks[next / KERNEL_OBJECT_BLOCK_ENTRIES];
-    if (*block == NULL && rtos_alloc((void **) block, KERNEL_OBJECT_BLOCK_ENTRIES * sizeof(kernel_object_t)) < 0) {
-        return NULL;
-    }
-    if (rtos_alloc(&object, size) < 0) {
-        return NULL;
-    }
-    *kernel_object_entry(next) = (kernel_object_t) {
-        .object = object,
-        .stage = stage_get_count(),
-        .kind = kind,
-    };
-    kernel_object_count = next;
-    *index = next;
     return object;
 }
 

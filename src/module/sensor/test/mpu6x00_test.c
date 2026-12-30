@@ -29,6 +29,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
@@ -52,6 +53,10 @@ typedef struct mpu6x00_test_sensor_s {
     if_spi_t spi;
     if_gpio_t cs;
     if_gpio_t irq;
+    /* Set by mpu6x00_test_register() */
+    if_handle_t spi_handle;
+    if_handle_t cs_handle;
+    if_handle_t irq_handle;
     /* Of the module, or NULL to allocate it */
     void *storage;
 
@@ -154,7 +159,7 @@ static int mpu6x00_test_spi_configure(
 
     sensor->baud_rate = config->max_baud_rate;
     sensor->cs_hold_us = config->cs_hold_us;
-    return config->cs == &sensor->cs ? 0 : -1;
+    return if_gpio_get(config->cs) == &sensor->cs ? 0 : -1;
 }
 
 static uint8_t mpu6x00_test_read(
@@ -271,6 +276,17 @@ static const md_decl_t *mpu6x00_test_decl(
     return NULL;
 }
 
+/* Once per sensor */
+static void mpu6x00_test_register(
+    mpu6x00_test_sensor_t *sensor)
+{
+    if (sensor->spi_handle.index == 0) {
+        sensor->spi_handle = test_if_handle(&sensor->spi.header, PP_SPI);
+        sensor->cs_handle = test_if_handle(&sensor->cs.header, PP_GPIO);
+        sensor->irq_handle = test_if_handle(&sensor->irq.header, PP_GPIO);
+    }
+}
+
 /**
  * Creates an instance of the module on a sensor, and its schedule unless it exists, both named name
  */
@@ -297,9 +313,10 @@ static bool mpu6x00_test_create(
     sensor->irq = irq;
     sensor->who_am_i = who_am_i;
 
-    args[MOTION_MPU6500_ARG_SPI].iface = &sensor->spi.header;
-    args[MOTION_MPU6500_ARG_CS].iface = &sensor->cs.header;
-    args[MOTION_MPU6500_ARG_INT].iface = &sensor->irq.header;
+    mpu6x00_test_register(sensor);
+    args[MOTION_MPU6500_ARG_SPI].iface = sensor->spi_handle;
+    args[MOTION_MPU6500_ARG_CS].iface = sensor->cs_handle;
+    args[MOTION_MPU6500_ARG_INT].iface = sensor->irq_handle;
     args[MOTION_MPU6500_ARG_SCHEDULE].sched = sched != NULL ? sched : sc_define(name, 0);
     return decl != NULL && args[MOTION_MPU6500_ARG_SCHEDULE].sched != NULL &&
            decl->init(decl, name, args, sensor->storage != NULL ? sensor->storage : test_alloc(*decl->storage_size)) ==
@@ -581,13 +598,14 @@ TEST mpu6x00_test_busy_line(
 }
 
 /**
- * Allocates what is not of the init: the schedule and the storage
+ * Allocates what is not of the init: the schedule, the handles and the storage
  */
 static void mpu6x00_test_prepare(
     mpu6x00_test_sensor_t *sensor,
     const char *name)
 {
     sc_define(name, 0);
+    mpu6x00_test_register(sensor);
     sensor->storage = test_alloc(*mpu6x00_test_decl("motion_mpu6500")->storage_size);
 }
 

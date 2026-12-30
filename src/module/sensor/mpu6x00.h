@@ -55,9 +55,9 @@ typedef struct mpu6x00_chip_s {
 
 /* The interfaces of an instance, from the arguments of its module, and the rate that its description gives */
 typedef struct mpu6x00_args_s {
-    if_spi_t *spi;
-    if_gpio_t *pin_cs;
-    if_gpio_t *pin_int;
+    if_spi_handle_t spi;
+    if_gpio_handle_t pin_cs;
+    if_gpio_handle_t pin_int;
     sc_t *sched;
     /* Nominal rate of sched in Hz */
     float rate;

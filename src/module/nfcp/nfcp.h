@@ -86,7 +86,7 @@ typedef void (*nfcp_cls_reset_t)(
     void *cls_storage);
 
 struct nfcp_s {
-    if_serial_t *if_ser;
+    if_serial_handle_t if_ser;
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(NFCP) task_stack;
     rtos_tick_t session_end_time;

@@ -35,7 +35,7 @@ int sch_timer_init(
     md_arg_t *args,
     void *storage)
 {
-    if_pwm_t *timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
+    if_pwm_handle_t timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
     sc_t *sched = args[SCH_TIMER_ARG_SCHEDULE].sched;
     int status;
 
@@ -44,7 +44,7 @@ int sch_timer_init(
         return -1;
     }
 
-    status = timer->configure(
+    status = if_pwm_configure(
         timer,
         &(const if_pwm_cf_t) {
             .mode = PWM_MODE_TICK,
@@ -58,7 +58,7 @@ int sch_timer_init(
     if (status != 0) {
         return -1;
     }
-    sc_set_period(sched, timer->get_period_sec(timer));
+    sc_set_period(sched, if_pwm_get_period_sec(timer));
 
     return 0;
 }

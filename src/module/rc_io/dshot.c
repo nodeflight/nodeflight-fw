@@ -62,7 +62,7 @@ typedef enum dshot_state_e {
 
 /* The part that both modules have */
 struct dshot_s {
-    if_pwm_t *pwm;
+    if_pwm_handle_t pwm;
     uint32_t bit_rate;
     /* Of a pulse, in ticks: read once, since a run makes as few calls to the driver as possible */
     uint32_t period_ticks;
@@ -118,14 +118,14 @@ static uint32_t dshot_get_bit_rate(
 
 static int dshot_setup(
     dshot_t *dshot,
-    if_pwm_t *pwm,
+    if_pwm_handle_t pwm,
     uint32_t bit_rate,
     const char *throttle,
     const char *armed)
 {
     dshot->pwm = pwm;
     dshot->bit_rate = bit_rate;
-    dshot->period_ticks = pwm->get_period_ticks(pwm);
+    dshot->period_ticks = if_pwm_get_period_ticks(pwm);
     dshot->state = DSHOT_STATE_OFF;
 
     if (lk_request(throttle, LK_TYPE_FLOAT, (const void **) &dshot->throttle) < 0 ||
@@ -144,13 +144,13 @@ int dshot_init(
     void *storage)
 {
     dshot_t *dshot = storage;
-    if_pwm_t *pwm = IF_PWM(args[DSHOT_ARG_PWM].iface);
+    if_pwm_handle_t pwm = IF_PWM(args[DSHOT_ARG_PWM].iface);
     uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_ARG_RATE].const_int);
 
     if (bit_rate == 0) {
         return -1;
     }
-    if (pwm->configure(
+    if (if_pwm_configure(
             pwm,
             &(const if_pwm_cf_t) {
                 .mode = PWM_MODE_BURST,
@@ -180,7 +180,7 @@ int dshot_dshot_bidir_init(
     void *storage)
 {
     dshot_bidir_t *bidir = storage;
-    if_pwm_t *pwm = IF_PWM(args[DSHOT_DSHOT_BIDIR_ARG_PWM].iface);
+    if_pwm_handle_t pwm = IF_PWM(args[DSHOT_DSHOT_BIDIR_ARG_PWM].iface);
     uint32_t bit_rate = dshot_get_bit_rate(args[DSHOT_DSHOT_BIDIR_ARG_RATE].const_int);
     int32_t pole_pairs = args[DSHOT_DSHOT_BIDIR_ARG_POLE_PAIRS].const_int;
 
@@ -191,7 +191,7 @@ int dshot_dshot_bidir_init(
         cf_error("Pole pairs %ld, need 1 or more", (long) pole_pairs);
         return -1;
     }
-    if (pwm->configure(
+    if (if_pwm_configure(
             pwm,
             &(const if_pwm_cf_t) {
                 .mode = PWM_MODE_BURST_CAPTURE,
@@ -308,7 +308,7 @@ static void dshot_sched_run(
     }
 
     /* Two runs closer than a frame, by jitter of the schedule: the later one sends nothing, the next one follows */
-    dshot->pwm->send(dshot->pwm, widths);
+    if_pwm_send(dshot->pwm, widths);
 }
 
 static void dshot_bidir_sched_init(
@@ -328,7 +328,7 @@ static void dshot_bidir_sched_run(
 {
     dshot_bidir_t *bidir = storage;
     dshot_t *dshot = &bidir->dshot;
-    if_pwm_t *pwm = dshot->pwm;
+    if_pwm_handle_t pwm = dshot->pwm;
     uint32_t received[DSHOT_FRAME_ANSWER_BITS];
     uint32_t widths[DSHOT_FRAME_BITS];
     uint16_t answer;
@@ -341,7 +341,7 @@ static void dshot_bidir_sched_run(
     }
 
     /* The answer to the frame of the previous run; the next burst drops it */
-    count = pwm->receive(pwm, received);
+    count = if_pwm_receive(pwm, received);
     valid = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer) &&
             dshot_frame_get_speed(answer, &speed);
     /* One store for each output: a schedule of higher priority may read them at any time, and must not see the
@@ -352,5 +352,5 @@ static void dshot_bidir_sched_run(
     bidir->valid = valid;
 
     dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, dshot->period_ticks);
-    pwm->send(pwm, widths);
+    if_pwm_send(pwm, widths);
 }

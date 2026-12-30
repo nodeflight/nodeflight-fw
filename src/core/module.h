@@ -55,7 +55,7 @@ struct md_list_s {
 };
 
 union md_arg_u {
-    if_header_t *iface;
+    if_handle_t iface;
     sc_t *sched;
     char *name;
     int32_t const_int;

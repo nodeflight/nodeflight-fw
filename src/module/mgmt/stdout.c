@@ -51,7 +51,7 @@ typedef struct stdout_s stdout_t;
 
 struct stdout_s {
     log_output_t output;
-    if_serial_t *iface;
+    if_serial_handle_t iface;
     char buffer[STDOUT_LINE_SIZE];
 };
 
@@ -73,7 +73,7 @@ int stdout_init(
 
     out_if->iface = IF_SERIAL(args[STDOUT_ARG_SERIAL].iface);
 
-    if (out_if->iface->configure(
+    if (if_serial_configure(
             out_if->iface,
             &(const if_serial_cf_t) {
                 .baudrate = 1000000,
@@ -112,5 +112,5 @@ static void stdout_log_handler(
         (unsigned long) (tick % 1000),
         rtos_task_name(task),
         message);
-    out_if->iface->tx_write(out_if->iface, out_if->buffer, len);
+    if_serial_tx_write(out_if->iface, out_if->buffer, len);
 }

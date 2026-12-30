@@ -24,6 +24,11 @@
 #include <stdint.h>
 
 typedef struct sc_s sc_t;
+
+/** A schedule as a module holds it, see integration/kernel_object.h */
+typedef struct sc_handle_s {
+    uint16_t index;
+} sc_handle_t;
 typedef struct sc_timing_s sc_timing_t;
 typedef struct sc_tap_s sc_tap_t;
 
@@ -203,6 +208,16 @@ void sc_remove_tap(
 rtos_event_t sc_get_trigger(const sc_t *sched);
 
 void sc_trigger(sc_t *scheduler);
+
+/**
+ * Returns the handle of a schedule, or of none for NULL, for a module that triggers it when it runs
+ */
+sc_handle_t sc_get_handle(const sc_t *sched);
+
+/**
+ * As sc_trigger(), for a module: a schedule of its own stage
+ */
+void sc_trigger_handle(sc_handle_t handle);
 
 /**
  * Starts the schedules defined since the last start, at the end of a configuration stage

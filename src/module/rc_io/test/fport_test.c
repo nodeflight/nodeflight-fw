@@ -26,6 +26,7 @@
 #include "core/link.h"
 #include "core/log.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "lib/hdlc.h"
 #include "module/rc_io/fport_md.h"
@@ -227,7 +228,7 @@ TEST fport_test_configure_refused(
 {
     static log_output_t output;
     md_arg_t args[2] = {
-        [FPORT_ARG_SERIAL] = {.iface = &fport_test_refused.header},
+        [FPORT_ARG_SERIAL] = {.iface = test_if_handle(&fport_test_refused.header, PP_SERIAL)},
         [FPORT_ARG_SCHEDULE] = {.sched = NULL},
     };
 

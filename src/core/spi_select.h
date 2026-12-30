@@ -41,7 +41,7 @@ static inline int spi_select_configure(
     spi_select_t *select,
     const if_spi_cf_t *config)
 {
-    select->cs = config->cs;
+    select->cs = if_gpio_get(config->cs);
     select->hold_us = config->cs_hold_us;
     /* The level before the output, so the device sees no low pulse */
     select->cs->set_value(select->cs, true);

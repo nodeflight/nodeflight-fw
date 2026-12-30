@@ -24,6 +24,7 @@
 #include "core/disk_access.h"
 #include "core/interface_types.h"
 #include "core/module.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "module/mgmt/sdcard_md.h"
@@ -203,8 +204,8 @@ static int sdcard_test_spi_configure(
     if (((sdcard_test_card_t *) iface)->fail_configure) {
         return -1;
     }
-    ((sdcard_test_card_t *) iface)->spi_cs = config->cs;
-    config->cs->set_value(config->cs, true);
+    ((sdcard_test_card_t *) iface)->spi_cs = if_gpio_get(config->cs);
+    if_gpio_set_value(config->cs, true);
     return 0;
 }
 
@@ -288,8 +289,8 @@ TEST sdcard_test_create(
     sdcard_test_card.spi.transfer = sdcard_test_spi_transfer;
     sdcard_test_card.spi.release = sdcard_test_spi_release;
     sdcard_test_card.cs.set_value = sdcard_test_cs;
-    args[SDCARD_ARG_SPI].iface = &sdcard_test_card.spi.header;
-    args[SDCARD_ARG_CS].iface = &sdcard_test_card.cs.header;
+    args[SDCARD_ARG_SPI].iface = test_if_handle(&sdcard_test_card.spi.header, PP_SPI);
+    args[SDCARD_ARG_CS].iface = test_if_handle(&sdcard_test_card.cs.header, PP_GPIO);
 
     sdcard_test_card.fail_configure = true;
     ASSERT_EQ(-1, decl->init(decl, "ext", args, test_alloc(*decl->storage_size)));

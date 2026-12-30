@@ -29,6 +29,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "module/rc_io/dshot_frame.h"
@@ -205,7 +206,7 @@ static int dshot_test_create(
     snprintf(name, sizeof(name), "%s_q", stage);
     output->permit_sched = sc_get(name);
 
-    args[DSHOT_ARG_PWM].iface = &output->pwm.header;
+    args[DSHOT_ARG_PWM].iface = test_if_handle(&output->pwm.header, PP_PWM);
     args[DSHOT_ARG_SCHEDULE].sched = output->sched;
     args[DSHOT_ARG_THROTTLE].name = throttle;
     args[DSHOT_ARG_ARMED].name = arm;

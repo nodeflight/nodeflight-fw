@@ -5,6 +5,7 @@ lib.merge [
     (lib.lang.c.mod {
         src = [
             "${cwd}/interface.c",
+            "${cwd}/interface_types.c",
             "${cwd}/peripheral.c",
             "${cwd}/resource.c",
         ];

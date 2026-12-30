@@ -39,6 +39,8 @@
  *
  * A fault in a handler ends that handler only: the next ones still run.
  *
+ * @param storage kernel memory or static memory, such as the interface that if_pwm_get() returns; asserted. Not the
+ *                storage of the module: the fault can be another module of the stage that overwrote it
  * @return 0, or -1 after reporting the reason with cf_error()
  */
 __attribute__((warn_unused_result)) int fault_register_handler(

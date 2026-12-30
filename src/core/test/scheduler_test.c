@@ -112,6 +112,22 @@ TEST scheduler_test_event(
     PASS();
 }
 
+/* The handle for a module starts one run, as sc_trigger() */
+TEST scheduler_test_handle(
+    void)
+{
+    sc_timing_t before;
+    sc_timing_t after;
+
+    ASSERT_EQ(0, sc_get_handle(NULL).index);
+    ASSERT(sc_get_handle(scheduler_test_a).index != sc_get_handle(scheduler_test_b).index);
+    sc_get_timing(scheduler_test_a, &before);
+    sc_trigger_handle(sc_get_handle(scheduler_test_a));
+    sc_get_timing(scheduler_test_a, &after);
+    ASSERT_EQ(before.runs + 1, after.runs);
+    PASS();
+}
+
 TEST scheduler_test_tap_order(
     void)
 {
@@ -219,6 +235,7 @@ TEST scheduler_test_client_memory(
 SUITE(scheduler_test_taps)
 {
     RUN_TEST(scheduler_test_event);
+    RUN_TEST(scheduler_test_handle);
     RUN_TEST(scheduler_test_tap_order);
     RUN_TEST(scheduler_test_tap_remove);
     RUN_TEST(scheduler_test_tap_move);

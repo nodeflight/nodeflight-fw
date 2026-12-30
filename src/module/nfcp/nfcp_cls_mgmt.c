@@ -288,7 +288,7 @@ static void nfcp_cls_mgmt_reset_reply(
     if (result == NFCP_CLS_MGMT_RESET_RESTART) {
         /* The end of the session closes the open file, which writes its data to the volume, and sends the abort */
         nfcp_reset(nfcp);
-        nfcp->if_ser->tx_wait_done(nfcp->if_ser, rtos_ms_to_ticks(NFCP_CLS_MGMT_RESET_DRAIN_MS));
+        if_serial_tx_wait_done(nfcp->if_ser, rtos_ms_to_ticks(NFCP_CLS_MGMT_RESET_DRAIN_MS));
     }
 }
 

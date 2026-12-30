@@ -21,6 +21,7 @@
 #include "core/interface_types.h"
 #include "core/log.h"
 #include "lib/strops.h"
+#include "integration/kernel_object.h"
 #include "integration/rtos.h"
 
 /* The interfaces created so far, the last one first */
@@ -146,6 +147,21 @@ if_header_t *if_create(
     if_created = iface;
 
     return iface;
+}
+
+int if_register(
+    if_header_t *iface,
+    pp_type_t type,
+    if_handle_t *handle)
+{
+    static const kernel_object_kind_t kinds[] = {
+        [PP_GPIO] = KERNEL_OBJECT_GPIO,
+        [PP_SERIAL] = KERNEL_OBJECT_SERIAL,
+        [PP_PWM] = KERNEL_OBJECT_PWM,
+        [PP_SPI] = KERNEL_OBJECT_SPI,
+    };
+
+    return kernel_object_register(kinds[type], iface, &handle->index);
 }
 
 void if_log_rx_lost(

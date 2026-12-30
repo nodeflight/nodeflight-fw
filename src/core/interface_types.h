@@ -19,10 +19,17 @@
 #pragma once
 
 #include "core/interface.h"
+#include "integration/kernel_object.h"
 #include "integration/rtos.h"
 #include <stdbool.h>
 
 typedef struct if_gpio_s if_gpio_t;
+
+/** The interface as a module holds it, see if_handle_t */
+typedef struct if_gpio_handle_s {
+    uint16_t index;
+} if_gpio_handle_t;
+
 typedef struct if_gpio_cf_s if_gpio_cf_t;
 
 typedef enum if_gpio_mode_s {
@@ -86,9 +93,33 @@ struct if_gpio_s {
     bool (*get_value)(if_gpio_t *iface);
 };
 
-#define IF_GPIO(_INTERFACE) ((if_gpio_t *) (_INTERFACE))
+/** Converts the if_handle_t of an argument */
+#define IF_GPIO(_HANDLE) ((if_gpio_handle_t) {.index = (_HANDLE).index})
+
+/** Returns the interface of a handle, for the firmware: a module calls the functions below */
+static inline if_gpio_t *if_gpio_get(
+    if_gpio_handle_t handle)
+{
+    return kernel_object_get(handle.index, KERNEL_OBJECT_GPIO);
+}
+
+int if_gpio_configure(
+    if_gpio_handle_t handle,
+    const if_gpio_cf_t *config);
+
+void if_gpio_set_value(
+    if_gpio_handle_t handle,
+    bool value);
+
+bool if_gpio_get_value(if_gpio_handle_t handle);
 
 typedef struct if_serial_s if_serial_t;
+
+/** The interface as a module holds it, see if_handle_t */
+typedef struct if_serial_handle_s {
+    uint16_t index;
+} if_serial_handle_t;
+
 typedef struct if_serial_cf_s if_serial_cf_t;
 
 /**
@@ -180,9 +211,42 @@ struct if_serial_s {
     uint32_t (*get_rx_lost)(const if_serial_t *iface);
 };
 
-#define IF_SERIAL(_INTERFACE) ((if_serial_t *) (_INTERFACE))
+/** Converts the if_handle_t of an argument */
+#define IF_SERIAL(_HANDLE) ((if_serial_handle_t) {.index = (_HANDLE).index})
+
+/** Returns the interface of a handle, for the firmware: a module calls the functions below */
+static inline if_serial_t *if_serial_get(
+    if_serial_handle_t handle)
+{
+    return kernel_object_get(handle.index, KERNEL_OBJECT_SERIAL);
+}
+
+int if_serial_configure(
+    if_serial_handle_t handle,
+    const if_serial_cf_t *config);
+
+int if_serial_tx_write(
+    if_serial_handle_t handle,
+    const void *buf,
+    int bytes);
+
+void if_serial_tx_wait_done(
+    if_serial_handle_t handle,
+    rtos_tick_t timeout);
+
+int if_serial_rx_read(
+    if_serial_handle_t handle,
+    uint8_t *dst,
+    int dst_size,
+    rtos_tick_t timeout);
 
 typedef struct if_pwm_s if_pwm_t;
+
+/** The interface as a module holds it, see if_handle_t */
+typedef struct if_pwm_handle_s {
+    uint16_t index;
+} if_pwm_handle_t;
+
 typedef struct if_pwm_cf_s if_pwm_cf_t;
 
 typedef enum if_pwm_mode_e {
@@ -327,9 +391,43 @@ struct if_pwm_s {
     void (*hold_low)(if_pwm_t *iface);
 };
 
-#define IF_PWM(_INTERFACE) ((if_pwm_t *) (_INTERFACE))
+/** Converts the if_handle_t of an argument */
+#define IF_PWM(_HANDLE) ((if_pwm_handle_t) {.index = (_HANDLE).index})
+
+/** Returns the interface of a handle, for the firmware: a module calls the functions below */
+static inline if_pwm_t *if_pwm_get(
+    if_pwm_handle_t handle)
+{
+    return kernel_object_get(handle.index, KERNEL_OBJECT_PWM);
+}
+
+int if_pwm_configure(
+    if_pwm_handle_t handle,
+    const if_pwm_cf_t *config);
+
+uint32_t if_pwm_get_period_ticks(if_pwm_handle_t handle);
+
+float if_pwm_get_period_sec(if_pwm_handle_t handle);
+
+void if_pwm_set_width(
+    if_pwm_handle_t handle,
+    uint32_t width);
+
+int if_pwm_send(
+    if_pwm_handle_t handle,
+    const uint32_t *widths);
+
+int if_pwm_receive(
+    if_pwm_handle_t handle,
+    uint32_t *widths);
 
 typedef struct if_spi_s if_spi_t;
+
+/** The interface as a module holds it, see if_handle_t */
+typedef struct if_spi_handle_s {
+    uint16_t index;
+} if_spi_handle_t;
+
 typedef struct if_spi_cf_s if_spi_cf_t;
 
 typedef enum if_spi_mode_s {
@@ -368,11 +466,11 @@ struct if_spi_cf_s {
     if_spi_mode_t mode;
 
     /**
-     * Chip select of the device, active low, not NULL
+     * Chip select of the device, active low, not none
      *
      * The driver configures the pin and moves it.
      */
-    if_gpio_t *cs;
+    if_gpio_handle_t cs;
 
     /**
      * Shortest time from the last clock to the rise of the chip select, in microseconds
@@ -415,4 +513,25 @@ struct if_spi_s {
     void (*release)(if_spi_t *iface);
 };
 
-#define IF_SPI(_INTERFACE) ((if_spi_t *) (_INTERFACE))
+/** Converts the if_handle_t of an argument */
+#define IF_SPI(_HANDLE) ((if_spi_handle_t) {.index = (_HANDLE).index})
+
+/** Returns the interface of a handle, for the firmware: a module calls the functions below */
+static inline if_spi_t *if_spi_get(
+    if_spi_handle_t handle)
+{
+    return kernel_object_get(handle.index, KERNEL_OBJECT_SPI);
+}
+
+int if_spi_configure(
+    if_spi_handle_t handle,
+    const if_spi_cf_t *config);
+
+__attribute__((warn_unused_result)) int if_spi_transfer(
+    if_spi_handle_t handle,
+    const uint8_t *tx_buf,
+    uint8_t *rx_buf,
+    int length,
+    if_spi_cs_t cs);
+
+void if_spi_release(if_spi_handle_t handle);

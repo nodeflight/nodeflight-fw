@@ -72,8 +72,9 @@
 typedef struct fport_s fport_t;
 
 struct fport_s {
-    if_serial_t *if_ser;
-    sc_t *target_scheduler;
+    if_serial_handle_t if_ser;
+    /* None without a schedule */
+    sc_handle_t target_scheduler;
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(FPORT) task_stack;
 
@@ -97,21 +98,22 @@ int fport_init(
     void *storage)
 {
     fport_t *fport_if = storage;
+    sc_t *sched = args[FPORT_ARG_SCHEDULE].sched;
     int status;
 
     fport_if->if_ser = IF_SERIAL(args[FPORT_ARG_SERIAL].iface);
-    fport_if->target_scheduler = args[FPORT_ARG_SCHEDULE].sched;
+    fport_if->target_scheduler = sc_get_handle(sched);
 
     fport_if->failsafe = true;
     fport_if->signal_loss = true;
 
-    if (fport_if->target_scheduler != NULL) {
-        if (0 != sc_configure_source(fport_if->target_scheduler, 1.0f / FPORT_RATE_SCHEDULE)) {
+    if (sched != NULL) {
+        if (0 != sc_configure_source(sched, 1.0f / FPORT_RATE_SCHEDULE)) {
             return -1;
         }
     }
 
-    if (fport_if->if_ser->configure(
+    if (if_serial_configure(
             fport_if->if_ser,
             &(const if_serial_cf_t) {
                 .baudrate = 115200,
@@ -179,7 +181,7 @@ void fport_task(
                 /* TODO: Error handling. For now, wrap around, the packet will get bad checksum anyway */
                 len = 0;
             }
-            res = fport_if->if_ser->rx_read(
+            res = if_serial_rx_read(
                 fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len, rtos_ms_to_ticks(FPORT_TIMEOUT_MS));
             if (res < 0) {
                 /* TODO: error handling */
@@ -188,8 +190,8 @@ void fport_task(
                 fport_if->failsafe = true;
                 fport_if->signal_loss = true;
                 D_ERROR_PRINTLN("timeout");
-                if (fport_if->target_scheduler != NULL) {
-                    sc_trigger(fport_if->target_scheduler);
+                if (fport_if->target_scheduler.index != 0) {
+                    sc_trigger_handle(fport_if->target_scheduler);
                 }
             } else {
                 len += res;
@@ -241,8 +243,8 @@ void fport_task(
             /* TODO: add telemetry */
         }
 
-        if (channel_update && fport_if->target_scheduler != NULL) {
-            sc_trigger(fport_if->target_scheduler);
+        if (channel_update && fport_if->target_scheduler.index != 0) {
+            sc_trigger_handle(fport_if->target_scheduler);
         }
     }
 }

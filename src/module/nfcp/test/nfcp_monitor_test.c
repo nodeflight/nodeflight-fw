@@ -38,6 +38,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "integration/stage.h"
 
@@ -1029,7 +1030,7 @@ static void nfcp_monitor_test_link_init(
 {
     link->serial.tx_write = nfcp_monitor_test_tx_write;
     link->serial.tx_wait_done = nfcp_monitor_test_tx_wait_done;
-    link->nfcp.if_ser = &link->serial;
+    link->nfcp.if_ser = IF_SERIAL(test_if_handle(&link->serial.header, PP_SERIAL));
     link->nfcp.prohibit_write = &nfcp_monitor_test_prohibit_write;
     RTOS_ASSERT(rtos_recursive_mutex_init(&link->nfcp.tx_mutex) == 0);
     /* The end of a session resets every class */

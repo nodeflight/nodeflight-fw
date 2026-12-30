@@ -35,6 +35,7 @@
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "integration/rtos.h"
 
 #include "greatest.h"
@@ -478,7 +479,7 @@ static void nfcp_sim_test_task(
         exit(EXIT_FAILURE);
     }
     nfcp_sim_test_serial.tx_write = nfcp_sim_test_tx_write;
-    nfcp->if_ser = &nfcp_sim_test_serial;
+    nfcp->if_ser = IF_SERIAL(test_if_handle(&nfcp_sim_test_serial.header, PP_SERIAL));
     RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp->tx_mutex) == 0);
     /* The end of a session resets every class */
     test_nfcp_init_class(nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));

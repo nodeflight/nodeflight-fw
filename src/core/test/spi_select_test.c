@@ -21,6 +21,7 @@
  */
 
 #include "core/spi_select.h"
+#include "core/test/test_interface.h"
 
 #include "greatest.h"
 
@@ -86,13 +87,14 @@ TEST spi_select_test_start(
     void)
 {
     spi_select_test_pin_t pin = SPI_SELECT_TEST_PIN;
+    const if_gpio_handle_t cs = IF_GPIO(test_if_handle(&pin.gpio.header, PP_GPIO));
     spi_select_t select;
 
-    ASSERT_EQ(0, spi_select_configure(&select, &(const if_spi_cf_t) {.cs = &pin.gpio}));
+    ASSERT_EQ(0, spi_select_configure(&select, &(const if_spi_cf_t) {.cs = cs}));
     ASSERT_STR_EQ("HO", pin.calls);
 
     pin.status = -1;
-    ASSERT_EQ(-1, spi_select_configure(&select, &(const if_spi_cf_t) {.cs = &pin.gpio}));
+    ASSERT_EQ(-1, spi_select_configure(&select, &(const if_spi_cf_t) {.cs = cs}));
     PASS();
 }
 
@@ -132,6 +134,8 @@ int main(
     char **argv)
 {
     GREATEST_MAIN_BEGIN();
+    /* The heap, for the handles */
+    rtos_init();
     RUN_SUITE(spi_select_suite);
     GREATEST_MAIN_END();
 }

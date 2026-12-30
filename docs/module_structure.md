@@ -79,7 +79,8 @@ sequenceDiagram
 | `if_spi_t`    | `configure`, `transfer`, `release`                                                                |
 
 - A peripheral has one interface. A second module on it fails the load with `Peripheral busy`.
-- `IF_GPIO()`, `IF_SERIAL()`, `IF_PWM()` and `IF_SPI()` give the type of an interface argument.
+- A module holds a handle, such as `if_spi_handle_t`, not the address of the interface. `IF_GPIO()`, `IF_SERIAL()`, `IF_PWM()` and `IF_SPI()` give the handle of an interface argument.
+- A module calls a function by the type and the handle: `if_spi_transfer(spi, ...)`.
 - `hold_low` is for a [fault handler](#fault-handlers).
 - `transfer` returns -1 for a transfer that ended early, and the received bytes are then undefined. A caller that ignores the result does not build.
 - The driver of an SPI moves the chip select, which `configure` takes. The last argument of `transfer` keeps it low for the next transfer, and `release` raises it.
@@ -95,7 +96,7 @@ The loader checks and resolves the words of a `mod` line before it calls the mod
 
 | Kind         | Field of `md_arg_t`        | Content                                                                 |
 | ------------ | -------------------------- | ----------------------------------------------------------------------- |
-| `peripheral` | `iface`                    | Interface of the type of the description                                |
+| `peripheral` | `iface`                    | Handle of an interface of the type of the description                   |
 | `scheduler`  | `sched`                    | Schedule                                                                |
 | `link`       | `name`                     | Name of the output, for `lk_request()`                                  |
 | `link` with `list` | `list`               | Count and a pointer per input. The loader requests the links itself     |
@@ -134,7 +135,7 @@ flowchart LR
 
 ### Source of a schedule
 
-A module with a `dir=out` argument sets the period with `sc_configure_source()`, and starts each run with `sc_trigger()`. If an interrupt starts the runs, the module gives the driver the event of `sc_get_trigger()` instead.
+A module with a `dir=out` argument sets the period with `sc_configure_source()`, and starts each run with `sc_trigger_handle()`. Its storage holds the handle of `sc_get_handle()`, not the schedule. If an interrupt starts the runs, the module gives the driver the event of `sc_get_trigger()` instead.
 
 | Trigger from             | Example                                     |
 | ------------------------ | ------------------------------------------- |
@@ -155,7 +156,7 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 | `RTOS_TASK_MODULE`   | Of a module instance, `md <type> <instance>` | In the storage of the module | Allocated by the macro |
 | `RTOS_TASK_SCHEDULE` | Of a schedule, `sc <name>`                   | An allocation of its own    | Allocated by the macro |
 
-For a mutex or a queue, the storage holds a handle, such as `rtos_mutex_t`. `rtos_mutex_init()` or `rtos_queue_init()` allocates the object in the memory of the kernel, and can fail. On the computer, each use checks that the handle is initialized, is of the right kind, and belongs to the stage of the task. A task of a [privileged module](system/memory.md#heap) or of the firmware can use the objects of every stage. A chip does not check.
+For a mutex or a queue, the storage holds a handle, such as `rtos_mutex_t`, as for an interface and a schedule. `rtos_mutex_init()` or `rtos_queue_init()` allocates the object in the memory of the kernel, and can fail. On the computer, each use checks that the handle is initialized, is of the right kind, and belongs to the stage of the task. A task of a [privileged module](system/memory.md#heap) or of the firmware can use the objects of every stage. A chip does not check.
 
 Modules call the functions of `rtos.h`, not FreeRTOS.
 
@@ -232,6 +233,8 @@ flowchart LR
 *The handlers run outside of the exception. A fault in one handler is a new exception, and the handlers that are left still run.*
 
 A handler uses no kernel, lock, memory allocation or log, takes less than 300 bytes of stack, and ends in a bounded time. None runs twice.
+
+The argument of a handler is an object in the memory of the kernel, such as the interface of `if_pwm_get()`. The storage of the module fails an assert: another module of the stage can have overwritten it before the fault.
 
 | Halt                                                     | Handlers run                                        |
 | -------------------------------------------------------- | --------------------------------------------------- |

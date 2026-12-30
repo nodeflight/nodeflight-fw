@@ -87,14 +87,14 @@ typedef enum mpu6x00_startup_e {
 typedef struct mpu6x00_s {
     const mpu6x00_chip_t *chip;
 
-    if_spi_t *spi;
-    if_gpio_t *pin_cs;
-    if_gpio_t *pin_int;
+    if_spi_handle_t spi;
+    if_gpio_handle_t pin_cs;
+    if_gpio_handle_t pin_int;
 
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(MPU6X00) task_stack;
 
-    sc_t *sched;
+    sc_handle_t sched;
 
     /* The address of a sample, then 0. In RAM, since the DMA of the STM32F4 does not reach the flash */
     uint8_t tx_sample[MPU6X00_SAMPLE_SIZE];
@@ -121,7 +121,7 @@ static void mpu6x00_task(void *storage);
 static int mpu6x00_configure_startup(
     mpu6x00_t *mpu)
 {
-    return mpu->spi->configure(
+    return if_spi_configure(
         mpu->spi,
         &(const if_spi_cf_t) {
             .max_baud_rate = MPU6X00_SPI_FREQ_STARTUP_HZ,
@@ -134,7 +134,7 @@ static int mpu6x00_configure_startup(
 static int mpu6x00_configure_running(
     mpu6x00_t *mpu)
 {
-    return mpu->spi->configure(
+    return if_spi_configure(
         mpu->spi,
         &(const if_spi_cf_t) {
             .max_baud_rate = MPU6X00_SPI_FREQ_RUNNING_HZ,
@@ -157,14 +157,14 @@ int mpu6x00_init(
     mpu->spi = args->spi;
     mpu->pin_cs = args->pin_cs;
     mpu->pin_int = args->pin_int;
-    mpu->sched = args->sched;
+    mpu->sched = sc_get_handle(args->sched);
     mpu->tx_sample[0] = MPU6X00_REG_READ | MPU6X00_REG_ACCEL_XOUT_H;
 
     if (mpu6x00_configure_startup(mpu) != 0) {
         return -1;
     }
 
-    if (0 != sc_configure_source(mpu->sched, 1.0f / args->rate)) {
+    if (0 != sc_configure_source(args->sched, 1.0f / args->rate)) {
         return -1;
     }
 
@@ -188,7 +188,7 @@ int mpu6x00_init(
         return -1;
     }
 
-    status = mpu->pin_int->configure(
+    status = if_gpio_configure(
         mpu->pin_int,
         &(const if_gpio_cf_t) {
             .mode = GPIO_MODE_IN_EDGE,
@@ -222,7 +222,7 @@ static bool mpu6x00_transfer_reg(
     uint8_t rx_buf[2];
     int status;
 
-    status = mpu->spi->transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2, SPI_CS_RELEASE);
+    status = if_spi_transfer(mpu->spi, (uint8_t[]) {reg, value}, rx_buf, 2, SPI_CS_RELEASE);
     /*
      * The chip select stays high for a while before the next transfer. The datasheets give no time for it; on the
      * bench, writes back to back to a MPU-6500 are lost with the F7 I-cache on, which shortens the gap between them,
@@ -358,7 +358,7 @@ static inline bool mpu6x00_read_sample(
     mpu6x00_t *mpu,
     uint8_t rx_buf[MPU6X00_SAMPLE_SIZE])
 {
-    if (mpu->spi->transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE, SPI_CS_RELEASE) == 0) {
+    if (if_spi_transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE, SPI_CS_RELEASE) == 0) {
         return true;
     }
     if (mpu->failures++ == 0 || rtos_tick_count() - mpu->failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {
@@ -383,7 +383,7 @@ static bool mpu6x00_resume(
     uint8_t rx_buf[MPU6X00_SAMPLE_SIZE];
     bool released = false;
 
-    while (!released && !mpu->pin_int->get_value(mpu->pin_int)) {
+    while (!released && !if_gpio_get_value(mpu->pin_int)) {
         released = mpu6x00_read_sample(mpu, rx_buf);
         if (rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, MPU6X00_NOTIFY_TIMEOUT)) {
             return true;
@@ -433,6 +433,6 @@ void mpu6x00_task(
         }
         mpu->out_temp = mpu6x00_raw(&rx_buf[7]) / mpu->chip->temp_sensitivity + mpu->chip->temp_offset;
 
-        sc_trigger(mpu->sched);
+        sc_trigger_handle(mpu->sched);
     }
 }

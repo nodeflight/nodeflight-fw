@@ -23,7 +23,7 @@
 #include <stdint.h>
 
 /**
- * The table of the kernel objects that modules use, such as locks and queues
+ * The table of the objects that modules use, and that are not theirs: locks, queues, drivers and schedules
  *
  * A module holds the index of an object, not its address: the storage of a module is open to every module of its stage,
  * and a changed address would let the kernel write anywhere. The object and the table are kernel memory. Index 0 is never
@@ -48,7 +48,12 @@ typedef enum kernel_object_kind_e {
     KERNEL_OBJECT_NONE,
     KERNEL_OBJECT_MUTEX,
     KERNEL_OBJECT_RECURSIVE_MUTEX,
-    KERNEL_OBJECT_QUEUE
+    KERNEL_OBJECT_QUEUE,
+    KERNEL_OBJECT_GPIO,
+    KERNEL_OBJECT_SERIAL,
+    KERNEL_OBJECT_PWM,
+    KERNEL_OBJECT_SPI,
+    KERNEL_OBJECT_SCHEDULE
 } kernel_object_kind_t;
 
 typedef struct kernel_object_s {
@@ -63,7 +68,18 @@ typedef struct kernel_object_s {
 extern kernel_object_t *kernel_object_blocks[KERNEL_OBJECT_BLOCKS];
 
 /**
- * Allocates an object of size bytes, zeroed, and its entry, owned by the stage that loads
+ * Adds an entry for an object in kernel memory, owned by the stage that loads
+ *
+ * @param index receives the index; unchanged on failure
+ * @return 0, or -1 after reporting it as rtos_alloc(), also when the table is full
+ */
+__attribute__((warn_unused_result)) int kernel_object_register(
+    kernel_object_kind_t kind,
+    void *object,
+    uint16_t *index);
+
+/**
+ * Allocates an object of size bytes, zeroed, and its entry, as kernel_object_register()
  *
  * @param index receives the index; unchanged on failure
  * @return the object, or NULL after reporting it as rtos_alloc(), also when the table is full

@@ -60,6 +60,7 @@
 #include "core/log.h"
 #include "core/param.h"
 #include "core/scheduler.h"
+#include "core/test/test_interface.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
@@ -1262,13 +1263,11 @@ static if_serial_t nfcp_test_serial = {
 static bool nfcp_test_prohibit_write;
 
 static nfcp_t nfcp_test_nfcp = {
-    .if_ser = &nfcp_test_serial,
     .prohibit_write = &nfcp_test_prohibit_write,
 };
 
 /* The NFCP of another link, with a session and an open file of its own */
 static nfcp_t nfcp_test_nfcp_other = {
-    .if_ser = &nfcp_test_serial,
     .prohibit_write = &nfcp_test_prohibit_write,
 };
 
@@ -3638,7 +3637,7 @@ TEST nfcp_test_configure_refused(
     void)
 {
     md_arg_t args[2] = {
-        [NFCP_ARG_SERIAL] = {.iface = &nfcp_test_refused.header},
+        [NFCP_ARG_SERIAL] = {.iface = test_if_handle(&nfcp_test_refused.header, PP_SERIAL)},
         [NFCP_ARG_PROHIBIT_WRITE] = {.name = "lock.out"},
     };
     identity_load_state_t state = identity_get_load_state();
@@ -3790,6 +3789,8 @@ static void nfcp_test_task(
 {
     /* The configuration loader of the tests of PARAM logs */
     log_init();
+    nfcp_test_nfcp.if_ser = IF_SERIAL(test_if_handle(&nfcp_test_serial.header, PP_SERIAL));
+    nfcp_test_nfcp_other.if_ser = nfcp_test_nfcp.if_ser;
     RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp_test_nfcp.tx_mutex) == 0);
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));

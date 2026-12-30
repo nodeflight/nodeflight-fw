@@ -27,6 +27,7 @@
 #include "core/interface_types.h"
 #include "core/identity.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_interface.h"
 #include "module/scheduler/sch_timer_md.h"
 
 #include "integration/rtos.h"
@@ -83,7 +84,7 @@ TEST sch_test_timer_refuses(
     if_pwm_t pwm = {.configure = sch_test_configure, .get_period_sec = sch_test_get_period_sec};
     md_arg_t args[3] = {0};
 
-    args[SCH_TIMER_ARG_TIMER].iface = (if_header_t *) &pwm;
+    args[SCH_TIMER_ARG_TIMER].iface = test_if_handle(&pwm.header, PP_PWM);
     args[SCH_TIMER_ARG_SCHEDULE].sched = sched;
     args[SCH_TIMER_ARG_FREQUENCY].const_int = 100;
 
