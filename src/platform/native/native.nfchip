@@ -2,7 +2,7 @@
 nodeflight-hardware version=1
 
 // The host: no DMA, one serial port on the standard output, one on a Unix socket, and the
-// pins of host_pins that the unit tests claim.
+// pins of host_pins and host_unusable that the unit tests claim.
 // memory=host: the program is a process, placed by the linker of the host.
 family native memory=host {
     // Resources pin_a00 .. pin_a15, and pin_none
@@ -28,6 +28,14 @@ family native memory=host {
         pin_b pin_a00
         pin_b pin_a01
     }
+    host_unusable host_unusable {
+        pin_a pin_none
+        pin_a pin_a00
+        pin_a pin_a01
+        pin_b pin_none
+        pin_b pin_a00
+        pin_b pin_a01
+    }
 }
 
 chip native family=native {
@@ -35,4 +43,5 @@ chip native family=native {
     with host_stdio host_stdio
     with host_socket host_socket
     with host_pins host_pins host_pins2
+    with host_unusable host_unusable
 }

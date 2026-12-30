@@ -3,8 +3,8 @@
 # POSIX port of FreeRTOS. The platform (the internal disk from an image file,
 # random numbers and time of the host), the model time that a simulation sets, the configuration of FreeRTOS, the
 # serial ports host_stdio on the standard output and host_socket on a Unix
-# socket, the pins host_pins, which the unit tests claim, with their
-# descriptions, the hardware description of the host with its one instance of
+# socket, the pins host_pins and the failing host_unusable, both for the unit
+# tests, with their descriptions, the hardware description of the host with its one instance of
 # each port, and native.ld, an addition to the default linker script of the host. The
 # targets native and test share the chip `native`.
 lib.merge [
@@ -13,13 +13,14 @@ lib.merge [
             "${cwd}/host_pins.c",
             "${cwd}/host_socket.c",
             "${cwd}/host_stdio.c",
+            "${cwd}/host_unusable.c",
             "${cwd}/model_time.c",
             "${cwd}/platform.c",
             "${cwd}/systime.c",
         ];
         inc = ["${cwd}",];
     }),
-    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.nfperiph", "host_socket.nfperiph", "host_stdio.nfperiph",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.nfperiph", "host_socket.nfperiph", "host_stdio.nfperiph", "host_unusable.nfperiph",]; }),
     (lib.lang.hwdesc.mod { src = "${cwd}/native.nfchip"; chip = "native"; }),
     (lib.lang.c.config {
         cflags = ["-pthread",];

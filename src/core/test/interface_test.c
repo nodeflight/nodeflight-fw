@@ -18,8 +18,9 @@
 
 /*
  * Checks if_create() of core/interface.c: an interface that fails after it claimed resources gives them back. The
- * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails. The pins
- * pin_a00 .. pin_a15 of the native chip are members 0 to 15 of unit 0, port a, with the numbers 0 to 15.
+ * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails. The
+ * peripheral host_unusable takes two pins and its init fails. The pins pin_a00 .. pin_a15 of the native chip are
+ * members 0 to 15 of unit 0, port a, with the numbers 0 to 15.
  */
 
 #include "core/interface.h"
@@ -31,6 +32,19 @@
 #include "core/test/test_disk.h"
 
 #include "greatest.h"
+
+#include <string.h>
+
+static char interface_test_log_line[LOG_MAX_LEN + 1];
+
+static void interface_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    snprintf(interface_test_log_line, sizeof(interface_test_log_line), "%s", message);
+}
 
 /* Returns 1 if pin num is claimed, by a claim of its own that it gives back */
 static int interface_test_claimed(
@@ -74,6 +88,35 @@ TEST interface_test_release_on_busy(
     /* A claimed pin stays busy, and the refusal leaves the claims of the first interface alone */
     ASSERT_EQ(NULL, if_create(3, again, PP_NONE));
     ASSERT_EQ(1, interface_test_claimed(1));
+    PASS();
+}
+
+/* Creates an interface that is expected to fail, and returns the line it logs, "" for none */
+static const char *interface_test_log_failure(
+    int argc,
+    char *const *argv)
+{
+    interface_test_log_line[0] = '\0';
+    if (if_create(argc, argv, PP_NONE) != NULL) {
+        return "created";
+    }
+    rtos_delay(rtos_ms_to_ticks(20));
+    return interface_test_log_line;
+}
+
+/* Before interface_test_release_on_busy(), which keeps the pins */
+TEST interface_test_release_on_failed_init(
+    void)
+{
+    char *unusable[] = {"host_unusable", "pin_a00", "pin_a01"};
+    int i;
+
+    /* The second attempt fails in the init as well: the first one keeps neither the pins nor the instance */
+    for (i = 0; i < 2; i++) {
+        ASSERT(strstr(interface_test_log_failure(3, unusable), ": Cannot init host_unusable") != NULL);
+        ASSERT_EQ(0, interface_test_claimed(0));
+        ASSERT_EQ(0, interface_test_claimed(1));
+    }
     PASS();
 }
 
@@ -140,17 +183,6 @@ TEST interface_test_pin_none(
     PASS();
 }
 
-static char interface_test_log_line[LOG_MAX_LEN + 1];
-
-static void interface_test_log_handler(
-    rtos_task_t *task,
-    rtos_tick_t tick,
-    const char *message,
-    void *storage)
-{
-    snprintf(interface_test_log_line, sizeof(interface_test_log_line), "%s", message);
-}
-
 static uint32_t interface_test_lost;
 
 static uint32_t interface_test_get_rx_lost(
@@ -173,11 +205,9 @@ static const char *interface_test_log_lost(
 TEST interface_test_rx_lost(
     void)
 {
-    static log_output_t output;
     char *stdio[] = {"host_stdio"};
     if_serial_t *serial;
 
-    log_register(&output, interface_test_log_handler, NULL);
     ASSERT_STR_EQ("", interface_test_log_lost());
     serial = (if_serial_t *) if_create(1, stdio, PP_SERIAL);
     ASSERT(serial != NULL);
@@ -191,6 +221,7 @@ TEST interface_test_rx_lost(
 
 SUITE(interface_suite)
 {
+    RUN_TEST(interface_test_release_on_failed_init);
     RUN_TEST(interface_test_release_on_busy);
     RUN_TEST(interface_test_peripheral_busy);
     RUN_TEST(interface_test_bad_resource);
@@ -204,11 +235,14 @@ GREATEST_MAIN_DEFS();
 static void interface_test_task(
     void *storage)
 {
+    static log_output_t output;
+
     /* The error path of if_create() reports through cf_error(), which needs the location of a loaded file */
     if (!test_disk_start() || test_disk_load("# no lines\n", 11) != 0) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
+    log_register(&output, interface_test_log_handler, NULL);
     RUN_SUITE(interface_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
