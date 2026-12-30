@@ -88,6 +88,24 @@ typedef struct rtos_queue_s {
 typedef void (*rtos_task_func_t)(void *storage);
 
 /*
+ * Functions of FreeRTOS that go through all tasks with the scheduler suspended. No schedule runs meanwhile, whatever the
+ * priority of the caller: hundreds of microseconds for the search of the free stacks. A call does not compile. One from a
+ * file without this header does not link, see builddef/targets.pbb.
+ */
+#define RTOS_STALLS_SCHEDULES \
+    __attribute__((unavailable("suspends the scheduler for all tasks and stalls the schedules, keep the task handles instead")))
+
+RTOS_STALLS_SCHEDULES UBaseType_t uxTaskGetSystemState(
+    TaskStatus_t *const pxTaskStatusArray,
+    const UBaseType_t uxArraySize,
+    configRUN_TIME_COUNTER_TYPE *const pulTotalRunTime);
+RTOS_STALLS_SCHEDULES UBaseType_t uxTaskCallForEachTask(
+    TaskStatusCallbackFunction_t pxCallbackFunction,
+    void *pvCallbackContext,
+    configRUN_TIME_COUNTER_TYPE *const pulTotalRunTime);
+RTOS_STALLS_SCHEDULES TaskHandle_t xTaskGetHandle(const char *pcNameToQuery);
+
+/*
  * Conversion to FreeRTOS
  */
 

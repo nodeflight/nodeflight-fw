@@ -10,6 +10,11 @@ let
     cortex_m7 = ["-mcpu=cortex-m7", "-mfloat-abi=hard", "-mfpu=fpv5-sp-d16",];
     cortex_m33 = ["-mcpu=cortex-m33", "-mfloat-abi=hard", "-mfpu=fpv5-sp-d16",];
 
+    # Fails the link of a program that uses one of the functions of FreeRTOS that
+    # stall the schedules: the linker looks for __wrap_<function>, which does not
+    # exist. src/integration/rtos.h has the reason, and stops most calls earlier.
+    refuse_stalls = ["-Wl,--wrap=uxTaskGetSystemState,--wrap=uxTaskCallForEachTask,--wrap=xTaskGetHandle",];
+
     # A target of an Arm chip: `arch` selects the platform, `chip` is the name
     # of the target and the variant, `core` the flags of its core
     arm_target = |arch chip core|
@@ -53,7 +58,7 @@ let
             # What a program does not use is left out. The build ID is a SHA-1
             # hash of the linked program, which the firmware reads from its
             # note (core/identity.c).
-            ldflags = common_flags ++ ["-Wl,--gc-sections,--sort-section=alignment,--build-id=sha1",];
+            ldflags = common_flags ++ ["-Wl,--gc-sections,--sort-section=alignment,--build-id=sha1",] ++ refuse_stalls;
             defines = {
                 # The name of the target, as a C string
                 NF_TARGET = "\\\"nodeflight-${chip}\\\"";
@@ -115,7 +120,7 @@ let
             ];
             # What a program does not use is left out; the build ID as on the
             # Arm chips
-            ldflags = common_flags ++ ["-Wl,--gc-sections,--build-id=sha1",];
+            ldflags = common_flags ++ ["-Wl,--gc-sections,--build-id=sha1",] ++ refuse_stalls;
             defines = {
                 # The name of the target, as a C string
                 NF_TARGET = "\\\"nodeflight-${variant}\\\"";
