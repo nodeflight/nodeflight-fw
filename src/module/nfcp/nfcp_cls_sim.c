@@ -28,7 +28,7 @@
 #include "module/nfcp/nfcp_cls_sim_pkt.h"
 
 #include "core/identity.h"
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "integration/rtos.h"
 #include "module/sim/sim.h"
 

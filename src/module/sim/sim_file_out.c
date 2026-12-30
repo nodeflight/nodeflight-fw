@@ -22,7 +22,7 @@
 
 #include "core/capture.h"
 #include "core/identity.h"
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"

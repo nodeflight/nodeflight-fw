@@ -18,7 +18,7 @@
 
 /*
  * Checks the module `recorder` on loaded configurations and a disk in RAM: the files against the values of the
- * schedule, through the decoder of core/nfrec.h, their numbers, a slow, full and failing disk, the hold of the disk,
+ * schedule, through the decoder of lib/nfrec.h, their numbers, a slow, full and failing disk, the hold of the disk,
  * the protection of the open file, and the rejected lines.
  *
  * The tests run in a task below the recorders, as the loader on a device: a trigger returns after the run of the
@@ -34,7 +34,7 @@
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"

@@ -21,7 +21,7 @@ flowchart LR
 | One schedule per file                         | Runs of different schedules have numbers and times of their own            |
 | No checksum                                   | The file system or the transport protects the content; NFCP `FILE` has a CRC-32 per chunk |
 
-`src/core/nfrec.h` implements the format for the firmware, `tools/nfrec.py` for the host.
+`src/lib/nfrec.h` implements the format for the firmware, `tools/nfrec.py` for the host.
 
 ## Layout
 

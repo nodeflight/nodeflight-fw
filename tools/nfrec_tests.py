@@ -17,7 +17,7 @@
 
 """
 Tests for nfrec.py: the example of docs/record_format.md, which
-src/core/test/nfrec_test.c checks too, files cut at every length, malformed
+src/lib/test/nfrec_test.c checks too, files cut at every length, malformed
 files, and tables in both directions.
 
 Run with:
@@ -37,7 +37,7 @@ sys.path.insert(0, TOOLS)
 import nfrec  # noqa: E402
 
 DOC = os.path.join(TOOLS, "..", "docs", "record_format.md")
-C_TEST = os.path.join(TOOLS, "..", "src", "core", "test", "nfrec_test.c")
+C_TEST = os.path.join(TOOLS, "..", "src", "lib", "test", "nfrec_test.c")
 
 EXAMPLE = nfrec.Record(
     [nfrec.Channel("gyro.x"), nfrec.Channel("armed", "bool"), nfrec.Channel("n", "int")],

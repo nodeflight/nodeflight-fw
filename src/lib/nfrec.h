@@ -26,8 +26,7 @@
 
 #pragma once
 
-#include "core/capture.h"
-#include "core/link.h"
+#include "lib/sample.h"
 #include "lib/sha256.h"
 
 #include <stdbool.h>

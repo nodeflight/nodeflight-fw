@@ -18,28 +18,10 @@
 
 #pragma once
 
+#include "lib/sample.h"
+
 typedef struct lk_named_type_s lk_named_type_t;
 typedef struct md_decl_s md_decl_t;
-
-typedef enum lk_type_s {
-    LK_TYPE_NULL = 0,
-    LK_TYPE_FLOAT,
-    LK_TYPE_BOOL,
-    LK_TYPE_INT,
-    /* arming_permit_t (lib/arming.h). Of module outputs only: no constant and no parameter has it, and it has no value
-     * that a host reads. lib/arming.h checks it, nothing else reads it. */
-    LK_TYPE_ARMING,
-    /* heartbeat_t (lib/heartbeat.h). Of module outputs only and without a value, as LK_TYPE_ARMING. The two types do
-     * not connect: a heartbeat arms nothing, and a permit is no heartbeat */
-    LK_TYPE_HEARTBEAT,
-    /* The type of a vector of floats is LK_TYPE_FLOAT_VECTOR(size). The size is part of the type, so vectors of two
-     * sizes do not connect. Of module outputs only, as LK_TYPE_ARMING. The values are those of NFCP, one byte */
-    LK_TYPE_FLOAT_VECTOR_BASE = 0x80,
-    LK_TYPE_FLOAT_VECTOR_LAST = 0x90
-} lk_type_t;
-
-/** Type of a link to size floats, 2 to 16, in consecutive storage */
-#define LK_TYPE_FLOAT_VECTOR(size) ((lk_type_t) (LK_TYPE_FLOAT_VECTOR_BASE + (size)))
 
 struct lk_named_type_s {
     const char *name;

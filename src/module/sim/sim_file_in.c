@@ -19,7 +19,7 @@
 #include "module/sim/sim_file_in.h"
 #include "module/sim/sim_batch.h"
 
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "integration/rtos.h"
 
 #include <errno.h>

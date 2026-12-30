@@ -17,12 +17,12 @@
  */
 
 /*
- * Checks core/nfrec.h against the example file of docs/record_format.md, which tools/nfrec_tests.py checks too: each
+ * Checks lib/nfrec.h against the example file of docs/record_format.md, which tools/nfrec_tests.py checks too: each
  * part is written and compared, read and compared, read from every shorter length, and read with each field outside
  * its set. The functions need no RTOS.
  */
 
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 
 #include "greatest.h"
 

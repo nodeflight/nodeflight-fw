@@ -38,7 +38,7 @@
 #include "core/link.h"
 #include "core/log.h"
 #include "core/module.h"
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/str_dup.h"

@@ -22,7 +22,7 @@
 #include "core/config.h"
 #include "core/identity.h"
 #include "core/model_time.h"
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 #include "model_time_sim.h"
 
 #include <stddef.h>

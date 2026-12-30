@@ -33,34 +33,15 @@
 #include "core/model_time.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
+#include "lib/sample.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct capture_sample_s capture_sample_t;
 typedef struct capture_channel_s capture_channel_t;
 typedef struct capture_buffer_s capture_buffer_t;
 typedef struct capture_config_s capture_config_t;
 typedef struct capture_run_s capture_run_t;
-
-/**
- * A sample in the ring
- */
-struct capture_sample_s {
-    /*
-     * Counts the sampled runs of the schedule from 0, one per decimation runs, dropped samples included. Wraps after
-     * 2^32 - 1.
-     */
-    uint32_t number;
-    /*
-     * Time from the start of the run of the previous stored sample to the start of the run of this one, 0 for the first
-     * sample. After a gap it covers the dropped samples too, so the sum of the times stays the time since the first
-     * sample. Valid below 2^32 us, about 71 minutes.
-     */
-    uint32_t time_us;
-    /* One word per channel, as param_value_to_word() */
-    uint32_t values[];
-};
 
 struct capture_channel_s {
     /* LK_TYPE_NULL: not set */
@@ -103,15 +84,6 @@ struct capture_run_s {
     volatile uint32_t head;
     volatile uint32_t tail;
 };
-
-/**
- * Returns the size of a sample in the ring, in words
- */
-static inline uint32_t capture_sample_words(
-    uint8_t channel_count)
-{
-    return sizeof(capture_sample_t) / sizeof(uint32_t) + channel_count;
-}
 
 /**
  * Allocates the memory of a capture, at least 2 samples of channel_max channels

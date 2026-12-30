@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/nfrec.h"
+#include "lib/nfrec.h"
 
 #include <float.h>
 #include <string.h>

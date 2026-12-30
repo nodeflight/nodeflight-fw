@@ -106,7 +106,7 @@ in
         deps = [
             "${repo}/tools/nfrec.py",
             "${repo}/docs/record_format.md",
-            "${repo}/src/core/test/nfrec_test.c",
+            "${repo}/src/lib/test/nfrec_test.c",
         ];
     },
     pytest {
