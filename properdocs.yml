@@ -48,6 +48,7 @@ nav:
       - Host, log and disks: modules/host.md
   - Reference:
       - Task priorities: implementation/task_priorities.md
+      - New modules, peripherals and chips: implementation/extending.md
       - NFCP specification: nfcp-specification.md
       - Module structure: module_structure.md
       - Record format: record_format.md

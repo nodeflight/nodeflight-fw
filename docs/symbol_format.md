@@ -1,8 +1,29 @@
 # NodeFlight symbol format
 
-A symbol is the shape that host tooling draws for a module in a block diagram, as a circle with signs for `sub_f`. A module description names its symbol; the shapes are in a file with the ending `.nfsym` beside it: `arithmetic.nfsym` has the symbols of `arithmetic.nfmod`. A module without a symbol is a rectangle with its name. The firmware contains no symbols, and no netlist depends on one.
+A block diagram is read faster when a sum looks like a sum. A symbol is the shape that host tools draw for a module; a module without one is a rectangle with its name. The firmware contains no symbols, and no netlist depends on one.
 
-The build checks the symbols and copies the files to the [catalog](catalog.md) of each deployment. They are in no other output: not in `out/<target>/modules/` and not in `/int/modules/`.
+<svg viewBox="0 0 480 90" width="480" height="90" role="img" aria-label="Symbols difference, gain, or_gate and not_gate" style="max-width:100%;display:block;margin:0 auto">
+<g fill="#eaf1fa" stroke="#7a9cc6" stroke-width="1.5">
+<circle cx="60" cy="35" r="20"/>
+<polygon points="140,15 140,55 220,35"/>
+<path d="M270,15 L292,15 C308,15 322,23 330,35 C322,47 308,55 292,55 L270,55 C280,42 280,28 270,15 Z"/>
+<polygon points="390,15 440,35 390,55"/>
+<circle cx="445" cy="35" r="5"/>
+</g>
+<g font-family="sans-serif" font-size="12" text-anchor="middle" fill="#333333">
+<text x="30" y="31">+</text>
+<text x="70" y="68">−</text>
+<text x="168" y="39">kp</text>
+<text x="60" y="86">difference</text>
+<text x="180" y="86">gain</text>
+<text x="300" y="86">or_gate</text>
+<text x="420" y="86">not_gate</text>
+</g>
+</svg>
+
+*The symbols of the [example](#symbol-file) below. `kp` is the name of the param that the gain reads.*
+
+The shapes are in `<file>.nfsym` beside the description `<file>.nfmod`. The build checks them and copies the file to the [catalog](catalog.md) of each deployment, and to no other output.
 
 ## Symbols of a module
 
@@ -15,13 +36,14 @@ module mul_f {
 }
 ```
 
-- `symbol <name>` names a symbol of the `.nfsym` file with the name of the description.
-- `when=param` applies while exactly one link argument of the instance reads a param (`@<name>`). The symbol without `when` applies otherwise.
-- A module has one symbol without `when`, and at most one with `when=param` beside it.
+| Line                        | Used while                                                                   | Per module                     |
+| --------------------------- | ---------------------------------------------------------------------------- | ------------------------------ |
+| `symbol <name>`             | The other does not apply                                                     | one                            |
+| `symbol <name> when=param`  | Exactly one link argument of the instance reads a param, `@<name>`           | at most one, beside the first  |
 
 ## Symbol file
 
-The file is UTF-8 text in the subset of KDL v2 of the module descriptions (see [KDL subset](module_description_format.md#kdl-subset)).
+UTF-8 text in the [KDL subset](module_description_format.md#kdl-subset) of the description files:
 
 ```kdl
 // Symbols of arithmetic.nfmod, see docs/symbol_format.md
@@ -55,17 +77,22 @@ symbol not_gate width=60 height=40 {
 }
 ```
 
-The first node is `nodeflight-symbols version=1`. Each further node is a `symbol` with a name, a C identifier that is unique in the file, and its `width` and `height`: multiples of 20, at most 200. A port in the middle of a side is then on the grid of the editor. `stretch=#true` makes the [height depend on the number of ports](#stretched-symbols). Every symbol is named by a module.
+| Node                 | Argument                        | Properties                                                                 |
+| -------------------- | ------------------------------- | -------------------------------------------------------------------------- |
+| `nodeflight-symbols` | none                            | `version=1`; first node, once                                              |
+| `symbol`             | C identifier, unique in the file | `width`, `height`: multiples of 20, at most 200, so that a port in the middle of a side is on the grid of the editor. `stretch=#true`: [height by the number of ports](#stretched-symbols) |
 
-A symbol has these children, in this order, at most 64, without those of a `path`:
+Every symbol is named by a module. It has at most 64 children, without those of a `path`, in this order:
 
-| Node | Arguments and properties | Number |
-| ---- | ------------------------ | ------ |
-| Outline: `circle`, `rectangle`, `polygon` or `path` | as below | one |
+| Child | Arguments and properties | Number |
+| ----- | ------------------------ | ------ |
+| Outline: `circle`, `rectangle`, `polygon` or `path` | [Shapes](#shapes) | one |
 | `bubble` | `<x> radius=<r>` | at most one |
 | `origin` | `<x> <y>` | at most one |
-| Drawing: `circle`, `rectangle`, `polygon`, `line`, `curve`, `text`, `param-name` | as below | any |
+| Drawing: `circle`, `rectangle`, `polygon`, `line`, `curve`, `text`, `param-name` | [Shapes](#shapes) | any |
 | `port` | `<argument>`, `text`, `side` | at most one for each argument |
+
+### Shapes
 
 | Shape | Arguments and properties |
 | ----- | ------------------------ |
@@ -82,15 +109,20 @@ Colours, fonts and line widths are those of the tool, so that a symbol fits each
 
 ### Coordinates
 
-Coordinates are numbers in pixels at 100 % zoom, `x` to the right and `y` down.
+Coordinates are in pixels at 100 % zoom, `x` to the right and `y` down.
 
-- The outline is relative to the centre of the block. It touches all four sides of the box of `width` and `height`, on which the ports stand, together with the bubble if there is one.
-- A `polygon` or `path` crosses each horizontal line between the upper and the lower side exactly twice, and has the centre of the block inside. So a wire from the left or the right ends at one point of it, also at a concave back. A horizontal edge is on the upper or the lower side only, and consecutive points are different; the end of a `path` can be its start.
-- A `curve` of a `path` counts as 16 straight segments, between its points at t = i/16, for all checks and in the tools. The build compares the outline with the box without a tolerance: a curve touches a side at its start or its end.
-- `bubble` is a circle that belongs to the outline, as at the output of an inverter. Its centre is at `<x>` on the middle line of the block, `y` = 0. It turns with the block, and wires end at it. It leaves no gap to the outline in `x`.
-- The drawing is relative to the origin, a point given relative to the centre of the block; without `origin`, it is the centre.
+| Part      | Relative to             | Rule                                                                                         |
+| --------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| Outline   | Centre of the block     | Touches all four sides of the box of `width` and `height`, with the bubble if there is one: the ports stand on the box |
+| `polygon`, `path` as outline | Centre of the block | Crosses each horizontal line between the upper and the lower side exactly twice, with the centre inside. A wire from the left or right then ends at one point, also at a concave back |
+| `bubble`  | Middle line of the block, `y` = 0 | Belongs to the outline, as at the output of an inverter: wires end at it. No gap to the outline in `x` |
+| `origin`  | Centre of the block     | Point that the drawing is relative to; the centre without it                                  |
+| Drawing   | `origin`                | Lies within the box in all four directions of the block                                       |
 
-A block can face in four directions. The outline, the bubble and the origin turn with it, and the drawing stays upright. For up and down, width and height change places.
+- A horizontal edge of a `polygon` or `path` is on the upper or the lower side only. Consecutive points are different; the end of a `path` can be its start.
+- A `curve` of a `path` counts as 16 straight segments, between its points at t = i/16, in the checks and in the tools. The checks have no tolerance: a curve touches a side at its start or its end.
+
+A block faces in one of four directions. Outline, bubble and origin turn with it, and the drawing stays upright. For up and down, width and height change places.
 
 | Direction | Point `x y` of the outline or of the origin |
 | --------- | ------------------------------------------- |
@@ -99,24 +131,28 @@ A block can face in four directions. The outline, the bubble and the origin turn
 | down      | `y x`   |
 | up        | `y -x`  |
 
-The drawing lies within the box in all four directions. A symbol of 60 by 40 without `origin` has room for a drawing of 40 by 40.
+A symbol of 60 by 40 without `origin` has room for a drawing of 40 by 40.
 
 ### Stretched symbols
 
-A symbol with `stretch=#true` fits any number of inputs. While the block faces right, its height is 20 * (n + 1), at least `height`, where n is the larger number of ports of the left and the right side: the height of a block without a symbol. The width stays.
+`stretch=#true` fits a symbol to any number of inputs. While the block faces right, its height is 20 × (n + 1), at least `height`, where n is the larger number of ports of the left and the right side.
 
-- The `y` of the outline and of the origin scale with the height. The radius of a bubble and of the corners of a `rectangle`, and the drawing, do not.
-- The limit of 200 holds for `height` in the file, not for the height of the block.
-- An outline that is a `circle` cannot be stretched.
+| Scales with the height           | Stays                                                              |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `y` of the outline and the origin | Width, drawing, radius of a bubble and of the corners of a `rectangle` |
+
+The limit of 200 holds for `height` in the file, not for the block. A `circle` as outline cannot be stretched.
 
 ### Ports
 
-`port <argument>` names a link argument of each module that uses the symbol. A port of a list argument applies to all inputs of the list. A port has at least one property:
+`port <argument>` names a link argument of each module that uses the symbol. For a list argument, it applies to all inputs. It has at least one property:
 
-- `text="<text>"`: a sign that stands at the port in place of its name, 1 to 16 characters. The sign belongs to the port: it moves with it to another side. The minus sign is `−` (U+2212).
-- `side=left|top|right|bottom`: the side of the port when a tool adds the block, for a block that faces right. Without it, the port is on its default side.
+| Property                       | Meaning                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `text="<text>"`                | Sign at the port, 1 to 16 characters. It moves with the port to another side. The minus sign is `−` (U+2212) |
+| `side=left\|top\|right\|bottom` | Side of the port when a tool adds the block, for a block that faces right. Default side without it |
 
-An argument without `port`, one without `text`, and an output show no name in the block.
+An argument without `text`, and an output, show no name in the block.
 
 ## Build
 
@@ -125,8 +161,6 @@ A module registers its symbol files in its `.pbb`, beside its descriptions:
 ```
 lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod",]; symbols = ["arithmetic.nfsym",]; }
 ```
-
-`builddef/lib/moddesc/moddesc.py` checks them with the table of the modules of the target, and fails the build with messages of the form
 
 ```
 [moddesc error]: src/module/math/arithmetic.nfmod:6: Unknown symbol sum, expected in src/module/math/arithmetic.nfsym

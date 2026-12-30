@@ -398,46 +398,80 @@ A page for each group of modules holds examples, behaviour and limits, and a cha
 
 ## Schedule timing
 
-Every schedule measures, from the start of its stage, the execution time of each run (all its modules, and the monitors and recorders that sample it) and the period between the starts of two runs. The configured rate of the source is nominal, not enforced. The task printout in the log, 1 s after start and then every 10 s, has one line per schedule:
+The configured rate of a source is nominal. Each schedule measures what it reaches, from the start of its stage, and the log prints it 1 s after start and then every 10 s:
 
 ```
 ....schedule ......runs ..period .....max ....exec .....max
 fast                500     2124     2165        0        1
 ```
 
-| Column   | Meaning                                      |
-| -------- | -------------------------------------------- |
-| `runs`   | Runs since start, saturates at 2^32 - 1      |
-| `period` | Last period, in microseconds                 |
-| `exec`   | Last execution time, in microseconds         |
-| `max`    | Maximum of the column before it, since start |
+| Column   | Meaning                                                                          |
+| -------- | -------------------------------------------------------------------------------- |
+| `runs`   | Runs since start, saturates at 2^32 - 1                                          |
+| `period` | Time between the starts of the last two runs, in µs                              |
+| `exec`   | Time of the last run in µs: all modules, and the monitors and recorders that sample it |
+| `max`    | Maximum of the column before it since start, the first runs included; never reset |
 
-The maximum is never reset and includes the first runs after start. `-` marks a figure without a value: the period needs two runs, the execution time one. Durations are valid below 2^32 us (about 71 minutes). In a [simulation](simulation.md) the periods are in simulated time, and the execution times are those of the build machine.
+- `-` marks a figure without a value: a period needs two runs, an execution time one.
+- Durations are valid below 2^32 µs, about 71 minutes.
+- In a [simulation](simulation.md) the periods are in simulated time and the execution times are those of the build machine.
 
 ## Lost bytes of a serial port
 
-The same printout ends with a line for each serial port that has lost received bytes since the start:
+The same printout ends with a line for each serial port that has lost received bytes since start:
 
 ```
 [serial warning]: Lost bytes on usart3: 12
 ```
 
-A byte is lost when the module reads too slowly and the buffer of the port is full, or when the interrupt of the port comes too late and the receiver overruns. An overrun counts as one byte, but can be more. The ports of the STM32, the nRF52840 and the RP2350 count. A USB port loses none: the host waits.
+| Cause                                    | Counted as                             |
+| ---------------------------------------- | -------------------------------------- |
+| The module reads too slowly: full buffer | Each byte                              |
+| The interrupt comes too late: overrun    | One byte per overrun, can be more      |
+
+A USB port loses none: the host waits.
 
 ## Best practice
 
-File convention for the [split between board and application](system/startup.md#board-and-application-split). The device loads `/int/boot.nfnet` first.
+The files follow the [split between board and application](system/startup.md#board-and-application-split). The device loads `/int/boot.nfnet` first.
+
+```mermaid
+flowchart LR
+  subgraph INT["/int"]
+    B["boot.nfnet"]
+    D["defaults.nfnet"]
+    N["board.nfboard"]
+  end
+  subgraph EXT["/ext/nf"]
+    M["main.nfnet"]
+    A["application files"]
+  end
+  B -->|"inc, last line"| M
+  M -->|"inc, first"| D
+  M -->|"inc, by criticality"| A
+  N -.->|"read by host tools only"| H["GUI"]
+  classDef board fill:#fdf0e3,stroke:#d09a6a
+  classDef app fill:#eaf1fa,stroke:#7a9cc6
+  classDef host fill:#eeeeee,stroke:#555555
+  class B,D,N board
+  class M,A app
+  class H host
+```
+
+*`/int` is part of the firmware image, `/ext` is the card. The board files name the application file, and the application chooses whether to use the defaults of the board.*
+
+| File                   | Holds                                                                  | Does not hold                                  |
+| ---------------------- | ---------------------------------------------------------------------- | ---------------------------------------------- |
+| `/int/boot.nfnet`      | The log, the way to update the device, the card, and `inc` of `main.nfnet` | The application                            |
+| `/int/defaults.nfnet`  | `per` lines for hardware on the chip or soldered to the board          | `mod` lines; hardware that the user wires      |
+| `/int/board.nfboard`   | [Metadata of the board](board_metadata.md) for host tools              | Anything that the firmware reads               |
+| `/ext/nf/main.nfnet`   | `inc` lines                                                            | `per` and `mod` lines                          |
+| Other files on the card | The stages of the application, and `per` lines for wired hardware     |                                                |
 
 ### `/int/boot.nfnet`
-Bare minimum for configuration of external flash and load `/ext/nf/main.nfnet`. May also start of necessary interfaces for system functionality, for example fan control, or possibly debug IO in a development environment. The log drops lines while no handler is registered, so a `stdout` module is best the first `mod` line of this file: configuration errors on the lines before it are not shown.
 
-On a board that is updated over USB, the first stage holds USB with NFCP and the log only. The SD card and the rest follow in a later stage. A fault there, or in a file on the card, leaves the first stage running, and the next firmware still goes in over USB.
-
-Example:
 ```
 begin boot 0.1
-
-# Setup SD card interface
 
 per sdcard_cs gpio_a15 pin_a15
 per sdcard_spi spi1 pin_a05 pin_a07 pin_a06 dma_none dma_none
@@ -446,26 +480,16 @@ mod ext sdcard sdcard_spi sdcard_cs
 
 end boot
 
-# Load external configuration
-
 inc /ext/nf/main.nfnet
 ```
 
+- **Log first.** The log drops lines while no handler is registered: with `stdout` as the first `mod` line, the errors of the lines after it are shown.
+- **Update path in a stage of its own.** On a board that is updated over USB, the first stage holds USB with NFCP and the log only. A fault in a later stage or in a file on the card leaves it running, and the next firmware still goes in over USB.
+
 ### `/int/defaults.nfnet`
-Include `per` lines mapping peripherals to pins, without instancing. Should be possible to include to simplify loading of modules, without significant overhead, and without occupying resources, even though multiple `per` lines may use the same. No `mod` lines is allowed.
 
-Those lines act as defaults, and can be overridden by application configuration: `per` lines store the template under its tag, and a later `per` line with the same tag replaces it, so an application file that comes after `inc /int/defaults.nfnet` redefines a default by repeating its tag. A stage of only comments and no lines loads.
-
-`defaults.nfnet` holds only hardware that is soldered onto the board or is on the chip, such as an on-chip temperature sensor. Hardware that the user wires to the board, such as sensors on a breadboard, is application configuration on the card (`/ext/nf/sensors.nfnet`). The repository holds no card files: a lab setup changes, and its files stay with the lab.
-
-Example:
 ```
 begin defaults 0.1
-
-# mpu6500 interface
-per mpu6500_cs gpio_d04 pin_d04
-per mpu6500_int gpio_c00 pin_c00
-per mpu6500_spi spi2 pin_d03 pin_c03 pin_c02 dma_none dma_none
 
 # uart2 full duplex
 per uart2_full uart2 pin_d05 pin_d06 dma_1_6 dma_1_5
@@ -476,17 +500,16 @@ per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
 end defaults
 ```
 
-### `/int/board.nfboard`
-Metadata of the board for the GUI, KDL: name, vendor, target and the NFCP ports, log ports, disks, USB disks and chained file that `boot.nfnet` sets up. The firmware does not parse it, only serves it as a file of `/int`. The build compares it with `boot.nfnet` and the target of the deployment. Format and check: [Board metadata](board_metadata.md).
+- **No resource is claimed.** A `per` line stores a template under its tag. Several templates can name the same pins, and only the ones that a module uses claim them.
+- **The application can redefine a default.** A later `per` line with the same tag replaces the template.
 
 ### `/ext/nf/main.nfnet`
-Loader for application configuration. Intended to load necessary configuration, to opt-in or opt-out of using the defaults. To load files containing glue to connect hardware to control logic, and load control logic models. Intended to only contain `inc` statements. Each included file holds its stages, in the order of their criticality: a stage that fails leaves the stages of the files before running.
 
-Example:
 ```
 inc /int/defaults.nfnet
 inc /ext/nf/control-loop.nfnet
 inc /ext/nf/sensors.nfnet
 inc /ext/nf/telemetry.nfnet
-inc /ext/nf/glue.nfnet
 ```
+
+A stage that fails leaves the stages before it running, so the files are in the order of their criticality.

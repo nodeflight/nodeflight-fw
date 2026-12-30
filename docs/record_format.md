@@ -1,16 +1,31 @@
 # Record format
 
-A record, a file `<name>.nfrec`, holds samples of values: the values that a `recorder` module writes to a disk of the device ([Recorders](modules/recorder.md)), the values that a simulation reads and writes ([Simulation](simulation.md)), and values that host tools produce. Every sample has its number and its time, so a gap in the samples is visible.
+A record `<name>.nfrec` holds samples of values with their number and time, so that a gap is visible. Three writers use the format: the [recorder](modules/recorder.md) of a device, the [simulation](simulation.md) and host tools.
 
-One file holds the samples of one schedule. The runs of different schedules have numbers and times of their own, so a writer with several schedules writes a file for each.
+```mermaid
+flowchart LR
+  H["Header<br>identity, period"] --- C["Channels<br>type and name"] --- S0["Sample 0"] --- S1["Sample 1"] --- S2["Sample 4"] --- X["Cut sample"]
+  classDef head fill:#fff3c4,stroke:#b8962e
+  classDef data fill:#eaf1fa,stroke:#7a9cc6
+  classDef bad fill:#fbe3e3,stroke:#c06060
+  class H,C head
+  class S0,S1,S2 data
+  class X bad
+```
 
-A record is written front to back, without seeking and without a field that is known only at the end. A file that is cut at any position after its header, by a loss of power or a full disk, keeps every complete sample readable.
+*A record after a loss of power. The numbers show that two samples are missing. The last sample is incomplete, and a reader ignores it.*
+
+| Property                                      | Effect                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
+| Written front to back, no field known only at the end | A file cut after its header keeps every complete sample            |
+| One schedule per file                         | Runs of different schedules have numbers and times of their own            |
+| No checksum                                   | The file system or the transport protects the content; NFCP `FILE` has a CRC-32 per chunk |
 
 `src/core/nfrec.h` implements the format for the firmware, `tools/nfrec.py` for the host.
 
 ## Layout
 
-The header is followed by the samples up to the end of the file. Multi-byte fields are big-endian, as in the [NFCP specification](nfcp-specification.md). Offsets and sizes are in bytes. `f32` is an IEEE 754 binary32. A name is UTF-8 without a terminator and contains no 0x00.
+The samples follow the header up to the end of the file. Multi-byte fields are big-endian, as in the [NFCP specification](nfcp-specification.md). Offsets and sizes are in bytes. `f32` is an IEEE 754 binary32. A name is UTF-8 without a terminator and contains no 0x00.
 
 ### Header
 
@@ -40,11 +55,11 @@ A channel entry:
 | 1      | 1    | `u8`  | name length | 1 to 64                                                              |
 | 2      | m    | `str` | name        | Name of the channel, unique in the file                              |
 
-The header size is that of version 1 plus any bytes between the last channel entry and the first sample. A reader skips such bytes, so a later writer can add fields there without a new version. A change that an old reader cannot skip gets a new version, which the reader refuses.
+A reader skips the bytes between the last channel entry and the offset in `header size`, so a later writer can add fields there. A change that an old reader cannot skip gets a new version, which the reader refuses.
 
 ### Sample
 
-A sample has 8 + 4 × n bytes, with the content and encoding of a sample of the NFCP `MONITOR FRAME` (section 7.4), and with its number:
+A sample has 8 + 4 × n bytes. Content and encoding are those of a sample of the NFCP `MONITOR FRAME` (section 7.4), with a number:
 
 | Offset | Size  | Type       | Field   | Meaning                                                              |
 | ------ | ----- | ---------- | ------- | -------------------------------------------------------------------- |
@@ -52,20 +67,28 @@ A sample has 8 + 4 × n bytes, with the content and encoding of a sample of the 
 | 4      | 4     | `u32`      | time_us | Time since the previous sample in the file, µs; 0 for the first      |
 | 8      | 4 × n | `value[n]` | values  | The channels in the order of their entries, 4 bytes each             |
 
-A `float` is an `f32`, a `bool` the `u32` 0 or 1, and an `int` an `i32` in two's complement.
+| Value type | Encoding                        |
+| ---------- | ------------------------------- |
+| `float`    | `f32`                           |
+| `bool`     | `u32`, 0 or 1                   |
+| `int`      | `i32`, two's complement         |
 
-- Consecutive numbers mean consecutive samples. A larger step is a gap; its size is the count of the missing samples. The step, modulo 2^32, is 1 to 2^31 − 1.
-- The time after a gap covers the missing samples, so the sum of the times is the time since the first sample.
+| Number compared with the one before | Meaning                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| One higher                          | Consecutive samples                                                           |
+| Higher by k                         | k − 1 samples are missing. The step, modulo 2^32, is 1 to 2^31 − 1             |
+
+The time after a gap covers the missing samples, so the sum of the times is the time since the first sample.
 
 ## Reading
 
-- Bytes at the end of the file that do not make up a full sample are a sample that was cut, and are ignored.
-- A file that ends within its header is not readable.
-- A wrong magic, an unknown version, a field outside its set, a number that does not step forward, and a time other than 0 on the first sample make a file malformed.
+| Content                                                             | Result                                |
+| ------------------------------------------------------------------- | ------------------------------------- |
+| Bytes at the end that do not make up a full sample                  | Cut sample, ignored                   |
+| End of the file within the header                                   | Not readable                          |
+| Wrong magic, unknown version, field outside its set, number that does not step forward, time other than 0 on the first sample | Malformed |
 
-The first byte of the magic is no ASCII character, and the CR LF does not survive a conversion of line ends, so the magic also detects a file that was transferred as text.
-
-The format has no checksum: a cut end is the damage that a writer causes itself, and the file system or the transport protects the rest (NFCP `FILE` has a CRC-32 per chunk).
+The magic also detects a file that was transferred as text: its first byte is no ASCII character, and CR LF does not survive a conversion of line ends.
 
 ## Tool
 
@@ -77,7 +100,10 @@ tools/nfrec.py to-csv control.nfrec control.csv
 tools/nfrec.py from-csv --type armed=bool input.csv input.nfrec
 ```
 
-The table has a line per sample. `to-csv` writes the number, the time since the first sample in µs, and the channels. `from-csv` takes the time as the column `time_us`, an integer, or as `time`, in seconds; the first sample is at time 0:
+| Command    | Table                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `to-csv`   | One line per sample: number, time since the first sample in µs, channels                   |
+| `from-csv` | Column `time_us`, an integer, or `time`, in seconds, then the channels. The first sample is at time 0 |
 
 ```
 time,setpoint

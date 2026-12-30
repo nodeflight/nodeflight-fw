@@ -1,10 +1,10 @@
 # NFCP specification
 
-NodeFlight Control Protocol (NFCP) connects a host, such as a configuration tool or a monitor, to a NodeFlight device. The host reads what the device is built with, transfers files, reads and writes parameters, receives the log, and streams values of the running configuration. Protocol version 1.
+NodeFlight Control Protocol (NFCP) connects a host, such as a configuration tool or a monitor, to a NodeFlight device. Protocol version 1.
 
 > Draft: version 1 may change before the first stable release of NodeFlight. Sections marked *later* are outlines, not yet specified for implementation.
 
-Every implementation follows this specification alone. All byte layouts are given here; no NodeFlight source file, C struct or packet definition file is needed to implement a client or a device. The [example packets](#10-example-packets) are the reference that the firmware and the host crate test against.
+This specification is enough to implement a client or a device: no source file of NodeFlight is needed. The [example packets](#10-example-packets) are the reference that the firmware and the host crate test against.
 
 ## Contents
 
@@ -31,6 +31,28 @@ Every implementation follows this specification alone. All byte layouts are give
 
 NFCP is packet based. A packet is independent of the link that carries it:
 
+```mermaid
+flowchart LR
+  subgraph FR["Frame"]
+    direction LR
+    subgraph PK["Packet"]
+      direction LR
+      H["Header<br>class, type, op, seq"] --- P["Payload<br>fixed fields, then a tail"]
+    end
+    PK --- CR["CRC"] --- E["7e"]
+  end
+  classDef host fill:#eeeeee,stroke:#555555
+  classDef dev fill:#eaf1fa,stroke:#7a9cc6
+  classDef data fill:#fff3c4,stroke:#b8962e
+  classDef bad fill:#fbe3e3,stroke:#c06060
+  class H,P data
+  class CR,E dev
+  style PK fill:#ffffff,stroke:#b8962e
+  style FR fill:#ffffff,stroke:#7a9cc6
+```
+
+*Byte streams carry a packet in a frame. Packet media carry the packet alone.*
+
 | Layer | Name        | Contents                                                                 |
 | ----- | ----------- | ------------------------------------------------------------------------ |
 | 4     | Application | Classes: management, capabilities, files, state, parameters, monitoring  |
@@ -38,9 +60,7 @@ NFCP is packet based. A packet is independent of the link that carries it:
 | 2     | Framing     | Byte streams only: CRC and HDLC-like byte stuffing                       |
 | 1     | Physical    | UART, USB CDC ACM; later UDP and radio links                             |
 
-Byte streams (UART, USB CDC) carry each packet in a frame (section 4). Packet media (UDP, radio links; later) carry one packet per datagram, without framing and without the frame CRC.
-
-Every packet is addressed to a class, the functional area it belongs to. Packets of different classes interleave on one link.
+Packets of different classes interleave on one link. Packet media, such as UDP and radio links, come later (section 5.9).
 
 ### Terms
 
@@ -85,9 +105,9 @@ The device knows structural types only (float, integer, bool, permit to arm, hea
 | USB CDC ACM  | Baud rate and line settings have no effect                                                     |
 | Unix socket  | Stream socket, native target only: the device listens, for one host at a time                  |
 
-All are byte streams and use the framing of section 4. The CRC of the framing replaces parity. The bytes 0x17 and 0x19 (XON, XOFF) never appear unescaped in a frame, so a link with software flow control can carry NFCP.
-
-A USB CDC port of the device may hold bytes sent before the host opened it. The host discards bytes up to the first frame boundary or abort sequence (section 4.3).
+- All are byte streams with the framing of section 4. Its CRC replaces parity.
+- A link with software flow control can carry NFCP: XON and XOFF, 0x17 and 0x19, never appear unescaped in a frame.
+- A USB CDC port can hold bytes from before the host opened it. The host discards bytes up to the first frame boundary or abort sequence (section 4.3).
 
 ## 4. Framing
 
@@ -159,11 +179,13 @@ Frame:            04 7d 5d 7d 5e 03 7d 37 7d 39 08 7d 5d fb 7e
 
 ### 4.3 Abort sequence
 
-The two bytes `7d 7e` end the current frame as invalid. A receiver drops the bytes received since the last frame boundary and waits for a new frame.
+The two bytes `7d 7e` end the current frame as invalid. A receiver drops the bytes since the last frame boundary, without a reply, and waits for a new frame.
 
-- A host sends an abort sequence before the first request after it opens a link, so that bytes received by the device before, such as noise of a connector, cannot corrupt the request.
-- A device sends one before the first reply of a session (section 5.5) and when a session ends.
-- Either side may send one at any time between frames. A receiver drops it silently.
+| Sender | Sends it                                                                                           |
+| ------ | -------------------------------------------------------------------------------------------------- |
+| Host   | Before the first request after it opens a link, so that noise received before cannot corrupt the request |
+| Device | Before the first reply of a session (section 5.5), and when a session ends                         |
+| Either | At any time between frames                                                                         |
 
 ### 4.4 Receiving
 
@@ -180,7 +202,17 @@ A receiver drops a frame longer than its buffer. Dropped frames get no reply; th
 
 ### 5.1 Header
 
-Byte 0 holds the class and the packet type. Requests and responses carry a sequence number in byte 2; information packets have none.
+```mermaid
+packet-beta
+0-5: "class"
+6: "call"
+7: "resp"
+8-15: "op"
+16-23: "seq"
+24-31: "payload ..."
+```
+
+*Header of a request or a response, most significant bit first. An information packet has no `seq`: its payload starts at byte 2.*
 
 | Offset | Size | Field   | Meaning                                                            |
 | ------ | ---- | ------- | ------------------------------------------------------------------ |
@@ -197,52 +229,79 @@ Byte 0 holds the class and the packet type. Requests and responses carry a seque
 
 Byte 0 is `class << 2 | call << 1 | resp`. For example, a request of class 1 starts with `06`, its response with `07`, an information packet of class 0 with `00`.
 
-An operation number has one meaning per class, for requests, responses and information packets alike. The payload follows the header.
+An operation number has one meaning per class, for requests, responses and information packets alike.
 
 ### 5.2 Requests and responses
 
-The device sends no requests in version 1. Each request gets exactly one reply:
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Device
+  H->>D: request, seq 7
+  D-->>H: response, same class, op and seq
+  D-)H: information: log line, monitor frame
+  H->>D: request of an unknown class, seq 8
+  D-)H: information: INVALID_CLASS, with the header of the request
+```
 
-- a response of the same class, op and seq; or
-- a MGMT `INVALID_CLASS` or `INVALID_OPERATION` information packet that repeats the header of the request (section 5.8).
+*Each request gets exactly one reply. Information packets come in between at any time.*
 
-The device handles requests one at a time, in the order they arrive, and replies in that order. A host keeps at most one request outstanding: it sends the next request after the reply to the previous one, or after it gave that request up.
-
-The host chooses the sequence numbers. Each new request takes the previous number plus 1, modulo 256; a repeated request keeps its number (section 5.7). A host that sends requests outside a session starts at a random number.
+| Rule              | Content                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| Direction         | The device sends no requests in version 1                                                                 |
+| Reply             | A response with the class, op and seq of the request, or a rejection (section 5.8)                        |
+| Order             | The device handles requests one at a time and replies in the order they arrive                            |
+| Outstanding       | At most one request of a host: the next follows the reply, or the end of the retries                      |
+| Sequence number   | Chosen by the host: the previous number plus 1, modulo 256. A repeated request keeps its number (section 5.7). Outside a session, a host starts at a random number |
 
 ### 5.3 Packet size
 
 The maximum packet size counts header and payload, without CRC and framing.
 
-- Every device and every link carries packets of at least 128 bytes. A transport whose own frames are smaller fragments and reassembles in its driver.
-- The device reports its maximum in the first `SESSION_ID` reply (section 7.1). Before that, a host assumes 128.
-- A host sends no packet larger than the maximum of the device; the device drops larger packets without a reply, as if they had not arrived.
-- The device sends no packet larger than its maximum. A host accepts packets up to 65535 bytes.
-- File chunks (`FILE READ`, `FILE WRITE`) and monitor frames take their size from the maximum.
+| Subject                     | Rule                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Every device and link       | Carries packets of at least 128 bytes. A transport with smaller frames fragments and reassembles in its driver |
+| Maximum of the device       | In the first `SESSION_ID` reply (section 7.1). A host assumes 128 before                              |
+| Packet to the device        | Not larger than its maximum. It drops a larger one without a reply                                    |
+| Packet from the device      | Not larger than its maximum. A host accepts up to 65535 bytes                                         |
+| File chunks, monitor frames | Take their size from the maximum                                                                      |
 
 ### 5.4 Requests without a session
 
-The device answers requests also outside a session. Operations that keep state on the device between requests need a session and answer `NO_SESSION` without one: `FILE OPEN`, every operation of `MONITOR` except `LIST`, and `SIM RUN_UNTIL`. `MGMT RESET` and `MGMT BOOTLOADER` need a session too, so that a stray request cannot restart a device; they answer with a result code of their own (section 7.1). The device sends information packets of its own (log messages, monitor frames, `SIM REACHED`) only within a session.
+The device answers requests also outside a session, except those that keep state or restart it:
+
+| Needs a session                                                      | Reply without one                         |
+| -------------------------------------------------------------------- | ----------------------------------------- |
+| `FILE OPEN`, `FILE EXPORT`, `MONITOR` except `LIST`, `SIM RUN_UNTIL` | `NO_SESSION`                              |
+| `MGMT RESET`, `MGMT BOOTLOADER`: a stray request cannot restart a device | Result code 1 (section 7.1)           |
+
+The device sends information packets of its own, such as log messages, monitor frames and `SIM REACHED`, only within a session.
 
 ### 5.5 Sessions
 
-A session ties device state to one host: the open file of `FILE`, the monitors it opened with `MONITOR OPEN`, the run it started with `SIM RUN_UNTIL`, the stored reply of section 5.7, and the stream of log messages. One host at a time uses a link.
+A session ties device state to one host: the open file, the monitors, the run of a simulation, the stored reply of section 5.7 and the stream of log messages. One host at a time uses a link.
 
-The host opens a session:
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Device
+  Note over H: random ID, not 0
+  H->>D: abort sequence
+  H->>D: SESSION_ID, ID
+  Note over D: ends its current session
+  D-->>H: abort sequence
+  D-->>H: version, maximum packet size, identity
+  D-)H: log messages, from now on
+  loop every 1 s
+    H->>D: SESSION_ID, same ID
+    D-->>H: empty response
+  end
+  H->>D: SESSION_ID, 0
+  D-->>H: empty response
+  Note over D: session ended
+```
 
-| Host                                                   | Device                                                                    |
-| ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| 1. Chooses a random session ID, not 0                  |                                                                           |
-| 2. Sends the abort sequence `7d 7e`                    |                                                                           |
-| 3. Sends `MGMT SESSION_ID` with the ID                 |                                                                           |
-|                                                        | 4. Ends its current session, if any (below)                               |
-|                                                        | 5. Sends the abort sequence                                               |
-|                                                        | 6. Replies with the session information: version, maximum packet size, identity |
-| 7. Takes the session as open                           | Starts sending log messages                                               |
-| 8. Sends `SESSION_ID` with the same ID every 1 s       |                                                                           |
-|                                                        | 9. Replies with an empty response                                         |
-
-The device handles `SESSION_ID` by the ID in the request:
+*Life of a session*
 
 | ID in the request             | Device                                                              | Reply                  |
 | ----------------------------- | ------------------------------------------------------------------- | ---------------------- |
@@ -250,56 +309,90 @@ The device handles `SESSION_ID` by the ID in the request:
 | Not 0, other than the session | Ends the open session, if any; opens the new one; sends an abort    | Session information    |
 | 0                             | Ends the open session, if any                                       | Empty                  |
 
-The device ends a session when:
+**End of a session.** The device ends the session when:
 
 - no `SESSION_ID` with its ID arrives for 5 s;
 - a `SESSION_ID` with another ID arrives, 0 included;
-- the device restarts, also after `MGMT RESET` and `MGMT BOOTLOADER`.
+- it restarts, also after `MGMT RESET` and `MGMT BOOTLOADER`.
 
-When a session ends, the device closes the open file, stops and frees the monitors of the session, clears the stored reply, stops the log messages and sends the abort sequence. A reply to a request of the old session that has not been sent is not sent.
+| State of the session     | At the end                                        |
+| ------------------------ | ------------------------------------------------- |
+| Open file                | Closed                                            |
+| Monitors                 | Stopped and freed                                 |
+| Run of a simulation      | Stopped                                           |
+| Stored reply             | Cleared; a reply not sent yet is dropped          |
+| Log messages             | Stopped, then the device sends the abort sequence |
 
-The host takes the link as lost when 3 consecutive `SESSION_ID` requests get no reply. A refresh is a new request, with a new sequence number. A non-empty reply to it means that the device has opened the session anew, after a restart or a timeout: the state of the old session is gone. Between other requests, the host keeps sending `SESSION_ID` at least every 1 s.
+**Rules for the host**
 
-Session ID 0 lets a host end a session at once when it exits: the log stream stops, and the next host need not wait 5 s. The device replies, so the host knows the close arrived; a repeated close is harmless.
-
-The device timeout (5 s) is longer than the loss detection of the host (3 refreshes, about 3 s). The host detects a lost link first, and a pause of the host of up to 4 s does not end the session.
+- It sends `SESSION_ID` at least every 1 s, also between other requests. Each refresh has a new sequence number.
+- A reply to a refresh that is not empty means that the device has opened the session anew, after a restart or a timeout: the state of the old session is gone.
+- After 3 consecutive `SESSION_ID` requests without a reply, about 3 s, the link is lost. The device waits longer, so the host detects the loss first, and a pause of the host of up to 4 s does not end the session.
+- ID 0 ends the session at once when the host exits, and the next host need not wait 5 s. A repeated end is harmless.
 
 ### 5.6 Timeouts and retries
 
-A host waits 1 s for a reply; a write to an SD card can take several hundred milliseconds. Without a reply, it sends the request again with the same bytes, the sequence number included, up to 3 times in all, then gives it up. A reply that arrives after the host gave the request up is dropped.
+| Step                             | Host                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| Waits for a reply                | 1 s: a write to an SD card can take several hundred milliseconds                         |
+| No reply                         | Sends the same bytes again, the sequence number included, up to 3 times in all           |
+| No reply to the last one         | Gives the request up, and drops a reply that arrives later                               |
 
 ### 5.7 Repeated requests
 
-A request sent again after a lost reply must not act twice. Two rules cover it:
+A request sent again after a lost reply must not act twice:
 
-1. **The device stores its last reply.** A request equal to the previous request, byte for byte from header to the end of the payload, gets the stored reply again, and the device does not execute it again. Opening or ending a session clears the stored reply; the `SESSION_ID` request that does so then stores its own reply.
-2. **Requests name the result, not a change.** `FILE WRITE` names its offset, `PARAM SET` names the value, `FILE OPEN` first closes any open file, `MONITOR START` leaves a monitor that streams as it is, `SIM RUN_UNTIL` names the time to reach. Executing such a request twice gives the same state as once.
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Device
+  H->>D: RENAME, seq 12
+  Note over D: renames, stores the reply
+  D--xH: OK, lost
+  Note over H: 1 s without a reply
+  H->>D: RENAME, seq 12, same bytes
+  Note over D: equal to the previous request: not executed
+  D-->>H: stored reply, OK
+```
 
-Details of the stored reply:
+*Without the stored reply, the second `RENAME` would report `NOT_FOUND`.*
 
-- The previous request is the last one that arrived, also when the device rejected it. Information packets are no requests: they neither replace nor clear the stored reply. A rejected request has no stored reply, and is rejected again.
-- A request sent anew, with a new sequence number, is executed.
-- A repeated `SESSION_ID` restarts the session timeout. The repeated request that opened the session gets the session information again, without an abort sequence before it; a repeated end gets its empty reply.
-- Without an open session, the device can clear the stored reply at any time. A host that changes files opens a session first.
+| Protection                                 | Rule                                                                                                 | Covers                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------- |
+| The device stores its last reply           | A request equal to the previous one, byte for byte from the header to the end, gets the stored reply and is not executed | Every request |
+| A request names the result, not a change   | `FILE WRITE` names its offset, `PARAM SET` the value, `SIM RUN_UNTIL` the time. `FILE OPEN` first closes an open file, `MONITOR START` leaves a stream as it is. Executed twice, the state is as after once | All except `FILE RENAME`, `REMOVE` and `MKDIR` |
 
-The stored reply covers the requests that rule 2 cannot: `FILE RENAME`, `FILE REMOVE` and `FILE MKDIR` would report `NOT_FOUND` or `EXISTS` when executed twice.
-
-`MGMT RESET` needs neither rule: the restart ends the session, so a repeated `RESET` that reaches the restarted device gets result 1 (no session) and does not restart it again. After a `BOOTLOADER` with a lost reply, the device does not answer at all, since the boot loader runs (section 7.1).
+| Case                                        | Stored reply                                                                                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| New sequence number                         | Not used: the request is executed                                                              |
+| Rejected request                            | Counts as the previous request and has no stored reply: a repeat is rejected again             |
+| Information packet                          | Neither replaces nor clears it                                                                 |
+| Session opened or ended                     | Cleared; the `SESSION_ID` that does so then stores its own reply                               |
+| `SESSION_ID` repeated                       | Restarts the session timeout. The one that opened the session gets the session information again, without an abort sequence before it; an end gets its empty reply |
+| No open session                             | The device can clear it at any time: a host that changes files opens a session first           |
+| `MGMT RESET`                                | Not needed: a repeat that reaches the restarted device gets result 1, no session               |
+| `MGMT BOOTLOADER`                           | After a lost reply the device does not answer at all, since the boot loader runs (section 7.1) |
 
 ### 5.8 Rejected packets
 
-The device rejects a packet of an unknown class, or of an unknown operation of a known class, with an information packet of class MGMT: `INVALID_CLASS` (op 2) or `INVALID_OPERATION` (op 3). Its payload repeats the header of the rejected packet (section 7.1). A host fails the outstanding request whose class, op and seq it names.
+The device rejects a packet with an information packet of class `MGMT` that repeats the header of the packet (section 7.1). A host fails the outstanding request whose class, op and seq it names.
 
-An operation that exists only as a request (call) or only as information is unknown for the other packet type: a `CAP GET_INFO` information packet gets `INVALID_OPERATION`.
+| Packet                                                                        | Rejection                   |
+| ----------------------------------------------------------------------------- | --------------------------- |
+| Unknown class                                                                 | `INVALID_CLASS` (op 2)      |
+| Unknown operation of a known class                                            | `INVALID_OPERATION` (op 3)  |
+| Known operation as another packet type, such as a `CAP GET_INFO` information packet | `INVALID_OPERATION` (op 3) |
 
 ### 5.9 Lossy links and packet media (later)
 
-Radio and network links lose, duplicate and reorder packets. Their transport drivers handle it; the protocol above stays the same:
+Radio and network links lose, duplicate and reorder packets. Their transport drivers handle it, and the protocol above stays the same:
 
-- Retries (section 5.6) and the stored reply (section 5.7) make every request safe to repeat.
-- File chunks and monitor frames take their size from the link (section 5.3).
-- Monitor frames carry the number of their first sample and the time of each sample, and are not retried (section 7.4).
-- Requests that write (`FILE`, `PARAM`, `SIM`) over a radio or network link need authentication, which version 1 does not specify. Until it is specified, a device serves those classes on wired links only.
+| Property of the link  | Handled by                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| Lost packets          | Retries (section 5.6) and the stored reply (section 5.7) make every request safe to repeat    |
+| Lost monitor frames   | Not retried: a frame carries the number of its first sample and the time of each (section 7.4) |
+| Small packets         | File chunks and monitor frames take their size from the link (section 5.3)                    |
+| Foreign senders       | Requests that write (`FILE`, `PARAM`, `SIM`) need authentication, which version 1 does not specify. Until then, a device serves those classes on wired links only |
 
 ## 6. Status codes
 
@@ -325,17 +418,18 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 
 Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 
-`BLOCKED` belongs to the prohibit-write input. The NFCP module of the device has a required link input `prohibit_write` (bool), driven by the configuration of the device, for example by the armed state. It keeps the control loops deterministic in flight: while it reads true, the device refuses the requests that change what the loops run with.
+**Prohibit-write input.** Control loops must stay deterministic in flight. The NFCP module has the required link input `prohibit_write` (bool), driven by the configuration, for example by the armed state. While it reads true, the device refuses the requests that change what the loops run with:
 
 | Request           | While `prohibit_write` is true             |
 | ----------------- | ------------------------------------------ |
 | `PARAM SET`       | Status `BLOCKED`, the value is not written |
 | `MGMT RESET`      | Result 2, the device does not restart      |
 | `MGMT BOOTLOADER` | Result 2, the device does not restart      |
+| `FILE`            | Not blocked: a volume such as the SD card serves external sensors and logging in flight |
+| `SIM`             | Not blocked: it exists on the native target only, which does not fly |
+| Reads             | Not blocked                                |
 
-The device reads the input at each request. A link to a module output resolves only at the end of the load; until it resolves, and after a load that stops before it resolves, the input reads as true.
-
-No other request is blocked, and the set is fixed: a configuration cannot change it. Reads stay open. `FILE` stays open, as a volume such as the SD card serves external sensors and logging in flight. `SIM` is not blocked: it exists on the native target only, which does not fly.
+The set is fixed: a configuration cannot change it. The device reads the input at each request. Until its link resolves at the end of the load, and after a load that stops before, the input reads as true.
 
 ## 7. Classes
 
@@ -417,13 +511,18 @@ Request: empty. The device ignores a payload, so that a later version can add fi
 
 Response:
 
-| Offset | Size | Type | Field  | Meaning                                                                          |
-| ------ | ---- | ---- | ------ | -------------------------------------------------------------------------------- |
-| 0      | 1    | `u8` | result | 0: the device restarts. 1: no session, nothing done. 2: blocked by the prohibit-write input (section 6), nothing done |
+| Offset | Size | Type | Field  | Meaning             |
+| ------ | ---- | ---- | ------ | ------------------- |
+| 0      | 1    | `u8` | result | As below            |
 
-Results 3 to 255 are reserved; a host treats them as a failure.
+| Result   | Meaning                                                        |
+| -------- | -------------------------------------------------------------- |
+| 0        | The device restarts                                            |
+| 1        | No session, nothing done                                       |
+| 2        | Blocked by the prohibit-write input (section 6), nothing done  |
+| 3 to 255 | Reserved; a host treats them as a failure                      |
 
-After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts as after power-on: it loads its configuration again. A USB CDC port of the device disappears during the restart; the host opens it again and opens a new session.
+After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts as after power-on: it loads its configuration again. A USB CDC port disappears during the restart; the host opens it again and opens a new session.
 
 Examples: E31 to E33.
 
@@ -435,27 +534,39 @@ Request: empty. The device ignores a payload, so that a later version can add fi
 
 Response:
 
-| Offset | Size | Type | Field  | Meaning                                                                          |
-| ------ | ---- | ---- | ------ | -------------------------------------------------------------------------------- |
-| 0      | 1    | `u8` | result | 0: the device restarts in the boot loader. 1: no session. 2: blocked by the prohibit-write input (section 6). 3: not supported, the device has no way into a boot loader. After 1 to 3, nothing is done |
+| Offset | Size | Type | Field  | Meaning             |
+| ------ | ---- | ---- | ------ | ------------------- |
+| 0      | 1    | `u8` | result | As below            |
 
-Results 4 to 255 are reserved; a host treats them as a failure. The device checks in the order 1, 3, 2: a host that gets result 2 knows that the request works once the input is false.
+| Result   | Meaning                                                                     | Checked |
+| -------- | --------------------------------------------------------------------------- | ------- |
+| 0        | The device restarts in the boot loader                                      |         |
+| 1        | No session, nothing done                                                    | First   |
+| 2        | Blocked by the prohibit-write input (section 6), nothing done. The request works once the input is false | Third |
+| 3        | Not supported: the device has no way into a boot loader, nothing done       | Second  |
+| 4 to 255 | Reserved; a host treats them as a failure                                   |         |
 
-After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts. The ports of the device disappear, and the boot loader appears on its own interface:
+```mermaid
+stateDiagram-v2
+  Firmware --> Restart: BOOTLOADER, result 0
+  Restart --> BootLoader: ports of the device disappear
+  BootLoader --> Firmware: started by the host, reset or power cycle
+  BootLoader: Boot loader
+```
 
-| Chip                    | Boot loader                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| STM32F4, STM32F7        | In ROM: DFU on the USB port of the chip, USB ID `0483:df11` (ST AN2606, AN3156). It also listens on other ports, and stays with the first one that a host uses |
+*The device ends the session (section 5.5) and waits until the response has left its transmitter before it restarts. The flash is not written by `BOOTLOADER`.*
 
-The boot loader runs until the host starts the firmware, or until a reset or a power cycle, which starts the firmware again. `BOOTLOADER` writes nothing to the flash.
+| Chip             | Boot loader                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| STM32F4, STM32F7 | In ROM: DFU on the USB port of the chip, USB ID `0483:df11` (ST AN2606, AN3156). It also listens on other ports, and stays with the first one that a host uses |
 
-Rules for a host:
-
-- A device older than this operation rejects it with `INVALID_OPERATION` (section 5.8). Its boot loader starts only by hand, such as with the boot button of the board.
-- The boot loader does not name the device. A host that finds a boot loader before it sends the request cannot tell the two apart afterwards, so it stops there.
-- The host sends the request once. Without a reply, it looks for the boot loader: the reply can be lost, not the restart. A request that is sent again can get result 1, from a device that has restarted, although the first one took effect.
-- If the device answers on NFCP again in place of the boot loader, the request has failed.
-- On a link other than the USB port of the chip, the boot loader needs that port to be connected as well.
+| Case                                                | Host                                                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A boot loader is present before the request         | Stops: a boot loader does not name its device, so the two cannot be told apart afterwards |
+| Link other than the USB port of the chip            | Needs that port connected as well                                                        |
+| No reply                                            | Does not send again, and looks for the boot loader: the reply can be lost, not the restart. A second request can get result 1 from a restarted device, although the first took effect |
+| `INVALID_OPERATION` (section 5.8)                   | The device is older than this operation. Its boot loader starts only by hand, such as with the boot button of the board |
+| The device answers on NFCP again                    | The request has failed                                                                   |
 
 Examples: E56 to E59.
 
@@ -570,13 +681,13 @@ Examples: E12, E13.
 
 #### Paths
 
-- Absolute, `/<volume>/<name>/...`, separated by `/`. No `.` or `..` component, no empty component, no `/` at the end, no `\`.
-- 1 to 60 bytes of UTF-8, no 0x00. A longer path gets `INVALID`.
-- `/` alone is the root: `LIST` of `/` gives the volumes as directories. No other operation takes `/`.
-- Volumes: `int`, the internal volume of the firmware image, always present and read-only; other volumes have the names their disks get in the configuration, such as `ext` for an SD card.
-- Volume names compare bytewise. The FAT and exFAT file systems of the device compare the names in a volume without case.
-
-60 bytes let a `RENAME` with two paths fit the minimum packet size of 128 bytes.
+| Subject  | Rule                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| Form     | Absolute, `/<volume>/<name>/...`. No `.`, `..` or empty component, no `/` at the end, no `\`              |
+| Length   | 1 to 60 bytes of UTF-8, no 0x00. A longer path gets `INVALID`. Two paths of a `RENAME` then fit a packet of 128 bytes |
+| Root     | `/` alone, for `LIST` only: gives the volumes as directories                                              |
+| Volumes  | `int`, the internal volume of the firmware image, always present and read-only. Others have the names of their disks in the configuration, such as `ext` for an SD card |
+| Case     | Volume names compare bytewise. FAT and exFAT compare the names in a volume without case                   |
 
 #### Entry
 
@@ -594,7 +705,7 @@ A session has at most one open file. `OPEN` closes the open file first, then ope
 
 #### Chunk checksum
 
-`READ` and `WRITE` carry a CRC-32 of the chunk data, so that a chunk is checked end to end, independent of the link: packet media carry no frame CRC, and a link that frames again computes a new frame CRC. 32 bits keep undetected errors unlikely over the thousands of chunks of a file. The CRC-32 is the one of zlib, Ethernet and PNG (CRC-32/ISO-HDLC), available in the standard library of most host languages:
+`READ` and `WRITE` carry a CRC-32 of the chunk data, which checks a chunk end to end, independent of the link. It is that of zlib, Ethernet and PNG (CRC-32/ISO-HDLC):
 
 | Parameter     | Value                                          |
 | ------------- | ---------------------------------------------- |
@@ -608,11 +719,20 @@ It covers the data bytes only. The CRC-32 of 0 bytes is 0.
 
 #### Rules for all operations
 
-- `OPEN` for writing, `RENAME`, `REMOVE` and `MKDIR` on `/int`, or on another read-only volume, get `READ_ONLY`. A file of such a volume opens in mode 0 only, so a `WRITE` to it gets `DENIED`.
-- While the device loads its configuration (load state 0, section 8.4), `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE`, `MKDIR` and `EXPORT` get `BUSY`: the loader may have the files open.
-- A file open for writing, in any session or by a `recorder` module, gets `BUSY` for `OPEN` for writing, `RENAME` (as `from`, or as a `to` that bit 0 would replace) and `REMOVE`, and stays as it is. `OPEN` closes the open file of its own session first, so a session can open its own file again. The rule holds for every name of the file: in another case, and its 8.3 short name. `OPEN` for reading, `STAT`, `LIST`, `READ` and `CHECKSUM` stay allowed. A file open only for reading is not protected from other sessions.
-- While the USB host has a volume (`EXPORT`), every operation on a path of the volume gets `BUSY`. `LIST` of `/` still gives the volume.
-- A storage error gets `IO`.
+The device protects a file that something else uses:
+
+| Condition                                       | Refused                                                                                     | Status      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------- |
+| Read-only volume, as `/int`                     | `OPEN` for writing, `RENAME`, `REMOVE`, `MKDIR`                                             | `READ_ONLY` |
+| The configuration loads (load state 0, section 8.4) | `OPEN` for writing, `WRITE`, `RENAME`, `REMOVE`, `MKDIR`, `EXPORT`                      | `BUSY`      |
+| The file is open for writing, in any session or by a `recorder` module | `OPEN` for writing, `REMOVE`, `RENAME` as `from` or as a `to` to replace | `BUSY`      |
+| The USB host has the volume (`EXPORT`)          | Every operation on a path of the volume. `LIST` of `/` still gives the volume               | `BUSY`      |
+| Storage error                                   | The operation                                                                               | `IO`        |
+
+- A file of a read-only volume opens in mode 0 only, so a `WRITE` to it gets `DENIED`.
+- `OPEN` closes the open file of its own session first, so a session can open its own file again.
+- The protection holds for every name of a file: in another case, and its 8.3 short name.
+- `OPEN` for reading, `STAT`, `LIST`, `READ` and `CHECKSUM` of a file open for writing are allowed. A file open only for reading is not protected from other sessions.
 
 #### STAT
 
@@ -650,7 +770,9 @@ Response:
 | 1      | 6    | entry | entry  | The entry; type 0 after the last entry                        |
 | 7      | tail | `str` | name   | Name of the entry without its directory; empty for type 0     |
 
-The host reads index 0, 1, 2, ... until an entry of type 0. The index makes a repeated request safe and needs no state on the device. The order is the order of the directory on the volume; it stays the same while the directory does not change. A name longer than fits the packet is cut at a UTF-8 character boundary, with flag bit 1 set.
+- The host reads index 0, 1, 2, ... until an entry of type 0. The device keeps no state for it.
+- The order is that of the directory on the volume, and stays the same while the directory does not change.
+- A name that does not fit the packet is cut at a UTF-8 character boundary, with flag bit 1 set.
 
 Errors: `NOT_FOUND` (no such directory), `DENIED` (a file), `INVALID`.
 
@@ -672,7 +794,7 @@ Response:
 
 Errors: `NO_SESSION`, `NOT_FOUND` (no such file in mode 0, no such directory in mode 1), `DENIED` (a directory), `READ_ONLY`, `BUSY` (mode 1: the file is open for writing elsewhere), `FULL`, `INVALID` (another mode).
 
-Mode 1 can be repeated safely: the host sends no `WRITE` before the reply to `OPEN`, so the file is still empty. Mode 1 allows `READ`, so a host can read the written data back before `CLOSE`.
+A host sends no `WRITE` before the reply to `OPEN`: mode 1 can then be repeated safely, as the file is still empty.
 
 Examples: E18, E19, E25, E26.
 
@@ -693,7 +815,7 @@ Response:
 | 1      | 4    | `u32`  | crc32  | CRC-32 of `data`                |
 | 5      | tail | `data` | data   | The chunk                       |
 
-The chunk is as long as the smallest of `length`, the bytes from `offset` to the end of the file, and the maximum packet size minus 8. A chunk shorter than `length` ends at the end of the file, or at the packet size; an offset at or after the end gives 0 bytes. With the minimum packet size, a chunk is up to 120 bytes.
+The chunk is as long as the smallest of `length`, the bytes from `offset` to the end of the file, and the maximum packet size minus 8: up to 120 bytes with the minimum packet size. An offset at or after the end gives 0 bytes.
 
 Errors: `NOT_OPEN`.
 
@@ -715,7 +837,9 @@ Response:
 | ------ | ---- | ---- | ------ | --------- |
 | 0      | 1    | `u8` | status | Section 6 |
 
-The device checks the CRC-32 first and writes nothing on a mismatch. `offset` is at most the current size of the file: a write continues the file or overwrites a part of it, and never leaves a gap. With the minimum packet size, a chunk is up to 117 bytes.
+- The device checks the CRC-32 first and writes nothing on a mismatch.
+- `offset` is at most the current size of the file: a write never leaves a gap.
+- With the minimum packet size, a chunk is up to 117 bytes.
 
 Errors: `NOT_OPEN`, `DENIED` (opened in mode 0), `CHECKSUM`, `RANGE` (offset after the end of the file), `FULL`, `INVALID` (no data).
 
@@ -736,7 +860,9 @@ Request:
 
 Response: status.
 
-`from` and `to` are on the same volume. Without bit 0, an existing `to` gets `EXISTS`. With bit 0, the device removes the file `to` and then renames: not atomic. A reset between the two steps leaves `from` and no `to`. The device then finds no file under the name it loads, stops loading and stays reachable for a new deployment. Replacement is not atomic because FAT and exFAT have no atomic replace.
+`from` and `to` are on the same volume.
+
+**A replacement is not atomic,** since FAT and exFAT have none: the device removes `to` and then renames. A reset between the two leaves `from` and no `to`. The device then finds no file under the name it loads, stops loading and stays reachable for a new deployment.
 
 Errors: `NOT_FOUND` (no `from`, or no directory of `to`), `EXISTS` (`to` exists without bit 0, or is a directory), `DENIED` (two volumes), `BUSY` (the session has a file open, or `from` or the `to` to replace is open for writing elsewhere), `READ_ONLY`, `INVALID`.
 
@@ -772,9 +898,15 @@ Response:
 | 1      | 4    | `u32` | covered | Bytes covered: the smallest of `length`, 65536 and the bytes from `offset` to the end of the file |
 | 5      | 4    | `u32` | crc32   | CRC-32 of the covered bytes, as the chunk checksum                                        |
 
-An offset at or after the end of the file gives covered 0 and crc32 0. A host checks a file range by range: offset 0 first, then the offset after each covered range, until a range ends at the end of its own file or covered is 0. It compares each crc32 with the CRC-32 of the same range of its own file, and each covered with the length that range has there. A range of at most 64 KiB keeps a request within the timeout of the host (section 5.6) on a slow volume.
+An offset at or after the end of the file gives covered 0 and crc32 0. The limit of 64 KiB keeps a request within the timeout of the host (section 5.6) on a slow volume.
 
-`CHECKSUM` needs no session and reads the file as it is stored on the volume, also on `/int`. It leaves the open file of the session as it is; data written to the open file counts from its `CLOSE` on.
+A host checks a file range by range:
+
+1. It starts at offset 0, and goes on at the end of each covered range.
+2. It compares `crc32` and `covered` with the same range of its own file.
+3. It stops at the end of its own file, or when `covered` is 0.
+
+`CHECKSUM` needs no session, and works on `/int` too. It reads the file as stored on the volume: data written to an open file counts from its `CLOSE` on.
 
 Errors: `NOT_FOUND`, `DENIED` (a directory), `INVALID`, `IO`.
 
@@ -790,17 +922,30 @@ Request:
 
 Response: status.
 
-Hands the volume to the USB host of the device, as a USB mass storage disk, for troubleshooting with the tools of the host. Only a volume that the device exports as a USB disk can be handed over. Until then, the disk reports no medium, so the host shows the USB device and mounts nothing. The device flushes the volume and drops what it cached of it, then the disk reports a medium change (SCSI UNIT ATTENTION), and the host reads the volume fresh. From then on, the host alone reads and writes the volume; `FILE` operations on it get `BUSY`.
+Hands the volume to the USB host of the device, as a USB mass storage disk, for troubleshooting with the tools of the host. One side at a time has the volume:
 
-The volume returns to the device, and the disk reports no medium again, when:
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Device
+  Device --> USB: EXPORT
+  USB --> Device: eject, unplug, suspend, restart
+  Device: Device has the volume
+  Device: USB disk reports no medium
+  USB: USB host has the volume
+  USB: FILE operations get BUSY
+```
 
-- the host ejects the disk (SCSI START STOP UNIT with eject);
-- the host unconfigures or suspends the USB device, or the cable is unplugged;
-- the device restarts.
+*Owner of a volume that the device exports as a USB disk*
 
-The device then reads the volume as the host left it. After an eject, the host has written all its data; after an unplug or a suspend, the volume holds what the host had written by then.
+| Step       | Effect                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `EXPORT`   | The device flushes the volume and drops what it cached. The disk reports a medium change (SCSI UNIT ATTENTION), and the host reads the volume fresh |
+| Return     | On an eject (SCSI START STOP UNIT), when the host unconfigures or suspends the USB device, on an unplug, or on a restart of the device |
+| After it   | The device reads the volume as the host left it. Only an eject guarantees that the host has written all its data |
+| Repeated `EXPORT` | `OK`, changes nothing                                                                                    |
 
-`EXPORT` of a volume that the host already has gives `OK` and changes nothing, so a repeated request is safe (section 5.7). The device refuses it while any session has a file of the volume open, or a `recorder` module records on the volume, so no open file loses its data.
+The device refuses `EXPORT` while any session has a file of the volume open, or a `recorder` module records on it.
 
 Errors: `NOT_FOUND` (no such volume, or no USB disk of it), `BUSY` (a file of the volume is open or recorded, the configuration is loading), `NO_SESSION`, `INVALID` (a name empty, longer than 59 bytes, or with `/` or 0x00).
 
@@ -808,15 +953,20 @@ Examples: E36, E37.
 
 #### Deployment
 
-A host deploys `/ext/nf/main.nfnet`:
+A host deploys `/ext/nf/main.nfnet` under a temporary name, so that a broken transfer leaves the old file:
 
-1. `MKDIR /ext/nf`; `EXISTS` is fine.
-2. `OPEN` mode 1 `/ext/nf/main.tmp`.
-3. `WRITE` the chunks, at offsets 0, n, 2n, ...
-4. Optionally `READ` the file back and compare.
-5. `CLOSE`.
-6. `RENAME` with bit 0, `/ext/nf/main.tmp` to `/ext/nf/main.nfnet`.
-7. Optionally `CHECKSUM` `/ext/nf/main.nfnet` and compare with the local file.
+```mermaid
+flowchart LR
+  A["MKDIR<br>/ext/nf<br><i>EXISTS is fine</i>"] --> B["OPEN, mode 1<br>main.tmp"] --> C["WRITE<br>offsets 0, n, 2n, ..."] --> D["READ back<br><i>optional</i>"] --> E["CLOSE"] --> F["RENAME, bit 0<br>to main.nfnet"] --> G["CHECKSUM<br><i>optional</i>"]
+  classDef host fill:#eeeeee,stroke:#555555
+  classDef dev fill:#eaf1fa,stroke:#7a9cc6
+  classDef data fill:#fff3c4,stroke:#b8962e
+  classDef bad fill:#fbe3e3,stroke:#c06060
+  class A,B,C,E,F dev
+  class D,G host
+```
+
+*Requests of a deployment*
 
 ### 7.4 MONITOR, class 3
 
@@ -831,22 +981,30 @@ A host deploys `/ext/nf/main.nfnet`:
 | 4  | `STOP`        | Request                     | Stop the stream and free the monitor                     |
 | 5  | `FRAME`       | Information, device to host | Consecutive samples                                      |
 
-A host streams in this order:
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> free
+  free --> open: OPEN
+  open --> streaming: START
+  streaming --> open: OPEN
+  open --> free: STOP
+  streaming --> free: STOP
+  free: 0 free
+  open: 1 open
+  streaming: 2 streaming
+```
 
-1. `OPEN` names the monitor, the schedule and the decimation.
-2. `SET_CHANNEL`, once per value, for the channels from 0 on without a gap, in any order.
-3. `START` with the number of channels. The device sends `FRAME` packets.
-4. `STOP`.
+*States of a monitor. `SET_CHANNEL` and a further `OPEN` leave it open. The end of the session (section 5.5) stops and frees it.*
 
-Each monitor is in one of three states:
+| Step             | Host                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| 1. `OPEN`        | Names the monitor, the schedule and the decimation                                       |
+| 2. `SET_CHANNEL` | Once per value, for the channels from 0 on without a gap, in any order                   |
+| 3. `START`       | Gives the number of channels. The device sends `FRAME` packets                           |
+| 4. `STOP`        | Ends the stream                                                                          |
 
-| State | Name      | Meaning                                                  | Entered by                              |
-| ----- | --------- | -------------------------------------------------------- | --------------------------------------- |
-| 0     | free      | No link has the monitor                                  | Start of the device, `STOP`, end of the session |
-| 1     | open      | A link has the monitor, and sets its channels            | `OPEN`                                  |
-| 2     | streaming | The device samples, and sends `FRAME` packets to the link | `START`                                |
-
-A monitor belongs to the session that opened it. The end of the session (section 5.5) stops and frees it.
+A monitor belongs to the session that opened it.
 
 The device checks a request in this order and answers with the first status that applies. A request with a status other than `OK` changes nothing.
 
@@ -908,11 +1066,9 @@ Response:
 | 0      | 1    | `u8`  | status | Section 6                                                                     |
 | 1      | 4    | `f32` | period | Nominal period of the schedule in s, before decimation; 0 for a schedule without a period source |
 
-`OPEN` leaves the monitor open and stopped, without channels, also when the session already has it: a stream ends, and samples not sent yet are dropped.
-
-The period is what the module that drives the schedule states. The times in the frames are measured.
-
-A schedule of a stage that did not start never runs: a monitor on it streams nothing. A host that gets no frame reads the runs with `STATE GET_SCHEDULE`.
+- `OPEN` leaves the monitor without channels, also when the session already has it: a stream ends, and samples not sent yet are dropped.
+- The period is what the module that drives the schedule states. The times in the frames are measured.
+- A schedule of a stage that did not start never runs, and a monitor on it streams nothing. A host that gets no frame reads the runs with `STATE GET_SCHEDULE`.
 
 Examples: E40, E41.
 
@@ -948,9 +1104,9 @@ Request:
 
 Response: status.
 
-The sample numbers start at 0. `START` on a monitor that streams the same number of channels gives `OK` and changes nothing: the stream and its numbers go on, so a repeated request is safe (section 5.7). To start anew, the host sends `OPEN` or `STOP` first.
-
-The first `FRAME` can arrive before the response to `START`.
+- The sample numbers start at 0.
+- The first `FRAME` can arrive before the response to `START`.
+- `START` on a monitor that streams the same number of channels gives `OK` and changes nothing: the stream and its numbers go on. To start anew, the host sends `OPEN` or `STOP` first.
 
 Examples: E44, E45.
 
@@ -985,14 +1141,26 @@ Each sample, with n channels:
 | 0      | 4     | `u32`      | time_us | Time since the previous sample that the device stored, µs; 0 for the first |
 | 4      | 4 × n | `value[n]` | values  | The channels 0 to n − 1, each encoded by its type (section 8.1)   |
 
-The host computes the number of samples from the length of the packet: (length of the payload − 5) / (4 + 4 × n). With a maximum packet size of 128 bytes, a frame holds up to 15 samples of 1 channel, 10 of 2, 6 of 4, and 1 of 15 or more channels. 29 channels are the most that fit.
+Samples in a frame: (length of the payload − 5) / (4 + 4 × n). A packet of 128 bytes holds:
 
-- The device samples after the last module of the schedule has run, so the values of one sample belong to one run. A value that another task writes is the one current at that time.
-- The time is measured between the starts of the sampled runs. It wraps for a distance of 2^32 µs (about 71 minutes) or more.
-- The number counts every sample due, also one that found the buffer full and was dropped. The samples of a frame have consecutive numbers: a gap starts a new frame. The time of the first sample after a gap in the buffer covers the dropped samples.
-- Frames are not retried. A frame lost on the link leaves a gap too, and its times are lost with it. The host tells the two causes apart by the time: after a full buffer, the first time covers the gap.
-- The device sends a frame once it is full. A frame that does not fill is sent about 50 ms after the last one, so a slow schedule reaches the host with little delay.
-- The frames of several monitors interleave on the link, each with its own numbers.
+| Channels         | 1  | 2  | 4 | 15 to 29 |
+| ---------------- | -- | -- | - | -------- |
+| Samples, at most | 15 | 10 | 6 | 1        |
+
+| Subject       | Rule                                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Values        | Sampled after the last module of the schedule has run: the values of one sample belong to one run. A value that another task writes is the one current at that time |
+| Time          | Measured between the starts of the sampled runs. Wraps for a distance of 2^32 µs (about 71 minutes) or more |
+| Number        | Counts every sample due, also one dropped at a full buffer. The samples of a frame have consecutive numbers: a gap starts a new frame |
+| Sending       | Once the frame is full, or about 50 ms after the last one, so that a slow schedule has little delay       |
+| Several monitors | Their frames interleave on the link, each with its own numbers                                          |
+
+Frames are not retried. The time tells the two causes of a gap apart:
+
+| Cause of the gap          | Time of the first sample after it |
+| ------------------------- | --------------------------------- |
+| Full buffer in the device | Covers the gap                    |
+| Frame lost on the link    | Does not: its times are lost too  |
 
 A `FRAME` that a host sends gets `INVALID_OPERATION` (section 5.8).
 
@@ -1034,7 +1202,9 @@ Response:
 | 2      | 4    | `u32` | line   | Line of the stop, from 1; 0 when the file could not be opened, or in states 0, 1, 3, 4 |
 | 6      | tail | `str` | text   | States 2 to 4: path, 0x00, reason. States 0 and 1: empty                     |
 
-The path is the file of the rejected line, empty in states 3 and 4. The reason is the text of the error, at most 47 bytes, as listed in the NodeFlight configuration documentation. The device cuts the path at its end when path and reason do not fit the packet. State, line and text belong to one load state: a load that ends after the device read the state is reported by the next request.
+- Path: the file of the rejected line, empty in states 3 and 4. The device cuts it at its end when path and reason do not fit the packet.
+- Reason: the text of the error, at most 47 bytes, as listed in [Errors](configuration.md#errors).
+- State, line and text belong to one load state. A load that ends meanwhile is reported by the next request.
 
 Examples: E14, E15.
 
@@ -1061,7 +1231,7 @@ Response:
 | 4           | Software, such as MGMT `RESET`                       |
 | 5           | Watchdog                                             |
 
-A host shows a value that it does not know as unknown. What each chip can tell is in the NodeFlight identity documentation.
+A host shows a value that it does not know as unknown. [Device identity and load status](identity.md) lists what each chip can tell.
 
 #### GET_SCHEDULE
 
@@ -1084,7 +1254,10 @@ Response:
 | 19     | 4    | `u32` | exec_max_us    | Largest execution time, µs                               |
 | 23     | tail | `str` | name           | Schedule name                                            |
 
-The periods hold a value from 2 runs on, the execution times from 1 run on; before that they are 0. The maxima are never reset. Durations of 2^32 µs (about 71 minutes) or more wrap. The order of the schedules stays the same once the load has ended (load state other than 0); while loading, a new schedule can move the others. An index at or after `count` gets `NOT_FOUND`; with no schedules, index 0 does too. The device cuts a name that does not fit the packet at its end.
+- The periods hold a value from 2 runs on, the execution times from 1 run on; before that they are 0. The maxima are never reset. Durations of 2^32 µs (about 71 minutes) or more wrap.
+- The order of the schedules is fixed once the load has ended (load state other than 0). While loading, a new schedule can move the others.
+- An index at or after `count` gets `NOT_FOUND`; with no schedules, index 0 does too.
+- The device cuts a name that does not fit the packet at its end.
 
 Examples: E16, E17.
 
@@ -1114,7 +1287,11 @@ The chip ID identifies the board; the identity block identifies what it runs.
 
 Names are 1 to 64 bytes of printable ASCII (0x21 to 0x7e). Values are `value` fields, 4 bytes, encoded by the value type (section 8.1).
 
-While the configuration loads (load state 0, section 8.4), every operation gets `BUSY`: the set of parameters is final only at the end of the netlists. In every other load state the set and the indexes of `LIST` stay the same while the device runs. A request of `GET_DIGEST` or `LIST` whose payload has another length than its operation defines, and a `SET` shorter than 5 bytes, get `INVALID`. A name that no parameter has, the empty name included, gets `NOT_FOUND`.
+| Status      | Condition                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| `BUSY`      | The configuration loads (load state 0, section 8.4), for every operation. Afterwards the set of parameters and the indexes of `LIST` stay the same while the device runs |
+| `INVALID`   | `GET_DIGEST` or `LIST` with another length than defined, `SET` shorter than 5 bytes                    |
+| `NOT_FOUND` | No parameter has the name, the empty name included                                                     |
 
 #### GET_DIGEST
 
@@ -1197,7 +1374,8 @@ Request:
 
 Response: as `GET`, with the value after the write.
 
-The device replaces the value in one store; the modules that read it see the old or the new value, never a mix. A set names the value, so a repeated `SET` leaves the same state. Each accepted `SET` adds 1 to `changes` and updates the parameter digest, also when it writes the current value; a repeated request that gets the stored reply (section 5.7) adds nothing.
+- A module that reads the parameter sees the old or the new value, never a mix.
+- Each accepted `SET` adds 1 to `changes` and updates the parameter digest, also when it writes the current value. A repeated request that gets the stored reply (section 5.7) adds nothing.
 
 Errors: `NOT_FOUND`, `TYPE`, `RANGE` (outside the range, or a float NaN), `INVALID` (a bool other than 0 or 1).
 
@@ -1205,7 +1383,22 @@ Examples: E27 to E30.
 
 ### 7.7 SIM, class 6
 
-`SIM` controls a configuration in simulated time: the host sets the inputs of the simulation, lets it run to a time, and reads the results as a stream (`MONITOR`). The class exists on the native target only, where the firmware is a process on the build machine; every other device rejects it with `INVALID_CLASS`. A simulation has schedules of the module `sch_sim`; its time starts at 0 and passes only during a run.
+`SIM` controls a configuration in simulated time. The class exists on the native target only, where the firmware is a process on the build machine; every other device rejects it with `INVALID_CLASS`. A simulation has schedules of the module `sch_sim`; its time starts at 0 and passes only during a run.
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Simulation
+  H->>D: SET_INPUT, setpoint 1.0
+  D-->>H: OK
+  H->>D: RUN_UNTIL, 2.5 s
+  D-->>H: OK
+  D-)H: MONITOR FRAME, ...
+  D-)H: REACHED, 2.5 s
+  Note over D: time stands still
+```
+
+*One step of a simulation, with the results as a stream of `MONITOR`*
 
 | Op | Name        | Meaning                                                      |
 | -- | ----------- | ------------------------------------------------------------ |
@@ -1257,13 +1450,16 @@ Request:
 
 Response: status. `OK` starts the run; its end follows as `REACHED`.
 
-The response precedes every packet of the run. The simulation runs as fast as the device computes and the host reads: a host that does not read the monitor frames makes the simulation wait, so that no frame is lost.
+- The response precedes every packet of the run.
+- The simulation runs as fast as the device computes and the host reads. A host that does not read the monitor frames makes it wait, so that no frame is lost.
+- A run belongs to the session that started it, and the host repeats `SESSION_ID` during it. The end of the session stops the run after the current instant, without a `REACHED`.
 
-A repeated request, with the same bytes, gets the stored `OK` (section 5.7), during its run and after it: it runs nothing and gives no second `REACHED`. The request names the time to reach, so it is also safe to send anew, with a new sequence number. During the run, it then gets `BUSY` and changes nothing. After the run, it gets `OK` and a `REACHED` again, and runs nothing, as the time is the current one.
+| `RUN_UNTIL` for the same time | During the run              | After the run                                 |
+| ----------------------------- | --------------------------- | --------------------------------------------- |
+| Same bytes (section 5.7)      | Stored `OK`, no effect      | Stored `OK`, no second `REACHED`              |
+| New sequence number           | `BUSY`, no effect           | `OK` and `REACHED` again, runs nothing        |
 
 The device does not send a lost `REACHED` again by itself. A host that misses it sends `RUN_UNTIL` with the same time and a new sequence number: after `BUSY` it goes on waiting, after `OK` the `REACHED` follows.
-
-A run belongs to the session that started it. The end of the session stops the run after the current instant, without a `REACHED`. During a run, as at any other time, the host repeats `SESSION_ID` to keep the session open.
 
 Examples: E51, E52.
 
@@ -1382,10 +1578,13 @@ The identity tells which firmware and configuration the device runs, 107 bytes:
 | 43     | 32   | `bytes[32]` | config_digest | SHA-256 of the loaded configuration; 0x00 in load state 0              |
 | 75     | 32   | `bytes[32]` | param_digest  | Parameter digest (section 7.6); 0x00 without bit 2                      |
 
-- The build ID is a hash of the linked firmware image, written by the linker (`--build-id`): two images have equal IDs only if they are equal.
-- In load state 0 both digests are 0x00 and bit 2 is clear: the configuration and the set of parameters are not final. In every other load state the device sets bit 2.
-- The config digest covers the executed configuration lines in a canonical form. Its definition, and a host script that computes it, are in [Device identity and load status](identity.md).
-- A host that compiled a configuration compares its digest with `config_digest`, and the parameter values it expects with `param_digest`.
+| Field           | Rule                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| `build_id`      | Hash of the linked firmware image, written by the linker (`--build-id`): equal only for equal images     |
+| `config_digest` | Covers the executed configuration lines in a canonical form. [Device identity and load status](identity.md) has the definition and a host script |
+| Both digests    | 0x00 in load state 0, with bit 2 clear: configuration and parameters are not final. In every other load state, bit 2 is set |
+
+A host compares the digests with those of the configuration that it compiled and of the parameter values that it expects.
 
 ## 9. Implementing a part of the protocol
 
@@ -2136,8 +2335,13 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 | `SIM`                        | All ops, on the native target only                                     |
 | `BLOCKED`                    | Implemented: `PARAM SET`, `MGMT RESET` and `MGMT BOOTLOADER` (prohibit-write input) |
 
-Behaviour of the firmware within the specification: the device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
+The device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
 
-The unit test `src/module/nfcp/test/nfcp_test.c` checks the examples E1 to E61 against the packet codecs and the framing of the firmware. It runs the `STATE` handlers on E14 and E16 and on further requests, on the identity, scheduler and heap of the firmware, the `FILE` handlers on E18 to E26, E34, E36 and further requests, on two disks in RAM that stand for `/int` and `/ext`, the `PARAM` handlers on E27, E29 and further requests, on parameters that the configuration loader of the firmware reads from `var` lines, with the digest of the example of section 7.6, `MGMT RESET` on E31 with and without a session, up to the restart, and `MGMT BOOTLOADER` on E56 with every result. It sets the prohibit-write input true, false and unresolved, and checks `BLOCKED` of `PARAM SET`, result 2 of `RESET`, and that `FILE` and the reads of `PARAM` stay open. It checks the stored reply with whole packets: repeated `MKDIR`, `RENAME`, `REMOVE` and `SESSION_ID` requests, what clears the stored reply, and what does not. `src/module/nfcp/test/nfcp_monitor_test.c` runs the `MONITOR` handlers on two links with every status of section 7.4, and checks the frames of schedules that it triggers: values, times, gaps, a repeated `START`, and that no frame follows `STOP` or the end of a session. `src/module/nfcp/test/nfcp_sim_test.c` runs the `SIM` handlers with every status of section 7.7 and a repeated `RUN_UNTIL`, and `tools/sim_tests.py` a client on the socket of a process.
+| Test                                       | Checks                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `src/module/nfcp/test/nfcp_test.c`         | Examples E1 to E61 against codecs and framing. Handlers of `STATE`, `FILE`, `PARAM`, `RESET` and `BOOTLOADER`, the prohibit-write input, and the stored reply |
+| `src/module/nfcp/test/nfcp_monitor_test.c` | `MONITOR` on two links: every status of section 7.4, values, times, gaps, the end of a stream |
+| `src/module/nfcp/test/nfcp_sim_test.c`     | `SIM`: every status of section 7.7, and a repeated `RUN_UNTIL`                             |
+| `tools/sim_tests.py`                       | A client on the socket of a process                                                        |
 
-Notes for the firmware implementation of the classes: the codecs of the packets are generated from TOML files by `structpack` (`builddef/lib/structpack/`, syntax in the docstring of `structpack.py`). It supports unsigned and signed integers (`i32`), floats (`f32`), fixed strings, byte arrays (copied with `memcpy()`), padding, and a tail (`str`, `data`) as a pointer and a length. The identity block is written by `nfcp_identity.c`, for `MGMT SESSION_ID` and `STATE GET_IDENTITY` alike.
+`structpack` (`builddef/lib/structpack/`) generates the codecs of the packets from TOML files. The docstring of `structpack.py` has the syntax.

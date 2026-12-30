@@ -31,27 +31,33 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 
 ## Building blocks
 
-NodeFlight is implemented on top of FreeRTOS, which means FreeRTOS terminology is used for FreeRTOS specific functionality.
+A control system is a set of modules, linked output to input and run by schedules. [System overview](system/index.md) describes the parts and how they work together. NodeFlight runs on FreeRTOS, and FreeRTOS terms are used for what FreeRTOS provides.
 
-[Building blocks](system/building_blocks.md) describes peripherals, resources, modules and links.
+| Task                                     | Page                                                      |
+| ---------------------------------------- | --------------------------------------------------------- |
+| Write a configuration                    | [NodeFlight configuration](configuration.md)              |
+| Choose modules, with arguments and units | [Modules](module_descriptions.md)                         |
+| Filter a signal                          | [Filters](filters.md)                                     |
+| Run a configuration on the build machine | [Simulation](simulation.md)                               |
+| Record values on the device              | [Recorders](modules/recorder.md)                          |
+| Identify firmware and configuration      | [Device identity and load status](identity.md)            |
+| Talk to the device from a host           | [NFCP specification](nfcp-specification.md), the NodeFlight Control Protocol |
 
-For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and the source of its declarations in the firmware: see [Module description format](module_description_format.md). The module types, their arguments and outputs, and the units of their values are listed in [Modules](module_descriptions.md). A description can name the shape that host tooling draws for the module: see [Symbol format](symbol_format.md). Each peripheral driver has one too, the source of its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). Each family of chips has a hardware description, the source of the peripheral instances, resources and memory maps of its chips: see [Hardware descriptions](hardware_descriptions.md). A board names itself and its chain loading setup in `board.nfboard`: see [Board metadata](board_metadata.md). The build collects these files per deployment for host tooling: see [Deployment catalog](catalog.md).
+## Description files
 
-## Configuration
+Firmware and host tools share one source for what a module, peripheral, chip or board is. [Description files](system/descriptions.md) shows how they fit together.
 
-The configuration contains all mappings of the system. For information about configuration, see [NodeFlight configuration](configuration.md) for more information
+| Describes                                   | File          | Format                                                     |
+| ------------------------------------------- | ------------- | ---------------------------------------------------------- |
+| A module type                               | `.nfmod`      | [Module description format](module_description_format.md)  |
+| The shape that host tools draw for a module | `.nfsym`      | [Symbol format](symbol_format.md)                          |
+| A peripheral type                           | `.nfperiph`   | [Peripheral type descriptions](peripheral_descriptions.md) |
+| A family of chips                           | `.nfchip`     | [Hardware descriptions](hardware_descriptions.md)          |
+| A board                                     | `.nfboard`    | [Board metadata](board_metadata.md)                        |
+| All of them, for one deployment             | `catalog/`    | [Deployment catalog](catalog.md)                           |
+| Recorded samples                            | `.nfrec`      | [Record format](record_format.md)                          |
 
-The device reports the build ID of its firmware, the digest of the loaded configuration and the load status: see [Device identity and load status](identity.md).
-
-## Simulation
-
-Low-pass, high-pass, notch and band-pass filters, with a fixed frequency or one that moves: see [Filters](filters.md).
-
-A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md), as have the files that a device records on its SD card: see [Recorders](modules/recorder.md).
-
-## NFCP - NodeFlight Control Protocol
-
-Configuration and remote control is done via the NFCP protocol. For more information, see [NFCP specification](nfcp-specification.md).
+[Module structure](module_structure.md) describes how the firmware implements modules and peripherals.
 
 # To be designed
 

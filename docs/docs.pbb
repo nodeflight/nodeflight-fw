@@ -15,6 +15,7 @@
         "filters.md",
         "hardware_descriptions.md",
         "identity.md",
+        "implementation/extending.md",
         "implementation/task_priorities.md",
         "index.md",
         "install.md",
