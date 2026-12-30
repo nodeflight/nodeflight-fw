@@ -153,7 +153,7 @@ python3 -I tools/nfcp_check.py --port /tmp/nodeflight.sock --deployment deployme
 
 ## Example: arming sequence
 
-Three switches drive the gate of [Arming](configuration.md#arming). A permit is no value to record, so `arming_to_bool` shows it. The netlist `arming/boot.nfnet`:
+Two switches and two criteria drive the gate of [Arming](configuration.md#arming). A permit is no value to record, so `arming_to_bool` shows it. The netlist `arming/boot.nfnet`:
 
 ```
 begin arming 0.1
@@ -162,34 +162,36 @@ mod - sch_sim radio 100
 
 mod pre_arm sim_in_b radio pre_arm
 mod arm sim_in_b radio arm
-mod prohibit sim_in_b radio prohibit
+mod arm_criteria sim_in_b radio arm_criteria
+mod run_criteria sim_in_b radio run_criteria
 
-mod gate arming_gate radio pre_arm.out arm.out prohibit.out
+mod gate arming_gate radio pre_arm.out arm.out arm_criteria.out run_criteria.out
 mod armed arming_to_bool radio gate.out
 
 mod - sim_out_b radio armed armed.out
 end arming
 ```
 
-The switches over time, `arming.csv`. The gate arms, stays armed without `pre_arm`, disarms on `prohibit`, and arms again only after the whole sequence:
+The inputs over time, `arming.csv`. The gate arms, stays armed without `pre_arm` and `arm_criteria`, disarms without `run_criteria`, and arms again only after the whole sequence:
 
 ```csv
-time,pre_arm,arm,prohibit
-0,0,0,0
-0.1,1,0,0
-0.2,1,1,0
-0.3,0,1,0
-0.4,0,1,1
-0.5,0,1,0
-0.6,0,0,0
-0.7,1,0,0
-0.8,1,1,0
+time,pre_arm,arm,arm_criteria,run_criteria
+0,0,0,1,1
+0.1,1,0,1,1
+0.2,1,1,1,1
+0.3,0,1,0,1
+0.4,0,1,1,0
+0.5,0,1,1,1
+0.6,0,0,1,1
+0.7,1,0,1,1
+0.8,1,1,1,1
 ```
 
 The commands write the input, make the image of the netlist, and simulate 1 s; `./build.sh` has built the program before:
 
 ```sh
-tools/nfrec.py from-csv --type pre_arm=bool --type arm=bool --type prohibit=bool arming.csv arming.nfrec
+tools/nfrec.py from-csv --type pre_arm=bool --type arm=bool --type arm_criteria=bool \
+    --type run_criteria=bool arming.csv arming.nfrec
 builddef/lib/l1conf/l1conf.sh image readelf arming.img out/native/nodeflight arming/boot.nfnet
 NODEFLIGHT_L1CONF=arming.img NODEFLIGHT_SIM_IN=arming.nfrec NODEFLIGHT_SIM_OUT=result \
     NODEFLIGHT_SIM_DURATION_US=1000000 out/native/nodeflight
@@ -202,7 +204,7 @@ The record has 100 samples, one per run. `armed` changes at these:
 | -------- | --------- | ------- | --------------------------------------- |
 | 0        | 0         | 0       | Start                                   |
 | 20       | 200000    | 1       | `arm` after `pre_arm`                   |
-| 40       | 400000    | 0       | `prohibit`                              |
+| 40       | 400000    | 0       | `run_criteria` false                    |
 | 80       | 800000    | 1       | Both switches off, then the sequence    |
 
 ## Speed

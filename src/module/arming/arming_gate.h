@@ -34,17 +34,26 @@ typedef enum arming_gate_state_e {
     ARMING_GATE_ARMED = 0x764c13da
 } arming_gate_state_t;
 
+/* The inputs in a run. True is good for each one */
+typedef struct arming_gate_inputs_s {
+    bool pre_arm;
+    bool arm;
+    /* Allows to arm; without effect once armed */
+    bool arm_criteria;
+    /* False disarms and blocks in every state */
+    bool run_criteria;
+} arming_gate_inputs_t;
+
 /**
  * Returns the state after a run
  *
  * pre_arm and arm that turn true in the same run do not arm, as on a transmitter that is switched on with both switches
- * in the on position.
+ * in the on position. An arm that is refused, also by arm_criteria, blocks: a criterion that turns true later does not
+ * start a motor.
  */
 arming_gate_state_t arming_gate_next(
     arming_gate_state_t state,
-    bool pre_arm,
-    bool arm,
-    bool prohibit);
+    arming_gate_inputs_t in);
 
 /**
  * Returns true if the schedule of the gate has stood still for as long as a permit lives, so the gate has to block

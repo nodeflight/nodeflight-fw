@@ -101,7 +101,7 @@ mod hb hold_b ctrl not.out @on
 mod hi hold_i ctrl @count @on
 mod always arming_always ctrl
 mod from arming_from_bool ctrl @on
-mod gate arming_gate ctrl thr.out not.out rc.signal_loss
+mod gate arming_gate ctrl thr.out not.out @on rc.signal_loss
 mod to arming_to_bool ctrl gate.out
 mod lp lowpass_f ctrl sel.out 10
 mod lpc lowpass_coef_f ctrl @gain 1

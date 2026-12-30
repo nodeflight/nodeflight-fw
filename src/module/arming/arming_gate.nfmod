@@ -2,18 +2,21 @@
 nodeflight-modules version=2
 
 module arming_gate {
-    doc "Arms by a sequence: both switches off, then `pre_arm`, then `arm`. Gives a permit on each run of a schedule while armed. `arm` false or `prohibit` true disarms at the next run, and the whole sequence is needed again. The same holds after 200 ms or more without a run."
+    doc "Gives a permit on each run of a schedule while armed. Arms by a sequence: both switches off, then `pre_arm` on, then `arm` on while `arm_criteria` is true. `arm` or `run_criteria` false disarms at the next run. After a disarm, a refused arming, or 200 ms or more without a run, the whole sequence is needed again. True is good for every input."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the gate. It has to run more often than every 200 ms, the life of a permit, or the gate never arms."
     }
     arg pre_arm kind=link type=bool {
-        doc "Switch that prepares the arming. It has to be true before `arm` turns true, and has no effect once armed."
+        doc "Switch that prepares the arming. It has to be off, then on, before each arming, and still on when `arm` turns on. No effect once armed."
     }
     arg arm kind=link type=bool {
-        doc "Switch that arms while it is true. Turning true in the same run as `pre_arm` does not arm."
+        doc "Switch that arms when it turns on, and disarms when it is off. Turning on in the same run as `pre_arm` does not arm."
     }
-    arg prohibit kind=link type=bool {
-        doc "True disarms and prevents arming, such as the failsafe of a receiver, or a throttle that is not low while not armed."
+    arg arm_criteria kind=link type=bool {
+        doc "True allows to arm, such as a low throttle and a sensor that is ready. Counts only in the run in which `arm` turns on: false then refuses the arming, and turning true later does not arm. No effect once armed."
+    }
+    arg run_criteria kind=link type=bool {
+        doc "True while the system is healthy, such as a receiver without failsafe and a controller that runs. False disarms and prevents arming, at any time."
     }
     output out type=arming {
         doc "Permit, valid while armed. It ends 200 ms after the last run if the schedule stops."

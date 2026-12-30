@@ -31,7 +31,8 @@ struct arming_gate_s {
     sc_client_t client;
     const bool *pre_arm;
     const bool *arm;
-    const bool *prohibit;
+    const bool *arm_criteria;
+    const bool *run_criteria;
 
     arming_gate_state_t state;
     model_time_t last_run;
@@ -40,33 +41,31 @@ struct arming_gate_s {
 
 arming_gate_state_t arming_gate_next(
     arming_gate_state_t state,
-    bool pre_arm,
-    bool arm,
-    bool prohibit)
+    arming_gate_inputs_t in)
 {
-    if (prohibit) {
+    if (!in.run_criteria) {
         return ARMING_GATE_BLOCKED;
     }
 
     switch (state) {
     case ARMING_GATE_READY:
-        if (arm) {
+        if (in.arm) {
             return ARMING_GATE_BLOCKED;
         }
-        return pre_arm ? ARMING_GATE_PRE_ARMED : ARMING_GATE_READY;
+        return in.pre_arm ? ARMING_GATE_PRE_ARMED : ARMING_GATE_READY;
 
     case ARMING_GATE_PRE_ARMED:
-        if (arm) {
-            return pre_arm ? ARMING_GATE_ARMED : ARMING_GATE_BLOCKED;
+        if (in.arm) {
+            return (in.pre_arm && in.arm_criteria) ? ARMING_GATE_ARMED : ARMING_GATE_BLOCKED;
         }
-        return pre_arm ? ARMING_GATE_PRE_ARMED : ARMING_GATE_READY;
+        return in.pre_arm ? ARMING_GATE_PRE_ARMED : ARMING_GATE_READY;
 
     case ARMING_GATE_ARMED:
-        return arm ? ARMING_GATE_ARMED : ARMING_GATE_BLOCKED;
+        return in.arm ? ARMING_GATE_ARMED : ARMING_GATE_BLOCKED;
 
     case ARMING_GATE_BLOCKED:
     default: /* A memory error */
-        return (pre_arm || arm) ? ARMING_GATE_BLOCKED : ARMING_GATE_READY;
+        return (in.pre_arm || in.arm) ? ARMING_GATE_BLOCKED : ARMING_GATE_READY;
     }
 }
 
@@ -96,7 +95,14 @@ static void arming_gate_sched_run(
         gate->state = ARMING_GATE_BLOCKED;
     }
     gate->last_run = now;
-    gate->state = arming_gate_next(gate->state, *gate->pre_arm, *gate->arm, *gate->prohibit);
+    gate->state = arming_gate_next(
+        gate->state,
+        (arming_gate_inputs_t) {
+            .pre_arm = *gate->pre_arm,
+            .arm = *gate->arm,
+            .arm_criteria = *gate->arm_criteria,
+            .run_criteria = *gate->run_criteria,
+        });
     if (gate->state == ARMING_GATE_ARMED) {
         arming_issue(&gate->out);
     } else {
@@ -120,7 +126,8 @@ int arming_gate_init(
     if (lk_register(md, name, &gate->out) < 0 ||
         lk_request(args[ARMING_GATE_ARG_PRE_ARM].name, LK_TYPE_BOOL, (void **) &gate->pre_arm) < 0 ||
         lk_request(args[ARMING_GATE_ARG_ARM].name, LK_TYPE_BOOL, (void **) &gate->arm) < 0 ||
-        lk_request(args[ARMING_GATE_ARG_PROHIBIT].name, LK_TYPE_BOOL, (void **) &gate->prohibit) < 0) {
+        lk_request(args[ARMING_GATE_ARG_ARM_CRITERIA].name, LK_TYPE_BOOL, (void **) &gate->arm_criteria) < 0 ||
+        lk_request(args[ARMING_GATE_ARG_RUN_CRITERIA].name, LK_TYPE_BOOL, (void **) &gate->run_criteria) < 0) {
         return -1;
     }
 

@@ -51,16 +51,20 @@ typedef enum {
 } arming_gate_test_state_t;
 
 /* Bits of a combination of the inputs */
-#define PRE      1
-#define ARM      2
-#define PROHIBIT 4
+#define PRE    1
+#define ARM    2
+#define ARM_OK 4
+#define RUN_OK 8
+#define GOOD   (ARM_OK | RUN_OK)
+#define INPUTS 16
 
 /* The inputs of a stage */
 typedef struct {
     sc_t *sched;
     bool *pre_arm;
     bool *arm;
-    bool *prohibit;
+    bool *arm_criteria;
+    bool *run_criteria;
     const arming_permit_t *out;
 } arming_gate_test_t;
 
@@ -114,7 +118,8 @@ static int arming_gate_test_step(
 {
     *test->pre_arm = (inputs & PRE) != 0;
     *test->arm = (inputs & ARM) != 0;
-    *test->prohibit = (inputs & PROHIBIT) != 0;
+    *test->arm_criteria = (inputs & ARM_OK) != 0;
+    *test->run_criteria = (inputs & RUN_OK) != 0;
     return arming_gate_test_run(test->sched) ? arming_is_valid(test->out) : -1;
 }
 
@@ -127,15 +132,17 @@ static bool arming_gate_test_create(
             "mod - sch_decim ga_s ga_s 2000000000 100\n"
             "var ga_pre bool false\n"
             "var ga_arm bool false\n"
-            "var ga_no bool false\n"
-            "mod ga arming_gate ga_s @ga_pre @ga_arm @ga_no\n"
+            "var ga_arm_ok bool false\n"
+            "var ga_run_ok bool false\n"
+            "mod ga arming_gate ga_s @ga_pre @ga_arm @ga_arm_ok @ga_run_ok\n"
             "end ga\n") < 0) {
         return false;
     }
     test->sched = sc_get("ga_s");
     test->pre_arm = (bool *) param_get_value_ptr(param_get("ga_pre"));
     test->arm = (bool *) param_get_value_ptr(param_get("ga_arm"));
-    test->prohibit = (bool *) param_get_value_ptr(param_get("ga_no"));
+    test->arm_criteria = (bool *) param_get_value_ptr(param_get("ga_arm_ok"));
+    test->run_criteria = (bool *) param_get_value_ptr(param_get("ga_run_ok"));
     test->out = arming_gate_test_link("ga.out", LK_TYPE_ARMING);
     return test->out != NULL;
 }
@@ -147,7 +154,7 @@ static bool arming_gate_test_goto(
     const arming_gate_test_t *test,
     arming_gate_test_state_t state)
 {
-    static const unsigned int path[STATE_COUNT] = {PROHIBIT, 0, PRE, PRE | ARM};
+    static const unsigned int path[STATE_COUNT] = {0, GOOD, GOOD | PRE, GOOD | PRE | ARM};
     unsigned int i;
     int out = 0;
 
@@ -157,23 +164,90 @@ static bool arming_gate_test_goto(
     return out == (state == ARMED);
 }
 
-/* All 8 combinations from all 4 states */
-TEST arming_gate_test_table(
-    const arming_gate_test_t *test)
+/*
+ * The next state for each state and each combination of the inputs, written from the specification of the gate
+ * (nodeflight-fw#ecvv). The columns are: no switch, pre_arm, arm, both. The rows of a state are: arm_criteria false and
+ * true, both with run_criteria true. Without run_criteria, every state goes to blocked.
+ */
+static const arming_gate_test_state_t arming_gate_test_next[STATE_COUNT][2][4] = {
+    [BLOCKED] =
+        {
+            {READY, BLOCKED, BLOCKED, BLOCKED},
+            {READY, BLOCKED, BLOCKED, BLOCKED},
+        },
+    [READY] =
+        {
+            {READY, PRE_ARMED, BLOCKED, BLOCKED},
+            {READY, PRE_ARMED, BLOCKED, BLOCKED},
+        },
+    [PRE_ARMED] =
+        {
+            {READY, PRE_ARMED, BLOCKED, BLOCKED},
+            {READY, PRE_ARMED, BLOCKED, ARMED},
+        },
+    [ARMED] =
+        {
+            {BLOCKED, BLOCKED, ARMED, ARMED},
+            {BLOCKED, BLOCKED, ARMED, ARMED},
+        },
+};
+
+static arming_gate_test_state_t arming_gate_test_expected(
+    arming_gate_test_state_t state,
+    unsigned int inputs)
 {
-    /* Combinations of prohibit false: none, pre_arm, arm, both */
-    static const arming_gate_test_state_t next[STATE_COUNT][4] = {
-        [BLOCKED] = {READY, BLOCKED, BLOCKED, BLOCKED},
-        [READY] = {READY, PRE_ARMED, BLOCKED, BLOCKED},
-        [PRE_ARMED] = {READY, PRE_ARMED, BLOCKED, ARMED},
-        [ARMED] = {BLOCKED, BLOCKED, ARMED, ARMED},
+    if (!(inputs & RUN_OK)) {
+        return BLOCKED;
+    }
+    return arming_gate_test_next[state][(inputs & ARM_OK) != 0][inputs & (PRE | ARM)];
+}
+
+static const arming_gate_state_t arming_gate_test_states[STATE_COUNT] = {
+    [BLOCKED] = ARMING_GATE_BLOCKED,
+    [READY] = ARMING_GATE_READY,
+    [PRE_ARMED] = ARMING_GATE_PRE_ARMED,
+    [ARMED] = ARMING_GATE_ARMED,
+};
+
+static arming_gate_inputs_t arming_gate_test_inputs(
+    unsigned int inputs)
+{
+    return (arming_gate_inputs_t) {
+        .pre_arm = (inputs & PRE) != 0,
+        .arm = (inputs & ARM) != 0,
+        .arm_criteria = (inputs & ARM_OK) != 0,
+        .run_criteria = (inputs & RUN_OK) != 0,
     };
+}
+
+/* All 16 combinations from all 4 states, by the state itself */
+TEST arming_gate_test_table(
+    void)
+{
     int state;
     unsigned int inputs;
 
     for (state = BLOCKED; state < STATE_COUNT; state++) {
-        for (inputs = 0; inputs < 8; inputs++) {
-            arming_gate_test_state_t expected = (inputs & PROHIBIT) ? BLOCKED : next[state][inputs];
+        for (inputs = 0; inputs < INPUTS; inputs++) {
+            ASSERT_EQ_FMT(
+                (unsigned int) arming_gate_test_states[arming_gate_test_expected(state, inputs)],
+                (unsigned int) arming_gate_next(arming_gate_test_states[state], arming_gate_test_inputs(inputs)),
+                "%#x");
+        }
+    }
+    PASS();
+}
+
+/* The same through the module, by its permits */
+TEST arming_gate_test_table_module(
+    const arming_gate_test_t *test)
+{
+    int state;
+    unsigned int inputs;
+
+    for (state = BLOCKED; state < STATE_COUNT; state++) {
+        for (inputs = 0; inputs < INPUTS; inputs++) {
+            arming_gate_test_state_t expected = arming_gate_test_expected(state, inputs);
             int out;
 
             ASSERT(arming_gate_test_goto(test, state));
@@ -182,10 +256,10 @@ TEST arming_gate_test_table(
             /* The three states without a permit differ in what follows: only pre-armed arms by both inputs at once, and
              * from ready, pre_arm comes first */
             if (expected == PRE_ARMED) {
-                ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+                ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
             } else if (expected != ARMED) {
-                ASSERT_EQ(0, arming_gate_test_step(test, PRE));
-                ASSERT_EQ_FMT((int) (expected == READY), arming_gate_test_step(test, PRE | ARM), "%d");
+                ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+                ASSERT_EQ_FMT((int) (expected == READY), arming_gate_test_step(test, GOOD | PRE | ARM), "%d");
             }
         }
     }
@@ -193,41 +267,185 @@ TEST arming_gate_test_table(
 }
 
 /*
- * Random inputs against the rule: armed only after a run with all inputs false, then runs with pre_arm alone, then arm,
- * with prohibit false all the time
+ * Random inputs against the rule: armed only after a run with both switches off, then runs with pre_arm alone, then arm
+ * with arm_criteria true, with run_criteria true all the time
  */
 TEST arming_gate_test_random(
     const arming_gate_test_t *test)
 {
     prng_t prng;
-    /* Steps of the rule done: 0 none, 1 all false, 2 pre_arm, 3 arm */
+    /* Steps of the rule done: 0 none, 1 both off, 2 pre_arm, 3 arm */
     int done = 0;
     int armed = 0;
+    int refused = 0;
     int i;
 
     prng_init(&prng, 1);
-    ASSERT_EQ(0, arming_gate_test_step(test, PROHIBIT));
-    for (i = 0; i < 5000; i++) {
-        /* Half of the runs follow the sequence, else the gate is seldom armed */
+    ASSERT_EQ(0, arming_gate_test_step(test, 0));
+    for (i = 0; i < 10000; i++) {
+        /* Half of the runs follow the sequence, else the gate is seldom armed; a quarter of them without arm_criteria */
         static const unsigned int follow[] = {0, PRE, PRE | ARM, PRE | ARM};
         uint32_t random = prng_get(&prng);
-        unsigned int inputs = (random & 0x100) ? follow[done] : random % 8;
+        unsigned int inputs = (random & 0x100) ? ((random & 0x600) ? GOOD : RUN_OK) | follow[done] : random % INPUTS;
+        unsigned int switches = inputs & (PRE | ARM);
 
-        if ((inputs & PROHIBIT) || (done == 3 && !(inputs & ARM)) || (done < 2 && (inputs & ARM)) ||
-            (done == 2 && inputs == ARM)) {
+        if (!(inputs & RUN_OK)) {
             done = 0;
-        } else if (done == 2 && inputs == (PRE | ARM)) {
-            done = 3;
-        } else if (done == 1 && inputs == PRE) {
-            done = 2;
-        } else if (done != 3 && inputs == 0) {
+        } else if (done == 3) {
+            done = (inputs & ARM) ? 3 : 0;
+        } else if (switches == 0) {
             done = 1;
+        } else if (done == 2 && switches == (PRE | ARM)) {
+            done = (inputs & ARM_OK) ? 3 : 0;
+            refused += done == 0;
+        } else if (done != 0 && switches == PRE) {
+            done = 2;
+        } else {
+            done = 0;
         }
         ASSERT_EQ_FMT((int) (done == 3), arming_gate_test_step(test, inputs), "%d");
         armed += done == 3;
     }
-    /* The sequence has been met often */
+    /* Both cases have been met often */
     ASSERT_GT(armed, 200);
+    ASSERT_GT(refused, 50);
+    PASS();
+}
+
+/**
+ * Checks that the gate is blocked: nothing arms it but the whole sequence, which it does at the end
+ */
+static enum greatest_test_res arming_gate_test_needs_sequence(
+    const arming_gate_test_t *test)
+{
+    /* arm switched again, the switches held, and pre_arm switched again. pre_arm alone comes first: a gate that is
+     * wrongly ready goes to pre-armed by it, and one that is wrongly pre-armed stays so */
+    static const unsigned int partial[] = {PRE, PRE | ARM, PRE | ARM, ARM, PRE | ARM, PRE, PRE | ARM};
+    unsigned int i;
+
+    for (i = 0; i < sizeof(partial) / sizeof(partial[0]); i++) {
+        ASSERT_EQ(0, arming_gate_test_step(test, GOOD | partial[i]));
+    }
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+    ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
+    PASS();
+}
+
+/* An arming that a criterion refuses: the criterion turns true with the switches still on, and nothing starts */
+TEST arming_gate_test_refused(
+    const arming_gate_test_t *test)
+{
+    static const unsigned int refused[] = {RUN_OK, ARM_OK, 0};
+    unsigned int i;
+
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        ASSERT(arming_gate_test_goto(test, PRE_ARMED));
+        ASSERT_EQ(0, arming_gate_test_step(test, refused[i] | PRE | ARM));
+        CHECK_CALL(arming_gate_test_needs_sequence(test));
+    }
+    /* arm without pre_arm, and both in the same run */
+    ASSERT(arming_gate_test_goto(test, READY));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | ARM));
+    CHECK_CALL(arming_gate_test_needs_sequence(test));
+    ASSERT(arming_gate_test_goto(test, READY));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE | ARM));
+    CHECK_CALL(arming_gate_test_needs_sequence(test));
+    /* pre_arm off in the run in which arm turns on */
+    ASSERT(arming_gate_test_goto(test, PRE_ARMED));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | ARM));
+    CHECK_CALL(arming_gate_test_needs_sequence(test));
+    PASS();
+}
+
+/* arm_criteria counts only in the run in which arm turns on */
+TEST arming_gate_test_arm_criteria(
+    const arming_gate_test_t *test)
+{
+    int i;
+
+    /* False in all the runs before */
+    ASSERT_EQ(0, arming_gate_test_step(test, 0));
+    ASSERT_EQ(0, arming_gate_test_step(test, RUN_OK));
+    ASSERT_EQ(0, arming_gate_test_step(test, RUN_OK | PRE));
+    ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
+    /* And in flight, also with pre_arm off */
+    for (i = 0; i < 3; i++) {
+        ASSERT_EQ(1, arming_gate_test_step(test, RUN_OK | PRE | ARM));
+        ASSERT_EQ(1, arming_gate_test_step(test, RUN_OK | ARM));
+        ASSERT_EQ(1, arming_gate_test_step(test, GOOD | ARM));
+    }
+    PASS();
+}
+
+/* One run without run_criteria is enough in each state, and a disarm by the switch needs the sequence as well */
+TEST arming_gate_test_disarm(
+    const arming_gate_test_t *test)
+{
+    static const unsigned int held[STATE_COUNT] = {0, 0, PRE, PRE | ARM};
+    int state;
+
+    for (state = PRE_ARMED; state < STATE_COUNT; state++) {
+        ASSERT(arming_gate_test_goto(test, state));
+        ASSERT_EQ(0, arming_gate_test_step(test, ARM_OK | held[state]));
+        CHECK_CALL(arming_gate_test_needs_sequence(test));
+    }
+    /* pre_arm stays on after the disarm: arm does not arm again */
+    ASSERT(arming_gate_test_goto(test, ARMED));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+    CHECK_CALL(arming_gate_test_needs_sequence(test));
+    PASS();
+}
+
+/* From the load on, as with a transmitter that is on with its switches on: neither ready nor pre-armed */
+TEST arming_gate_test_start(
+    void)
+{
+    const arming_permit_t *both;
+    const arming_permit_t *pre;
+    bool *arm;
+    sc_t *sched;
+
+    ASSERT_EQ(
+        0,
+        arming_gate_test_load(
+            "begin st 0.1\n"
+            "sch st_s 0\n"
+            "mod - sch_decim st_s st_s 2000000000 100\n"
+            "var st_on bool true\n"
+            "var st_arm bool false\n"
+            "mod st_both arming_gate st_s @st_on @st_on @st_on @st_on\n"
+            "mod st_pre arming_gate st_s @st_on @st_arm @st_on @st_on\n"
+            "end st\n"));
+    both = arming_gate_test_link("st_both.out", LK_TYPE_ARMING);
+    pre = arming_gate_test_link("st_pre.out", LK_TYPE_ARMING);
+    arm = (bool *) param_get_value_ptr(param_get("st_arm"));
+    sched = sc_get("st_s");
+    ASSERT(both != NULL && pre != NULL);
+    ASSERT_FALSE(arming_is_valid(both));
+    ASSERT_FALSE(arming_is_valid(pre));
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT_FALSE(arming_is_valid(both));
+    *arm = true;
+    ASSERT(arming_gate_test_run(sched));
+    ASSERT_FALSE(arming_is_valid(both));
+    ASSERT_FALSE(arming_is_valid(pre));
+    PASS();
+}
+
+/* A line of the gate from before arm_criteria, with one input less, does not load */
+TEST arming_gate_test_missing_input(
+    void)
+{
+    ASSERT_EQ(
+        -1,
+        arming_gate_test_load(
+            "begin mi 0.1\n"
+            "sch mi_s 0\n"
+            "mod - sch_decim mi_s mi_s 2000000000 100\n"
+            "var mi_on bool false\n"
+            "mod mi arming_gate mi_s @mi_on @mi_on @mi_on\n"
+            "end mi\n"));
     PASS();
 }
 
@@ -251,7 +469,7 @@ TEST arming_gate_test_dropout_short(
     for (i = 0; i < 4; i++) {
         arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
         ASSERT(arming_is_valid(test->out));
-        ASSERT_EQ(1, arming_gate_test_step(test, ARM));
+        ASSERT_EQ(1, arming_gate_test_step(test, GOOD | ARM));
     }
     PASS();
 }
@@ -260,7 +478,7 @@ TEST arming_gate_test_dropout_short(
 TEST arming_gate_test_dropout_long(
     const arming_gate_test_t *test)
 {
-    static const unsigned int held[] = {ARM, PRE | ARM, PRE, PROHIBIT | PRE | ARM};
+    static const unsigned int held[] = {GOOD | ARM, GOOD | PRE | ARM, GOOD | PRE, PRE | ARM};
     unsigned int i;
 
     for (i = 0; i < sizeof(held) / sizeof(held[0]); i++) {
@@ -269,19 +487,19 @@ TEST arming_gate_test_dropout_long(
         ASSERT_FALSE(arming_is_valid(test->out));
         ASSERT_EQ(0, arming_gate_test_step(test, held[i]));
         /* Pre-arm alone is not enough, both inputs have to go off */
-        ASSERT_EQ(0, arming_gate_test_step(test, PRE));
-        ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
-        ASSERT_EQ(0, arming_gate_test_step(test, 0));
-        ASSERT_EQ(0, arming_gate_test_step(test, PRE));
-        ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+        ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+        ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE | ARM));
+        ASSERT_EQ(0, arming_gate_test_step(test, GOOD));
+        ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+        ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
     }
 
     /* Switched off in the meantime: the first run counts as the start of the sequence */
     ASSERT(arming_gate_test_goto(test, ARMED));
     arming_gate_test_dropout(ARMING_LIFETIME_MS);
-    ASSERT_EQ(0, arming_gate_test_step(test, 0));
-    ASSERT_EQ(0, arming_gate_test_step(test, PRE));
-    ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+    ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
     PASS();
 }
 
@@ -291,17 +509,17 @@ TEST arming_gate_test_dropout_before_arming(
 {
     ASSERT(arming_gate_test_goto(test, PRE_ARMED));
     arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
-    ASSERT_EQ(1, arming_gate_test_step(test, PRE | ARM));
+    ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
 
     ASSERT(arming_gate_test_goto(test, PRE_ARMED));
     arming_gate_test_dropout(ARMING_LIFETIME_MS);
-    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
-    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE | ARM));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE | ARM));
 
     ASSERT(arming_gate_test_goto(test, READY));
     arming_gate_test_dropout(ARMING_LIFETIME_MS);
-    ASSERT_EQ(0, arming_gate_test_step(test, PRE));
-    ASSERT_EQ(0, arming_gate_test_step(test, PRE | ARM));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE));
+    ASSERT_EQ(0, arming_gate_test_step(test, GOOD | PRE | ARM));
     PASS();
 }
 
@@ -312,7 +530,7 @@ TEST arming_gate_test_overwritten_permit(
     ASSERT(arming_gate_test_goto(test, ARMED));
     arming_revoke((arming_permit_t *) test->out);
     ASSERT_FALSE(arming_is_valid(test->out));
-    ASSERT_EQ(1, arming_gate_test_step(test, ARM));
+    ASSERT_EQ(1, arming_gate_test_step(test, GOOD | ARM));
     PASS();
 }
 
@@ -336,14 +554,6 @@ TEST arming_gate_test_late(
     PASS();
 }
 
-static const arming_gate_state_t arming_gate_test_states[] = {
-    ARMING_GATE_BLOCKED,
-    ARMING_GATE_READY,
-    ARMING_GATE_PRE_ARMED,
-    ARMING_GATE_ARMED,
-};
-#define STATES (sizeof(arming_gate_test_states) / sizeof(arming_gate_test_states[0]))
-
 /**
  * Checks that a gate goes on from a wrong value as from blocked, with each combination of the inputs. So it needs the
  * whole sequence, and gives no permit in the next run.
@@ -353,11 +563,10 @@ static bool arming_gate_test_is_blocked(
 {
     unsigned int inputs;
 
-    for (inputs = 0; inputs < 8; inputs++) {
-        arming_gate_state_t next = arming_gate_next(
-            (arming_gate_state_t) value, (inputs & PRE) != 0, (inputs & ARM) != 0, (inputs & PROHIBIT) != 0);
+    for (inputs = 0; inputs < INPUTS; inputs++) {
+        arming_gate_state_t next = arming_gate_next((arming_gate_state_t) value, arming_gate_test_inputs(inputs));
 
-        if (next != (inputs == 0 ? ARMING_GATE_READY : ARMING_GATE_BLOCKED)) {
+        if (next != arming_gate_test_states[arming_gate_test_expected(BLOCKED, inputs)]) {
             return false;
         }
     }
@@ -375,7 +584,7 @@ TEST arming_gate_test_bit_errors(
 
     /* The whole word is the state, also where the compiler takes the smallest type for an enum */
     ASSERT_EQ(sizeof(uint32_t), sizeof(arming_gate_state_t));
-    for (i = 0; i < STATES; i++) {
+    for (i = 0; i < STATE_COUNT; i++) {
         /* a == b == c is one wrong bit, a == b two */
         for (a = 0; a < 32; a++) {
             for (b = a; b < 32; b++) {
@@ -503,11 +712,9 @@ TEST arming_gate_test_example(
             "mod sw_arm threshold_f radio @ch5 0 0.2\n"
             "mod sw_pre threshold_f radio @ch6 0 0.2\n"
             "mod thr_up threshold_f radio @ch3 -0.95 0.02\n"
-            "mod armed arming_to_bool radio gate.out\n"
-            "mod disarmed not_b radio armed.out\n"
-            "mod thr_stop and_b radio thr_up.out disarmed.out\n"
-            "mod prohibit or_b radio @failsafe thr_stop.out\n"
-            "mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out\n"
+            "mod thr_low not_b radio thr_up.out\n"
+            "mod link_ok not_b radio @failsafe\n"
+            "mod gate arming_gate radio sw_pre.out sw_arm.out thr_low.out link_ok.out\n"
             "end ex\n"));
     out = arming_gate_test_link("gate.out", LK_TYPE_ARMING);
     ch3 = (float *) param_get_value_ptr(param_get("ch3"));
@@ -537,10 +744,13 @@ TEST arming_gate_test_example(
     STEP(1, 1, 1, true, false);
     STEP(1, 1, 1, false, false);
     STEP(-1, 1, 1, false, false);
-    /* Not with the throttle up */
+    /* Not with the throttle up, also not when it goes down later */
     STEP(0, -1, -1, false, false);
     STEP(0, 1, -1, false, false);
     STEP(0, 1, 1, false, false);
+    STEP(-1, 1, 1, false, false);
+    STEP(-1, 1, -1, false, false);
+    STEP(-1, 1, 1, false, false);
     /* A throttle that goes up between pre-arm and arm */
     STEP(-1, -1, -1, false, false);
     STEP(-1, 1, -1, false, false);
@@ -562,8 +772,14 @@ SUITE(arming_gate_suite)
         fprintf(stderr, "[test error]: Cannot load gate\n");
         exit(EXIT_FAILURE);
     }
-    RUN_TESTp(arming_gate_test_table, &test);
+    RUN_TEST(arming_gate_test_table);
+    RUN_TESTp(arming_gate_test_table_module, &test);
     RUN_TESTp(arming_gate_test_random, &test);
+    RUN_TESTp(arming_gate_test_refused, &test);
+    RUN_TESTp(arming_gate_test_arm_criteria, &test);
+    RUN_TESTp(arming_gate_test_disarm, &test);
+    RUN_TEST(arming_gate_test_start);
+    RUN_TEST(arming_gate_test_missing_input);
     RUN_TESTp(arming_gate_test_dropout_short, &test);
     RUN_TESTp(arming_gate_test_dropout_long, &test);
     RUN_TESTp(arming_gate_test_dropout_before_arming, &test);

@@ -52,7 +52,8 @@ static const char crsf_test_cfg[] = "begin main 0.1\n"
                                     "mod rx crsf ser fast 250\n"
                                     "mod sw_pre threshold_f fast rx.ch1 0 0.2\n"
                                     "mod sw_arm threshold_f fast rx.ch2 0 0.2\n"
-                                    "mod gate arming_gate fast sw_pre.out sw_arm.out rx.force_disarm\n"
+                                    "mod healthy not_b fast rx.force_disarm\n"
+                                    "mod gate arming_gate fast sw_pre.out sw_arm.out healthy.out healthy.out\n"
                                     "mod armed arming_to_bool fast gate.out\n"
                                     "end main\n";
 

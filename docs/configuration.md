@@ -490,7 +490,7 @@ The channels, `failsafe` and `signal_loss` have the same names and scale in both
 
 - `<frequency>` of `crsf` is the packet rate that the transmitter is set to, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule; the receiver does not tell its rate.
 - An ExpressLRS receiver sends nothing for a packet that it misses, and stops sending channels when the link is lost. `crsf` sets `signal_loss` after 100 ms without channels and `failsafe` after 1 s, and triggers the schedule every 100 ms in the meantime. The channels keep their last values, so the graph has to act on the two outputs. `fport` sets both after 50 ms without data, and takes them from the receiver otherwise.
-- `force_disarm` of `crsf` is true for one run of its schedule after the command Force Disarm of the protocol. The module disarms nothing itself: link the output to `prohibit` of an `arming_gate` on the same schedule, after the line of `crsf`, through an `or_b` with the other conditions. One run is enough, the gate then needs the whole sequence again. Which transmitters send the command is not known, so it does not replace an arming switch.
+- `force_disarm` of `crsf` is true for one run of its schedule after the command Force Disarm of the protocol. The module disarms nothing itself: lead the output through a `not_b` to the `run_criteria` of an `arming_gate`, with all lines on the same schedule and after the line of `crsf`. One run is enough, the gate then needs the whole sequence again. Which transmitters send the command is not known, so it does not replace an arming switch.
 - ExpressLRS sends the link quality in `ch15` and the signal strength in `ch16`, unless its link has 16 channels.
 
 ### Switches
@@ -511,19 +511,26 @@ A NaN at the input of `threshold_f` gives false. With a level below every valid 
 
 A link of type `arming` carries a permit: the right to move a motor or another output that can hurt. A permit is valid for 200 ms from its issue. The module that issues it renews it on each run of its schedule, so its consumers disarm at the next run after a disarm, and 200 ms after the issuing module stops for any other reason. The type connects to no other type: a `bool` is not a permit, no `var` has the type, and a monitor or a recorder shows a permit only through `arming_to_bool`.
 
-`arming_gate` issues permits after a sequence: with `prohibit` false all the time, both switches are off, then `pre_arm` turns on, then `arm` while `pre_arm` is on.
+`arming_gate` issues permits after a sequence: both switches are off, then `pre_arm` turns on, then `arm`. True is good for each of its inputs:
+
+| Input          | Meaning                                                                    | When it counts |
+| -------------- | -------------------------------------------------------------------------- | -------------- |
+| `pre_arm`      | Switch. Off, then on, before each arming, and still on when `arm` turns on | Before arming  |
+| `arm`          | Switch. Turning on arms, off disarms                                       | Always         |
+| `arm_criteria` | Arming is allowed, such as with a low throttle and a sensor that is ready  | In the run in which `arm` turns on |
+| `run_criteria` | The system is healthy, such as a link without failsafe                     | Always. False disarms and prevents arming |
+
+A disarm for any reason and a refused arming block the gate, as does the start. It is ready again after a run with both switches off and `run_criteria` true, so each arming needs the whole sequence.
 
 ```
 mod sw_arm threshold_f radio rx.ch5 0 0.2
 mod sw_pre threshold_f radio rx.ch6 0 0.2
 mod thr_up threshold_f radio rx.ch3 -0.95 0.02
 
-mod armed arming_to_bool radio gate.out
-mod disarmed not_b radio armed.out
-mod thr_stop and_b radio thr_up.out disarmed.out
-mod prohibit or_b radio rx.failsafe thr_stop.out
+mod thr_low not_b radio thr_up.out
+mod link_ok not_b radio rx.failsafe
 
-mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
+mod gate arming_gate radio sw_pre.out sw_arm.out thr_low.out link_ok.out
 ```
 
 | Situation                                             | Effect in this graph                                  |
@@ -532,12 +539,16 @@ mod gate arming_gate radio sw_pre.out sw_arm.out prohibit.out
 | `pre_arm` off while armed                             | None                                                  |
 | Both switches turn on in the same run, such as a transmitter that is switched on with them on | Not armed until both have been off |
 | Failsafe while armed                                  | Disarmed. The whole sequence is needed again, also when the link comes back |
-| Throttle up while not armed                           | Not armed. Once armed, the throttle is free           |
+| `arm` turns on with the throttle up                   | Not armed, also not when the throttle goes down later. The whole sequence is needed again |
+| Throttle up once armed                                | None                                                  |
+| `pre_arm` stays on after a disarm                     | Not armed by `arm`, until both switches have been off |
 | The schedule `radio` stops                            | The permit ends after 200 ms. `dshot` sends stop from then on |
 | The schedule `radio` runs again after 200 ms or more  | Not armed, from each step of the sequence. The whole sequence is needed again |
 | The schedule `radio` runs again after less than 200 ms | None                                                 |
 
-- `prohibit` has no default. A graph without a condition links a `var` that is false, which makes the choice visible.
+- Several criteria go through an `and_b` in front of the input. An output that has no value yet is false, so a module that has not run prevents arming.
+- `arm_criteria` and `run_criteria` have no default. A graph without a condition links a `var` that is true, which makes the choice visible.
+- A criterion from another schedule keeps its last value when that schedule stops, also true. A [monitor of the schedule](#monitor-of-a-schedule) belongs to `run_criteria` then.
 - The schedule of the gate runs more often than every 200 ms, else the gate never arms. `crsf` triggers its schedule every 100 ms without frames, `fport` every 50 ms.
 - The end of a permit relies on the microsecond counter of the chip. If it stood still while schedules run on, a permit would not end by itself, and only a disarm by the issuing module would stop the outputs.
 - A permit protects against a wrong or stuck link, not against a wrong decision: a receiver module that keeps reporting a switch as on, without a failsafe, keeps the gate armed.
@@ -550,10 +561,9 @@ A module writes its outputs on the runs of its schedule. If the schedule stops, 
 
 ```
 mod control_ok sch_monitor radio control 0.01
-mod control_lost not_b radio control_ok.healthy
 ```
 
-`control_ok.healthy` is true while the last run of `control` is not older than 0.01 s, checked on each run of `radio`. It is false before the first run of `control`, and for as long as `control` stays stopped. `control_lost.out` belongs to the conditions of `prohibit`.
+`control_ok.healthy` is true while the last run of `control` is not older than 0.01 s, checked on each run of `radio`. It is false before the first run of `control`, and for as long as `control` stays stopped. The output belongs to the `run_criteria` of the gate.
 
 - The time from a stop to the change of the output is up to `max_age` plus one period of the monitoring schedule.
 - **If the monitoring schedule stops as well, `healthy` keeps its value.** With the gate on the same schedule, its permit then ends after 200 ms.

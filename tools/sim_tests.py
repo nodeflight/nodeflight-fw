@@ -57,6 +57,9 @@ TIMEOUT = 30
 
 SIM, MONITOR = nfcp_check.SIM, nfcp_check.MONITOR
 
+# The channels of the arming example, in the order of the gate
+GATE_INPUTS = ("pre_arm", "arm", "arm_criteria", "run_criteria")
+
 
 def arming_example():
     """Returns the netlist, the input table and the expected (number, time_us, armed) of docs/simulation.md."""
@@ -285,8 +288,8 @@ class BatchTest(SimTest):
         with open(self.path("arming.csv"), "w", encoding="ascii") as file:
             file.write(table)
         subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "nfrec.py"), "from-csv", "--type", "pre_arm=bool",
-                        "--type", "arm=bool", "--type", "prohibit=bool", self.path("arming.csv"),
-                        self.path("arming.nfrec")], check=True)
+                        "--type", "arm=bool", "--type", "arm_criteria=bool", "--type", "run_criteria=bool",
+                        self.path("arming.csv"), self.path("arming.nfrec")], check=True)
         self.assert_done(self.batch(self.image(netlist), 1000000, SIM_IN=self.path("arming.nfrec"),
                                     SIM_OUT=self.path("out")))
         record = nfrec.read(self.path("out", "radio.nfrec"))
@@ -297,8 +300,8 @@ class BatchTest(SimTest):
     def test_arming_slow_gate(self):
         """Each period of a gate at 4 Hz is a dropout, longer than the life of a permit: the sequence never arms."""
         netlist = arming_example()[0]
-        path = self.record("in.nfrec", [(name, "bool") for name in ("pre_arm", "arm", "prohibit")],
-                           [(0, 0, 0, 0), (1000000, 1, 0, 0), (1000000, 1, 1, 0)])
+        path = self.record("in.nfrec", [(name, "bool") for name in GATE_INPUTS],
+                           [(0, 0, 0, 1, 1), (1000000, 1, 0, 1, 1), (1000000, 1, 1, 1, 1)])
         for frequency, armed in ((4, 0), (10, 1)):
             with self.subTest(frequency=frequency):
                 image = self.image(netlist.replace("sch_sim radio 100", f"sch_sim radio {frequency}"), f"f{frequency}")
@@ -341,8 +344,8 @@ class BatchTest(SimTest):
     def test_pause_arming(self):
         """A pause of 200 ms or more between two runs of the gate is a dropout: it blocks until a new sequence."""
         netlist = arming_example()[0]
-        path = self.record("in.nfrec", [(name, "bool") for name in ("pre_arm", "arm", "prohibit")],
-                           [(0, 0, 0, 0), (100000, 1, 0, 0), (100000, 1, 1, 0)])
+        path = self.record("in.nfrec", [(name, "bool") for name in GATE_INPUTS],
+                           [(0, 0, 0, 1, 1), (100000, 1, 0, 1, 1), (100000, 1, 1, 1, 1)])
         watch = "sch watch 0\nmod - sch_sim watch 1000\nmod seen arming_to_bool watch gate.out\n" \
                 "mod - sim_out_b watch seen seen.out\n"
         # The last run before the pause is at 0.29 s; the first one after it at 0.48 s or at 0.49 s
@@ -375,8 +378,8 @@ class BatchTest(SimTest):
         image = self.image(arming_example()[0])
         for wrong in ("float", "int"):
             with self.subTest(type=wrong):
-                path = self.record("in.nfrec", [("pre_arm", "bool"), ("arm", wrong), ("prohibit", "bool")],
-                                   [(0, 0, 1, 0)])
+                path = self.record("in.nfrec", [(name, wrong if name == "arm" else "bool") for name in GATE_INPUTS],
+                                   [(0, 0, 1, 1, 1)])
                 self.assert_failed(self.batch(image, SIM_IN=path, SIM_OUT=self.path("out")),
                                    f"[config error]: Invalid type of channel arm in {path}, expected bool")
 
@@ -587,7 +590,7 @@ class InteractiveTest(SimTest):
 
         self.monitor(link, "radio", ["armed.out"])
         link.stream = Recorder(0, 1)
-        types = {name: "bool" for name in ("pre_arm", "arm", "prohibit")}
+        types = {name: "bool" for name in GATE_INPUTS}
         steps = nfrec.read_csv(io.StringIO(table), types)
         time_us = 0
         for sample in steps.samples:
