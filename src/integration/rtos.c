@@ -32,6 +32,10 @@
 
 #include <string.h>
 
+_Static_assert(
+    SYS_ALLOCATION_SENSOR_PRIORITY < configMAX_PRIORITIES,
+    "priorities of FreeRTOSConfig.h");
+
 static rtos_out_of_memory_t rtos_out_of_memory;
 #ifdef HEAP_FAULT
 /* The loader: the only task that allocates */

@@ -4,11 +4,11 @@ Implementation of the [priority bands](../system/scheduling.md#priority-bands). 
 
 ## Tasks
 
-Priority 15 is the highest. The level in a `sch` line, 0 to 7, adds to 8.
+Priority 16 is the highest. The level in a `sch` line, 0 to 7, adds to 8.
 
 | Priority | Task | Created by |
 | -------- | ---- | ---------- |
-| 15 | `md mpu6x00 <name>` | `motion_mpu6000`, `motion_mpu6500` |
+| 16 | `md mpu6x00 <name>` | `motion_mpu6000`, `motion_mpu6500` |
 | 8 to 15 | `sc <name>` | `sch` line |
 | 7 | `md crsf <name>`, `md fport <name>` | `crsf`, `fport` |
 | 4 | `sys usb` | First USB peripheral or module |

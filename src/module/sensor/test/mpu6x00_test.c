@@ -85,7 +85,7 @@ typedef struct mpu6x00_test_sensor_s {
     bool early;
 } mpu6x00_test_sensor_t;
 
-#define MPU6X00_TEST_SENSORS 8
+#define MPU6X00_TEST_SENSORS 9
 
 /* Longer than the time that the task gives the supply before the first transfer */
 #define MPU6X00_TEST_EARLY_MS 150
@@ -132,7 +132,7 @@ static void mpu6x00_test_reset(
 }
 
 /* As the tasks of the modules, the highest one: a sample comes at each tick, before their timeout of 2 ticks */
-#define MPU6X00_TEST_CHIP_PRIORITY    15
+#define MPU6X00_TEST_CHIP_PRIORITY    SYS_ALLOCATION_SENSOR_PRIORITY
 #define MPU6X00_TEST_CHIP_STACK_WORDS 1024
 
 static void mpu6x00_test_chip_task(
@@ -585,6 +585,59 @@ TEST mpu6x00_test_no_interrupt(
     PASS();
 }
 
+typedef struct mpu6x00_test_preempt_s {
+    mpu6x00_test_sensor_t *sensor;
+    volatile uint32_t runs;
+    /* Runs in which the module read the sample */
+    volatile uint32_t reads;
+} mpu6x00_test_preempt_t;
+
+/* Each read triggers the next run, so without an end, the test task would not run again */
+#define MPU6X00_TEST_PREEMPT_RUNS 20
+
+/* A sample during the run of a schedule */
+static void mpu6x00_test_preempt_run(
+    model_time_t start,
+    void *storage)
+{
+    mpu6x00_test_preempt_t *preempt = storage;
+    uint32_t transfers = preempt->sensor->transfers;
+
+    if (preempt->runs < MPU6X00_TEST_PREEMPT_RUNS) {
+        preempt->sensor->pending = true;
+        mpu6x00_test_edge(preempt->sensor);
+        preempt->reads += preempt->sensor->transfers != transfers;
+        preempt->runs++;
+    }
+}
+
+/*
+ * The module interrupts a run of the highest schedule level to read a sample. Not each time on a loaded host: the
+ * module starts a chip again that is late
+ */
+TEST mpu6x00_test_preempt(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[8];
+    mpu6x00_test_preempt_t preempt = {.sensor = sensor};
+    sc_tap_t tap = {.run = mpu6x00_test_preempt_run, .storage = &preempt};
+    char reason[IDENTITY_REASON_SIZE];
+    int i;
+
+    ASSERT(sc_define("m", SYS_ALLOCATION_SC_PRIORITY_COUNT - 1) != NULL);
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "m", 0x70));
+    ASSERT_EQ(0, sc_start(reason));
+    ASSERT(mpu6x00_test_wait("m.accel_x"));
+    sc_add_tap(sc_get("m"), &tap);
+    for (i = 0; i < 500 && preempt.runs < MPU6X00_TEST_PREEMPT_RUNS; i++) {
+        rtos_delay(rtos_ms_to_ticks(10));
+    }
+    sc_remove_tap(sc_get("m"), &tap);
+    ASSERT_EQ(MPU6X00_TEST_PREEMPT_RUNS, preempt.runs);
+    ASSERT_GTE(preempt.reads, MPU6X00_TEST_PREEMPT_RUNS / 2);
+    PASS();
+}
+
 /* The init fails, and the task that exists by then does not use the bus */
 TEST mpu6x00_test_busy_line(
     void)
@@ -641,6 +694,7 @@ SUITE(mpu6x00_suite)
     RUN_TEST(mpu6x00_test_failed_transfer);
     RUN_TEST(mpu6x00_test_reset_chip);
     RUN_TEST(mpu6x00_test_no_interrupt);
+    RUN_TEST(mpu6x00_test_preempt);
     RUN_TEST(mpu6x00_test_busy_line);
     /* Last, as it leaves no memory */
     RUN_TEST(mpu6x00_test_full_heap);

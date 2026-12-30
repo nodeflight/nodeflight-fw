@@ -34,7 +34,7 @@ extern uint32_t SystemCoreClock;
 #define configUSE_TICKLESS_IDLE                 0
 #define configCPU_CLOCK_HZ                      SystemCoreClock
 #define configTICK_RATE_HZ                      1000
-#define configMAX_PRIORITIES                    16
+#define configMAX_PRIORITIES                    17
 #define configMINIMAL_STACK_SIZE                128
 #define configMAX_TASK_NAME_LEN                 32
 #define configTICK_TYPE_WIDTH_IN_BITS           TICK_TYPE_WIDTH_32_BITS

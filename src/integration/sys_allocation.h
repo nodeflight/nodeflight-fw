@@ -19,7 +19,7 @@
 /*
  * Stack size and priority of every task.
  *
- * Stack sizes are in words. FreeRTOS priorities run from 0 (idle) to 15
+ * Stack sizes are in words. FreeRTOS priorities run from 0 (idle) to 16
  * (configMAX_PRIORITIES - 1). The task-creation macros of integration/rtos.h
  * read the entries below by task identifier.
  */
@@ -56,8 +56,7 @@
 #define SYS_ALLOCATION_MD_SDCARD   "sdcard", 256, 2
 #define SYS_ALLOCATION_MD_FPORT    "fport", 256, 7
 #define SYS_ALLOCATION_MD_CRSF     "crsf", 256, 7
-/* At the top of the schedule band, the priority of schedule offset 7 */
-#define SYS_ALLOCATION_MD_MPU6X00 "mpu6x00", 256, 15
+#define SYS_ALLOCATION_MD_MPU6X00  "mpu6x00", 256, SYS_ALLOCATION_SENSOR_PRIORITY
 
 /*
  * Schedule tasks, created by RTOS_TASK_SCHEDULE(), named "sc <name>".
@@ -68,3 +67,6 @@
 #define SYS_ALLOCATION_SC_STACK_WORDS    256
 #define SYS_ALLOCATION_SC_PRIORITY_BASE  8
 #define SYS_ALLOCATION_SC_PRIORITY_COUNT 8
+
+/* Of the task of every sensor driver, above all schedules: none of them delays the read of a sample */
+#define SYS_ALLOCATION_SENSOR_PRIORITY (SYS_ALLOCATION_SC_PRIORITY_BASE + SYS_ALLOCATION_SC_PRIORITY_COUNT)

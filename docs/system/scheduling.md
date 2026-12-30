@@ -120,7 +120,7 @@ gantt
 *Preemption example. "Fast" and "Control" are schedules, "Host" is host communication. The fast schedule triggers the control schedule in run 1, and interrupts it in run 2*
 
 - **Rate order.** A faster schedule needs a higher priority. In the opposite order, the slow schedule delays the fast one by its complete execution time.
-- **Equal priorities.** Tasks with equal priority do not interrupt each other and share no time slices. Each runs until it waits.
+- **Equal priorities.** Tasks with equal priority do not interrupt each other and share no time slices. Each runs until it waits or a task with a higher priority interrupts it. After that interruption, the other task can continue first.
 - **Overload.** One trigger during a run is stored, and the next run follows at once. Further triggers during that run are lost, so an overloaded schedule skips runs instead of building up a queue.
 
 ## Priority bands
@@ -156,7 +156,7 @@ flowchart TB
 | Communication and storage | No deadline. This band slows down first under high load |
 | Load and diagnostics | Runs once at startup, then prints timing figures |
 
-The sensor band equals the highest schedule level. Only the seven lower levels let a sensor driver interrupt a schedule. [Task priorities](../implementation/task_priorities.md) lists the actual tasks and numbers.
+A sensor driver interrupts a schedule of any level. [Task priorities](../implementation/task_priorities.md) lists the actual tasks and numbers.
 
 ## Schedule start
 
