@@ -50,15 +50,15 @@ struct spi_if_s {
 
     /* The task in a transfer; NULL once the transfer has ended */
     rtos_task_t *volatile current_task;
+    /* Set by the interrupt handler before it clears current_task */
+    volatile bool failed;
 
-    /* Transfer mode, selected with header.transfer; the SPI interrupt is enabled in IRQ mode only */
+    /* Transfer mode, selected with header.transfer */
     union {
         /* DMA mode: the RX stream ends the transfer, it takes the last byte */
         struct {
             const dma_stream_def_t *rx;
             const dma_stream_def_t *tx;
-            /* Set by the interrupt handler before it clears current_task */
-            volatile bool failed;
             /* Source of a transfer with no tx buffer, 0xff; and sink of one with no rx buffer */
             uint8_t tx_dummy;
             uint8_t rx_dummy;

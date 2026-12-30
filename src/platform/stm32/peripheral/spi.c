@@ -127,14 +127,14 @@ int spi_init(
 
         spi->header.transfer = spi_transfer_dma;
     } else {
-        spi_interfaces[spi->def.id] = spi;
-
-        NVIC_ClearPendingIRQ(spi->def.IRQn);
-        NVIC_SetPriority(spi->def.IRQn, SPI_IRQ_PRIORITY);
-        NVIC_EnableIRQ(spi->def.IRQn);
-
         spi->header.transfer = spi_transfer_irq;
     }
+
+    /* Moves the bytes without DMA; with DMA, it reports an overrun only */
+    spi_interfaces[spi->def.id] = spi;
+    NVIC_ClearPendingIRQ(spi->def.IRQn);
+    NVIC_SetPriority(spi->def.IRQn, SPI_IRQ_PRIORITY);
+    NVIC_EnableIRQ(spi->def.IRQn);
 
     return 0;
 }
@@ -237,6 +237,27 @@ static inline void spi_flush_rx(
 }
 
 /**
+ * Leaves the bus idle and the receiver without an overrun, after a transfer that ended early
+ *
+ * The transmitter still holds bytes, and the caller raises the chip select on return: the order of the flags is that of
+ * RM0090 rev 23, 28.3.8, page 889, and RM0431 rev 5, page 967.
+ */
+static void spi_recover(
+    SPI_TypeDef *reg)
+{
+#if defined(SPI_SR_FTLVL)
+    while (LL_SPI_GetTxFIFOLevel(reg) != LL_SPI_TX_FIFO_EMPTY) {
+    }
+#else
+    while (!LL_SPI_IsActiveFlag_TXE(reg)) {
+    }
+#endif
+    while (LL_SPI_IsActiveFlag_BSY(reg)) {
+    }
+    LL_SPI_ClearFlag_OVR(reg);
+}
+
+/**
  * Waits for the end of the transfer that the calling task started
  */
 static inline void spi_wait_done(
@@ -299,7 +320,7 @@ int spi_transfer_dma(
         dma_clear_flags(rx);
         dma_clear_flags(tx);
 
-        spi->mode.dma.failed = false;
+        spi->failed = false;
         spi->current_task = rtos_task_current();
 
         /*
@@ -311,9 +332,9 @@ int spi_transfer_dma(
 
         /*
          * Start order of RM0431 rev 5, page 969, with SPE already set: RXDMAEN, the streams, TXDMAEN. The first TX
-         * request follows TXDMAEN, as TXE is set
+         * request follows TXDMAEN, as TXE is set. ERRIE: the RX stream would wait forever for a byte lost in an overrun
          */
-        LL_SPI_EnableDMAReq_RX(reg);
+        SET_BIT(reg->CR2, SPI_CR2_RXDMAEN | SPI_CR2_ERRIE);
         LL_DMA_EnableStream(rx->reg, rx->stream);
         LL_DMA_EnableStream(tx->reg, tx->stream);
         LL_SPI_EnableDMAReq_TX(reg);
@@ -332,8 +353,9 @@ int spi_transfer_dma(
          */
         while (LL_SPI_IsActiveFlag_BSY(reg)) {
         }
-        CLEAR_BIT(reg->CR2, SPI_CR2_TXDMAEN | SPI_CR2_RXDMAEN);
-        if (spi->mode.dma.failed) {
+        CLEAR_BIT(reg->CR2, SPI_CR2_TXDMAEN | SPI_CR2_RXDMAEN | SPI_CR2_ERRIE);
+        if (spi->failed) {
+            spi_recover(reg);
             return -1;
         }
 
@@ -352,6 +374,7 @@ int spi_transfer_irq(
 {
     spi_if_t *spi = (spi_if_t *) iface;
 
+    spi->failed = false;
     spi->current_task = rtos_task_current();
 
     spi_flush_rx(spi->def.reg);
@@ -365,6 +388,10 @@ int spi_transfer_irq(
     LL_SPI_EnableIT_TXE(spi->def.reg);
 
     spi_wait_done(spi);
+    if (spi->failed) {
+        spi_recover(spi->def.reg);
+        return -1;
+    }
     return 0;
 }
 
@@ -376,26 +403,43 @@ void spi_dma_rx_done_irq(
 }
 
 /*
- * The stream with the error is disabled by the hardware. The other one stops too: a TX stream alone clocks the bus
- * with no reader, an RX stream alone waits for bytes that do not come. The data of the transfer is lost
+ * Ends a transfer that cannot complete. Both streams stop: a TX stream alone clocks the bus with no reader, an RX
+ * stream alone waits for bytes that do not come. The data of the transfer is lost
  */
+static void spi_dma_fail(
+    spi_if_t *spi)
+{
+    LL_DMA_DisableStream(spi->mode.dma.rx->reg, spi->mode.dma.rx->stream);
+    LL_DMA_DisableStream(spi->mode.dma.tx->reg, spi->mode.dma.tx->stream);
+    spi->failed = true;
+    spi_notify(spi);
+}
+
+/* The hardware has disabled the stream with the error */
 void spi_dma_error_irq(
     const dma_stream_def_t *def,
     void *storage)
 {
-    spi_if_t *spi = storage;
-
-    LL_DMA_DisableStream(spi->mode.dma.rx->reg, spi->mode.dma.rx->stream);
-    LL_DMA_DisableStream(spi->mode.dma.tx->reg, spi->mode.dma.tx->stream);
-    spi->mode.dma.failed = true;
-    spi_notify(spi);
+    spi_dma_fail(storage);
 }
 
-static void spi_irqhandler(
+/*
+ * A handler that comes late loses a byte (OVR), and the count of received bytes would never reach 0. A read of SR after
+ * one of DR clears OVR, so each value of SR is checked
+ */
+static inline void spi_irq_transfer(
     SPI_TypeDef *reg,
     spi_if_t *spi)
 {
-    while (LL_SPI_IsActiveFlag_RXNE(reg)) {
+    uint32_t sr;
+
+    while ((sr = reg->SR) & (SPI_SR_RXNE | SPI_SR_OVR)) {
+        if (sr & SPI_SR_OVR) {
+            CLEAR_BIT(reg->CR2, SPI_CR2_TXEIE | SPI_CR2_RXNEIE);
+            spi->failed = true;
+            spi_notify(spi);
+            return;
+        }
         if (spi->mode.irq.rx_left == 0) {
             LL_SPI_DisableIT_RXNE(reg);
         } else {
@@ -407,7 +451,7 @@ static void spi_irqhandler(
             spi->mode.irq.rx_left--;
         }
     }
-    if (LL_SPI_IsActiveFlag_TXE(reg)) {
+    if (sr & SPI_SR_TXE) {
         if (spi->mode.irq.tx_left == 0) {
             LL_SPI_DisableIT_TXE(reg);
         } else {
@@ -424,6 +468,19 @@ static void spi_irqhandler(
         LL_SPI_DisableIT_TXE(reg);
         LL_SPI_DisableIT_RXNE(reg);
         spi_notify(spi);
+    }
+}
+
+static inline void spi_irqhandler(
+    SPI_TypeDef *reg,
+    spi_if_t *spi)
+{
+    if (spi->header.transfer == spi_transfer_dma) {
+        /* OVR stays set until spi_recover() */
+        CLEAR_BIT(reg->CR2, SPI_CR2_ERRIE);
+        spi_dma_fail(spi);
+    } else {
+        spi_irq_transfer(reg, spi);
     }
 }
 
