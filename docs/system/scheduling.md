@@ -29,8 +29,9 @@ A fixed order makes the signal delay predictable. Each run therefore has the sam
 
 1. The task waits for a trigger.
 2. Each module runs once, in configuration order.
-3. The taps run. They sample values for a host or a recording, after all modules, so a sample holds values from one complete run.
+3. The recorders check their start condition, and the taps run. They sample values for a host or a recording, after all modules, so a sample holds values from one complete run.
 4. The timing figures are updated.
+5. The schedules that follow this one are triggered.
 
 A module reads its inputs directly from other modules. The configuration order decides the value age:
 
@@ -180,6 +181,7 @@ sequenceDiagram
 *Stage load sequence*
 
 - A later stage can add modules to a running schedule. They join at the end of that stage, behind the existing modules.
+- A schedule of a later stage can follow a running one. The kernel counts the runs of the source from the start of the later stage on, and triggers after the last module of the source. If the later stage fails to load, nothing is triggered.
 - Driver tasks start during the load already, before the stage end.
 
 ## Data exchange between schedules

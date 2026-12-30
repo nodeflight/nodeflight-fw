@@ -4,7 +4,7 @@ nodeflight-modules version=2
 module recorder privileged=#true {
     doc "Records samples of a schedule on a disk, one file per recording: `/<disk>/rec/<number>.nfrec`, with the next number after the highest in the directory. Lines of `rec_f`, `rec_b` and `rec_i` name the values. The line holds all memory: the buffer, 12 bytes per channel and about 20 KB for its task and a write. The instance needs a name. See docs/configuration.md, section Recorders."
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that is sampled, after its last module."
+        doc "Schedule that is sampled, after its last module. Also one of an earlier stage."
     }
     arg disk kind=string {
         doc "Name of a registered disk, such as ext. It is not exported over USB during a recording."
@@ -19,7 +19,7 @@ module recorder privileged=#true {
         doc "Runs of the schedule per sample."
     }
     arg run kind=link type=bool optional=#true {
-        doc "Read once per run of the schedule, at the position of the line. A change to true starts a recording with the sample of that run, false ends it before the sample. Counts as false until the end of the load. `-` records from the end of the load on."
+        doc "Read once per run of the schedule, after its last module. A change to true starts a recording with the sample of that run, false ends it before the sample. Counts as false until the end of the load. `-` records from the end of the load on."
     }
 }
 

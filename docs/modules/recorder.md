@@ -13,7 +13,7 @@ The channel lines `rec_f`, `rec_b` and `rec_i` follow the recorder in the same s
 
 ## Recording control
 
-The recorder reads `run` once per run of its schedule. The line belongs after the module that computes `run`.
+The recorder reads `run` once per run of its schedule, after all modules. The place of its line does not matter. The schedule can belong to an earlier stage.
 
 | `run` | Effect |
 | ----- | ------ |

@@ -33,7 +33,7 @@ The first `sch_sim` line makes the [model time](system/time.md#two-clocks) simul
 - Run n of a schedule is due at n / `<frequency>` seconds, from run 0 at time 0. The due times are exact fractions: they do not drift, and schedules at 3 kHz and 1 kHz meet at every millisecond.
 - A clock in microseconds shows a due time rounded down: 333, 666 and 1000 µs at 3 kHz.
 - Runs that are due at the same time go one after the other, by the priority of their schedules (`sch` line), highest first, and with equal priorities in the order of the `sch_sim` lines.
-- A schedule that `sch_decim` drives runs as on a device: at once if its priority is higher than that of its source, otherwise after its source, and before the next `sch_sim`.
+- A schedule that `sch_decim` drives runs as on a device: after the last module of its source, and before the next `sch_sim`.
 - Permits of the type `arming`, heartbeats and the wait for a dropout in `arming_gate` count whole milliseconds. A pause between two `RUN_UNTIL` ends no permit and ages no heartbeat.
 - `crsf` and `fport` on a `host_socket` detect a lost link in real time and trigger their schedule themselves, so results with them depend on the machine. Use `sim_in_f` and `sim_in_b` in place of a receiver.
 - A run takes no simulated time. The execution times of the schedules and the task load in the log are those of the build machine: they differ from one simulation to the next, and say nothing about a device.

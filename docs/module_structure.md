@@ -144,6 +144,8 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 | Own task of the module   | Motion sensors, receivers                   |
 | Simulated time           | `sch_sim`                                   |
 
+`sch_decim` calls `sc_follow()` in its init function instead. The kernel then counts the runs of the source and triggers the target, so the module has no storage and runs no code later.
+
 [Scheduling](system/scheduling.md) describes the behaviour.
 
 ### Tasks
@@ -272,7 +274,7 @@ flowchart TB
 | ------------------- | ------------------------------------------------------------------------------------------------ |
 | Links               | Connected per stage: the order of `mod` lines in a stage does not matter, and a link reaches earlier stages |
 | Period              | A schedule without a source fails with `No period <name>`                                        |
-| Check of a constant | `sc_set_client_check()`, for limits that depend on the period: the source can come after the module |
+| Check of a constant | `sc_register_checked_client()`, for limits that depend on the period: the source can come after the module |
 | Clients             | A module of a stage that fails never runs, also not in a schedule that runs already              |
 
 | Limit of the loader       | Value                      |

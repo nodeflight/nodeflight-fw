@@ -341,6 +341,24 @@ class BatchTest(SimTest):
                     self.assertEqual([sample.time_us for sample in samples],
                                      [time_us - due[i - 1] if i else 0 for i, time_us in enumerate(due)])
 
+    def test_decim_of_earlier_stage(self):
+        """A schedule follows one of an earlier stage as one of its own: every second run from the start on."""
+        clock = self.record("in.nfrec", [("ms_a",), ("ms_c",)], [(1000 if i else 0, *[float(i)] * 2) for i in range(10)])
+        for name, border in (("one", ""), ("two", "end t\nbegin u 0.1\n")):
+            for priority in (0, 3):
+                with self.subTest(name=name, priority=priority):
+                    image = self.image(f"begin t 0.1\nsch a 1\nmod - sch_sim a 1000\nmod ms_a sim_in_f a ms_a\n"
+                                       f"mod - sim_out_f a ms_a ms_a.out\n{border}"
+                                       f"sch c {priority}\nmod - sch_decim a c 2 500\nmod ms_c sim_in_f c ms_c\n"
+                                       f"mod - sim_out_f c ms_c ms_c.out\nmod - sim_out_f a late ms_a.out\n"
+                                       f"end {'u' if border else 't'}\n",
+                                       f"{name}{priority}")
+                    out = self.path(f"out_{name}{priority}")
+                    self.assert_done(self.batch(image, 10000, SIM_IN=clock, SIM_OUT=out))
+                    for sched, due in (("a", range(10)), ("c", range(1, 10, 2))):
+                        samples = nfrec.read(os.path.join(out, sched + ".nfrec")).samples
+                        self.assertEqual([sample.values[0] for sample in samples], list(due))
+
     def test_pause_arming(self):
         """A pause of 200 ms or more between two runs of the gate is a dropout: it blocks until a new sequence."""
         netlist = arming_example()[0]

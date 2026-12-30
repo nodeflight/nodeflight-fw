@@ -77,6 +77,30 @@ TEST sch_test_decim_refuses(
     PASS();
 }
 
+/* A factor of the configuration must not reach the assert of sc_follow() */
+TEST sch_test_decim_factor(
+    int factor)
+{
+    char cfg[128];
+    char reason[IDENTITY_REASON_SIZE];
+    /* The schedules of the loads before stay, so each load has names of its own */
+    int len = snprintf(
+        cfg,
+        sizeof(cfg),
+        "begin t 0.1\nsch src%d 0\nsch tgt%d 1\nmod - sch_decim src%d tgt%d %d 100\nend t\n",
+        factor,
+        factor,
+        factor,
+        factor,
+        factor);
+
+    snprintf(reason, sizeof(reason), "Decimation %d, min 1", factor);
+    ASSERT_EQ(-1, test_disk_load(cfg, len));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ(reason, identity_get_load_reason());
+    PASS();
+}
+
 TEST sch_test_timer_refuses(
     void)
 {
@@ -106,6 +130,8 @@ TEST sch_test_timer_refuses(
 SUITE(sch_source)
 {
     RUN_TEST(sch_test_decim_refuses);
+    RUN_TESTp(sch_test_decim_factor, 0);
+    RUN_TESTp(sch_test_decim_factor, -1);
     RUN_TEST(sch_test_timer_refuses);
 }
 

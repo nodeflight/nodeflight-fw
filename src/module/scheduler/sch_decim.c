@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/config.h"
 #include "core/scheduler.h"
 #include "core/module.h"
 #include "core/link.h"
@@ -24,21 +25,7 @@
 #include "integration/rtos.h"
 #include <stddef.h>
 
-typedef struct sch_decim_s sch_decim_t;
-
-struct sch_decim_s {
-    sc_handle_t tgt_sched;
-    int32_t decimation_factor;
-    int32_t current_counter;
-};
-
-static void sch_decim_src_init(
-    float period_sec,
-    void *storage);
-
-static void sch_decim_src_run(void *storage);
-
-MD_STORAGE(sch_decim, sch_decim_t);
+MD_NO_STORAGE(sch_decim);
 
 int sch_decim_init(
     const md_decl_t *md,
@@ -46,35 +33,16 @@ int sch_decim_init(
     md_arg_t *args,
     void *storage)
 {
-    sch_decim_t *decim = storage;
-    sc_t *tgt_sched = args[SCH_DECIM_ARG_SCHEDULE_OUT].sched;
+    const int32_t factor = args[SCH_DECIM_ARG_DECIMATION_FACTOR].const_int;
 
-    decim->tgt_sched = sc_get_handle(tgt_sched);
-    decim->decimation_factor = args[SCH_DECIM_ARG_DECIMATION_FACTOR].const_int;
-    decim->current_counter = decim->decimation_factor;
-
-    /* TODO: Determine frequency from source */
-    if (sc_configure_source(tgt_sched, 1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int) < 0) {
+    if (factor < 1) {
+        cf_error("Decimation %ld, min 1", (long) factor);
         return -1;
     }
-
-    return sc_register_client(args[SCH_DECIM_ARG_SCHEDULE_IN].sched, sch_decim_src_init, sch_decim_src_run, decim);
-}
-
-void sch_decim_src_init(
-    float period_sec,
-    void *storage)
-{
-    /* Do nothing for now */
-}
-
-void sch_decim_src_run(
-    void *storage)
-{
-    sch_decim_t *decim = storage;
-    decim->current_counter--;
-    if (decim->current_counter == 0) {
-        decim->current_counter = decim->decimation_factor;
-        sc_trigger_handle(decim->tgt_sched);
-    }
+    /* TODO: Determine frequency from source */
+    return sc_follow(
+        args[SCH_DECIM_ARG_SCHEDULE_OUT].sched,
+        args[SCH_DECIM_ARG_SCHEDULE_IN].sched,
+        factor,
+        1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int);
 }

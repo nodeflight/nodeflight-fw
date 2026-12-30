@@ -269,7 +269,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Read-only disk <name>` | `recorder`: disk `<name>` cannot be written, such as `int` |
 | `Sch name >64B` | `recorder`: schedule name longer than 64 bytes |
 | `Channels <n>, 1<=x<=255` | `recorder`: number of channels out of range |
-| `Decimation <n>, min 1` | `recorder`: decimation below 1 |
+| `Decimation <n>, min 1` | `recorder`: decimation below 1; `sch_decim`: factor below 1 |
 | `Unknown recorder <name>` | `rec_f`, `rec_b`, `rec_i`: no `recorder` line `<name>` before |
 | `Recorder <name> started` | `rec_f`, `rec_b`, `rec_i`: the recorder belongs to an earlier stage |
 | `Channel name >64B` | `rec_f`, `rec_b`, `rec_i`: link name longer than 64 bytes |

@@ -27,6 +27,7 @@
 
 #include "integration/kernel_object.h"
 #include "integration/rtos.h"
+#include "integration/stage.h"
 
 #include "core/log.h"
 #include "core/model_time.h"
@@ -49,15 +50,34 @@ struct sc_client_s {
     void *storage;
 };
 
+typedef struct sc_client_list_s {
+    sc_client_t *first;
+    /* The end of the list */
+    sc_client_t **end;
+    /* From the first on: sc_task runs these */
+    volatile int initialized;
+} sc_client_list_t;
+
+typedef struct sc_follower_s sc_follower_t;
+
+/* A schedule that runs after every divisor-th run of another one */
+struct sc_follower_s {
+    sc_follower_t *next;
+    sc_t *target;
+    uint32_t divisor;
+    /* Runs of the source until the next trigger; changed by the task of the source only */
+    uint32_t left;
+};
+
 struct sc_s {
     sc_t *next;
-    sc_client_t *clients;
-    /* The end of the list of clients */
-    sc_client_t **clients_end;
+    sc_client_list_t clients;
+    /* Run after the clients */
+    sc_client_list_t observers;
+    sc_follower_t *followers;
     /* Changed in a critical section, read by sc_task without one, see sc_remove_tap() */
     sc_tap_t *volatile taps;
     rtos_task_t *task;
-    volatile int clients_initialized;
     float period_sec;
     /* Set by sc_start(); before, the task runs no client and keeps no timing */
     volatile bool started;
@@ -183,6 +203,36 @@ void sc_init(
     rtos_core_mutex_init(&sc_mutex);
 }
 
+bool sc_is_of_stage(
+    const sc_t *sched)
+{
+    return kernel_object_is_valid(sched->handle.index, KERNEL_OBJECT_SCHEDULE, stage_get_count());
+}
+
+static int sc_add_client(
+    sc_client_list_t *list,
+    sc_clinet_init_t init,
+    sc_clinet_run_t run,
+    sc_client_check_t check,
+    void *storage)
+{
+    sc_client_t *client;
+
+    if (rtos_alloc((void **) &client, sizeof(*client)) < 0) {
+        return -1;
+    }
+    client->init = init;
+    client->run = run;
+    client->check = check;
+    client->storage = storage;
+
+    /* The task of a running schedule walks the list meanwhile: the entry is complete before it is linked in */
+    rtos_compiler_barrier();
+    *list->end = client;
+    list->end = &client->next;
+    return 0;
+}
+
 int sc_register_client(
     sc_t *sched,
     sc_clinet_init_t init,
@@ -199,20 +249,42 @@ int sc_register_checked_client(
     sc_client_check_t check,
     void *storage)
 {
-    sc_client_t *client;
+    return sc_add_client(&sched->clients, init, run, check, storage);
+}
 
-    if (rtos_alloc((void **) &client, sizeof(*client)) < 0) {
+int sc_register_observer(
+    sc_t *sched,
+    sc_clinet_init_t init,
+    sc_clinet_run_t run,
+    void *storage)
+{
+    RTOS_ASSERT(stage_get_by_address(storage) == 0);
+    return sc_add_client(&sched->observers, init, run, NULL, storage);
+}
+
+int sc_follow(
+    sc_t *target,
+    sc_t *source,
+    uint32_t divisor,
+    float period_sec)
+{
+    sc_follower_t *follower;
+    sc_follower_t **end = &source->followers;
+
+    RTOS_ASSERT(sc_is_of_stage(target) && divisor > 0);
+    if (sc_configure_source(target, period_sec) < 0 || rtos_alloc((void **) &follower, sizeof(*follower)) < 0) {
         return -1;
     }
-    client->init = init;
-    client->run = run;
-    client->check = check;
-    client->storage = storage;
+    follower->target = target;
+    follower->divisor = divisor;
+    follower->left = divisor;
 
-    /* The task of a running schedule walks the clients meanwhile: this one is complete before it is linked in */
+    while (*end != NULL) {
+        end = &(*end)->next;
+    }
+    /* As in sc_add_client() */
     rtos_compiler_barrier();
-    *sched->clients_end = client;
-    sched->clients_end = &client->next;
+    *end = follower;
     return 0;
 }
 
@@ -239,7 +311,8 @@ sc_t *sc_define(
         return NULL;
     }
     strcpy(sched->name, name);
-    sched->clients_end = &sched->clients;
+    sched->clients.end = &sched->clients.first;
+    sched->observers.end = &sched->observers.first;
     sched->period_sec = -1.0f;
 
     if (RTOS_TASK_SCHEDULE(name, priority, &sched->task, task_stack, sc_task, sched) < 0) {
@@ -349,8 +422,8 @@ static const char *sc_check_clients(
     const char *reason;
     int cur_client = 0;
 
-    for (cli = sched->clients; cli != NULL; cli = cli->next) {
-        if (cur_client >= sched->clients_initialized && cli->check != NULL) {
+    for (cli = sched->clients.first; cli != NULL; cli = cli->next) {
+        if (cur_client >= sched->clients.initialized && cli->check != NULL) {
             reason = cli->check(sched->period_sec, cli->storage);
             if (reason != NULL) {
                 return reason;
@@ -361,13 +434,30 @@ static const char *sc_check_clients(
     return NULL;
 }
 
+/**
+ * Initializes the clients of a list that are not yet; the task of the schedule runs a client once the count includes it
+ */
+static void sc_init_clients(
+    sc_client_list_t *list,
+    float period_sec)
+{
+    const sc_client_t *cli;
+    int cur_client = 0;
+
+    for (cli = list->first; cli != NULL; cli = cli->next) {
+        if (cur_client >= list->initialized) {
+            cli->init(period_sec, cli->storage);
+            list->initialized = cur_client + 1;
+        }
+        cur_client++;
+    }
+}
+
 int sc_start(
     char *reason)
 {
     const char *failed;
     sc_t *sched;
-    const sc_client_t *cli;
-    int cur_client;
 
     /*
      * Walked without sc_mutex: the init of a client can wait for the log, and a full log waits for the transmission of
@@ -388,19 +478,45 @@ int sc_start(
         }
     }
 
-    /* Also the clients that joined a running schedule: its task runs a client once the count includes it */
+    /* Also the observers that joined a running schedule */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
-        cur_client = 0;
-        for (cli = sched->clients; cli != NULL; cli = cli->next) {
-            if (cur_client >= sched->clients_initialized) {
-                cli->init(sched->period_sec, cli->storage);
-                sched->clients_initialized = cur_client + 1;
-            }
-            cur_client++;
-        }
+        sc_init_clients(&sched->clients, sched->period_sec);
+        sc_init_clients(&sched->observers, sched->period_sec);
         sched->started = true;
     }
     return 0;
+}
+
+/*
+ * Clients are never removed, and sc_start() raises the count only after a client is initialized: every client within the
+ * count is complete. A later stage may append observers meanwhile; the walk ends at the count.
+ */
+static inline void sc_run_clients(
+    const sc_client_list_t *list)
+{
+    const sc_client_t *cli = list->first;
+    int left;
+
+    for (left = list->initialized; left > 0; left--) {
+        cli->run(cli->storage);
+        cli = cli->next;
+    }
+}
+
+/*
+ * A target that has not started neither counts nor runs: that of a stage that still loads, or that has failed
+ */
+static inline void sc_trigger_followers(
+    const sc_t *sched)
+{
+    sc_follower_t *follower;
+
+    for (follower = sched->followers; follower != NULL; follower = follower->next) {
+        if (follower->target->started && --follower->left == 0) {
+            follower->left = follower->divisor;
+            sc_trigger(follower->target);
+        }
+    }
 }
 
 void sc_task(
@@ -408,9 +524,7 @@ void sc_task(
 {
     sc_t *sched = (sc_t *) storage;
 
-    const sc_client_t *cli;
     const sc_tap_t *tap;
-    int clients_left;
 
     uint32_t notify_value;
     model_time_t start;
@@ -423,16 +537,8 @@ void sc_task(
         if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sched->started) {
             start = model_time_now();
             exec_start = rtos_time_us();
-            /*
-             * Clients are never removed, and sc_start() raises the count only after a client is initialized: every
-             * client within the count is complete. A later stage may append clients meanwhile; the walk ends at the
-             * count.
-             */
-            clients_left = sched->clients_initialized;
-            for (cli = sched->clients; clients_left > 0; cli = cli->next) {
-                cli->run(cli->storage);
-                clients_left--;
-            }
+            sc_run_clients(&sched->clients);
+            sc_run_clients(&sched->observers);
 
             /* Read after the clients: a client can block, and the taps can change meanwhile */
             for (tap = sched->taps; tap != NULL; tap = tap->next) {
@@ -455,6 +561,9 @@ void sc_task(
             if (sched->timing.runs < UINT32_MAX) {
                 sched->timing.runs++;
             }
+
+            /* Last: a target of higher priority runs at once, after the taps and outside of the execution time */
+            sc_trigger_followers(sched);
         }
     }
 }

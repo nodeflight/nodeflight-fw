@@ -280,7 +280,7 @@ int recorder_init(
     if (RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_stack, recorder_task, rec) < 0) {
         return -1;
     }
-    if (sc_register_client(rec->sched, recorder_sch_init, recorder_sch_run, rec) < 0) {
+    if (sc_register_observer(rec->sched, recorder_sch_init, recorder_sch_run, rec) < 0) {
         return -1;
     }
 

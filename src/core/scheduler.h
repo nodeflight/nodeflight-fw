@@ -21,6 +21,7 @@
 #include "core/model_time.h"
 #include "integration/rtos.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct sc_s sc_t;
@@ -43,7 +44,7 @@ struct sc_timing_s {
     /* Between the starts of the last two runs */
     uint32_t period_last_us;
     uint32_t period_max_us;
-    /* Of all clients and taps of a run */
+    /* Of all clients, observers and taps of a run; without the schedules that follow */
     uint32_t exec_last_us;
     uint32_t exec_max_us;
 };
@@ -69,7 +70,7 @@ typedef const char *(*sc_client_check_t)(
     const void *storage);
 
 /**
- * Observes a run of a schedule, after its last client; never blocks, see sc_remove_tap()
+ * Samples a run of a schedule, after its last client and observer; never blocks, see sc_remove_tap()
  *
  * @param start start of the run
  */
@@ -95,7 +96,8 @@ sc_t *sc_define(
     int priority);
 
 /**
- * Adds a client at the end of a schedule. It runs from the start of its stage on (sc_start()). Only the loader adds one
+ * Adds a client at the end of a schedule. It runs from the start of the stage on (sc_start()).
+ * Only the loader adds one
  *
  * The entry is kernel memory, as the schedule: a module cannot change what the schedule calls.
  *
@@ -119,6 +121,44 @@ __attribute__((warn_unused_result)) int sc_register_checked_client(
     sc_clinet_run_t run,
     sc_client_check_t check,
     void *storage);
+
+/**
+ * Adds an observer to a schedule of any stage: it runs after the last client and before the taps of each run, from the
+ * start of the stage that loads on. Only the loader adds one
+ *
+ * For a privileged module only, as the firmware runs it in the schedule of another stage.
+ *
+ * @param storage passed to init and run; not in the memory of a stage
+ * @return as sc_register_client()
+ */
+__attribute__((warn_unused_result)) int sc_register_observer(
+    sc_t *sched,
+    sc_clinet_init_t init,
+    sc_clinet_run_t run,
+    void *storage);
+
+/**
+ * Makes a schedule run after every divisor-th run of another one, and is its source. Only the loader calls it
+ *
+ * The task of the source triggers the target at the end of its run, after the taps. The count starts when the target has
+ * started. The targets of a source follow in the order of the calls.
+ *
+ * @param target a schedule of the stage that loads, without a source
+ * @param source a schedule of any stage
+ * @param divisor above 0
+ * @param period_sec nominal period of the target
+ * @return 0, or -1 after reporting that the target has a source or that the memory is full
+ */
+__attribute__((warn_unused_result)) int sc_follow(
+    sc_t *target,
+    sc_t *source,
+    uint32_t divisor,
+    float period_sec);
+
+/**
+ * Returns whether the stage that loads has defined the schedule; outside of a stage, true for every schedule
+ */
+bool sc_is_of_stage(const sc_t *sched);
 
 sc_t *sc_get(const char *name);
 
@@ -175,11 +215,11 @@ void sc_set_period(
 float sc_get_period(const sc_t *sched);
 
 /**
- * Adds a tap to a schedule: the schedule task calls it after the last client of each run, within the measured execution
- * time
+ * Adds a tap to a schedule: the schedule task calls it after the last client and observer of each run, within the
+ * measured execution time
  *
  * Allocates nothing. The tap is in no schedule. Callable at any time from a task below the priority of every schedule,
- * where a run in progress may include the tap, and from a client of the schedule, whose run includes it.
+ * where a run in progress may include the tap, and from a client or an observer of the schedule, whose run includes it.
  */
 void sc_add_tap(
     sc_t *sched,
@@ -189,8 +229,8 @@ void sc_add_tap(
  * Removes a tap from its schedule; the tap does not run after the return, and may be added to another schedule
  *
  * The schedule task walks the taps without a lock. The removal waits for no walk, as none is in progress while the
- * caller runs. This holds for a client of the schedule, which runs before the walk, and for a task that meets these
- * conditions:
+ * caller runs. This holds for a client or an observer of the schedule, which runs before the walk, and for a task that
+ * meets these conditions:
  *
  * - The caller is a task below the priority of every schedule (SYS_ALLOCATION_SC_PRIORITY_BASE).
  * - A tap never blocks, so a schedule task in its walk stays ready, and the caller does not run before the walk ends. A
@@ -223,8 +263,8 @@ void sc_trigger_handle(sc_handle_t handle);
  * Starts the schedules defined since the last start, at the end of a configuration stage
  *
  * Fails, before any client initializes, if one of these schedules has no period source, or if the check of a new client
- * fails (sc_register_checked_client()). Otherwise initializes every client not yet initialized, also the clients that
- * joined a schedule started before, and starts the new schedules.
+ * fails (sc_register_checked_client()). Otherwise initializes every client and observer not yet initialized, also the
+ * observers that joined a schedule started before, and starts the new schedules.
  * A schedule runs only the clients initialized before the run; the links are connected before (lk_connect()), so the
  * clients need no checks of their links at run time.
  *

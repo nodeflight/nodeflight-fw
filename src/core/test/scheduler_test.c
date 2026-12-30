@@ -17,9 +17,9 @@
  */
 
 /*
- * Checks the taps of a schedule, and that the table of the timing and the start hold no lock while the log is full. The tests run in
- * a task of the RTOS below the schedules, as the task that adds and removes taps on a device: a trigger returns after
- * the run.
+ * Checks the taps of a schedule and the schedules that follow it, and that the table of the timing and the start hold no
+ * lock while the log is full. The tests run in a task of the RTOS below the schedules, as the task that adds and removes
+ * taps on a device: a trigger returns after the run.
  */
 
 #include "core/scheduler.h"
@@ -35,7 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The order of the calls: 'c' for a client, the name of a tap for a tap */
+/* The order of the calls: 'c' for a client, the letter of its storage for a tap, an observer or a client with a letter */
 static char scheduler_test_calls[32];
 static model_time_t scheduler_test_start;
 
@@ -62,6 +62,12 @@ static void scheduler_test_client_run(
     void *storage)
 {
     scheduler_test_call('c');
+}
+
+static void scheduler_test_letter_run(
+    void *storage)
+{
+    scheduler_test_call(*(const char *) storage);
 }
 
 static void scheduler_test_tap_run(
@@ -232,6 +238,40 @@ TEST scheduler_test_client_memory(
     PASS();
 }
 
+/* A run: the clients, the observers, the taps, then the schedules that follow, here of a higher priority */
+TEST scheduler_test_follow(
+    void)
+{
+    sc_tap_t x = {.run = scheduler_test_tap_run, .storage = "x"};
+    char reason[IDENTITY_REASON_SIZE];
+    sc_t *half = sc_define("half", 5);
+    sc_t *third = sc_define("third", 5);
+    sc_timing_t timing;
+
+    ASSERT_EQ(0, sc_follow(half, scheduler_test_a, 2, 0.002f));
+    ASSERT_EQ(0, sc_follow(third, scheduler_test_a, 3, 0.003f));
+    ASSERT_EQ(0.002f, sc_get_period(half));
+    ASSERT_EQ(0, sc_register_client(half, scheduler_test_client_init, scheduler_test_letter_run, "h"));
+    ASSERT_EQ(0, sc_register_client(third, scheduler_test_client_init, scheduler_test_letter_run, "t"));
+    ASSERT_EQ(0, sc_register_observer(scheduler_test_a, scheduler_test_client_init, scheduler_test_letter_run, "o"));
+    sc_add_tap(scheduler_test_a, &x);
+
+    /* Before the start, the source does not count, and the observer does not run */
+    ASSERT_STR_EQ("ccx", scheduler_test_trigger(scheduler_test_a));
+    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_STR_EQ("ccox", scheduler_test_trigger(scheduler_test_a));
+    ASSERT_STR_EQ("ccoxh", scheduler_test_trigger(scheduler_test_a));
+    ASSERT_STR_EQ("ccoxt", scheduler_test_trigger(scheduler_test_a));
+    ASSERT_STR_EQ("ccoxh", scheduler_test_trigger(scheduler_test_a));
+    ASSERT_STR_EQ("ccox", scheduler_test_trigger(scheduler_test_a));
+    /* Both are due, in the order of the calls */
+    ASSERT_STR_EQ("ccoxht", scheduler_test_trigger(scheduler_test_a));
+    sc_get_timing(half, &timing);
+    ASSERT_EQ(3, timing.runs);
+    sc_remove_tap(scheduler_test_a, &x);
+    PASS();
+}
+
 SUITE(scheduler_test_taps)
 {
     RUN_TEST(scheduler_test_event);
@@ -240,6 +280,7 @@ SUITE(scheduler_test_taps)
     RUN_TEST(scheduler_test_tap_remove);
     RUN_TEST(scheduler_test_tap_move);
     RUN_TEST(scheduler_test_tap_exec_time);
+    RUN_TEST(scheduler_test_follow);
     RUN_TEST(scheduler_test_period);
     RUN_TEST(scheduler_test_client_memory);
 }
@@ -366,7 +407,7 @@ TEST scheduler_test_table_full_log(
     for (i = 0; i < 32; i++) {
         rtos_task_notify(scheduler_test_log_task, RTOS_NOTIFY_EVENT, 1);
     }
-    ASSERT_STR_EQ("....schedule none b a ", scheduler_test_table);
+    ASSERT_STR_EQ("....schedule none third half b a ", scheduler_test_table);
     PASS();
 }
 
