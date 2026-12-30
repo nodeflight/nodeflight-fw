@@ -67,6 +67,7 @@ mod - dshot motor_1 motor throttle.out gate.out 600
 | No valid permit, or an invalid throttle | Stop |
 | Valid permit | Throttle: 0 gives the DShot value 48, 1 gives 2047 |
 | Schedule stopped | No frames. The ESC stops the motor by its own [failsafe](#failsafe-of-the-esc) |
+| Schedule returns after 200 ms or more | Stop until the permit has been invalid once, see [Permits without a sequence](arming.md#permits-without-a-sequence). A pause that begins in the first 3 s does not count |
 
 | Limit | Effect |
 | ----- | ------ |

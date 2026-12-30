@@ -30,6 +30,8 @@ mod gate arming_gate radio sw_pre.out sw_arm.out thr_low.out link_ok.out
 | Schedule `radio` stops | The permit ends after 200 ms. `dshot` sends stop from then on |
 | Schedule `radio` returns after less than 200 ms | None |
 | Schedule `radio` returns after 200 ms or more | Not armed. Whole sequence needed |
+| Schedule of a `dshot` returns after less than 200 ms | None |
+| Schedule of a `dshot` returns after 200 ms or more | The gate stays armed, but this output sends stop until a disarm. Whole sequence needed |
 
 | Configuration rule | Background |
 | ------------------ | ---------- |
@@ -43,6 +45,14 @@ A monitor or a recorder shows a permit only through `arming_to_bool`.
 ## Permits without a sequence
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. Motors can start as soon as the netlist is loaded or a switch is on. They suit a test bench, or a device that cannot hurt anyone. Both are of the class `dangerous` and write a line to the log at the load.
+
+A motor output whose own schedule has stopped for 200 ms or more stays off until its permit has been invalid once:
+
+| Permit from | Output turns on again |
+| ----------- | --------------------- |
+| `arming_gate` | After a disarm and the whole sequence |
+| `arming_from_bool` | After its input has been false, then true |
+| `arming_always` | After a restart. While its own schedule runs, its permit is never invalid |
 
 ## Heartbeat of a schedule
 

@@ -55,7 +55,9 @@ typedef enum dshot_state_e {
     /* For DSHOT_START_MS: only stop is sent */
     DSHOT_STATE_START,
     /* The permit decides */
-    DSHOT_STATE_RUN
+    DSHOT_STATE_RUN,
+    /* After a pause of the schedule: only stop is sent until the permit has been invalid once */
+    DSHOT_STATE_PAUSED
 } dshot_state_t;
 
 /* The part that both modules have */
@@ -71,6 +73,10 @@ struct dshot_s {
         struct {
             model_time_t since;
         } start;
+        /* DSHOT_STATE_RUN */
+        struct {
+            model_time_t last;
+        } run;
     } u;
 
     const float *throttle;
@@ -246,21 +252,41 @@ static void dshot_start(
 
 /**
  * Returns the value to send in this run: a stop without a valid permit
+ *
+ * An ESC stops its motor when the frames end. If the schedule pauses for as long as a permit lives while the gate runs
+ * on, the permit is still valid at the next frame, and the motor would start again without a new sequence. So the
+ * permit has to be invalid once first: with an arming_gate, this takes a disarm.
  */
 static uint16_t dshot_get_value(
     dshot_t *dshot)
 {
+    model_time_t now = model_time_now();
+
     if (dshot->state == DSHOT_STATE_READY) {
         dshot->state = DSHOT_STATE_START;
-        dshot->u.start.since = model_time_now();
+        dshot->u.start.since = now;
     }
     if (dshot->state == DSHOT_STATE_START) {
-        if (model_time_elapsed_us(model_time_now(), dshot->u.start.since) < DSHOT_START_MS * 1000) {
+        if (model_time_elapsed_us(now, dshot->u.start.since) < DSHOT_START_MS * 1000) {
             return DSHOT_FRAME_STOP;
         }
+        /* No pause counts before: there was no throttle that could come back */
         dshot->state = DSHOT_STATE_RUN;
+        dshot->u.run.last = now;
     }
-    return arming_is_valid(dshot->armed) ? dshot_frame_throttle(*dshot->throttle) : DSHOT_FRAME_STOP;
+    if (dshot->state == DSHOT_STATE_RUN && model_time_elapsed_us(now, dshot->u.run.last) >= ARMING_LIFETIME_MS * 1000) {
+        dshot->state = DSHOT_STATE_PAUSED;
+    }
+    if (!arming_is_valid(dshot->armed)) {
+        dshot->state = DSHOT_STATE_RUN;
+        dshot->u.run.last = now;
+        return DSHOT_FRAME_STOP;
+    }
+    if (dshot->state == DSHOT_STATE_PAUSED) {
+        return DSHOT_FRAME_STOP;
+    }
+    dshot->u.run.last = now;
+    return dshot_frame_throttle(*dshot->throttle);
 }
 
 static void dshot_sched_init(

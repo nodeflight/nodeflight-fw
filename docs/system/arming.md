@@ -30,6 +30,7 @@ flowchart LR
 | ----- | --------------- |
 | Disarm | Stop at the next output run |
 | Issuing schedule stops | Stop after 200 ms |
+| Output schedule stops for 200 ms or more, then returns | Stop until the permit has been invalid once |
 | Damaged permit value | Stop. A permit contains two scrambled time stamps, and a random value is almost never valid |
 
 ## Arming sequence

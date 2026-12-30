@@ -13,7 +13,7 @@ module dshot {
         doc "Throttle: 0 turns the motor at its lowest speed, the value 48 of DShot, and 1 is full throttle, 2047. Values outside 0 to 1 are clamped. A NaN stops the motor."
     }
     arg armed kind=link type=arming {
-        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. The output of an `arming_gate`, for example."
+        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. After a pause of the schedule of 200 ms or more, all frames are a stop until the permit has been invalid once. The output of an `arming_gate`, for example."
     }
     arg rate kind=const type=int quantity="1" min=300 max=600 {
         doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."
@@ -32,7 +32,7 @@ module dshot_bidir {
         doc "Throttle, as for `dshot`: 0 turns the motor at its lowest speed. A NaN stops the motor."
     }
     arg armed kind=link type=arming {
-        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. The output of an `arming_gate`, for example."
+        doc "Permit to turn the motor, checked for each frame. Without a valid one, the frame is a stop. After a pause of the schedule of 200 ms or more, all frames are a stop until the permit has been invalid once. The output of an `arming_gate`, for example."
     }
     arg rate kind=const type=int quantity="1" min=300 max=600 {
         doc "Variant of DShot: 300 or 600, in kbit/s. Any other value stops the load."

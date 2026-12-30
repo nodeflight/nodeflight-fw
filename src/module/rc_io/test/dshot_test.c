@@ -394,6 +394,37 @@ TEST dshot_test_armed(
     PASS();
 }
 
+/* A pause of the schedule while the permit is renewed: from the lifetime of a permit on, only stop until the permit has
+ * been invalid once */
+TEST dshot_test_pause(
+    dshot_test_pwm_t *output)
+{
+    int i;
+
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+    dshot_test_advance(ARMING_LIFETIME_MS - 1);
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+
+    dshot_test_advance(ARMING_LIFETIME_MS);
+    for (i = 0; i < 5; i++) {
+        ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+        dshot_test_advance(ARMING_LIFETIME_MS / 2);
+    }
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+
+    /* The permit was invalid during the pause only: the module has not seen it */
+    *output->armed = false;
+    sc_trigger(output->permit_sched);
+    rtos_delay(DSHOT_TEST_WAIT_TICKS);
+    dshot_test_advance(ARMING_LIFETIME_MS);
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+    PASS();
+}
+
 /* 19 bits at 300 kbit/s take 63.3 us: 15 kHz fits, 16 kHz does not */
 TEST dshot_test_period(
     void)
@@ -664,6 +695,8 @@ SUITE(dshot_suite)
     RUN_TEST(dshot_test_bidir);
     RUN_TESTp(dshot_test_armed, &dshot_test_one_way);
     RUN_TESTp(dshot_test_armed, &dshot_test_two_way);
+    RUN_TESTp(dshot_test_pause, &dshot_test_one_way);
+    RUN_TESTp(dshot_test_pause, &dshot_test_two_way);
     RUN_TEST(dshot_test_period);
     RUN_TEST(dshot_test_refuses);
     RUN_TEST(dshot_test_bidir_period);
