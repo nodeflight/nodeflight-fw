@@ -34,7 +34,7 @@ Priority 0 is the highest. The drivers in `src/platform` set these values.
 
 A masked section in a task blocks all interrupts except the system time.
 
-`sch_timer`, `servo` and the motion sensors run a short module function in the interrupt.
+No interrupt runs code of a module. The interrupt of a timer or a pin edge [notifies a task](../module_structure.md#interfaces).
 
 ## Schedule sources
 

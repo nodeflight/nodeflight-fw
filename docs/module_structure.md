@@ -75,13 +75,16 @@ sequenceDiagram
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `if_gpio_t`   | `configure`, `set_value`, `get_value`                                                             |
 | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`, `get_rx_lost`                                 |
-| `if_pwm_t`    | `configure`: cyclic with a callback, bursts, or bursts with capture; `get_period_ticks`, `get_period_sec`, `send`, `receive`, `hold_low` |
-| `if_spi_t`    | `configure`, `transfer`                                                                           |
+| `if_pwm_t`    | `configure`: cyclic, tick of a task, bursts, or bursts with capture; `get_period_ticks`, `get_period_sec`, `set_width`, `send`, `receive`, `hold_low` |
+| `if_spi_t`    | `configure`, `transfer`, `release`                                                                |
 
 - A peripheral has one interface. A second module on it fails the load with `Peripheral busy`.
 - `IF_GPIO()`, `IF_SERIAL()`, `IF_PWM()` and `IF_SPI()` give the type of an interface argument.
 - `hold_low` is for a [fault handler](#fault-handlers).
 - `transfer` returns -1 for a transfer that ended early, and the received bytes are then undefined. A caller that ignores the result does not build.
+- The driver of an SPI moves the chip select, which `configure` takes. The last argument of `transfer` keeps it low for the next transfer, and `release` raises it.
+- `set_width` sets the width of a cyclic pulse. A running pulse keeps its width.
+- **No interrupt runs code of a module.** The module gives `configure` an `rtos_event_t`, a task and bits of its notification, and the interrupt notifies that task. The task exists before the call.
 - After a failure, the resources claimed for the interface are released, and its memory is not.
 
 ## Modules
@@ -131,7 +134,7 @@ flowchart LR
 
 ### Source of a schedule
 
-A module with a `dir=out` argument sets the period with `sc_configure_source()`, and starts each run with `sc_trigger()`, or `sc_trigger_from_isr()` in an interrupt.
+A module with a `dir=out` argument sets the period with `sc_configure_source()`, and starts each run with `sc_trigger()`. If an interrupt starts the runs, the module gives the driver the event of `sc_get_trigger()` instead.
 
 | Trigger from             | Example                                     |
 | ------------------------ | ------------------------------------------- |
