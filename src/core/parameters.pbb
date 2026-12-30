@@ -1,0 +1,9 @@
+|{ cwd, include, ... } { lib, ... }|
+# Parameters of a configuration.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/param.c",
+        ];
+    }),
+]

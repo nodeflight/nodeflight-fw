@@ -19,7 +19,7 @@
 /*
  * main(), the entry of the firmware: starts the RTOS with the task MAIN, which runs the load sequence
  * (core/main.c). The test build leaves this file out, as each test is a program with a main() of its own
- * (core/core.pbb).
+ * (core/start.pbb).
  */
 
 #include "core/main.h"

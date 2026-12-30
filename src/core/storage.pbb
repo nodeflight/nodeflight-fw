@@ -1,0 +1,16 @@
+|{ cwd, include, ... } { lib, ... }|
+# The internal disk, the handover of a disk between FatFs and the USB host, and the protection of the files open for
+# writing. The unit tests check the handover and the protection.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/disk_access.c",
+            "${cwd}/disk_file.c",
+            "${cwd}/disk_int.c",
+        ];
+        tests = [
+            "${cwd}/test/disk_access_test.c",
+            "${cwd}/test/disk_file_test.c",
+        ];
+    }),
+]

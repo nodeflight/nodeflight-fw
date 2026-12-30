@@ -1,0 +1,17 @@
+|{ cwd, include, ... } { lib, ... }|
+# The loader of a configuration: the line reader, the configuration stages and the table of the module types, with
+# maps and copies of strings in the heap. The unit tests check the line reader, the stages and the order of the table.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/config.c",
+            "${cwd}/map.c",
+            "${cwd}/module.c",
+            "${cwd}/str_dup.c",
+        ];
+        tests = [
+            "${cwd}/test/config_test.c",
+            "${cwd}/test/module_test.c",
+        ];
+    }),
+]

@@ -1,0 +1,16 @@
+|{ cwd, include, ... } { lib, ... }|
+# The registries of peripherals, interfaces and resources. The unit tests check that a failed interface gives back
+# its resources, and the chip select of the SPI drivers.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/interface.c",
+            "${cwd}/peripheral.c",
+            "${cwd}/resource.c",
+        ];
+        tests = [
+            "${cwd}/test/interface_test.c",
+            "${cwd}/test/spi_select_test.c",
+        ];
+    }),
+]

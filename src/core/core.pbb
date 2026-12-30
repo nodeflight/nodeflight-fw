@@ -1,60 +1,13 @@
 |{ cwd, include, ... } { lib, ... }|
-# The core: startup, configuration, the registries of interfaces, modules,
-# peripherals, resources, links and parameters, the scheduler, the capture of
-# samples, maps and copies of strings in the heap, logging, the internal disk, the files open
-# for writing, the fault handlers of the modules, and the identity of the device with the git commit of the build
-# (identity_commit, generated). main() (main_entry.c) is left out of the target
-# `test`, whose tests each have a main() of their own; the load sequence
-# (main.c) stays in every build. The unit tests check the line reader and the
-# configuration stages, the handover of a disk between FatFs and the USB host,
-# the protection of the files open for writing, the calls of the fault
-# handlers with a fault in one of them, the order of the table of module
-# types, that a failed interface gives back its resources, the lookup of links,
-# the lines that a full log drops, that only the loader waits for the log, the model time, the taps of a schedule, the
-# table of the schedules in a full log, the table of the tasks and that it does not stop the schedules, the capture of
-# samples and the chip select of the SPI drivers.
+# The core of the platform: one file per component, beside its sources.
 lib.merge [
-    (lib.lang.c.mod {
-        src = [
-            "${cwd}/capture.c",
-            "${cwd}/config.c",
-            "${cwd}/disk_access.c",
-            "${cwd}/disk_file.c",
-            "${cwd}/disk_int.c",
-            "${cwd}/fault.c",
-            "${cwd}/identity.c",
-            "${cwd}/interface.c",
-            "${cwd}/link.c",
-            "${cwd}/log.c",
-            "${cwd}/main.c",
-            "${cwd}/map.c",
-            "${cwd}/module.c",
-            "${cwd}/param.c",
-            "${cwd}/peripheral.c",
-            "${cwd}/random.c",
-            "${cwd}/resource.c",
-            "${cwd}/scheduler.c",
-            "${cwd}/str_dup.c",
-            "${cwd}/task_trace.c",
-        ];
-        tests = [
-            "${cwd}/test/capture_test.c",
-            "${cwd}/test/config_test.c",
-            "${cwd}/test/disk_access_test.c",
-            "${cwd}/test/disk_file_test.c",
-            "${cwd}/test/fault_test.c",
-            "${cwd}/test/interface_test.c",
-            "${cwd}/test/link_test.c",
-            "${cwd}/test/log_test.c",
-            "${cwd}/test/model_time_test.c",
-            "${cwd}/test/module_test.c",
-            "${cwd}/test/scheduler_test.c",
-            "${cwd}/test/spi_select_test.c",
-            "${cwd}/test/task_trace_test.c",
-        ];
-    }),
-    (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
-    # The native target has its own, which a simulation sets (platform/native/model_time.c)
-    (lib.gate (|self| self.config.arch != "native") (lib.lang.c.mod { src = ["${cwd}/model_time.c",]; })),
-    (lib.lang.commit.mod { name = "identity_commit"; }),
+    (include "${cwd}/start.pbb" { lib; }),
+    (include "${cwd}/loader.pbb" { lib; }),
+    (include "${cwd}/links.pbb" { lib; }),
+    (include "${cwd}/parameters.pbb" { lib; }),
+    (include "${cwd}/schedules.pbb" { lib; }),
+    (include "${cwd}/peripherals.pbb" { lib; }),
+    (include "${cwd}/faults.pbb" { lib; }),
+    (include "${cwd}/log.pbb" { lib; }),
+    (include "${cwd}/storage.pbb" { lib; }),
 ]

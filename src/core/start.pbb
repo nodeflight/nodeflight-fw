@@ -1,0 +1,15 @@
+|{ cwd, include, ... } { lib, ... }|
+# Start: the load sequence (main.c), the identity of the device with the git commit of the build (identity_commit,
+# generated), and random numbers. main() (main_entry.c) is left out of the target `test`, whose tests each have a
+# main() of their own.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/identity.c",
+            "${cwd}/main.c",
+            "${cwd}/random.c",
+        ];
+    }),
+    (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
+    (lib.lang.commit.mod { name = "identity_commit"; }),
+]

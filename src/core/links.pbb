@@ -1,0 +1,14 @@
+|{ cwd, include, ... } { lib, ... }|
+# Links between modules, and the capture of samples. The unit tests check the lookup of links and the capture.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/capture.c",
+            "${cwd}/link.c",
+        ];
+        tests = [
+            "${cwd}/test/capture_test.c",
+            "${cwd}/test/link_test.c",
+        ];
+    }),
+]

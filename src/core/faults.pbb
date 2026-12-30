@@ -1,0 +1,12 @@
+|{ cwd, include, ... } { lib, ... }|
+# The fault handlers of the modules. The unit test calls them with a fault in one of them.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/fault.c",
+        ];
+        tests = [
+            "${cwd}/test/fault_test.c",
+        ];
+    }),
+]

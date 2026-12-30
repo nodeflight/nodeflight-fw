@@ -1,0 +1,12 @@
+|{ cwd, include, ... } { lib, ... }|
+# The log. The unit test checks the lines that a full log drops, and that only the loader waits for the log.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/log.c",
+        ];
+        tests = [
+            "${cwd}/test/log_test.c",
+        ];
+    }),
+]

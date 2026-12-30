@@ -115,7 +115,7 @@ lib.lang.c.mod {
 }
 ```
 
-Each test file is a program of its own with a `main()`, compiled and linked with every object of the target `test` (`builddef/targets.pbb`) into `out/test/testcases/<path of the file without .c>`. The target `test` is the native target (arch `native`, variant `test`) without `main()` of the firmware: `src/core/core.pbb` leaves `src/core/main_entry.c` out of it. A test passes when it exits with 0.
+Each test file is a program of its own with a `main()`, compiled and linked with every object of the target `test` (`builddef/targets.pbb`) into `out/test/testcases/<path of the file without .c>`. The target `test` is the native target (arch `native`, variant `test`) without `main()` of the firmware: `src/core/start.pbb` leaves `src/core/main_entry.c` out of it. A test passes when it exits with 0.
 
 `ninja test` builds and runs the tests and writes the report to `test_report.log` in the root of the repository; the output of a failed test is in the report. The report is written also when tests fail, so `ninja` succeeds; `./build.sh` prints the report and exits with 1 when it holds a `FAIL`. The default build includes the report.
 
