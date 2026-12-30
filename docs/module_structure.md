@@ -157,6 +157,19 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 
 A mutex or a queue is a field of the storage, set up by `rtos_mutex_init()` or `rtos_queue_init()`. Modules call the functions of `rtos.h`, not FreeRTOS.
 
+### Waiting
+
+**A function that a schedule calls does not stall from an operation without a limit in time.** This holds for the interfaces and for every other function that the run of a client may call.
+
+1. Prefer a way to synchronise that does not wait: a link, a notification, or a ring with one reader and one writer.
+2. Otherwise do it as best effort: give up after a time, and report that to the caller.
+
+For example, `log_println()` with a full queue drops the line and counts it.
+
+The rule is about waits in a working system: for other tasks, locks, full buffers and external parts. It asks for no timeout against a failure inside the MCU, such as an SPI transfer that never ends.
+
+A lower priority does not make a wait harmless: with the scheduler suspended or in a critical section, no schedule runs, whichever task asked for it. `uxTaskGetSystemState()`, `uxTaskCallForEachTask()` and `xTaskGetHandle()` of FreeRTOS go through all tasks that way, so a call to one of them fails the build.
+
 ### Memory
 
 [Memory](system/memory.md) is taken during the load only.
