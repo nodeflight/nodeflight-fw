@@ -42,4 +42,4 @@ Measured on one board, lying still, after one power-on, at a sensor temperature 
 | Motor outputs 1 to 4 with `dshot`       | Tested at DShot 600 with a schedule of 1 kHz, each output alone and all four with the same throttle, without propellers, throttle at most 6.7 %. Not tested: DShot 300, other rates of the schedule, a different throttle on each output |
 | Motor output 1 with `dshot_bidir`       | Tested at DShot 600 with a schedule of 1 kHz, without a propeller, throttle limited to 12 % |
 | Motor outputs 2 to 4 with `dshot_bidir` | Not tested |
-| End of the frames while a motor runs    | Tested on output 1 with `dshot`: the ESC stops the motor, see [Failsafe of the ESC](configuration.md#failsafe-of-the-esc). Not tested on outputs 2 to 4 |
+| End of the frames while a motor runs    | Tested on output 1 with `dshot`: the ESC stops the motor, see [Failsafe of the ESC](modules/receivers_outputs.md#failsafe-of-the-esc). Not tested on outputs 2 to 4 |

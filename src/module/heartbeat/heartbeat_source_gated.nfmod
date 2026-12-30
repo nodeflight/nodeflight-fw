@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module heartbeat_source_gated {
-    doc "Issues a heartbeat on each run of a schedule in which `healthy` is true, and revokes it on a run in which it is false. As `heartbeat_source`, it proves that the run came as far as this module: as the last module of the schedule, that the run was complete. Beyond that it proves what `healthy` checks, and nothing else about the values of the schedule."
+    doc "Issues a heartbeat on each run of a schedule in which `healthy` is true, and revokes it on a run in which it is false. As `heartbeat_source`, it proves that the schedule runs. Beyond that it proves what `healthy` checks, and nothing else about the values of the schedule."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that is monitored. The modules that run after this one, such as those of a later stage, are not covered."
     }

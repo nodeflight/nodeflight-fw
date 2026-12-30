@@ -9,6 +9,8 @@
 #              built by gcc from PATH
 #   commit     The git commit of the work tree, written into the firmware
 #              (docs/identity.md)
+#   properdocs, mermaid  What builds the documentation site, the target `site`
+#              (builddef/site.pbb). Without them, there is no such target
 #
 # See builddef/ for how it is put together.
 (include "${cwd}/builddef/build.pbb" { repo = cwd; }).main args

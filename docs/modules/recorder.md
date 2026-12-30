@@ -1,0 +1,90 @@
+# Recorder
+
+A recorder writes samples of a schedule to a disk, without a host. [Observation](../system/observation.md) compares it with the log and the monitor.
+
+```
+mod rec recorder fast ext 4 49152 1 @rec_run
+mod - rec_f rec imu.gyro_x
+mod - rec_f rec sum.out
+mod - rec_b rec armed.out
+```
+
+The channel lines `rec_f`, `rec_b` and `rec_i` follow the recorder in the same stage. A channel has the name of its link, at most 64 bytes, once per recorder.
+
+## Recording control
+
+The recorder reads `run` once per run of its schedule. The line belongs after the module that computes `run`.
+
+| `run` | Effect |
+| ----- | ------ |
+| Changes to true | A new file starts with the sample of this run |
+| Changes to false | The sample of the previous run is the last one |
+| True for a single run | A file with one sample |
+| True again while the last file closes | The next file starts after that. A shorter true is lost |
+| True before the end of the load | The recording starts at the end of the load |
+| `-` | Recording from the end of the load on, without an end |
+
+The log shows each finished file: `recorded /ext/rec/00007.nfrec: 80000 samples, 0 dropped`.
+
+## Files
+
+Each recording is a file `/<disk>/rec/<number>.nfrec` in the [record format](../record_format.md).
+
+| Property | Value |
+| -------- | ----- |
+| Number | 5 digits, one above the highest in the directory. The order of the numbers is the order of the recordings |
+| Largest file | 4 GiB, limit of the FAT file system |
+| File time | Not useful: the firmware has no calendar |
+| Loss of power or reset | The file misses about the last second, or more with a slow disk |
+| USB export during a recording | `BUSY` until the file is closed |
+| NFCP access during a recording | Reading is possible. Remove, rename and write give `BUSY` for this file |
+
+Conversion on the host:
+
+```sh
+tools/nfrec.py info 00001.nfrec
+tools/nfrec.py to-csv 00001.nfrec 00001.csv
+```
+
+## Buffer size
+
+The buffer holds the samples while the disk is busy:
+
+    buffer = (8 + 4 × channels) × rate / decimation × delay
+
+| Disk | Delay |
+| ---- | ----- |
+| SD card, by specification | Up to 250 ms |
+| SDXC card, by specification | Up to 500 ms |
+| SDHC card of 2015, measured at 192 kB/s | Up to 1.4 s, about every 20 s |
+
+| Example at 8 kHz, 4 channels, 250 ms | Buffer |
+| ------------------------------------ | ------ |
+| Every run | 48000 bytes |
+| Every 4th run | 12000 bytes |
+
+A sample that finds the buffer full is dropped. The file shows the gap in its sample numbers, and later times stay correct.
+
+**The SPI of the card needs both DMA streams.** Without DMA, an interrupt per byte delays every schedule: on the NUCLEO-F722ZE, a schedule at 8 kHz lost 7 % of its runs during a recording, and none with DMA. The sample times show lost runs, the sample numbers do not.
+
+| Memory | Bytes |
+| ------ | ----- |
+| Buffer | `buffer` |
+| Channels | 12 per channel, and twice the name of each used one |
+| Task and write block | About 19800, and 4 per channel above 14 |
+
+## Recording errors
+
+An error ends the recording. A new recording starts at the next change of `run` to true, or after a restart with `-`.
+
+| Message | Cause |
+| ------- | ----- |
+| `[recorder error]: Disk exported <disk>` | The USB host has the disk at the start |
+| `[recorder error]: Disk full <file>` | No space, or a file of 4 GiB. The file keeps the samples that fit |
+| `[recorder error]: No number left <directory>` | `99999.nfrec` exists |
+| `[recorder error]: Cannot write <file>, FR <n>` | FatFs error `<n>`: 1 for a failed write, 3 for a missing card |
+| `[recorder error]: No channels <name>` | No channel line. The recorder never records |
+
+## Modules
+
+<!-- moddoc: chapters record -->

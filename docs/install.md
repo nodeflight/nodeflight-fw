@@ -42,10 +42,21 @@ The firmware of each target is written to `out/<target>/`: `nodeflight.elf`, and
 
 `out/<target>/modules/` holds the descriptions of the modules that the target contains, one `.nfmod` file per module C file, and `units.nfunits`, the quantities that they name. The build validates them and generates the module declarations of the firmware from them, and fails on an invalid description. See [Module description format](module_description_format.md).
 
-`out/docs/` holds the documentation: the files of `docs/`, which `docs/docs.pbb` lists, with the module reference `module_descriptions.md` completed by the tables of the units and of the module types of every target, generated from the module descriptions ([NodeFlight modules](module_descriptions.md)). A file of `docs/` that `docs/docs.pbb` does not list fails the build. To build the documentation only:
+`out/docs/` holds the documentation: the files of `docs/`, which `docs/docs.pbb` lists, completed by the units, the [module list](module_descriptions.md) and a chapter for each module type of every target. The [module reference generator](module_description_format.md#module-reference) builds them from the module descriptions. A file of `docs/` that `docs/docs.pbb` does not list fails the build. To build the documentation only:
 ```
 ninja docs
 ```
+
+### Documentation site
+
+The same documentation is also a site with a menu, a search and drawn diagrams. It needs programs that the firmware does not: `tools/docs/install.sh` downloads ProperDocs and Mermaid once into `assets/docs/`, with fixed versions and checksums. Without them, the build has no target `site`.
+```
+tools/docs/install.sh
+./configure.sh
+ninja site
+```
+
+Open `out/site/index.html`. A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu.
 
 ### Deployments
 

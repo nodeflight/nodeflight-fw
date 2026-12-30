@@ -1,12 +1,6 @@
 # Device identity and load status
 
-A device identifies what it runs by three values:
-
-| Value            | What it identifies                          | Source                                    |
-| ---------------- | ------------------------------------------- | ----------------------------------------- |
-| Build ID         | The firmware image                          | Linker (`--build-id=sha1`), 20 bytes      |
-| Config digest    | The configuration lines the device executed | SHA-256, computed by the firmware at load |
-| Parameter digest | The values of the `var` parameters          | SHA-256, computed by the firmware on request |
+[Identity](system/startup.md#identity) describes the purpose of the build ID and the digests. The build ID has 20 bytes and comes from the linker (`--build-id=sha1`). The firmware computes both digests with SHA-256: the config digest at load, the parameter digest on request.
 
 Beside the identity, the device reports the git commit of its build and the load status. The accessors are in `src/core/identity.h` (`identity_get_*`), for the NFCP `STATE` class.
 

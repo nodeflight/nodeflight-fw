@@ -33,19 +33,9 @@ Performance may vary between microcontrollers, which may limit number of nodes, 
 
 NodeFlight is implemented on top of FreeRTOS, which means FreeRTOS terminology is used for FreeRTOS specific functionality.
 
-NodeFlight is built up of a set of main components:
+[Building blocks](system/building_blocks.md) describes peripherals, resources, modules and links.
 
-| Component  | Short | Description                                                           | Comment                             |
-| ---------- | ----- | --------------------------------------------------------------------- | ----------------------------------- |
-| Peripheral | pp    | An generic peripheral, enabling access to I/O or similar. UARTs, SPI  | Implementation specific to platform |
-| Resource   | rs    | A resource shared between peripherals. For example PINs, DMA          | Implementation specific to platform |
-| Interface  | if    | An instance of a peripheral, for example UART3 with given pins        | Created by configuration            |
-| Module     | md    | A type of node, which adds functionality to an instance               |                                     |
-| Schedule   | sc    | A set of operations, added by modules, to be executed at a given rate |                                     |
-| Links      | lk    | Pointers from module inputs to module outputs, `<module>.<output>`    |                                     |
-| Config     | cf    | Loads the netlists and reports rejected lines                         |                                     |
-
-For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and the source of its declarations in the firmware: see [Module description format](module_description_format.md). The module types, their arguments and outputs, and the units of their values are listed in [NodeFlight modules](module_descriptions.md). A description can name the shape that host tooling draws for the module: see [Symbol format](symbol_format.md). Each peripheral driver has one too, the source of its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). Each family of chips has a hardware description, the source of the peripheral instances, resources and memory maps of its chips: see [Hardware descriptions](hardware_descriptions.md). A board names itself and its chain loading setup in `board.nfboard`: see [Board metadata](board_metadata.md). The build collects these files per deployment for host tooling: see [Deployment catalog](catalog.md).
+For the declaration macros and how the parts interact, see [Module structure](module_structure.md). Each module C file has a description beside it, for host tooling and the source of its declarations in the firmware: see [Module description format](module_description_format.md). The module types, their arguments and outputs, and the units of their values are listed in [Modules](module_descriptions.md). A description can name the shape that host tooling draws for the module: see [Symbol format](symbol_format.md). Each peripheral driver has one too, the source of its peripheral type declaration: see [Peripheral type descriptions](peripheral_descriptions.md). Each family of chips has a hardware description, the source of the peripheral instances, resources and memory maps of its chips: see [Hardware descriptions](hardware_descriptions.md). A board names itself and its chain loading setup in `board.nfboard`: see [Board metadata](board_metadata.md). The build collects these files per deployment for host tooling: see [Deployment catalog](catalog.md).
 
 ## Configuration
 
@@ -57,7 +47,7 @@ The device reports the build ID of its firmware, the digest of the loaded config
 
 Low-pass, high-pass, notch and band-pass filters, with a fixed frequency or one that moves: see [Filters](filters.md).
 
-A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md), as have the files that a device records on its SD card: see [Recorders](configuration.md#recorders).
+A configuration runs on the build machine in simulated time, with inputs from files or from a host: see [Simulation](simulation.md). The files of samples have the [record format](record_format.md), as have the files that a device records on its SD card: see [Recorders](modules/recorder.md).
 
 ## NFCP - NodeFlight Control Protocol
 

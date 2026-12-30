@@ -1,6 +1,6 @@
 # Simulation
 
-A simulation runs a configuration on the build machine in simulated time. The modules, schedules and links are those of the firmware; the program is the [native target](install.md#native-target). The time stands still while a module runs and jumps from one run to the next, so the results depend on the netlist and the inputs only, not on the speed or the load of the machine. Two simulations of one configuration with the same inputs give identical output files.
+A simulation runs a configuration on the build machine in simulated time. The modules, schedules and links are those of the firmware; the program is the [native target](install.md#native-target). [Simulated time](system/time.md#simulated-time) describes the concept and its limits.
 
 Two modes exist:
 
@@ -22,13 +22,13 @@ These modules, on the native target only, take the place of the hardware:
 | `mod - sim_out_f <schedule> <record> <link>` | A `float` that batch mode records on each run of the schedule |
 | `mod - sim_out_b <schedule> <record> <link>` | A `bool`, recorded in the same way                           |
 
-`<input>` and `<record>` are channel names, 1 to 64 bytes of printable ASCII without spaces, unique among the inputs of both types and among the recorded values of both types. A value never changes its type: a `bool` for a `float` input, or the reverse, is an error. The reference is in [NodeFlight modules](module_descriptions.md).
+`<input>` and `<record>` are channel names, 1 to 64 bytes of printable ASCII without spaces, unique among the inputs of both types and among the recorded values of both types. A value never changes its type: a `bool` for a `float` input, or the reverse, is an error. The reference is in [Modules](module_descriptions.md).
 
 `deployments/native-sim/boot.nfnet` is a complete example: a closed loop at 1 kHz whose output follows the input `setpoint`, and an observer at 50 Hz.
 
 ## Time
 
-The first `sch_sim` line makes the [model time](module_structure.md#model-time-and-rtos-time) simulated, from 0. All that modules calculate from time follows it, such as `time_diff_f`, permits and heartbeats. Nothing runs before the load has ended.
+The first `sch_sim` line makes the [model time](system/time.md#two-clocks) simulated, from 0. All that modules calculate from time follows it, such as `time_diff_f`, permits and heartbeats. Nothing runs before the load has ended.
 
 - Run n of a schedule is due at n / `<frequency>` seconds, from run 0 at time 0. The due times are exact fractions: they do not drift, and schedules at 3 kHz and 1 kHz meet at every millisecond.
 - A clock in microseconds shows a due time rounded down: 333, 666 and 1000 µs at 3 kHz.
@@ -153,7 +153,7 @@ python3 -I tools/nfcp_check.py --port /tmp/nodeflight.sock --deployment deployme
 
 ## Example: arming sequence
 
-Two switches and two criteria drive the gate of [Arming](configuration.md#arming). A permit is no value to record, so `arming_to_bool` shows it. The netlist `arming/boot.nfnet`:
+Two switches and two criteria drive the gate of [Arming](modules/arming.md#arming-gate). A permit is no value to record, so `arming_to_bool` shows it. The netlist `arming/boot.nfnet`:
 
 ```
 begin arming 0.1
@@ -210,3 +210,7 @@ The record has 100 samples, one per run. `armed` changes at these:
 ## Speed
 
 Each run of a schedule takes two task switches of the operating system, about 13 µs in total. On an AMD Ryzen 7 5800X, a configuration of 11 modules on schedules at 8 kHz and 1 kHz simulates about 8 s per second.
+
+## Modules
+
+<!-- moddoc: chapters sim -->

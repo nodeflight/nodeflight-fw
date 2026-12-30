@@ -171,3 +171,7 @@ s1, s2 = S f + C s1,  S s1 - C f
 ```
 
 Each of the two steps is a rotation, which keeps the energy of its values. The filter therefore stays bounded, however fast the frequency moves; a biquad can grow without limit. A tone that the notch follows is removed only as far as the notch keeps up: with a width of 20 Hz and a tone that moves by 1000 Hz per second, 1.3 % of it is left (simulated at 8 kHz).
+
+## Modules
+
+<!-- moddoc: chapters filter -->

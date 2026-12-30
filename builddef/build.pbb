@@ -7,11 +7,12 @@
 #
 # Returns `main args`, a function giving `all`, the firmware of every built
 # target, the outputs of every deployment and the documentation; `docs`, the
-# documentation; `test`, the report of the unit tests; and the firmware by
+# documentation; `site`, the documentation as a site, if configure.sh has found
+# ProperDocs; `test`, the report of the unit tests; and the firmware by
 # the name of each target, as a target of ninja of its own. ninja builds all
 # of them by default.
 {
-    main = |{ arm_clang, commit }|
+    main = |{ arm_clang, commit, properdocs ? null, mermaid ? null }|
     let
         # lead-lib, with the languages of lib/lib.pbb. `commit` is a string
         # argument of pb (`-A`).
@@ -150,6 +151,14 @@
             outdir = pb.lock (repo / "out" / "docs");
         });
 
+        # The same documentation as a site, in out/site/. Not a part of `all`
+        site = switch (properdocs == null || mermaid == null) {
+            true => {};
+            false => {
+                site = (include "${cwd}/site.pbb" { repo; }).site { properdocs; mermaid; docs; };
+            };
+        };
+
         # The unit tests: each file of a `tests` list in src/ is a program of
         # its own, linked with every object of the target test, which is the
         # native build without main() (out/test/testcases/). The report is
@@ -166,7 +175,7 @@
         } // {
             |t| (t, firmware t)
             for built
-        };
+        } // site;
     in
     outputs;
 }

@@ -67,5 +67,12 @@ else
     commit=unknown
 fi
 
-pb -P arm_clang="$ATFE_DIR" -A commit="$commit" "$@"
+# The documentation site needs an installation of its own. Without it, the
+# build has no target `site`.
+docs_args=()
+if [[ -x assets/docs/venv/bin/properdocs && -f assets/docs/mermaid.min.js ]]; then
+    docs_args=(-P properdocs=assets/docs/venv/bin/properdocs -P mermaid=assets/docs/mermaid.min.js)
+fi
+
+pb "${docs_args[@]}" -P arm_clang="$ATFE_DIR" -A commit="$commit" "$@"
 ninja -t compdb > compile_commands.json

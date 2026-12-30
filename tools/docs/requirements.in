@@ -1,0 +1,6 @@
+# What the documentation site is built with. requirements.txt pins these and their dependencies with hashes:
+#   uv pip compile --universal --python-version 3.12 --generate-hashes tools/docs/requirements.in -o tools/docs/requirements.txt
+properdocs==1.6.7
+properdocs-theme-readthedocs==1.6.5
+Pygments==2.19.2
+pymdown-extensions==12.1

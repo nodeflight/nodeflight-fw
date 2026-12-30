@@ -1,0 +1,98 @@
+# The pages of docs/ as a site, built by the target `site`, see builddef/site.pbb.
+# The build reads out/docs/, the copy of docs/ with the generated module reference.
+site_name: NodeFlight
+site_description: Firmware platform for embedded control systems
+docs_dir: out/docs
+site_dir: out/site
+# A page is a file, so that the site opens from the disk
+use_directory_urls: false
+theme:
+  name: readthedocs
+  navigation_depth: 4
+  collapse_navigation: true
+  sticky_navigation: true
+  # The build colours the code, not a script from the network
+  highlightjs: false
+
+nav:
+  - NodeFlight: index.md
+  - System:
+      - Overview: system/index.md
+      - Building blocks: system/building_blocks.md
+      - Configuration and start: system/startup.md
+      - Scheduling: system/scheduling.md
+      - Time and simulation: system/time.md
+      - Safety concept: system/safety.md
+      - Arming: system/arming.md
+      - Memory: system/memory.md
+      - Storage: system/storage.md
+      - Host access: system/host_access.md
+      - Observation: system/observation.md
+      - CPU families: system/platforms.md
+      - Description files: system/descriptions.md
+  - Use:
+      - Compilation and installation: install.md
+      - Configuration: configuration.md
+      - Simulation: simulation.md
+      - Device identity and load status: identity.md
+      - Deployments: deployments.md
+  - Modules:
+      - Module list and units: module_descriptions.md
+      - Motion sensors: modules/sensors.md
+      - Calculation: modules/calculation.md
+      - Filters: filters.md
+      - Arming and heartbeats: modules/arming.md
+      - Receivers, motors and servos: modules/receivers_outputs.md
+      - Timers and pins: modules/timers_pins.md
+      - Recorder: modules/recorder.md
+      - Host, log and disks: modules/host.md
+  - Reference:
+      - Task priorities: implementation/task_priorities.md
+      - NFCP specification: nfcp-specification.md
+      - Module structure: module_structure.md
+      - Record format: record_format.md
+      - Deployment catalog: catalog.md
+      - Module description format: module_description_format.md
+      - Symbol format: symbol_format.md
+      - Peripheral type descriptions: peripheral_descriptions.md
+      - Hardware descriptions: hardware_descriptions.md
+      - Board metadata: board_metadata.md
+  - License: LICENSE.md
+
+# Boards, linked from Deployments
+not_in_nav: |
+  /kakute-f7-hdv.md
+  /pico2.md
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
+
+markdown_extensions:
+  - tables
+  - attr_list
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_div_format
+  - pymdownx.highlight:
+      css_class: codehilite
+      guess_lang: false
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+extra_css:
+  - css/nodeflight.css
+
+extra_javascript:
+  - js/mermaid.min.js
+  - js/mermaid-init.js

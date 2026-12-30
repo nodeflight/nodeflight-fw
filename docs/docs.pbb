@@ -1,7 +1,7 @@
 |{ cwd, ... }|
 # The documentation: the files of docs/, by name, which the build copies to
-# out/docs/, and among them the source of the module reference, which it
-# completes with the tables generated from the module descriptions
+# out/docs/. It replaces the markers in them by the units, the list of modules
+# (`reference`) and the chapters generated from the module descriptions
 # (builddef/lib/moddesc/moddoc.py). A file of docs/ that `files` does not
 # name, other than a .pbb file, fails the build.
 {
@@ -10,22 +10,46 @@
         "board_metadata.md",
         "catalog.md",
         "configuration.md",
+        "css/nodeflight.css",
+        "deployments.md",
         "filters.md",
         "hardware_descriptions.md",
         "identity.md",
+        "implementation/task_priorities.md",
         "index.md",
         "install.md",
+        "js/mermaid-init.js",
         "kakute-f7-hdv.md",
         "LICENSE.md",
         "module_description_format.md",
         "module_descriptions.md",
         "module_structure.md",
+        "modules/arming.md",
+        "modules/calculation.md",
+        "modules/host.md",
+        "modules/receivers_outputs.md",
+        "modules/recorder.md",
+        "modules/sensors.md",
+        "modules/timers_pins.md",
         "nfcp-specification.md",
         "peripheral_descriptions.md",
         "pico2.md",
         "record_format.md",
         "simulation.md",
         "symbol_format.md",
+        "system/arming.md",
+        "system/building_blocks.md",
+        "system/descriptions.md",
+        "system/host_access.md",
+        "system/index.md",
+        "system/memory.md",
+        "system/observation.md",
+        "system/platforms.md",
+        "system/safety.md",
+        "system/scheduling.md",
+        "system/startup.md",
+        "system/storage.md",
+        "system/time.md",
     ];
     reference = "module_descriptions.md";
 }

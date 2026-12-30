@@ -448,7 +448,7 @@ for host tooling; those are not compiled into the firmware. The module's
 `.pbb` registers it with `lib.lang.moddesc.mod`. See
 [Module description format](module_description_format.md) for the format,
 the mapping to C and the steps to add a module, and
-[NodeFlight modules](module_descriptions.md) for the module types and their
+[Modules](module_descriptions.md) for the module types and their
 arguments and outputs.
 
 ### Init function
@@ -829,7 +829,8 @@ another task, or in the init or the run of a schedule client, uses
 ### Fault handlers
 
 A module that needs a safe state when the firmware halts registers a function
-with `fault_register_handler()` (`src/core/fault.h`). The module decides what is
+with `fault_register_handler()` (`src/core/fault.h`), see
+[Fault halt](system/safety.md#fault-halt). The module decides what is
 safe: to hold a position can be, as well as to switch an output off. The core
 keeps up to 16 handlers in a table, and a further one stops the load with
 `Fault handlers >16`. `servo` registers one, which holds its pin low.
@@ -867,7 +868,7 @@ of the first fault, for a debugger.
 
 ### Model time and RTOS time
 
-The firmware has two clocks. No value of one is a value of the other, and the
+[Two clocks](system/time.md#two-clocks) describes the purpose of each clock. The
 compiler refuses to mix them: a model time is a struct, a number of ticks an
 integer.
 
@@ -875,9 +876,6 @@ integer.
 | --- | --- | --- |
 | Interface | `src/core/model_time.h` | `src/integration/rtos.h`, which includes `rtos_time.h` |
 | Type | `model_time_t`, 64-bit microseconds | `rtos_tick_t`, and microseconds in 32 bits |
-| On a board | The microsecond counter of the chip | The tick of FreeRTOS, and the microsecond counter |
-| In a simulation | Set by the simulation, stands still during a run | The clock of the build machine |
-| Used for | When a schedule runs, its period, time stamps of samples, all that a module calculates from time, permits to arm, heartbeats | Waits and timeouts of tasks, delays for hardware, execution times and load, times in the log |
 
 A simulation can only speed up what follows the model time. A module that
 measures time from run to run takes `model_time_now()`. With `rtos_tick_count()`

@@ -16,8 +16,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for moddoc.py: the units table, the module sections and the quick
-reference of the module reference, its markers, and the documentation set.
+Tests for moddoc.py: the units table, the module chapters and the list of
+modules, the markers, and the documentation set.
 
 Run with:
     python3 builddef/lib/moddesc/moddoc_tests.py
@@ -100,9 +100,9 @@ def modules() -> list:
 
 
 def section(name: str) -> str:
-    """Returns the generated section of the module name of EVERY_KIND."""
+    """Returns the generated chapter of the module name of EVERY_KIND."""
     (module,) = [m for m in modules() if m.name == name]
-    return "\n".join(moddoc.module_section(module, ROOT, UNITS))
+    return "\n".join(moddoc.module_chapter(module, UNITS, "../ref.md"))
 
 
 class Units(unittest.TestCase):
@@ -119,30 +119,31 @@ class Units(unittest.TestCase):
         self.assertEqual(moddoc.unit_expression("1/time", UNITS), "1/[time](#unit-time)")
         self.assertEqual(moddoc.unit_expression("angle/time", UNITS), "[angle](#unit-angle)/[time](#unit-time)")
         self.assertEqual(moddoc.unit_expression("1", UNITS), "1")
+        self.assertEqual(moddoc.unit_expression("time", UNITS, "../ref.md"), "[time](../ref.md#unit-time)")
 
 
 class Modules(unittest.TestCase):
     def test_header(self):
         text = section("every_f")
-        self.assertIn('#### <a id="module-every_f"></a>`every_f`\n\n'
-                      "Takes every kind of argument. Shows `a.b` as code.\n\n", text)
-        self.assertIn("- Line: `mod <name> every_f <bus> [<cs>] <trigger> [<schedule>] <in> <rate> <gain> <on> "
-                      "<label>`\n", text)
-        self.assertIn("- Source: `src/module/math/every.c`\n", text)
+        self.assertIn('### <a id="module-every_f"></a>`every_f`\n\n'
+                      "Takes every kind of argument. Shows `a.b` as code.\n\n"
+                      "```\nmod <name> every_f <bus> [<cs>] <trigger> [<schedule>] <in> <rate> <gain> <on> <label>\n"
+                      "```\n\n", text)
 
     def test_arguments(self):
         text = section("every_f")
-        self.assertIn("| # | Argument | Kind | Type | Unit | Range | Default | Description |\n", text)
+        self.assertIn("| Argument | Takes | Unit | Range | Default | Description |\n", text)
+        time, angle = "[time](../ref.md#unit-time)", "[angle](../ref.md#unit-angle)"
         rows = [
-            "| 1 | `bus` | `peripheral` | `spi` |  |  |  | Bus. |",
-            "| 2 | `cs` | `peripheral`, optional | `gpio` |  |  |  | Chip select \\| or none. |",
-            "| 3 | `trigger` | `scheduler` `dir=out`, 8000 Hz |  |  |  |  | Triggered. |",
-            "| 4 | `schedule` | `scheduler` `dir=in`, optional |  |  |  |  | Runs it. |",
-            "| 5 | `in` | `link`, `downsample` | `float` | x | -1.0..1.0 |  | Input. |",
-            "| 6 | `rate` | `const` | `int` | 1/[time](#unit-time) | ≥ 1 | 100 | Rate. |",
-            "| 7 | `gain` | `const` | `float` | x\\*[angle](#unit-angle)/[time](#unit-time) | ≤ 2.5 |  | Gain. |",
-            "| 8 | `on` | `const` | `bool` |  |  | true | On. |",
-            "| 9 | `label` | `string` |  |  |  |  | Label. |",
+            "| `bus` | Peripheral `spi` |  |  |  | Bus. |",
+            "| `cs` | Peripheral `gpio`, optional |  |  |  | Chip select \\| or none. |",
+            "| `trigger` | Schedule, driven at 8000 Hz |  |  |  | Triggered. |",
+            "| `schedule` | Schedule, optional |  |  |  | Runs it. |",
+            "| `in` | Link `float`, sampled | x | -1.0..1.0 |  | Input. |",
+            f"| `rate` | Constant `int` | 1/{time} | ≥ 1 | 100 | Rate. |",
+            f"| `gain` | Constant `float` | x\\*{angle}/{time} | ≤ 2.5 |  | Gain. |",
+            "| `on` | Constant `bool` |  |  | true | On. |",
+            "| `label` | Word |  |  |  | Label. |",
         ]
         for row in rows:
             self.assertIn(row + "\n", text)
@@ -150,8 +151,12 @@ class Modules(unittest.TestCase):
     def test_outputs(self):
         text = section("every_f")
         self.assertIn("| Output | Type | Unit | Range | Description |\n| --- | --- | --- | --- | --- |\n"
-                      "| `out` | `float` | x\\*[time](#unit-time) | ≥ 0.0 | Output. |\n"
+                      "| `out` | `float` | x\\*[time](../ref.md#unit-time) | ≥ 0.0 | Output. |\n"
                       "| `flag` | `bool` |  |  | Flag. |", text)
+
+    def test_used_columns(self):
+        self.assertEqual(moddoc.used_columns(["A", "B", "C"], [["1", "", ""], ["2", "", "x"]]),
+                         ["| A | C |", "| --- | --- |", "| 1 |  |", "| 2 | x |"])
 
     def test_empty(self):
         self.assertIn("\n\nNo arguments.\n\nNo outputs.", section("bare_f"))
@@ -172,9 +177,10 @@ class Modules(unittest.TestCase):
         for least, line in ((0, "[<in>...]"), (1, "<in>...")):
             (module,) = describe("/repo/src/module/m.nfmod", "nodeflight-modules version=2\nmodule m {\n doc \"M.\"\n"
                                  f" arg in kind=link type=bool list={least} {{\n doc \"I.\"\n }}\n}}\n")
-            text = "\n".join(moddoc.module_section(module, ROOT, UNITS))
-            self.assertIn(f"- Line: `mod <name> m {line}`\n", text)
-            self.assertIn(f"| 1 | `in` | `link`, list of {least} or more | `bool` |  |  |  | I. |\n", text)
+            text = "\n".join(moddoc.module_chapter(module, UNITS, "ref.md"))
+            self.assertIn(f"\nmod <name> m {line}\n", text)
+            self.assertIn(f"| Argument | Takes | Description |\n| --- | --- | --- |\n"
+                          f"| `in` | Link `bool`, {least} or more | I. |\n", text)
 
     def test_columns(self):
         # Every row of a table has the columns of its header
@@ -186,18 +192,17 @@ class Modules(unittest.TestCase):
             counts = {line.replace("\\|", "").count("|") for line in lines}
             self.assertEqual(len(counts), 1, block)
 
-    def test_quick_reference(self):
+    def test_list_of_modules(self):
         usb = describe("/repo/src/usb/usb_msc.nfmod", "nodeflight-modules version=1\n"
                        'module usb_msc {\n doc "Exports a disk. More."\n}\n')
-        out = "\n".join(moddoc.modules_section(usb + modules(), ROOT, UNITS))
-        self.assertIn("### Quick reference\n\n| Module | Category | Summary |\n| --- | --- | --- |\n"
-                      "| [`bare_f`](#module-bare_f) | math | Has nothing. |\n"
-                      "| [`every_f`](#module-every_f) | math | Takes every kind of argument. |\n"
-                      "| [`usb_msc`](#module-usb_msc) | usb | Exports a disk. |\n", out)
-        # Categories in alphabetical order, modules by name within each
-        self.assertLess(out.index("### math"), out.index("`bare_f`\n"))
-        self.assertLess(out.index("`bare_f`\n"), out.index("`every_f`\n"))
-        self.assertLess(out.index("`every_f`\n"), out.index("### usb"))
+        out = "\n".join(moddoc.modules_section([("m/calc.md", "Calculation", modules()), ("usb.md", "USB", usb)]))
+        self.assertEqual(out, "### Calculation\n\nUsage and chapters: [Calculation](m/calc.md)\n\n"
+                         "| Module | Summary |\n| --- | --- |\n"
+                         "| [`bare_f`](m/calc.md#module-bare_f) | Has nothing. |\n"
+                         "| [`every_f`](m/calc.md#module-every_f) | Takes every kind of argument. |\n\n"
+                         "### USB\n\nUsage and chapters: [USB](usb.md)\n\n"
+                         "| Module | Summary |\n| --- | --- |\n"
+                         "| [`usb_msc`](usb.md#module-usb_msc) | Exports a disk. |")
 
     def test_first_sentence(self):
         self.assertEqual(moddoc.first_sentence("One. Two."), "One.")
@@ -218,7 +223,7 @@ class Modules(unittest.TestCase):
     def test_duplicate(self):
         other = describe("/repo/src/module/b/other.nfmod", EVERY_KIND)
         with self.assertRaises(moddoc.ModdocError) as cm:
-            moddoc.modules_section(modules() + other, ROOT, UNITS)
+            moddoc.by_category(modules() + other, ROOT)
         self.assertIn("[moddoc error]: /repo/src/module/b/other.nfmod:3: Duplicate module every_f, "
                       "also /repo/src/module/math/every.nfmod", str(cm.exception))
 
@@ -227,36 +232,40 @@ TEMPLATE = "# Title\n\nText.\n\n<!-- moddoc: units -->\n\n## Modules\n\n<!-- mod
 
 
 class Markers(unittest.TestCase):
-    SECTIONS = {"units": ["U"], "modules": ["M1", "M2"]}
+    SECTIONS = {"units": ["U"], "chapters math": ["M1", "M2"]}
 
     def test_replaced(self):
-        out = moddoc.reference("docs/r.md", TEMPLATE, self.SECTIONS, "docs/r.md")
+        template = TEMPLATE.replace("modules -->", "chapters math -->")
+        out = moddoc.fill("docs/r.md", template, self.SECTIONS, "docs/r.md")
         self.assertEqual(out, "# Title\n\n<!-- Generated by builddef/lib/moddesc/moddoc.py from docs/r.md. Do not "
                          "edit. -->\n\nText.\n\nU\n\n## Modules\n\nM1\nM2\n")
+        self.assertEqual(moddoc.fill("docs/r.md", "# Title\n", self.SECTIONS, "docs/r.md"), "# Title\n")
 
     def test_rejected(self):
         cases = {
-            TEMPLATE.replace("<!-- moddoc: units -->", ""):
-                "[moddoc error]: docs/r.md: Missing marker <!-- moddoc: units -->",
-            TEMPLATE + "<!-- moddoc: units -->\n":
-                "[moddoc error]: docs/r.md:10: Duplicate marker <!-- moddoc: units -->, also line 5",
-            TEMPLATE + "<!-- moddoc: other -->\n":
-                "[moddoc error]: docs/r.md:10: Unknown marker <!-- moddoc: other -->, expected one of units, modules",
+            "<!-- moddoc: units -->\n\n<!-- moddoc: units -->\n":
+                "[moddoc error]: docs/r.md:3: Duplicate marker <!-- moddoc: units -->, also line 1",
+            "<!-- moddoc: chapters usb -->\n":
+                "[moddoc error]: docs/r.md:1: Unknown marker <!-- moddoc: chapters usb -->, expected one of units, "
+                "chapters math",
         }
         for text, message in cases.items():
             with self.subTest(message=message):
                 with self.assertRaises(moddoc.ModdocError) as cm:
-                    moddoc.reference("docs/r.md", text, self.SECTIONS, "docs/r.md")
+                    moddoc.fill("docs/r.md", text, self.SECTIONS, "docs/r.md")
                 self.assertIn(message, str(cm.exception))
 
 
 class Files(unittest.TestCase):
+    FILES = ["index.md", "ref.md", "mod/calc.md"]
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
         for rel, text in {
             "docs/index.md": "# Index\n",
             "docs/ref.md": TEMPLATE,
+            "docs/mod/calc.md": "# Calculation\n\n<!-- moddoc: chapters math -->\n",
             "docs/docs.pbb": "{}\n",
             "src/module/units.nfunits": "nodeflight-units version=1\nunit time symbol=\"s\" {\n doc \"Time.\"\n}\n",
             "src/module/math/every.nfmod": EVERY_KIND.replace("angle", "time"),
@@ -282,25 +291,30 @@ class Files(unittest.TestCase):
             f.write("old")
         every = os.path.join(self.root, "src/module/math/every.nfmod")
         # A description given twice, as by two targets, is read once
-        self.run_docs(["index.md", "ref.md"], [every, every])
-        self.assertEqual(sorted(os.listdir(self.out)), ["index.md", "ref.md"])
+        self.run_docs(self.FILES, [every, every])
+        self.assertEqual(sorted(os.listdir(self.out)), ["index.md", "mod", "ref.md"])
         with open(os.path.join(self.out, "index.md")) as f:
             self.assertEqual(f.read(), "# Index\n")
         with open(os.path.join(self.out, "ref.md"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn('| <a id="unit-time"></a>`time` | s | Time. |', text)
-        self.assertIn('#### <a id="module-every_f"></a>`every_f`', text)
+        self.assertIn("| [`every_f`](mod/calc.md#module-every_f) | Takes every kind of argument. |", text)
         self.assertIn("from docs/ref.md. Do not edit.", text)
+        with open(os.path.join(self.out, "mod", "calc.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('### <a id="module-every_f"></a>`every_f`', text)
+        self.assertIn("1/[time](../ref.md#unit-time)", text)
+        self.assertIn("from docs/mod/calc.md. Do not edit.", text)
         # Unchanged content leaves the files untouched, for restat
         mtime = os.stat(os.path.join(self.out, "ref.md")).st_mtime_ns
-        self.run_docs(["index.md", "ref.md"])
+        self.run_docs(self.FILES)
         self.assertEqual(os.stat(os.path.join(self.out, "ref.md")).st_mtime_ns, mtime)
 
     def test_rejected(self):
         docs = os.path.join(self.root, "docs")
         cases = {
-            f"[moddoc error]: {docs}/index.md: Missing from the list of files of the documentation": ["ref.md"],
-            f"[moddoc error]: {docs}/ref.md: Missing from the list of files of the documentation": ["index.md"],
+            f"[moddoc error]: {docs}/index.md: Missing from the list of files of the documentation": ["ref.md", "mod/calc.md"],
+            f"[moddoc error]: {docs}/ref.md: Missing from the list of files of the documentation": ["index.md", "mod/calc.md"],
         }
         for message, files in cases.items():
             with self.subTest(message=message):
@@ -308,6 +322,29 @@ class Files(unittest.TestCase):
                     self.run_docs(files)
                 self.assertIn(message, str(cm.exception))
         self.assertFalse(os.path.exists(self.out))
+
+    def test_rejected_markers(self):
+        docs = os.path.join(self.root, "docs")
+        chapters = "<!-- moddoc: chapters math -->"
+        cases = [
+            ("mod/calc.md", "# C\n", f"{docs}: Missing marker {chapters}"),
+            ("index.md", f"# Index\n{chapters}\n", f"{docs}/mod/calc.md:3: Duplicate marker {chapters}, also "
+             f"{docs}/index.md:2"),
+            ("mod/calc.md", f"{chapters}\n", f"{docs}/mod/calc.md:1: Missing title"),
+            ("ref.md", "# R\n<!-- moddoc: units -->\n", f"{docs}/ref.md: Missing marker <!-- moddoc: modules -->"),
+        ]
+        for name, text, message in cases:
+            with self.subTest(message=message):
+                path = os.path.join(docs, name)
+                with open(path, encoding="utf-8") as f:
+                    before = f.read()
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                with self.assertRaises(moddoc.ModdocError) as cm:
+                    self.run_docs(self.FILES)
+                self.assertIn(f"[moddoc error]: {message}", str(cm.exception))
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(before)
 
 
 if __name__ == "__main__":

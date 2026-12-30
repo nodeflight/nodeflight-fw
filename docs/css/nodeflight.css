@@ -1,0 +1,36 @@
+/* What the pages need beside the theme */
+
+/* A diagram, drawn in the browser. Its caption is the paragraph after it, in italics. */
+.mermaid {
+  margin: 1.5em 0 0.5em 0;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid + p {
+  margin-bottom: 1.5em;
+  text-align: center;
+  font-size: 0.9em;
+  color: #555555;
+}
+
+/* A wide table scrolls, and its text wraps: the theme does neither */
+.rst-content table {
+  display: block;
+  overflow-x: auto;
+}
+
+.rst-content table td,
+.rst-content table th {
+  white-space: normal;
+}
+
+/* The theme stops at 800 pixels, too narrow for the tables */
+.wy-nav-content {
+  max-width: 1100px;
+}

@@ -1,0 +1,88 @@
+# Memory
+
+A control system runs for hours without supervision. Memory that is allocated and released in operation can fragment and fail at any time. The firmware therefore takes all memory during the load, and never releases it.
+
+## Memory layout
+
+```mermaid
+flowchart LR
+  subgraph flash["Flash"]
+    direction TB
+    prog["Firmware<br/>code, constants"] --- free["Free"] --- int["Internal disk<br/>board configuration,<br/>read only"]
+  end
+  subgraph ram["RAM"]
+    direction TB
+    st["Static data<br/>kernel, drivers, system tasks"] --- heap["Heap<br/>application, grows upwards"] --- hf["Free"] --- isr["Interrupt stack"]
+  end
+  classDef fwc fill:#eaf1fa,stroke:#7a9cc6
+  classDef app fill:#eaf6ec,stroke:#7fb08a
+  classDef none fill:#ffffff,stroke:#aaaaaa,stroke-dasharray:4
+  class prog,st,isr fwc
+  class int,heap app
+  class free,hf none
+  style flash fill:#fdf0e3,stroke:#d09a6a
+  style ram fill:#fff3c4,stroke:#b8962e
+```
+
+*Memory areas, lowest address at the top. Blue: firmware. Green: content from the configuration*
+
+- **Separate flash areas.** Firmware and board configuration have their own flash sectors, so each can be written alone.
+- **Interrupt stack.** All interrupts share one stack. Task stacks need no reserve for interrupt functions.
+- **Hardware description.** The build generates the memory map for each chip from its [description file](descriptions.md).
+
+Chips differ mainly in RAM. The heap limits the application size:
+
+| Chip | Flash for firmware | Internal disk | Heap | Unused RAM |
+| ---- | ------------------ | ------------- | ---- | ---------- |
+| STM32F405 | 896 KB | 128 KB | 110 KB | 64 KB, not reachable by DMA |
+| STM32F411, F446 | 384 KB | 128 KB | 110 KB | None |
+| STM32F722 | 384 KB | 128 KB | 238 KB | None |
+| STM32F745, F746 | 768 KB | 256 KB | 222 KB | 80 KB |
+| STM32F765 | 1792 KB | 256 KB | 350 KB | 144 KB |
+| nRF52840 | 896 KB | 128 KB | 239 KB | None |
+| RP2350, 2 MB flash | 1920 KB | 128 KB | 500 KB | None |
+| RP2350, 4 MB flash | 3968 KB | 128 KB | 500 KB | None |
+
+*Heap values are rounded and change slightly with each firmware version. The unused RAM is a separate address range, which the heap does not include*
+
+## Heap
+
+The heap fills in configuration order:
+
+```mermaid
+flowchart LR
+  a["Stage 1<br/>modules, interfaces,<br/>task stacks"] --> b["Stage 2"] --> c["Stage 3"] --> d["Unused"]
+  classDef app fill:#eaf6ec,stroke:#7fb08a
+  classDef none fill:#ffffff,stroke:#aaaaaa,stroke-dasharray:4
+  class a,b,c app
+  class d none
+```
+
+*Heap content after the load*
+
+- Only the loader takes memory. A task cannot run out of heap in operation.
+- A line that needs too much memory stops the load, and the error gives the missing size. Started stages continue.
+- The log shows the heap use after the load.
+- Sample buffers for a host or a recording are often the largest blocks. Their size is a configuration value.
+
+## Task stacks
+
+Each task has its own stack with a fixed size. The size follows the task type, not the configuration:
+
+| Task type | Stack | Location |
+| --------- | ----- | -------- |
+| Schedule | 1 KB | Heap |
+| Sensor, receiver and memory card driver | 1 KB | Heap |
+| Host protocol, recorder | 3 KB, since file access needs more | Heap |
+| System tasks: load, log, USB | 0.5 to 4 KB | Static data |
+
+All modules in a schedule share its stack, one after the other. More modules therefore need no larger stack.
+
+An overflow damages the memory below the stack. Two checks detect it, and each leads to a [fault halt](safety.md#fault-halt):
+
+| Check | CPU family | Detection |
+| ----- | ---------- | --------- |
+| Stack pointer at each task switch | All | Late, and only if the overflow still exists at the switch |
+| Stack limit register | RP2350 | At once, by the processor |
+
+The log lists the smallest free stack that each task had so far.

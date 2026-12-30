@@ -1,0 +1,66 @@
+# Time and simulation
+
+An application should give the same result on a computer as on the device, so faults can be found before a test on hardware. The firmware separates the time that a calculation uses from the time that hardware needs. The simulation replaces only the first one.
+
+## Two clocks
+
+| | Model time | RTOS time |
+| - | - | - |
+| Purpose | Control calculation | Waiting for hardware and tasks |
+| Used for | Schedule periods, sample time stamps, age limits, permits, heartbeats | Timeouts, delays, execution time, log time |
+| On a device | Microsecond counter | System tick and microsecond counter |
+| In a simulation | Advances from run to run | Computer clock |
+
+```mermaid
+flowchart LR
+  hw["Microsecond counter"] --> mt["Model time"]
+  hw --> rt["RTOS time"]
+  sim["Simulation clock"] -. "replaces the counter" .-> mt
+  mt --> calc["Schedules, filters,<br/>permits, samples"]
+  rt --> wait["Timeouts, delays,<br/>load figures, log"]
+  classDef hwc fill:#fdf0e3,stroke:#d09a6a
+  classDef sch fill:#eaf6ec,stroke:#7fb08a
+  classDef data fill:#fff3c4,stroke:#b8962e
+  class hw,sim hwc
+  class mt,rt data
+  class calc,wait sch
+```
+
+*Clock sources. Dashed: simulation only*
+
+The firmware keeps both clocks as separate types, so the compiler rejects a mix.
+
+## Simulated time
+
+Real time makes test results depend on computer speed and load. Simulated time stands still during a run and then jumps to the next one:
+
+```mermaid
+sequenceDiagram
+  participant C as Simulation clock
+  participant F as Fast schedule
+  participant S as Slow schedule
+  Note over C: 0 ms
+  C->>F: run
+  C->>S: run
+  Note over C: jump to 1 ms
+  C->>F: run
+  Note over C: jump to 2 ms
+  C->>F: run
+  C->>S: run
+```
+
+*Simulated run order for schedules at 1 ms and 2 ms. The fast schedule has the higher priority here*
+
+- **Repeatable.** The same configuration with the same inputs gives identical results.
+- **Same code.** Modules, links, schedules and the loader are those of the device.
+- **Replaced parts.** Simulation modules take the place of sensors, receivers and hardware timers. A host or a file supplies the inputs.
+
+A simulation does not show everything:
+
+| Shown | Not shown |
+| ----- | --------- |
+| Control behaviour, module order, configuration errors | Execution time and processor load on the device |
+| Arming sequence and signal loss, through input values and schedule pauses | Preemption in the middle of a run |
+| Host access over the same protocol | Drivers, electrical faults, chip limits |
+
+[Simulation](../simulation.md) describes operation, inputs and outputs.

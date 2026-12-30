@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module heartbeat_source {
-    doc "Issues a heartbeat on each run of a schedule, for a `heartbeat_monitor` in another schedule, also of another stage. It proves that the run came as far as this module: as the last module of the schedule, that the run was complete. It does not prove that the values of the schedule are right; `heartbeat_source_gated` adds a condition."
+    doc "Issues a heartbeat on each run of a schedule, for a `heartbeat_monitor` in another schedule, also of another stage. It proves that the schedule runs. It does not prove that the values of the schedule are right; `heartbeat_source_gated` adds a condition."
     arg schedule kind=scheduler dir=in {
         doc "Schedule that is monitored. The modules that run after this one, such as those of a later stage, are not covered."
     }

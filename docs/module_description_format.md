@@ -7,7 +7,7 @@ outputs: names, kinds, structural types, quantities, ranges, defaults and
 documentation, and a warning for a module that needs one. Host tooling reads them: a catalog of modules, a compiler of
 configurations, a language server that shows argument names beside the
 positional words of a `mod` line. The reference of the module types, generated
-from the descriptions, is [NodeFlight modules](module_descriptions.md).
+from the descriptions, is [Modules](module_descriptions.md).
 
 The descriptions are the source of the module declarations of the
 firmware: the build generates the C declarations of the module types from
@@ -126,11 +126,11 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
   `optional`.
 - An output has the structural type of a link
   (`type=float|bool|int|arming|heartbeat`).
-- `type=arming` is a permit to arm, see [Arming](configuration.md#arming). It
+- `type=arming` is a permit to arm, see [Arming](modules/arming.md#arming-gate). It
   comes from an output only: no constant and no `var` has the type, so
   `@<var>` does not fit it either.
 - `type=heartbeat` is a time of issue that shows whether a schedule runs, see
-  [Heartbeat of a schedule](configuration.md#heartbeat-of-a-schedule). As
+  [Heartbeat of a schedule](modules/arming.md#heartbeat-of-a-schedule). As
   `arming`, it comes from an output only. The two types do not connect.
 
 | Kind         | Properties of `arg`                                                  |
@@ -433,22 +433,23 @@ generated headers are included relative to `src/`.
 
 ### Module reference
 
-`builddef/lib/moddesc/moddoc.py` generates `out/docs/module_descriptions.md`
-from `docs/module_descriptions.md`: it replaces the marker line
-`<!-- moddoc: units -->` by the table of the quantities of `units.nfunits`, and
-`<!-- moddoc: modules -->` by a quick reference and a section per module
-type. The module types are those of the descriptions of every target, the
-union of `moddesc.src` over the targets. Each marker is in the file once.
-The category of a module is the directory of its description below `src/`,
-without `module/`. The same rule copies the other files of `docs/`, which
-`docs/docs.pbb` lists, to `out/docs/`.
+The build copies the files of `docs/`, which `docs/docs.pbb` lists, to `out/docs/`. `builddef/lib/moddesc/moddoc.py` replaces marker lines in the copies:
 
-The descriptions are validated as for the declarations, with the same
-errors. Errors of the reference itself:
+| Marker | Place | Replacement |
+| ------ | ----- | ----------- |
+| `<!-- moddoc: units -->` | `module_descriptions.md`, once | Table of the quantities of `units.nfunits` |
+| `<!-- moddoc: modules -->` | `module_descriptions.md`, once | List of all modules, by page |
+| `<!-- moddoc: chapters <category> -->` | Any other page, once per category | One chapter per module |
+
+- The category of a module is the directory of its description below `src/`, without `module/`.
+- **A new category needs a marker on a page.** A new module in an existing category appears without a change of the documentation.
+- The module types are those of the descriptions of every target, the union of `moddesc.src`.
+
+The generator validates the descriptions as for the declarations, with the same errors. Its own errors:
 
 ```
-[moddoc error]: docs/module_descriptions.md: Missing marker <!-- moddoc: units -->
-[moddoc error]: docs/module_descriptions.md:40: Duplicate marker <!-- moddoc: units -->, also line 16
+[moddoc error]: docs: Missing marker <!-- moddoc: chapters math -->
+[moddoc error]: docs/index.md:9: Duplicate marker <!-- moddoc: chapters math -->, also docs/modules/calculation.md:187
 [moddoc error]: docs/new.md: Missing from the list of files of the documentation
 ```
 
