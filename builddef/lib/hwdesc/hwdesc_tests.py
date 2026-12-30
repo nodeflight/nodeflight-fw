@@ -783,6 +783,21 @@ class Memory(unittest.TestCase):
             ("FLASH_L1CONF", "rx", 0x080c0000, 256 * 1024),
         ])
 
+    def test_stack(self):
+        ram = 'ram ram origin=0x20000000 size="256K"'
+
+        def stack(text):
+            return chip(text, "one").memory.stack.name
+
+        self.assertEqual(stack(FLASH_FAMILY), "RAM")
+        # Two regions below, in any order, and one above
+        self.assertEqual(stack(FLASH_FAMILY.replace(ram, """ram ram origin=0x20010000 size="64K"
+    ram above origin=0x20020000 size="16K"
+    ram low origin=0x20000000 size="32K"
+    ram mid origin=0x20008000 size="32K\"""")), "LOW")
+        # A region with a gap below the RAM, such as the CCM RAM of the F405
+        self.assertEqual(stack(FLASH_FAMILY.replace(ram, ram + '\n    ram ccm origin=0x10000000 size="64K"')), "RAM")
+
     def test_l1conf(self):
         flash = 'sectors="16K*4 64K 128K*3"'
         small = FLASH_FAMILY.replace('size="512K" ' + flash, 'size="256K" sectors="2K*128"')
@@ -827,6 +842,9 @@ class Memory(unittest.TestCase):
             "FLASH_APP (rx)    : ORIGIN = 0x08000000, LENGTH = 768K",
             "FLASH_L1CONF (rx) : ORIGIN = 0x080c0000, LENGTH = 256K",
             "}",
+            "",
+            "/* Below its start is no RAM, so an overflow of a stack there reaches no other data */",
+            'REGION_ALIAS("RAM_STACK", RAM_TCM)',
             "",
         ])
         self.assertIn("Source: t.nfchip, chip two */", files["memory.ld"])

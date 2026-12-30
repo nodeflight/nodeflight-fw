@@ -20,6 +20,8 @@
 
 #include "nrf.h"
 
+#include "platform/cortex_m/stack_guard.h"
+
 /* All pages are of the nRF52840 Product Specification v1.7 */
 
 /* The crystal oscillator is the source of HFCLK, and HFCLK runs (5.4.3.17, page 96) */
@@ -59,6 +61,9 @@ void platform_init(
 
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /* Before the interrupts, which use the main stack */
+    stack_guard_enable();
 
     /* A 1 clears a flag; without the clear, the flags of several resets add up */
     platform_reset_cause = platform_reset_cause_decode(resetreas);

@@ -1,15 +1,15 @@
-/* The regions RAM, FLASH_APP and FLASH_L1CONF are those of memory.ld, which
-   the build generates from the chip node of the hardware description of the
-   family and the link reads before this script (docs/hardware_descriptions.md) */
+/* The regions RAM, RAM_STACK, FLASH_APP and FLASH_L1CONF are those of memory.ld,
+   which the build generates from the chip node of the hardware description of
+   the family and the link reads before this script
+   (docs/hardware_descriptions.md) */
 
 ENTRY(Reset_Handler)
 
-/* End of stack */
-_estack = ORIGIN(RAM) + LENGTH(RAM);
-
-/* Generate a link error if heap and stack don't fit into RAM */
-_Min_Heap_Size = 8K;     /* required amount of heap  */
-_Main_Stack_Size = 1K;    /* required amount of stack */
+/* The main stack: main() until the scheduler starts, then the interrupts. All
+   interrupt levels nested take 972 bytes on the STM32 and 740 on the nRF52840,
+   calculated from the image. The rest is room for one more level as deep as the
+   interrupt of USB. */
+_Main_Stack_Size = 1280;
 
 PROVIDE_HIDDEN(__l1conf_start = ORIGIN(FLASH_L1CONF));
 PROVIDE_HIDDEN(__l1conf_end = ORIGIN(FLASH_L1CONF) + LENGTH(FLASH_L1CONF));
@@ -90,6 +90,19 @@ SECTIONS
     PROVIDE_HIDDEN (__fini_array_end = .);
   } >FLASH_APP
 
+  /* At the start of the RAM, with no memory below: an overflow reaches no
+     other data. The MPU region of stack_guard.h below it turns the overflow into
+     a fault; some chips drop a write there without a bus fault. */
+  .main_stack (NOLOAD) :
+  {
+    ASSERT(. == ORIGIN(RAM_STACK), "Main stack not at start of RAM");
+    __stack_guard_start = . - 8K;
+    ASSERT(__stack_guard_start % 8K == 0, "Stack guard not aligned to its size");
+    . += _Main_Stack_Size;
+    ASSERT(. % 8 == 0, "End of main stack not aligned to 8");
+    _estack = .;
+  } >RAM_STACK
+
   /* used by the startup to initialize data */
   _sidata = LOADADDR(.data);
 
@@ -123,11 +136,11 @@ SECTIONS
 
   /* Allocate space for heap. NOLOAD: lld otherwise stores the section in the
      ELF file, and the .bin image spans from flash to RAM */
-  ._user_heap_stack (NOLOAD) :
+  .heap (NOLOAD) :
   {
     . = ALIGN(8);
     PROVIDE ( __heap_start = . );
-    . = ORIGIN(RAM) + LENGTH(RAM) - _Main_Stack_Size;
+    . = ORIGIN(RAM) + LENGTH(RAM);
     PROVIDE ( __heap_end = . );
     /* heap.c hands out blocks aligned to 8 without a check */
     ASSERT(__heap_start % 8 == 0 && __heap_end % 8 == 0, "Heap limits not aligned to 8");

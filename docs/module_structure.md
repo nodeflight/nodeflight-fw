@@ -218,6 +218,7 @@ A handler uses no kernel, lock, memory allocation or log, takes less than 300 by
 | HardFault, MemManage, BusFault, UsageFault               | Yes                                                 |
 | `RTOS_ASSERT`, assert of FreeRTOS, stack overflow        | Yes, over `bkpt 255`, which is a HardFault          |
 | The same with a debugger connected                       | No: the core stops at the `bkpt`                    |
+| Overflow of the main stack, in an interrupt              | Yes. On STM32 and nRF52, also when the core cannot store the exception frame |
 | Interrupt without a handler, NMI                         | No                                                  |
 | Out of memory, or another error of the load              | No: the load stops, and the stages before run on    |
 | Endless loop in a task or an interrupt                   | No: nothing detects it                              |

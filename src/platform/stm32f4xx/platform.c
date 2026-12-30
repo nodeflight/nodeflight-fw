@@ -20,6 +20,7 @@
 
 #include "lib/prng.h"
 
+#include "platform/cortex_m/stack_guard.h"
 #include "platform/stm32/reset_cause.h"
 
 #include "platform/platform.h"
@@ -141,6 +142,9 @@ void platform_init(
 {
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /* Before the interrupts, which use the main stack */
+    stack_guard_enable();
 
     reset_cause_init();
 

@@ -12,7 +12,7 @@ flowchart LR
   end
   subgraph ram["RAM"]
     direction TB
-    st["Static data<br/>kernel, drivers, system tasks"] --- heap["Heap<br/>application, grows upwards"] --- hf["Free"] --- isr["Interrupt stack"]
+    isr["Interrupt stack"] --- st["Static data<br/>kernel, drivers, system tasks"] --- heap["Heap<br/>application, grows upwards"] --- hf["Free"]
   end
   classDef fwc fill:#eaf1fa,stroke:#7a9cc6
   classDef app fill:#eaf6ec,stroke:#7fb08a
@@ -27,7 +27,7 @@ flowchart LR
 *Memory areas, lowest address at the top. Blue: firmware. Green: content from the configuration*
 
 - **Separate flash areas.** Firmware and board configuration have their own flash sectors, so each can be written alone.
-- **Interrupt stack.** All interrupts share one stack. Task stacks need no reserve for interrupt functions.
+- **Interrupt stack.** All interrupts share one stack. Task stacks need no reserve for interrupt functions. An overflow is a fault and runs the [fault handlers](safety.md#fault-halt): the stack lies at the start of the RAM, and the memory protection unit forbids every access directly below. On the RP2350 it lies at the end, and a limit register of the processor detects the overflow.
 - **Hardware description.** The build generates the memory map for each chip from its [description file](descriptions.md).
 
 Chips differ mainly in RAM. The heap limits the application size:
@@ -37,13 +37,13 @@ Chips differ mainly in RAM. The heap limits the application size:
 | STM32F405 | 896 KB | 128 KB | 110 KB | 64 KB, not reachable by DMA |
 | STM32F411, F446 | 384 KB | 128 KB | 110 KB | None |
 | STM32F722 | 384 KB | 128 KB | 238 KB | None |
-| STM32F745, F746 | 768 KB | 256 KB | 222 KB | 80 KB |
-| STM32F765 | 1792 KB | 256 KB | 350 KB | 144 KB |
+| STM32F745, F746 | 768 KB | 256 KB | 223 KB | 79 KB |
+| STM32F765 | 1792 KB | 256 KB | 351 KB | 143 KB |
 | nRF52840 | 896 KB | 128 KB | 239 KB | None |
 | RP2350, 2 MB flash | 1920 KB | 128 KB | 500 KB | None |
 | RP2350, 4 MB flash | 3968 KB | 128 KB | 500 KB | None |
 
-*Heap values are rounded and change slightly with each firmware version. The unused RAM is a separate address range, which the heap does not include*
+*Heap values are rounded and change slightly with each firmware version. The unused RAM is a separate address range, which the heap does not include. On the F745, F746 and F765, the interrupt stack lies there*
 
 ## Heap
 

@@ -286,7 +286,9 @@ Each node becomes a region of the linker:
 | `flash`          | `FLASH_APP`, the program | `rx` | `origin`            | The sectors before `FLASH_L1CONF` |
 | `flash`          | `FLASH_L1CONF`, the disk `/int` | `rx` | After `FLASH_APP` | `l1conf`, or the last sector |
 
-`ram ram` is required: data, heap and stacks are in `RAM`. The other RAM regions are declared, and nothing is placed there. `/int` belongs to the chip and not to the deployment, so the program links without one.
+`ram ram` is required: data, heap and task stacks are in `RAM`. The other RAM regions are declared, and only the main stack can be there. `/int` belongs to the chip and not to the deployment, so the program links without one.
+
+`RAM_STACK` is a second name for the lowest region that adjoins `RAM` without a gap, or for `RAM` itself. `cortex_m.ld` places the main stack at its start: no RAM is below, and an MPU region there turns an overflow into a fault. On the F745, F746 and F765 it is `RAM_TCM`. `RP2350.ld` places the main stack at the end of `RAM`, where a limit register of the core detects an overflow.
 
 ## Generated files
 
@@ -308,6 +310,7 @@ RAM (xrw)         : ORIGIN = 0x20000000, LENGTH = 256K
 FLASH_APP (rx)    : ORIGIN = 0x08000000, LENGTH = 384K
 FLASH_L1CONF (rx) : ORIGIN = 0x08060000, LENGTH = 128K
 }
+REGION_ALIAS("RAM_STACK", RAM)
 ```
 
 The script of the architecture places the sections into the regions: `src/platform/cortex_m/linker/cortex_m.ld`, or `src/platform/rp2350/linker/RP2350.ld`.

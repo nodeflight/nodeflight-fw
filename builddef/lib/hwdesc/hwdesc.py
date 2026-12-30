@@ -90,6 +90,8 @@ DMA_CHANNELS_MAX = 256
 ATTR_COMPLEMENTARY = 0x0100
 # The ram node of this name is the region RAM: data, bss, heap and stack
 MAIN_RAM = "ram"
+# The alias of the region whose start has no RAM below, for the main stack
+RAM_STACK = "RAM_STACK"
 # The regions of the flash: the sectors at its end hold the internal disk
 # /int, the sectors before them the program. Per chip, not per deployment: the
 # build links before any deployment exists.
@@ -437,6 +439,15 @@ class MemoryMap:
         # regions first. lld places an orphan section into the first region
         # whose attributes fit.
         return list(self.rams) + [self.flash.app, self.flash.l1conf]
+
+    @property
+    def stack(self) -> Region:
+        """The lowest RAM region that adjoins the main RAM without a gap, or that itself: no RAM lies right below it."""
+        by_end = {r.end: r for r in self.rams}
+        region = next(r for r in self.rams if r.name == MAIN_RAM.upper())
+        while region.origin in by_end:
+            region = by_end[region.origin]
+        return region
 
 
 @dataclass(frozen=True)
@@ -1179,7 +1190,9 @@ def generate_memory(source: str, memory: MemoryMap) -> str:
            "MEMORY", "{"]
     for head, r in zip(heads, regions):
         out.append(f"{head:<{width}} : ORIGIN = {r.origin:#010x}, LENGTH = {format_size(r.length)}")
-    out.append("}")
+    out += ["}", "",
+            "/* Below its start is no RAM, so an overflow of a stack there reaches no other data */",
+            f'REGION_ALIAS("{RAM_STACK}", {memory.stack.name})']
     return "\n".join(out) + "\n"
 
 

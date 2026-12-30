@@ -19,6 +19,7 @@
 #include "stm32.h"
 #include "FreeRTOS.h"
 
+#include "platform/cortex_m/stack_guard.h"
 #include "platform/stm32/reset_cause.h"
 #include "platform/stm32/resource/gpio.h"
 
@@ -112,6 +113,8 @@ void platform_post_init(
  * write through a null pointer changes that RAM and goes unnoticed; with it, the access ends in MemManage. The size
  * covers the fields of a struct at a null pointer too. The ROM boot loader starts at 0x00100000.
  *
+ * The region of stack_guard.h detects an overflow of the main stack.
+ *
  * HFNMIENA keeps the regions in HardFault, where the MPU is off otherwise. The default map makes the SRAM cacheable:
  * the return frame that fault_irq.c writes there would stay in the D-cache, and the exception return reads the SRAM.
  */
@@ -123,6 +126,7 @@ static void platform_memory_config(
         ARM_MPU_RBAR(0, RAMDTCM_BASE), ARM_MPU_RASR(0, ARM_MPU_AP_FULL, 1, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_512KB));
     ARM_MPU_SetRegion(
         ARM_MPU_RBAR(1, RAMITCM_BASE), ARM_MPU_RASR(1, ARM_MPU_AP_NONE, 0, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_1MB));
+    stack_guard_set();
     ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_HFNMIENA_Msk);
 
     SCB_EnableICache();
