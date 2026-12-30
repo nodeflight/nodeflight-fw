@@ -111,6 +111,26 @@ static void rtos_task_create(
     xTaskCreateStatic(func, name, stack_words, storage, priority, stack, tcb);
 }
 
+/**
+ * As rtos_task_create(), for a task of the configuration
+ */
+static void rtos_task_create_staged(
+    rtos_task_t **handle,
+    StaticTask_t *tcb,
+    StackType_t *stack,
+    rtos_task_func_t func,
+    void *storage,
+    const char *name,
+    uint16_t stack_words,
+    unsigned int priority)
+{
+    /* The task has its stage before it runs */
+    vTaskSuspendAll();
+    rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
+    vTaskSetTaskNumber((TaskHandle_t) tcb, stage_get_by_address(stack));
+    xTaskResumeAll();
+}
+
 void rtos_task_create_system(
     rtos_task_t **handle,
     StaticTask_t *tcb,
@@ -142,7 +162,7 @@ int rtos_task_create_module(
     }
 
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "md %s %s", type, instance == NULL ? "-" : instance);
-    rtos_task_create(handle, tcb, stack, func, storage, task_name, stack_words, priority);
+    rtos_task_create_staged(handle, tcb, stack, func, storage, task_name, stack_words, priority);
     return 0;
 }
 
@@ -165,10 +185,8 @@ int rtos_task_create_schedule(
     }
 
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
-    rtos_task_create(
+    rtos_task_create_staged(
         handle, tcb, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
-    /* The task may have run already, but it runs no module before the end of the stage */
-    vTaskSetTaskNumber((TaskHandle_t) tcb, stage_get_count());
     return 0;
 }
 

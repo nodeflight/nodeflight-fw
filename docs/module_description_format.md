@@ -57,7 +57,7 @@ The file name without `.nfmod` is a C identifier and unique across the source tr
 | Node                 | Argument    | Properties                                       | Children, in this order | Count |
 | -------------------- | ----------- | ------------------------------------------------ | ----------------------- | ----- |
 | `nodeflight-modules` | none        | `version=2`                                      | none                    | once, first |
-| `module`             | name        | none                                             | `doc`, `class`, `warning`, `symbol`, then `arg`, then `output` | any |
+| `module`             | name        | `privileged`                                     | `doc`, `class`, `warning`, `symbol`, then `arg`, then `output` | any |
 | `arg`                | name        | by [kind](#kinds-and-structural-types)           | `doc`                   | 0 to 16 per module |
 | `output`             | name        | `type`, `size`, `quantity`, `unit`, `min`, `max` | `doc`                   | any |
 | `doc`                | text        | none                                             | none                    | exactly one per `module`, `arg` and `output` |
@@ -73,8 +73,9 @@ The file name without `.nfmod` is a C identifier and unique across the source tr
 | Names           | C identifiers; those of the arguments and those of the outputs are unique within a module  |
 | `class dangerous` | Tools mark the module and each graph that contains it. Another class is an error, so that no reader drops a danger silently |
 | `warning`       | Effect of the module. Tools show it and ask for a confirmation before they add the module  |
+| `privileged=#true` | The loader takes the storage from the [memory of the kernel](system/memory.md#heap), not from that of the stage. Required for a module that gives the firmware a function pointer in its storage, or that serves several stages |
 
-The generator also reads version 1, which has no `class`, `warning`, `symbol`, `size` and `list`, and no types `arming` and `heartbeat`.
+The generator also reads version 1, which has no `class`, `warning`, `symbol`, `size`, `list` and `privileged`, and no types `arming` and `heartbeat`.
 
 ## Kinds and structural types
 

@@ -81,7 +81,8 @@ struct md_arg_decl_s {
  * @param name instance name, valid as long as the storage, or NULL for an unnamed instance
  * @param args the arguments, in the order of the description; index them with the `<FILE>_..._ARG_<NAME>` constants of
  *             `<file>_md.h`. An optional argument given as `-` is zero (NULL).
- * @param storage zeroed memory of the size that MD_STORAGE() declares, never freed; NULL after MD_NO_STORAGE()
+ * @param storage zeroed memory of the size that MD_STORAGE() declares, never freed; NULL after MD_NO_STORAGE(). In the
+ *                memory of the stage, or for a privileged module in that of the kernel
  * @return 0, or -1 on failure
  */
 typedef int md_init_t(
@@ -112,6 +113,7 @@ struct md_decl_s {
     const lk_named_type_t *outputs; /**< Terminated by LK_NULL_TYPE; NULL for no outputs */
     md_init_t *init;
     const uint32_t *storage_size; /**< From MD_STORAGE() or MD_NO_STORAGE() */
+    bool privileged; /**< The storage is kernel memory: the firmware calls into it, or it serves several stages */
 };
 
 /**

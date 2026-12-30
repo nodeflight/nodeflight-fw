@@ -354,6 +354,26 @@ class Descriptions(unittest.TestCase):
         # Version 1 stays readable
         self.assertEqual(len(moddesc.parse_description("t.nfmod", HEADER_1 + ADD_F, UNITS)), 1)
 
+    def test_privileged(self):
+        """The property of a module of version 2, false without it."""
+        text = 'module m%s {\n doc "M."\n}'
+        for prop, expected in (("", False), (" privileged=#false", False), (" privileged=#true", True)):
+            with self.subTest(prop=prop):
+                (module,) = describe(text % prop)
+                self.assertEqual(module.privileged, expected)
+                self.assertIn(f"    .privileged = {str(expected).lower()}\n",
+                              moddesc.generate_source("m.nfmod", [module], "m_md.h"))
+        for header, prop, message in ((HEADER_1, "privileged=#true", "Unknown property privileged of module"),
+                                      (None, "privileged=1", "Expected #true or #false for privileged"),
+                                      (None, "other=#true", "Unknown property other of module")):
+            with self.subTest(prop=prop, header=header):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    if header:
+                        moddesc.parse_description("t.nfmod", header + text % f" {prop}", UNITS)
+                    else:
+                        describe(text % f" {prop}")
+                self.assertIn(message, str(cm.exception))
+
     def test_heartbeat(self):
         """The type heartbeat, as arming: of links and outputs of version 2 only, without properties of a value."""
         out = "output o type=heartbeat {\n doc \"O.\"\n }\n"
@@ -537,7 +557,8 @@ class Generate(unittest.TestCase):
         self.assertIn("    .args = arithmetic_md_add_f_args,\n"
                       "    .outputs = arithmetic_md_add_f_outputs,\n"
                       "    .init = arithmetic_add_f_init,\n"
-                      "    .storage_size = &arithmetic_add_f_storage_size\n", text)
+                      "    .storage_size = &arithmetic_add_f_storage_size,\n"
+                      "    .privileged = false\n", text)
 
     def test_subtypes(self):
         (module,) = describe("""

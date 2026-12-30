@@ -52,3 +52,8 @@ uint16_t stage_get_count(void);
  * @param number from 1 to stage_get_count()
  */
 stage_range_t stage_get_range(uint16_t number);
+
+/**
+ * Returns the number of the stage whose memory holds an address, or 0 for any other memory
+ */
+uint16_t stage_get_by_address(const void *address);

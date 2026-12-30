@@ -39,6 +39,7 @@
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "integration/rtos.h"
+#include "integration/stage.h"
 
 #include "greatest.h"
 
@@ -532,6 +533,10 @@ TEST nfcp_monitor_test_open_status(
     nfcp_monitor_test_link_t *a = &nfcp_monitor_test_a;
     float period = 1.0f / 8000;
     uint32_t word;
+
+    /* A privileged module: its storage is kernel memory */
+    ASSERT(stage_get_count() > 0);
+    ASSERT_EQ(0, stage_get_by_address(nfcp_monitor_get_by_index(0)));
 
     CHECK_CALL(nfcp_monitor_test_session(a, 1));
     CHECK_CALL(nfcp_monitor_test_open(a, NFCP_MONITOR_TEST_COUNT, 1, "fast", NFCP_STATUS_NOT_FOUND));

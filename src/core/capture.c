@@ -141,8 +141,8 @@ int capture_buffer_init(
     buffer->ring_words = bytes / sizeof(uint32_t);
     buffer->channel_max = channel_max;
     /* Zeroed: every channel is LK_TYPE_NULL */
-    if (rtos_alloc_stage((void **) &buffer->ring, buffer->ring_words * sizeof(uint32_t)) < 0 ||
-        rtos_alloc_stage((void **) &buffer->channels, channel_max * sizeof(capture_channel_t)) < 0) {
+    if (rtos_alloc((void **) &buffer->ring, buffer->ring_words * sizeof(uint32_t)) < 0 ||
+        rtos_alloc((void **) &buffer->channels, channel_max * sizeof(capture_channel_t)) < 0) {
         return -1;
     }
     return 0;

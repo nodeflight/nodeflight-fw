@@ -70,3 +70,21 @@ stage_range_t stage_get_range(
     }
     return (stage_range_t) {.start = stage->start, .end = end};
 }
+
+uint16_t stage_get_by_address(
+    const void *address)
+{
+    const uint8_t *byte = address;
+    const uint8_t *end = heap_get_stage_end();
+    const stage_t *stage;
+    uint16_t number = stage_count;
+
+    /* The memory of the stages is one block, which ends at the end of the last one */
+    if (byte >= end) {
+        return 0;
+    }
+    for (stage = stage_last; stage != NULL && byte < stage->start; stage = stage->previous) {
+        number--;
+    }
+    return number;
+}

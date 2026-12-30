@@ -317,24 +317,6 @@ TEST config_test_join(
     PASS();
 }
 
-/**
- * Returns the number of the stage whose memory holds an address, or 0
- */
-static uint16_t config_test_stage_of(
-    const void *address)
-{
-    stage_range_t range;
-    uint16_t number;
-
-    for (number = stage_get_count(); number > 0; number--) {
-        range = stage_get_range(number);
-        if ((const uint8_t *) address >= range.start && (const uint8_t *) address < range.end) {
-            break;
-        }
-    }
-    return number;
-}
-
 /* Each stage has the memory of its modules and parameters, across files; schedules and tasks are in none */
 TEST config_test_stage_memory(
     void)
@@ -360,13 +342,13 @@ TEST config_test_stage_memory(
             "inc /int/m2.nfnet\n"));
     ASSERT_EQ(before + 3, stage_get_count());
 
-    ASSERT_EQ(before + 1, config_test_stage_of(lk_find("mx.out", &type)));
-    ASSERT_EQ(before + 1, config_test_stage_of(lk_find("@mk", &type)));
-    ASSERT_EQ(before + 2, config_test_stage_of(lk_find("my.out", &type)));
-    ASSERT_EQ(before + 3, config_test_stage_of(lk_find("mz.out", &type)));
-    ASSERT_EQ(before + 3, config_test_stage_of(lk_find("@mv", &type)));
-    ASSERT_EQ(0, config_test_stage_of(sc_get("m_a")));
-    ASSERT_EQ(0, config_test_stage_of(sc_get("m_c")));
+    ASSERT_EQ(before + 1, stage_get_by_address(lk_find("mx.out", &type)));
+    ASSERT_EQ(before + 1, stage_get_by_address(lk_find("@mk", &type)));
+    ASSERT_EQ(before + 2, stage_get_by_address(lk_find("my.out", &type)));
+    ASSERT_EQ(before + 3, stage_get_by_address(lk_find("mz.out", &type)));
+    ASSERT_EQ(before + 3, stage_get_by_address(lk_find("@mv", &type)));
+    ASSERT_EQ(0, stage_get_by_address(sc_get("m_a")));
+    ASSERT_EQ(0, stage_get_by_address(sc_get("m_c")));
 
     for (i = 0; i < 3; i++) {
         range[i] = stage_get_range(before + 1 + i);

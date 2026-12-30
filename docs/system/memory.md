@@ -51,7 +51,7 @@ The heap fills from both ends, in configuration order:
 
 ```mermaid
 flowchart LR
-  a["Stage 1<br/>modules, parameters,<br/>task stacks"] --- b["Stage 2"] --- c["Stage 3"] --- d["Unused"] --- k["Kernel memory<br/>of all stages<br/>tasks, drivers, links"]
+  a["Stage 1<br/>modules, parameters,<br/>task stacks"] --- b["Stage 2"] --- c["Stage 3"] --- d["Unused"] --- k["Kernel memory<br/>of all stages<br/>tasks, drivers, links,<br/>privileged modules"]
   classDef fwc fill:#eaf1fa,stroke:#7a9cc6
   classDef app fill:#eaf6ec,stroke:#7fb08a
   classDef none fill:#ffffff,stroke:#aaaaaa,stroke-dasharray:4
@@ -61,6 +61,8 @@ flowchart LR
 ```
 
 *Heap content after the load. The memory of a stage is one block, and holds what its modules write.*
+
+A privileged module has its storage in the memory of the kernel. The firmware calls functions through that storage, or tasks of several stages use it: the log output, NFCP and its monitors, the recorder and the SD card. The [module description](../module_description_format.md#nodes) marks them.
 
 - Only the loader takes memory. A task cannot run out of heap in operation.
 - A line that needs too much memory stops the load, and the error gives the missing size. Started stages continue.

@@ -176,7 +176,7 @@ static inline uint32_t rtos_cpu_clock_hz(
  * Allocates zeroed memory for the kernel, the core and the drivers, from the heap, which never frees
  *
  * For what a module does not write itself: control blocks, the state and the buffers of a driver, and the lists of the
- * core. A module takes rtos_alloc_stage().
+ * core. A privileged module (`privileged` in its description) has its storage and its buffers here too.
  *
  * An allocation that does not fit reports itself, through the handler of
  * rtos_set_out_of_memory(). The caller returns its own error without a text.
@@ -189,7 +189,8 @@ __attribute__((warn_unused_result)) int rtos_alloc(
     size_t size);
 
 /**
- * As rtos_alloc(), for memory that the modules of the stage write: their storage, their buffers and the task stacks
+ * As rtos_alloc(), for memory that the modules of the stage write: their storage with their task stacks, and the
+ * stacks of the schedules
  *
  * It lies at the other end of the heap, where the memory of each stage is one block.
  */
@@ -379,7 +380,8 @@ static inline unsigned int rtos_task_priority(
  * Returns the stage whose memory and objects a task is limited to (integration/stage.h), or 0 for a task of the firmware,
  * which has no limit; NULL, before the first task runs, counts as such
  *
- * The task of a schedule has the stage that defines the schedule. The task of a module has 0.
+ * It is the stage whose memory holds the stack: that of the `mod` or `sch` line, or 0 for a privileged module, whose stack
+ * is kernel memory.
  */
 static inline uint16_t rtos_task_stage(
     rtos_task_t *task)

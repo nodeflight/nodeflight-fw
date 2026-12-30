@@ -59,7 +59,7 @@ from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
 # Version 2 adds the link types arming and heartbeat, the size and the list of a link, the unit of a value, the
-# use of a peripheral, and class, warning and symbol of a module
+# use of a peripheral, and class, warning, symbol and privileged of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -98,6 +98,7 @@ PWM_MODES = ("capture",)
 DISPLAY_UNITS = ("Hz", "rpm")
 MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "symbol", "arg", "output")}
 CLASSES = ("dangerous",)
+MODULE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("privileged",)}
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
 
 # The conditions of a symbol of a module
@@ -185,6 +186,8 @@ class Module:
     module_class: Optional[str] = None
     warning: Optional[str] = None
     symbols: List[SymbolUse] = field(default_factory=list)
+    # The storage is in the memory of the kernel, since the firmware calls into it
+    privileged: bool = False
 
 
 @dataclass
@@ -484,8 +487,9 @@ class _Validator:
 
     def module(self, node: Node) -> Module:
         name = self.name_arg(node)
-        if node.props:
-            self.error(node, f"Unknown property {next(iter(node.props))} of module")
+        for key in node.props:
+            if key not in MODULE_PROPS[self.version]:
+                self.error(node, f"Unknown property {key} of module")
         allowed = MODULE_NODES[self.version]
         self.children(node, allowed)
         self.doc(node)
@@ -502,7 +506,7 @@ class _Validator:
         if warning is not None and any(ord(c) < 0x20 or ord(c) == 0x7F for c in warning):
             self.error(node, f"Invalid warning of module {name}, expected one line without control characters")
         module = Module(name, self.path, node.line, doc_text(node), [], [], module_class, warning,
-                        self.symbol_uses(node))
+                        self.symbol_uses(node), self.bool_prop(node, "privileged"))
         bound = set()
         out_vars = []
         for child in node.children:
@@ -1122,7 +1126,8 @@ def generate_source(path: str, modules: List[Module], header: str) -> str:
             f"    .args = {args},",
             f"    .outputs = {outputs},",
             f"    .init = {names.init},",
-            f"    .storage_size = &{names.storage_size}",
+            f"    .storage_size = &{names.storage_size},",
+            f"    .privileged = {'true' if module.privileged else 'false'}",
             "};",
         ]
     return "\n".join(out) + "\n"

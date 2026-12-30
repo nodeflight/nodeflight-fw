@@ -290,6 +290,16 @@ static void rtos_test_idle_task(
     rtos_task_suspend_self();
 }
 
+/* Above the test task: it runs before its creation returns */
+static void rtos_test_stage_task(
+    void *storage)
+{
+    uint16_t *seen = storage;
+
+    *seen = rtos_task_stage(rtos_task_current());
+    rtos_task_suspend_self();
+}
+
 /* The control block comes from the heap, not from the memory of the caller */
 TEST rtos_test_task_control_block(
     void)
@@ -370,12 +380,14 @@ TEST rtos_test_handle(
     PASS();
 }
 
-/* An object belongs to the stage that loads, and so does the task of a schedule, but not that of a module */
+/* An object belongs to the stage that loads; a task belongs to the stage of its stack, before it runs */
 TEST rtos_test_handle_stage(
     void)
 {
-    static RTOS_TASK_STACK_MODULE(CRSF) stack;
-    static RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack[2];
+    typedef RTOS_TASK_STACK_MODULE(CRSF) module_stack_t;
+    typedef RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_stack_t;
+    static uint16_t seen;
+    module_stack_t *stack;
     rtos_task_t *task[2];
     rtos_task_t *module;
     rtos_mutex_t mutex[2] = {0};
@@ -385,13 +397,24 @@ TEST rtos_test_handle_stage(
         ASSERT_EQ(0, stage_begin());
         stage[i] = stage_get_count();
         ASSERT_EQ(0, rtos_mutex_init(&mutex[i]));
-        ASSERT_EQ(0, RTOS_TASK_SCHEDULE("stage", i, &task[i], &sc_stack[i], rtos_test_idle_task, NULL));
+        ASSERT_EQ(
+            0,
+            RTOS_TASK_SCHEDULE(
+                "stage", i, &task[i], (sc_stack_t *) test_alloc(sizeof(sc_stack_t)), rtos_test_idle_task, NULL));
     }
-    ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "rx", &module, &stack, rtos_test_idle_task, NULL));
+    stack = test_alloc(sizeof(*stack));
+    ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "rx", &module, stack, rtos_test_stage_task, &seen));
+    ASSERT_EQ(stage[1], rtos_task_stage(module));
+    ASSERT_EQ(stage[1], seen);
+
+    /* The task of a privileged module */
+    ASSERT_EQ(0, rtos_alloc((void **) &stack, sizeof(*stack)));
+    ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "rx", &module, stack, rtos_test_stage_task, &seen));
+    ASSERT_EQ(0, rtos_task_stage(module));
+    ASSERT_EQ(0, seen);
 
     ASSERT_EQ(stage[0], rtos_task_stage(task[0]));
     ASSERT_EQ(stage[1], rtos_task_stage(task[1]));
-    ASSERT_EQ(0, rtos_task_stage(module));
     ASSERT_EQ(0, rtos_task_stage(rtos_task_current()));
 
     for (int i = 0; i < 2; i++) {
