@@ -3,6 +3,7 @@ nodeflight-modules version=2
 
 module and_b {
     doc "Combines one or more bool links with a logical and on each run of a schedule."
+    symbol and_gate
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
@@ -16,6 +17,7 @@ module and_b {
 
 module or_b {
     doc "Combines one or more bool links with a logical or on each run of a schedule."
+    symbol or_gate
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }
@@ -29,6 +31,7 @@ module or_b {
 
 module not_b {
     doc "Inverts a bool link on each run of a schedule."
+    symbol not_gate
     arg schedule kind=scheduler dir=in {
         doc "Schedule that runs the operation."
     }

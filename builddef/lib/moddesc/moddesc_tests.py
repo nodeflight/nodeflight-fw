@@ -634,6 +634,51 @@ class Symbols(unittest.TestCase):
             }
             """)
 
+    def test_outline(self):
+        describe_symbols("""
+            // A concave back, and an end that is the start
+            symbol concave width=60 height=40 stretch=#true {
+                path -30 -20 {
+                    line -8 -20
+                    curve 8 -20 22 -12 30 0
+                    curve 22 12 8 20 -8 20
+                    line -30 20
+                    curve -20 7 -20 -7 -30 -20
+                }
+            }
+            // The other way around, and closed by the edge to the start
+            symbol reverse width=60 height=40 {
+                path -30 -20 {
+                    line -20 0
+                    line -30 20
+                    line 30 20
+                    line 30 -20
+                }
+            }
+            symbol bubble width=60 height=40 {
+                polygon -30 -20 20 0 -30 20
+                bubble 25 radius=5
+                origin -10 0
+                line 0 0 5 0
+                port in text="+"
+            }
+            // One edge on the lower side, a corner on the upper one, and a straight corner
+            symbol up width=40 height=40 stretch=#true {
+                polygon 0 -20 10 0 20 20 -20 20
+            }
+            symbol down width=40 height=40 {
+                polygon -20 -20 20 -20 0 20
+            }
+            """)
+
+    def test_curve(self):
+        points = moddesc.curve_points((0, 0), (0.1, 0.2), (0.3, 0.7), (0.7, 0.9))
+        self.assertEqual(len(points), 16)
+        self.assertEqual(points[-1], (0.7, 0.9))
+        # The middle: (p0 + 3 p1 + 3 p2 + p3) / 8
+        self.assertAlmostEqual(points[7][0], 1.9 / 8)
+        self.assertAlmostEqual(points[7][1], 3.6 / 8)
+
     def test_rejected(self):
         box = "rectangle -20 -20 20 20\n"
         cases = {
@@ -651,9 +696,37 @@ class Symbols(unittest.TestCase):
             "rectangle -20 -20 20 20 radius=21": "Invalid radius, more than half a side",
             "rectangle -20 -20 20 20 radius=-1": "Invalid radius, expected number >= 0",
             "polygon -20 -20 20 20": "Expected 3 to 64 points after polygon",
-            "polygon -20 -20 0 0 20 -20 0 20": "expected a convex polygon",
+            "polygon -20 -20 0 0 20 -20 0 20": "expected two crossings at every height",
             # A star with five corners
-            "polygon 0 -20 12 16 -19 -6 19 -6 -12 16": "expected a convex polygon",
+            "polygon 0 -20 12 16 -19 -6 19 -6 -12 16": "expected two crossings at every height",
+            # A bow tie, whose edges cross between the sides
+            "polygon -20 -20 20 -20 -20 20 20 20": "expected two crossings at every height",
+            # A horizontal edge between the sides
+            "polygon -20 -20 20 -20 20 0 10 0 10 20 -20 20": "expected two crossings at every height",
+            # An edge that runs back on the upper side
+            "polygon -20 -20 20 -20 10 -20 20 20 -20 20": "expected two crossings at every height",
+            # The back reaches past the centre
+            "polygon -20 -20 20 0 -20 20 5 0": "expected two crossings at every height and centre inside",
+            "polygon -20 -20 -20 -20 20 -20 20 20 -20 20": "Duplicate point in polygon",
+            "path -20 -20": "Expected 2 to 64 nodes in path",
+            "path -20 -20 {\n line 20 0\n}": "Expected 2 to 64 nodes in path",
+            "path -20 -20 {\n" + " line 20 0\n" * 65 + "}": "Expected 2 to 64 nodes in path",
+            "path -20 -20 0 0 {\n line 20 0\n line -20 20\n}": "Expected 1 point after path",
+            "path -20 -20 {\n line 20 0 0 0\n line -20 20\n}": "Expected 1 point after line in path",
+            "path -20 -20 {\n curve 20 0 0 0\n line -20 20\n}": "Expected 3 points after curve in path",
+            "path -20 -20 {\n line 20 0\n text 0 0\n}": "Unknown node text in path",
+            "path -20 -20 {\n line 20 0\n line 20 0\n line -20 20\n}": "Duplicate point in path",
+            # Its control points reach the right side, the curve does not
+            "path -20 -20 {\n line 0 -20\n curve 20 -20 20 20 0 20\n line -20 20\n}": "expected to fill 40 x 40",
+            box + "path -20 -20 {\n line 20 0\n line -20 20\n}": "Invalid order in symbol s, expected a path as outline",
+            box + "bubble 10": "Missing property radius of bubble",
+            box + "bubble 10 0 radius=5": "Expected number x and number radius in bubble",
+            box + "bubble 10 radius=0": "Invalid radius, expected number > 0",
+            box + "bubble 16 radius=5": "expected to fill 40 x 40",
+            box + "bubble 10 radius=5\nbubble 10 radius=5": "Invalid order in symbol s",
+            box + "line 0 0 1 1\nbubble 10 radius=5": "Invalid order in symbol s",
+            "bubble 0 radius=20": "Missing outline of symbol s first",
+            "polygon -20 -20 9 0 -20 20\nbubble 15 radius=5": "Invalid bubble, expected no gap to the outline",
             box + "line 0 0": "Expected 2 to 64 points after line",
             box + "line" + " 1 1" * 65: "Expected 2 to 64 points after line",
             box + "line 0 0 1 1\n" * 64: "Too many nodes in symbol s, expected at most 64",
@@ -693,6 +766,8 @@ class Symbols(unittest.TestCase):
                 "Point 21 0 outside 40 x 60 with origin 0.0 0.0",
             "symbol s width=40 {\n circle 0 0 radius=5\n}": "Missing property height of symbol",
             PRODUCT + PRODUCT: "Duplicate symbol product",
+            PRODUCT.replace("height=40", "height=40 stretch=1"): "Expected #true or #false for stretch",
+            PRODUCT.replace("height=40", "height=40 stretch=#true"): "Invalid stretch of symbol product",
             "shape s": "Unknown node shape, expected symbol",
             "": "Missing symbol",
         }.items():

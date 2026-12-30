@@ -1,6 +1,31 @@
 // Symbols of logic.nfmod, see docs/symbol_format.md
 nodeflight-symbols version=1
 
+// The gates of circuit diagrams, with their distinctive shapes. and and or take any number of inputs
+symbol and_gate width=60 height=40 stretch=#true {
+    path -30 -20 {
+        line 10 -20
+        curve 21.05 -20 30 -11.05 30 0
+        curve 30 11.05 21.05 20 10 20
+        line -30 20
+    }
+}
+
+symbol or_gate width=60 height=40 stretch=#true {
+    path -30 -20 {
+        line -8 -20
+        curve 8 -20 22 -12 30 0
+        curve 22 12 8 20 -8 20
+        line -30 20
+        curve -20 7 -20 -7 -30 -20
+    }
+}
+
+symbol not_gate width=60 height=40 {
+    polygon -30 -20 20 0 -30 20
+    bubble 25 radius=5
+}
+
 // A switch between two contacts
 symbol selection width=80 height=60 {
     rectangle -40 -30 40 30 radius=4

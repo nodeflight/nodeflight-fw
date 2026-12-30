@@ -52,7 +52,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from typing import Collection, Dict, List, NoReturn, Optional, Sequence, Tuple, Union
+from typing import Collection, Dict, List, NoReturn, Optional, Sequence, Set, Tuple, Union
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
@@ -98,8 +98,10 @@ KINDS = ("peripheral", "scheduler", "link", "const", "string")
 SYMBOL_WHEN = ("param",)
 # Width and height of a symbol are multiples of it: a port in the middle of a side is then on the grid of the editor
 SYMBOL_STEP = 20
-SYMBOL_OUTLINES = ("circle", "rectangle", "polygon")
-SYMBOL_SHAPES = SYMBOL_OUTLINES + ("line", "curve", "text", "param-name")
+SYMBOL_OUTLINES = ("circle", "rectangle", "polygon", "path")
+SYMBOL_SHAPES = ("circle", "rectangle", "polygon", "line", "curve", "text", "param-name")
+# A curve of a path counts as this number of straight segments, here and in the tools
+SYMBOL_CURVE_SEGMENTS = 16
 # Limits, so that a wrong file cannot stall the editor
 SYMBOL_SIZE_MAX = 200
 SYMBOL_NODES_MAX = 64
@@ -608,12 +610,54 @@ class _Validator:
                 self.error(node, "Invalid radius, more than half a side")
         return points
 
-    def outline(self, node: Node, width: int, height: int) -> None:
-        """Validates the outline of a symbol. It is convex: a wire ends at it in a straight line from its port. It
-        touches all sides of the box, on which the ports stand."""
-        points = self.shape(node)
-        if node.name == "polygon" and not is_convex(points):
-            self.error(node, "Invalid outline, expected a convex polygon")
+    def path_corners(self, node: Node) -> List[Tuple[float, float]]:
+        """Validates a path; returns the corners of the polygon that it counts as."""
+        self.props(node, (), ())
+        self.children(node, ("line", "curve"))
+        points = self.points(node, node.args)
+        if len(points) != 1:
+            self.error(node, "Expected 1 point after path")
+        if not 2 <= len(node.children) <= SYMBOL_POINTS_MAX:
+            self.error(node, f"Expected 2 to {SYMBOL_POINTS_MAX} nodes in path")
+        for child in node.children:
+            self.props(child, (), ())
+            self.children(child, ())
+            added = self.points(child, child.args)
+            count = 1 if child.name == "line" else 3
+            if len(added) != count:
+                self.error(child, f"Expected {count} point{'s' if count > 1 else ''} after {child.name} in path")
+            points += added if child.name == "line" else curve_points(points[-1], *added)
+        # The end may close the path itself
+        return points[:-1] if points[-1] == points[0] else points
+
+    def bubble(self, node: Node) -> Tuple[float, float]:
+        """Validates the bubble of an outline; returns its extent on the middle line."""
+        self.props(node, ("radius",), ("radius",))
+        self.children(node, ())
+        values = [*node.args, node.props["radius"]]
+        if len(values) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                                   for v in values):
+            self.error(node, "Expected number x and number radius in bubble")
+        x, radius = values
+        if radius <= 0:
+            self.error(node, "Invalid radius, expected number > 0")
+        return x - radius, x + radius
+
+    def outline(self, node: Node, bubble: Optional[Node], width: int, height: int) -> None:
+        """Validates the outline of a symbol. A line across the block in its direction meets it exactly twice, so a wire
+        has one end at it. Together with the bubble, it touches all sides of the box, on which the ports stand."""
+        points = self.path_corners(node) if node.name == "path" else self.shape(node)
+        if node.name in ("polygon", "path"):
+            if any(a == b for a, b in zip(points, points[1:] + points[:1])):
+                self.error(node, f"Duplicate point in {node.name}")
+            if not is_crossed_twice(points):
+                self.error(node, "Invalid outline, expected two crossings at every height and centre inside")
+        if bubble is not None:
+            left, right = self.bubble(bubble)
+            half = (right - left) / 2
+            if left > max(x for x, _ in points) or right < min(x for x, _ in points):
+                self.error(bubble, "Invalid bubble, expected no gap to the outline")
+            points = [*points, (left, -half), (right, half)]
         xs, ys = zip(*points)
         if (min(xs), max(xs), min(ys), max(ys)) != (-width / 2, width / 2, -height / 2, height / 2):
             self.error(node, f"Invalid outline, expected to fill {width} x {height} around 0 0")
@@ -646,7 +690,7 @@ class _Validator:
 
     def symbol(self, node: Node) -> Symbol:
         name = self.name_arg(node)
-        self.props(node, ("width", "height"), ("width", "height"))
+        self.props(node, ("width", "height", "stretch"), ("width", "height"))
         sizes = []
         for key in ("width", "height"):
             value = node.props[key]
@@ -655,15 +699,20 @@ class _Validator:
                 self.error(node, f"Invalid {key} {value}, expected a multiple of {SYMBOL_STEP}, at most {SYMBOL_SIZE_MAX}")
             sizes.append(value)
         width, height = sizes
-        self.children(node, SYMBOL_SHAPES + ("origin", "port"))
+        self.children(node, SYMBOL_SHAPES + ("path", "bubble", "origin", "port"))
         if len(node.children) > SYMBOL_NODES_MAX:
             self.error(node, f"Too many nodes in symbol {name}, expected at most {SYMBOL_NODES_MAX}")
         symbol = Symbol(name, node.line, {}, False)
         if not node.children or node.children[0].name not in SYMBOL_OUTLINES:
             self.error(node, f"Missing outline of symbol {name} first, one of {', '.join(SYMBOL_OUTLINES)}")
-        self.outline(node.children[0], width, height)
+        if self.bool_prop(node, "stretch") and node.children[0].name == "circle":
+            self.error(node, f"Invalid stretch of symbol {name}, its outline is a circle")
+        has_bubble = len(node.children) > 1 and node.children[1].name == "bubble"
+        self.outline(node.children[0], node.children[1] if has_bubble else None, width, height)
         origin = (0.0, 0.0)
-        for i, child in enumerate(node.children[1:]):
+        for i, child in enumerate(node.children[2 if has_bubble else 1:]):
+            if child.name in ("path", "bubble"):
+                self.error(child, f"Invalid order in symbol {name}, expected a path as outline, one bubble after it")
             if child.name == "port":
                 port = self.port(child)
                 if port in symbol.ports:
@@ -758,18 +807,61 @@ class _Validator:
         return pps
 
 
-def is_convex(points: Sequence[Tuple[float, float]]) -> bool:
-    """Returns whether the closed polygon has no inward corner, no straight corner and does not cross itself."""
-    turn = 0.0
-    signs = set()
+def curve_points(p0: Tuple[float, float], p1: Tuple[float, float], p2: Tuple[float, float],
+                 p3: Tuple[float, float]) -> List[Tuple[float, float]]:
+    """Returns the ends of the segments that a curve counts as, without its start. The last one is `p3` itself, as the
+    outline is compared with the box without a tolerance."""
+    points = []
+    for i in range(1, SYMBOL_CURVE_SEGMENTS):
+        t = i / SYMBOL_CURVE_SEGMENTS
+        u = 1 - t
+        points.append((u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+                       u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]))
+    return points + [p3]
+
+
+def is_crossed_twice(points: Sequence[Tuple[float, float]]) -> bool:
+    """Returns whether each horizontal line between the upper and the lower side of a closed polygon crosses it exactly
+    twice, and 0 0 is inside. The polygon is then a chain down and a chain up that do not meet between the sides."""
+    top, bottom = min(y for _, y in points), max(y for _, y in points)
+    if not top < 0 < bottom:
+        return False
+    # From the last corner of the upper side on, so that the chain down comes first
     count = len(points)
-    for i in range(count):
-        (ax, ay), (bx, by), (cx, cy) = points[i], points[(i + 1) % count], points[(i + 2) % count]
-        cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
-        signs.add((cross > 0) - (cross < 0))
-        turn += math.atan2(cross, (bx - ax) * (cx - bx) + (by - ay) * (cy - by))
-    # A star turns the same way at each corner, but more than once around
-    return signs in ({1}, {-1}) and abs(abs(turn) - 2 * math.pi) < 1e-6
+    first = next(i for i in range(count) if points[i][1] == top and points[(i + 1) % count][1] != top)
+    corners = [points[(first + i) % count] for i in range(count + 1)]
+    chains: Tuple[List[Tuple[float, float]], List[Tuple[float, float]]] = ([corners[0]], [])
+    sides: Dict[float, Set[bool]] = {top: set(), bottom: set()}
+    for (ax, ay), (bx, by) in zip(corners, corners[1:]):
+        if ay == by:
+            # Along one of the two sides, and not back
+            if ay not in sides or len(sides[ay] | {ax < bx}) > 1:
+                return False
+            sides[ay].add(ax < bx)
+        elif ay < by:
+            if chains[1]:
+                return False
+            chains[0].append((bx, by))
+        else:
+            if not chains[1]:
+                chains[1].append((ax, ay))
+            chains[1].append((bx, by))
+    down, up = chains[0], chains[1][::-1]
+    # Between two of these heights the distance changes linearly
+    gaps = [_x_at(down, y) - _x_at(up, y) for y in sorted({y for _, y in points})]
+    sign = 1 if max(gaps, key=abs) > 0 else -1
+    if any(gap * sign <= 0 for gap in gaps[1:-1]) or gaps[0] * sign < 0 or gaps[-1] * sign < 0:
+        return False
+    return _x_at(down, 0) * _x_at(up, 0) < 0
+
+
+def _x_at(chain: Sequence[Tuple[float, float]], y: float) -> float:
+    """Returns the x of a chain, whose y rises, at a height within it."""
+    for (ax, ay), (bx, by) in zip(chain, chain[1:]):
+        if y <= by:
+            # Exact at both ends
+            return bx if y == by else ax + (bx - ax) * ((y - ay) / (by - ay))
+    raise ValueError(y)
 
 
 def _parse(path: str, text: str) -> List[Node]:

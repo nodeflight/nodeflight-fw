@@ -38,15 +38,31 @@ symbol gain width=80 height=40 {
     origin -12 0
     param-name 0 0
 }
+
+symbol or_gate width=60 height=40 stretch=#true {
+    path -30 -20 {
+        line -8 -20
+        curve 8 -20 22 -12 30 0
+        curve 22 12 8 20 -8 20
+        line -30 20
+        curve -20 7 -20 -7 -30 -20
+    }
+}
+
+symbol not_gate width=60 height=40 {
+    polygon -30 -20 20 0 -30 20
+    bubble 25 radius=5
+}
 ```
 
-The first node is `nodeflight-symbols version=1`. Each further node is a `symbol` with a name, a C identifier that is unique in the file, and its `width` and `height`: multiples of 20, at most 200. A port in the middle of a side is then on the grid of the editor. Every symbol is named by a module.
+The first node is `nodeflight-symbols version=1`. Each further node is a `symbol` with a name, a C identifier that is unique in the file, and its `width` and `height`: multiples of 20, at most 200. A port in the middle of a side is then on the grid of the editor. `stretch=#true` makes the [height depend on the number of ports](#stretched-symbols). Every symbol is named by a module.
 
-A symbol has these children, in this order, at most 64:
+A symbol has these children, in this order, at most 64, without those of a `path`:
 
 | Node | Arguments and properties | Number |
 | ---- | ------------------------ | ------ |
-| Outline: `circle`, `rectangle` or `polygon` | as below | one |
+| Outline: `circle`, `rectangle`, `polygon` or `path` | as below | one |
+| `bubble` | `<x> radius=<r>` | at most one |
 | `origin` | `<x> <y>` | at most one |
 | Drawing: `circle`, `rectangle`, `polygon`, `line`, `curve`, `text`, `param-name` | as below | any |
 | `port` | `<argument>`, `text`, `side` | at most one for each argument |
@@ -56,6 +72,7 @@ A symbol has these children, in this order, at most 64:
 | `circle` | `<x> <y> radius=<r>`, the centre |
 | `rectangle` | `<x1> <y1> <x2> <y2>`, the upper left and the lower right corner; `radius=<r>` rounds the corners |
 | `polygon` | `<x> <y>` of 3 to 64 corners. It is closed |
+| `path`, only as the outline | `<x> <y>` of the start. Its 2 to 64 children continue from it, each from the end of the one before: `line <x> <y>` to a point, `curve` with two control points and the end of a cubic Bézier curve. It is closed |
 | `line` | `<x> <y>` of 2 to 64 points. It is open |
 | `curve` | `<x> <y>` of the start, two control points and the end of a cubic Bézier curve |
 | `text` | `<x> <y> "<text>"`, centred on the point, 1 to 16 characters |
@@ -67,10 +84,13 @@ Colours, fonts and line widths are those of the tool, so that a symbol fits each
 
 Coordinates are numbers in pixels at 100 % zoom, `x` to the right and `y` down.
 
-- The outline is relative to the centre of the block. It touches all four sides of the box of `width` and `height`, on which the ports stand. A polygon is convex, so that a wire continues from a port to the outline in a straight line.
+- The outline is relative to the centre of the block. It touches all four sides of the box of `width` and `height`, on which the ports stand, together with the bubble if there is one.
+- A `polygon` or `path` crosses each horizontal line between the upper and the lower side exactly twice, and has the centre of the block inside. So a wire from the left or the right ends at one point of it, also at a concave back. A horizontal edge is on the upper or the lower side only, and consecutive points are different; the end of a `path` can be its start.
+- A `curve` of a `path` counts as 16 straight segments, between its points at t = i/16, for all checks and in the tools. The build compares the outline with the box without a tolerance: a curve touches a side at its start or its end.
+- `bubble` is a circle that belongs to the outline, as at the output of an inverter. Its centre is at `<x>` on the middle line of the block, `y` = 0. It turns with the block, and wires end at it. It leaves no gap to the outline in `x`.
 - The drawing is relative to the origin, a point given relative to the centre of the block; without `origin`, it is the centre.
 
-A block can face in four directions. The outline and the origin turn with it, and the drawing stays upright. For up and down, width and height change places.
+A block can face in four directions. The outline, the bubble and the origin turn with it, and the drawing stays upright. For up and down, width and height change places.
 
 | Direction | Point `x y` of the outline or of the origin |
 | --------- | ------------------------------------------- |
@@ -80,6 +100,14 @@ A block can face in four directions. The outline and the origin turn with it, an
 | up        | `y -x`  |
 
 The drawing lies within the box in all four directions. A symbol of 60 by 40 without `origin` has room for a drawing of 40 by 40.
+
+### Stretched symbols
+
+A symbol with `stretch=#true` fits any number of inputs. While the block faces right, its height is 20 * (n + 1), at least `height`, where n is the larger number of ports of the left and the right side: the height of a block without a symbol. The width stays.
+
+- The `y` of the outline and of the origin scale with the height. The radius of a bubble and of the corners of a `rectangle`, and the drawing, do not.
+- The limit of 200 holds for `height` in the file, not for the height of the block.
+- An outline that is a `circle` cannot be stretched.
 
 ### Ports
 
