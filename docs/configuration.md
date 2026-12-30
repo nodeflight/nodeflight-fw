@@ -255,8 +255,6 @@ The log shows lines only once a `stdout` module is loaded, so the log output is 
 | `Every <n>, min 1`       | `print_f`: `every` below 1                                                     |
 | `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range                                     |
 | `Bad max_age, 0.001<=x<=60` | `heartbeat_monitor`: `max_age` in seconds out of range                      |
-| `Bad max_age, 0<x<=60`   | `sch_monitor`: `max_age` in seconds out of range                               |
-| `Sch <name> monitors itself` | `sch_monitor`: `schedule` and `monitored` are the same                     |
 | `Buffer <n>, min <m>`    | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
 | `Monitors >255`          | `monitor`: 255 monitors defined before                                         |
 | `No recorder name`       | `recorder`: `-` as instance name                                               |
@@ -593,20 +591,6 @@ Properties of the monitor:
 - The time wraps after 2^32 ms: once the monitored schedule has stood still for 49.7 days, `healthy` is true again for the time `max_age`.
 
 A heartbeat is no permit: the types `heartbeat` and `arming` do not connect, so a heartbeat arms nothing. A configuration without a monitor loads. Whether a value from another schedule needs one is the decision of the project.
-
-### Monitor of a schedule
-
-A module writes its outputs on the runs of its schedule. If the schedule stops, the outputs keep their last values, also one that says that all is well. `sch_monitor` checks from a second schedule whether the first one still runs:
-
-```
-mod control_ok sch_monitor radio control 0.01
-```
-
-`control_ok.healthy` is true while the last run of `control` is not older than 0.01 s, checked on each run of `radio`. It is false before the first run of `control`, and for as long as `control` stays stopped. The output belongs to the `run_criteria` of the gate.
-
-- The time from a stop to the change of the output is up to `max_age` plus one period of the monitoring schedule.
-- **If the monitoring schedule stops as well, `healthy` keeps its value.** With the gate on the same schedule, its permit then ends after 200 ms.
-- The module sees that a schedule runs, not whether its values are right.
 
 ## Motors with DShot
 

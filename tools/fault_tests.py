@@ -73,7 +73,6 @@ sch ctrl 3
 sch slow 1
 {rc}
 mod - sch_decim ctrl slow 10 10
-mod runs sch_monitor slow ctrl 0.1
 mod beat heartbeat_source ctrl
 mod gated heartbeat_source_gated ctrl @on
 mod beats heartbeat_monitor slow beat.out 0.1

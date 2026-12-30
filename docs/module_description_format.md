@@ -113,7 +113,7 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
   registers as a client). `dir=out`: the module is the source of the
   schedule; it sets the nominal period and triggers the runs. A schedule has
   one source.
-- With more than one `dir=in`, such as `sch_monitor` has, the module runs on
+- With more than one `dir=in`, the module runs on
   each of the schedules. The first one writes the outputs, and host tools take
   the module as run by it.
 - `type=any` of a peripheral accepts a peripheral of every type.

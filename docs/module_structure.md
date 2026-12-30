@@ -664,10 +664,6 @@ Schedule sources:
 | `sch_timer`                      | PWM/timer interface callback, from ISR     |
 | `sch_decim`                      | client on the input schedule, every N runs |
 
-`sch_monitor` in the same folder is no source. It is a client of two schedules:
-on the monitored one it notes the time of the run, on the other one it checks
-the age of that time.
-
 | Module (other)                         | Source of the trigger                |
 | -------------------------------------- | ------------------------------------ |
 | `motion_mpu6500`, `motion_mpu6000` (`src/module/sensor/`) | own task, after each IMU sample |
