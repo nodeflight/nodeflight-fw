@@ -25,6 +25,8 @@ SECTIONS
     PROVIDE_HIDDEN (__heap_start = .);
     . += 1M;
     PROVIDE_HIDDEN (__heap_end = .);
+    /* heap.c hands out blocks aligned to 8 without a check */
+    ASSERT(__heap_start % 8 == 0 && __heap_end % 8 == 0, "Heap limits not aligned to 8");
   }
 
   .nf_l1conf (NOLOAD) : ALIGN(16)

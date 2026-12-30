@@ -129,6 +129,8 @@ SECTIONS
     PROVIDE ( __heap_start = . );
     . = ORIGIN(RAM) + LENGTH(RAM) - _Main_Stack_Size;
     PROVIDE ( __heap_end = . );
+    /* heap.c hands out blocks aligned to 8 without a check */
+    ASSERT(__heap_start % 8 == 0 && __heap_end % 8 == 0, "Heap limits not aligned to 8");
   } >RAM
 
   

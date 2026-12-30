@@ -88,6 +88,8 @@ SECTIONS
     PROVIDE(__heap_start = .);
     . = _smain_stack;
     PROVIDE(__heap_end = .);
+    /* heap.c hands out blocks aligned to 8 without a check */
+    ASSERT(__heap_start % 8 == 0 && __heap_end % 8 == 0, "Heap limits not aligned to 8");
   } >RAM
 
   .ARM.attributes 0 : { *(.ARM.attributes) }
