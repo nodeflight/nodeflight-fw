@@ -30,6 +30,7 @@
 #include "integration/sys_allocation.h"
 #include "lib/strops.h"
 #include "core/map.h"
+#include "core/str_dup.h"
 
 #include "ff.h"
 #include "tinyprintf.h"
@@ -198,7 +199,7 @@ static int cf_process_per(
     }
 
     /* A later line with the same tag replaces the template */
-    if (strops_argv_dup(&words, &argv[1]) < 0) {
+    if (str_dup_argv(&words, &argv[1]) < 0) {
         return -1;
     }
     return map_set(&cf_peripherals, words[0], &words[1]);
@@ -260,7 +261,7 @@ static int cf_process_inc(
     }
 
     /* Push the netlist path to the queue */
-    if (strops_dup(&cf_path_queue[cf_queue_tail], argv[1]) < 0) {
+    if (str_dup(&cf_path_queue[cf_queue_tail], argv[1]) < 0) {
         return -1;
     }
     cf_queue_tail = next_tail;
@@ -344,7 +345,7 @@ static int cf_process_begin(
     }
 
     /* Any value other than NULL marks the name */
-    if (strops_dup(&name, argv[1]) < 0 || map_set(&cf_stage_names, name, &cf_stage) < 0) {
+    if (str_dup(&name, argv[1]) < 0 || map_set(&cf_stage_names, name, &cf_stage) < 0) {
         return -1;
     }
     cf_stage.tag = CF_STAGE_OPEN;

@@ -20,7 +20,6 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
-#include "integration/rtos.h"
 
 /* TODO: unit test */
 int strops_cmp(
@@ -75,21 +74,6 @@ int strops_line_copy(
     }
 
     return status;
-}
-
-int strops_dup(
-    const char **target,
-    const char *source)
-{
-    size_t size = strlen(source) + 1;
-    char *dest;
-
-    if (rtos_alloc((void **) &dest, size) < 0) {
-        return -1;
-    }
-    memcpy(dest, source, size);
-    *target = dest;
-    return 0;
 }
 
 int strops_parse_int(
@@ -338,35 +322,6 @@ int strops_parse_float(
     }
 
     memcpy(value, &bits, sizeof(bits));
-    return 0;
-}
-
-int strops_argv_dup(
-    char ***target,
-    char *const *argv)
-{
-    int argc = strops_get_argc(argv);
-    size_t size = sizeof(char *) * (argc + 1);
-    char **out_argv;
-    char *out_buf;
-    size_t len;
-    int i;
-
-    for (i = 0; i < argc; i++) {
-        size += strlen(argv[i]) + 1;
-    }
-    if (rtos_alloc((void **) &out_argv, size) < 0) {
-        return -1;
-    }
-
-    /* The words are behind the pointers, whose last one is NULL already */
-    out_buf = (char *) &out_argv[argc + 1];
-    for (i = 0; i < argc; i++) {
-        len = strlen(argv[i]) + 1;
-        out_argv[i] = memcpy(out_buf, argv[i], len);
-        out_buf += len;
-    }
-    *target = out_argv;
     return 0;
 }
 

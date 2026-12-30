@@ -17,7 +17,6 @@
  */
 
 #include "stm32.h"
-#include "lib/strops.h"
 #include "core/peripheral.h"
 #include "core/resource.h"
 #include "core/interface.h"

@@ -17,7 +17,7 @@
  */
 
 /*
- * The module `recorder`, with the lines of its channels: records samples of a schedule in files (core/nfrec.h).
+ * The module `recorder`, with the lines of its channels: records samples of a schedule in files (lib/nfrec.h).
  *
  * A client of the schedule reads the `run` link and starts and stops the capture, so the first sample is that of the
  * run that sees the change. The task of the recorder writes the file: it opens it after the start, while the ring takes
@@ -41,6 +41,7 @@
 #include "core/nfrec.h"
 #include "core/param.h"
 #include "core/scheduler.h"
+#include "core/str_dup.h"
 #include "integration/rtos.h"
 #include "lib/strops.h"
 
@@ -320,7 +321,7 @@ static int recorder_add_channel(
             return -1;
         }
     }
-    if (strops_dup(&rec->names[count], link) < 0) {
+    if (str_dup(&rec->names[count], link) < 0) {
         return -1;
     }
     return capture_request_channel(&rec->capture, count, type, link);

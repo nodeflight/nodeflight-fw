@@ -24,6 +24,7 @@
 #include "core/config.h"
 #include "core/link.h"
 #include "core/module.h"
+#include "core/str_dup.h"
 #include "integration/rtos.h"
 #include "lib/strops.h"
 
@@ -61,7 +62,7 @@ static int sim_out_add(
     }
 
     out = sim_batch_malloc(sizeof(sim_out_t));
-    if (strops_dup(&out->name, channel) < 0) {
+    if (str_dup(&out->name, channel) < 0) {
         return -1;
     }
     out->sched = sched;

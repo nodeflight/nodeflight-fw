@@ -25,6 +25,7 @@
 #include "core/link.h"
 #include "core/module.h"
 #include "core/scheduler.h"
+#include "core/str_dup.h"
 #include "integration/rtos.h"
 #include "lib/strops.h"
 
@@ -93,7 +94,7 @@ static sim_in_t *sim_in_create(
     }
 
     in = sim_batch_malloc(sizeof(sim_in_t));
-    if (strops_dup(&in->name, channel) < 0) {
+    if (str_dup(&in->name, channel) < 0) {
         return NULL;
     }
     in->type = type;
