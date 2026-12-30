@@ -44,7 +44,7 @@ Some reactions are part of the firmware. Others exist only when the configuratio
 | Unintended start | Arming gate | None without a gate | Use the [arming sequence](arming.md#arming-sequence) for the permit |
 | Radio signal loss | Receiver driver | **Report only** | Connect the health outputs |
 | Stopped control schedule | Heartbeat and schedule monitor | **None without a monitor.** Outputs keep their last values | Add a [heartbeat and a monitor](arming.md#criteria-from-another-schedule), and connect the monitor |
-| Sensor failure | Sensor driver | **Report in the log.** Schedules that follow the sensor stop | Monitor the schedule |
+| Sensor failure | Sensor driver | **Report in the log.** Schedules that follow the sensor stop | Monitor the schedule from one that [does not depend on the sensor](arming.md#criteria-from-another-schedule) |
 
 ## Signal loss
 
@@ -121,5 +121,6 @@ The firmware has no complete protection against the faults in this table. For ea
 | Unexpected interrupt, or an interrupt that cannot be masked | The firmware halts without fault handlers. Servo pulses can continue |
 | Late [stack check](memory.md#task-stacks) on most CPU families | A short overflow between two task switches can damage memory unseen |
 | Chip counter failure | A permit does not expire and a heartbeat does not age if the microsecond counter stops |
+| Time wrap every 49.7 days | If a schedule stops without revoking its permit or heartbeat, the value is valid again 49.7 days later, for the length of its age limit |
 
 A measure outside the firmware, such as an independent power switch for motors, does not depend on any of these points.

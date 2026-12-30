@@ -16,7 +16,7 @@ flowchart LR
   hw["Microsecond counter"] --> mt["Model time"]
   hw --> rt["RTOS time"]
   sim["Simulation clock"] -. "replaces the counter" .-> mt
-  mt --> calc["Schedules, filters,<br/>permits, samples"]
+  mt --> calc["Schedules, filters, samples,<br/>permits, heartbeats"]
   rt --> wait["Timeouts, delays,<br/>load figures, log"]
   classDef hwc fill:#fdf0e3,stroke:#d09a6a
   classDef sch fill:#eaf6ec,stroke:#7fb08a

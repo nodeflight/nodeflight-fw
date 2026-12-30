@@ -65,7 +65,7 @@ True is good for every input:
 
 ## Criteria from another schedule
 
-A stopped schedule leaves its last outputs in memory, and the last value may report good health. A **heartbeat** makes the stop visible: a source in the control schedule issues it on each run, and a **schedule monitor** in the reading schedule checks its age. The source and the monitor can belong to different [stages](startup.md#stages):
+A stopped schedule leaves its last outputs in memory, and the last value may report good health. A **heartbeat** makes the stop visible: a source in the control schedule issues it on each run, and a **schedule monitor** in the reading schedule checks its age. The source belongs to the same [stage](startup.md#stages) as the monitor, or to an earlier one:
 
 ```mermaid
 flowchart LR
@@ -85,10 +85,17 @@ flowchart LR
 *Monitored control schedule*
 
 - The reaction time is the configured age limit plus one run of the monitoring schedule.
-- The monitor and the gate belong in the same schedule. If this schedule stops, the permit expires.
+- The monitor and the gate belong in the same schedule.
 - **The monitor needs a trigger that does not come from the monitored schedule.** A divided schedule stops together with its source, and a monitor in it reports nothing.
 - The source proves that its schedule runs. It does not prove a complete run or correct values. A gated source also takes a health input, and revokes the heartbeat while the input is false.
 - A heartbeat is no permit. The two types do not connect.
+
+The output of the monitor is a bool, and the configuration decides its use. If the schedule of the monitor stops as well, the output keeps its last value:
+
+| Use of the monitor | Monitored schedule stops | Schedule of the monitor stops |
+| ------------------ | ------------------------ | ----------------------------- |
+| Run criterion of a gate in the same schedule | Disarm | The permit expires |
+| Selection of a fallback value, without a permit | Fallback value | **No reaction.** The last value can report good health |
 
 [Heartbeat configuration](../modules/arming.md#heartbeat-of-a-schedule) lists the modules and the limits of the age.
 
