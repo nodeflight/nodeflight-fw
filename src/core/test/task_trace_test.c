@@ -36,8 +36,10 @@
 
 /* The most that a stack can have, 512 KB each on a 64-bit host: the search of all takes several ticks */
 #define TASK_TRACE_TEST_STACK_WORDS UINT16_MAX
-#define TASK_TRACE_TEST_STACKS      24
-#define TASK_TRACE_TEST_PRINTS      5
+#define TASK_TRACE_TEST_STACKS      28
+/* The tables are printed until this many ticks have passed: the time of one depends on the speed of the host */
+#define TASK_TRACE_TEST_TICKS      100
+#define TASK_TRACE_TEST_PRINTS_MAX 200
 
 #define TASK_TRACE_TEST_WATCH_WORDS 1024
 
@@ -127,7 +129,8 @@ TEST task_trace_test_table(
 /*
  * Compares runs with ticks and not with time, as the port loses the ticks during a stall of the host. The kernel counts
  * those of a suspended scheduler and makes them up when it resumes, with one run for all of them. On a loaded host, the
- * switch to the task can take a tick, so half of the ticks are enough.
+ * switch to the task can take a tick, so three of five ticks are enough. With a pause, a table has about two runs,
+ * however long it takes, so the pause shows only if a table takes more than three ticks.
  */
 TEST task_trace_test_no_pause(
     void)
@@ -136,6 +139,7 @@ TEST task_trace_test_no_pause(
     const char *line;
     rtos_tick_t ticks;
     uint32_t runs;
+    uint32_t prints;
     int i;
 
     for (i = 0; i < TASK_TRACE_TEST_STACKS; i++) {
@@ -154,17 +158,20 @@ TEST task_trace_test_no_pause(
     rtos_delay(2);
     ticks = rtos_tick_count();
     runs = task_trace_test_runs;
-    for (i = 0; i < TASK_TRACE_TEST_PRINTS; i++) {
+    prints = 0;
+    do {
         task_trace_print();
-    }
+        prints++;
+    } while (rtos_tick_count() - ticks < TASK_TRACE_TEST_TICKS && prints < TASK_TRACE_TEST_PRINTS_MAX);
     ticks = rtos_tick_count() - ticks;
     runs = task_trace_test_runs - runs;
-    /* A search within a few ticks would show nothing */
-    ASSERT_GTE(ticks, 4 * TASK_TRACE_TEST_PRINTS);
-    ASSERT_GTE(runs, ticks / 2);
+    if (ticks < 3 * prints) {
+        SKIPm("host too fast to show a pause");
+    }
+    ASSERT_GTE(runs, ticks * 3 / 5);
 
     rtos_delay(rtos_ms_to_ticks(20));
-    ASSERT_STR_EQ("num_tasks = 28", task_trace_test_lines[0]);
+    ASSERT_STR_EQ("num_tasks = 32", task_trace_test_lines[0]);
     line = task_trace_test_find("stack");
     ASSERT(line != NULL);
     ASSERT(strstr(line, " suspended ") != NULL);
