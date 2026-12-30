@@ -134,6 +134,7 @@ typedef struct if_serial_cf_s if_serial_cf_t;
 
 struct if_serial_cf_s {
     uint32_t baudrate;
+    /* At least 2 to send: a port that sends from a ring keeps one byte free, and refuses size 1 */
     uint16_t tx_buf_size;
     uint16_t rx_buf_size;
     uint32_t flags;

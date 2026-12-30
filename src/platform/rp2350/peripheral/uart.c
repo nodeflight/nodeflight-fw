@@ -147,12 +147,16 @@ int uart_configure(
     uint32_t div = uart_calc_div(config->baudrate);
     uint32_t cr = UART_UARTCR_UARTEN_BITS;
     uint32_t imsc = 0;
-    /* A ring holds one byte less than its size: a smaller one is a direction that is not used */
-    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]) && config->tx_buf_size > 1;
+    /* Size 0 is a direction that is not used. A ring holds one byte less than its size, so an RX ring of 1 is none */
+    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]) && config->tx_buf_size > 0;
     bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 1;
 
     if (div == 0) {
         log_synced_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
+        return -1;
+    }
+    if (tx_en && config->tx_buf_size == 1) {
+        log_synced_println("[uart error]: TX buffer size 1, minimum 2");
         return -1;
     }
 

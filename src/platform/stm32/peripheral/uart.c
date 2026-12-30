@@ -190,6 +190,11 @@ int uart_configure(
         log_synced_println("[uart error]: Baud rate %lu out of range", (unsigned long) config->baudrate);
         return -1;
     }
+    /* The ring of the interrupt keeps one slot free, so a write to a ring of size 1 never ends; DMA has no ring */
+    if (tx_en && config->tx_buf_size == 1 && dma_get(&rscs[UART_ARG_DMA_TX]) == NULL) {
+        log_synced_println("[uart error]: TX buffer size 1, minimum 2");
+        return -1;
+    }
     if ((tx_en && uart_configure_buffer(&if_uart->tx_buf, &if_uart->tx_buf_size, config->tx_buf_size) != 0) ||
         (rx_en && uart_configure_buffer(&if_uart->rx_buf, &if_uart->rx_buf_size, config->rx_buf_size) != 0)) {
         return -1;
