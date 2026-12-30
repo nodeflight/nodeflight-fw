@@ -40,13 +40,6 @@
 #define GPIO_EDGE_CONFIG(_psel) \
     ((GPIOTE_CONFIG_MODE_Event << GPIOTE_CONFIG_MODE_Pos) | ((_psel) << GPIOTE_CONFIG_PSEL_Pos))
 
-typedef struct gpio_edge_state_s gpio_edge_state_t;
-
-struct gpio_edge_state_s {
-    void (*callback)(void *storage);
-    void *storage;
-};
-
 static int gpio_if_configure(
     if_gpio_t *iface,
     const if_gpio_cf_t *config);
@@ -58,7 +51,7 @@ static void gpio_if_set_value(
 static bool gpio_if_get_value(if_gpio_t *iface);
 
 /* By channel, valid while its interrupt is enabled. CONFIG of the channel holds its pin, and whether it is free */
-static gpio_edge_state_t gpio_edge_state[GPIO_EDGE_NUM_CHANNELS];
+static rtos_event_t gpio_edge_events[GPIO_EDGE_NUM_CHANNELS];
 
 static const uint8_t gpio_pull[] = {
     [GPIO_PULL_NONE] = GPIO_PIN_CNF_PULL_Disabled,
@@ -173,9 +166,8 @@ int gpio_if_configure(
 
         gpio_configure_in(gpio->port, gpio->mask, gpio_pull[config->u.in_edge.pull]);
 
-        gpio_edge_state[channel].callback = config->u.in_edge.callback;
-        gpio_edge_state[channel].storage = config->u.in_edge.storage;
-        /* The registers are volatile, the state is not: it is complete before the interrupt is enabled */
+        gpio_edge_events[channel] = config->u.in_edge.event;
+        /* The registers are volatile, the event of the task is not: it is complete before the interrupt is enabled */
         rtos_compiler_barrier();
 
         /*
@@ -210,9 +202,10 @@ bool gpio_if_get_value(
 }
 
 /*
- * Reads the events of enabled channels only: a channel that is being configured can have an event without a callback.
+ * Reads the events of enabled channels only: a channel that is being configured can have an event without a task.
  *
- * The clear of an event takes up to four cycles to reach the NVIC (6.1.8, page 104), less than the callback after it.
+ * The clear of an event takes up to four cycles to reach the NVIC (6.1.8, page 104), less than the notification after
+ * it.
  */
 void GPIOTE_IRQHandler(
     void)
@@ -223,9 +216,9 @@ void GPIOTE_IRQHandler(
         uint32_t channel = __builtin_ctz(channels);
         channels &= channels - 1;
         if (NRF_GPIOTE->EVENTS_IN[channel] != 0) {
-            /* Before the callback: an edge during the callback raises the interrupt again */
+            /* Before the notification: an edge during it raises the interrupt again */
             NRF_GPIOTE->EVENTS_IN[channel] = 0;
-            gpio_edge_state[channel].callback(gpio_edge_state[channel].storage);
+            rtos_event_notify_from_isr(&gpio_edge_events[channel]);
         }
     }
 }

@@ -57,6 +57,10 @@ static uint32_t pwm_get_period_ticks(const if_pwm_t *iface);
 
 static float pwm_get_period_sec(const if_pwm_t *iface);
 
+static void pwm_set_width(
+    if_pwm_t *iface,
+    uint32_t width);
+
 static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
@@ -66,8 +70,8 @@ static void pwm_hold_low(if_pwm_t *iface);
 typedef struct pwm_slice_s {
     /* Wanted periods per second, 0 until the slice runs */
     uint32_t frequency_hz;
-    /* The interrupt handler reads them, NULL for a channel not in use */
-    pwm_if_t *volatile channels[PWM_CHANNELS];
+    /* The channels in PWM_MODE_TICK, read by the interrupt */
+    pwm_if_t *volatile ticks[PWM_CHANNELS];
 } pwm_slice_t;
 
 static pwm_slice_t pwm_slices[PERIPHERAL_INDEX_PWM_UNITS];
@@ -80,6 +84,7 @@ int pwm_init(
     pwm->header.configure = pwm_configure;
     pwm->header.get_period_ticks = pwm_get_period_ticks;
     pwm->header.get_period_sec = pwm_get_period_sec;
+    pwm->header.set_width = pwm_set_width;
     pwm->header.send = pwm_send;
     pwm->header.hold_low = pwm_hold_low;
     pwm->def = *((const pwm_def_t *) pwm->header.header.peripheral->storage);
@@ -97,8 +102,9 @@ int pwm_configure(
     if_rs_t *rscs = pwm->header.header.rscs;
     pwm_slice_hw_t *reg = &pwm_hw->slice[pwm->def.slice];
     pwm_slice_t *slice = &pwm_slices[pwm->def.slice];
-    pwm_if_t *volatile *channel = &slice->channels[pwm->def.channel];
-    uint32_t frequency_hz = config->u.cyclic.frequency_hz;
+    pwm_if_t *volatile *tick = &slice->ticks[pwm->def.channel];
+    uint32_t frequency_hz;
+    uint32_t period_ticks_min;
     /* The divider is in 1/16, so the clock is too */
     uint32_t clock_hz = SystemCoreClock * PWM_DIV16_MIN;
     clkdiv_t clkdiv;
@@ -106,29 +112,33 @@ int pwm_configure(
 
     switch (config->mode) {
     case PWM_MODE_CYCLIC:
+        frequency_hz = config->u.cyclic.frequency_hz;
+        period_ticks_min = config->u.cyclic.period_ticks_min;
+        break;
+
+    case PWM_MODE_TICK:
+        frequency_hz = config->u.tick.frequency_hz;
+        period_ticks_min = config->u.tick.period_ticks_min;
         break;
 
     case PWM_MODE_BURST:
     case PWM_MODE_BURST_CAPTURE:
+    default:
         cf_error("No bursts");
-        return -1;
-    }
-    if (config->u.cyclic.pulses_count != 1) {
-        cf_error("Only one pulse per update");
         return -1;
     }
     if (slice->frequency_hz == 0) {
         const clkdiv_range_t range = {
             .divider_min = PWM_DIV16_MIN,
             .divider_max = PWM_DIV16_MAX,
-            .period_ticks_min = config->u.cyclic.period_ticks_min,
+            .period_ticks_min = period_ticks_min,
             .period_ticks_max = PWM_PERIOD_MAX,
         };
         if (!clkdiv_find(clock_hz, frequency_hz, &range, &clkdiv)) {
             cf_error("No rate %lu on pwm%u", (unsigned long) frequency_hz, (unsigned) pwm->def.slice);
             return -1;
         }
-    } else if (slice->frequency_hz != frequency_hz || pwm_get_period_ticks(iface) < config->u.cyclic.period_ticks_min) {
+    } else if (slice->frequency_hz != frequency_hz || pwm_get_period_ticks(iface) < period_ticks_min) {
         cf_error("Other rate on pwm%u", (unsigned) pwm->def.slice);
         return -1;
     }
@@ -153,23 +163,24 @@ int pwm_configure(
             (unsigned long) frequency_hz);
     }
 
-    /* The interrupt leaves the channel alone while its callback changes */
-    *channel = NULL;
-    rtos_compiler_barrier();
-    pwm->update_values_cb = config->u.cyclic.update_values_cb;
-    pwm->storage = config->u.cyclic.storage;
-    /* CC holds both channels. The XOR alias changes this one only, whatever the interrupt writes to the other */
-    hw_write_masked(&reg->cc, 0, pwm->def.channel != 0 ? PWM_CH0_CC_B_BITS : PWM_CH0_CC_A_BITS);
-    rtos_compiler_barrier();
-    *channel = pwm;
+    /* The interrupt leaves the channel alone while its event changes */
+    *tick = NULL;
+    pwm_set_width(iface, 0);
 
     if (!if_rs_is_none(&rscs[PWM_ARG_PIN])) {
         gpio_configure_alternative(&rscs[PWM_ARG_PIN], GPIO_PAD_PULL_NONE, 0);
     }
 
-    hw_set_bits(&pwm_hw->inte, UINT32_C(1) << pwm->def.slice);
-    NVIC_SetPriority(PWM_IRQ_WRAP_0_IRQn, PWM_IRQ_PRIORITY);
-    NVIC_EnableIRQ(PWM_IRQ_WRAP_0_IRQn);
+    if (config->mode == PWM_MODE_TICK) {
+        rtos_compiler_barrier();
+        pwm->tick = config->u.tick.event;
+        rtos_compiler_barrier();
+        *tick = pwm;
+
+        hw_set_bits(&pwm_hw->inte, UINT32_C(1) << pwm->def.slice);
+        NVIC_SetPriority(PWM_IRQ_WRAP_0_IRQn, PWM_IRQ_PRIORITY);
+        NVIC_EnableIRQ(PWM_IRQ_WRAP_0_IRQn);
+    }
 
     return 0;
 }
@@ -192,6 +203,27 @@ static float pwm_get_period_sec(
             .divider = divider != 0 ? divider : PWM_DIV16_MAX,
             .period_ticks = pwm_get_period_ticks(iface),
         });
+}
+
+/*
+ * The slice takes CC over as its counter wraps (12.5.2.3, page 978), so a running pulse keeps its width. CC holds both
+ * channels: the XOR alias changes this one only, whatever another task writes to the other
+ */
+static void pwm_set_width(
+    if_pwm_t *iface,
+    uint32_t width)
+{
+    const pwm_def_t *def = &((const pwm_if_t *) iface)->def;
+
+    /* A width of the period or more is a constant high */
+    if (width > UINT16_MAX) {
+        width = UINT16_MAX;
+    }
+    if (def->channel != 0) {
+        hw_write_masked(&pwm_hw->slice[def->slice].cc, width << PWM_CH0_CC_B_LSB, PWM_CH0_CC_B_BITS);
+    } else {
+        hw_write_masked(&pwm_hw->slice[def->slice].cc, width << PWM_CH0_CC_A_LSB, PWM_CH0_CC_A_BITS);
+    }
 }
 
 /* configure() takes neither PWM_MODE_BURST nor PWM_MODE_BURST_CAPTURE, so there is no burst to send */
@@ -217,33 +249,21 @@ static void pwm_hold_low(
     }
 }
 
-/*
- * Loads the pulse widths of the next cycle: the slice takes CC over as its counter wraps (12.5.2.3, page 978). Both
- * channels go in one write, since a 16-bit write to a register reaches both halves (2.1.5, page 24)
- */
-static inline void pwm_update_slice(
-    uint32_t slice)
+static inline void pwm_notify_slice(
+    const pwm_slice_t *slice)
 {
-    pwm_slice_hw_t *reg = &pwm_hw->slice[slice];
-    uint32_t cc = reg->cc;
     uint32_t i;
 
     for (i = 0; i < PWM_CHANNELS; i++) {
-        pwm_if_t *pwm = pwm_slices[slice].channels[i];
+        const pwm_if_t *pwm = slice->ticks[i];
+
         if (pwm != NULL) {
-            uint32_t value;
-            pwm->update_values_cb(&value, pwm->storage);
-            /* A width of the period or more is a constant high */
-            if (value > UINT16_MAX) {
-                value = UINT16_MAX;
-            }
-            cc = (cc & ~(UINT32_C(0xffff) << (16 * i))) | (value << (16 * i));
+            rtos_event_notify_from_isr(&pwm->tick);
         }
     }
-    reg->cc = cc;
 }
 
-/* The flags are cleared first, so a wrap during the callbacks raises the interrupt again (12.5.2.7, page 980) */
+/* The flags are cleared first, so a wrap during the notifications raises the interrupt again (12.5.2.7, page 980) */
 void PWM_IRQ_WRAP_0_Handler(
     void)
 {
@@ -251,7 +271,7 @@ void PWM_IRQ_WRAP_0_Handler(
     pwm_hw->intr = pending;
 
     while (pending != 0) {
-        pwm_update_slice(__builtin_ctz(pending));
+        pwm_notify_slice(&pwm_slices[__builtin_ctz(pending)]);
         pending &= pending - 1;
     }
 }

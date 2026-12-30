@@ -25,6 +25,8 @@
 
 #include "nrf.h"
 
+#include "integration/rtos.h"
+
 typedef struct pwm_def_s pwm_def_t;
 typedef struct pwm_if_s pwm_if_t;
 
@@ -45,9 +47,12 @@ struct pwm_def_s {
 struct pwm_if_s {
     if_pwm_t header;
 
-    /* As in if_pwm_cf_t, called from the interrupt once the channel is in the table of its unit */
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
-    void *storage;
+    /* Read by the interrupt once the channel is in the table of its unit. The member of u in use follows from mode */
+    if_pwm_mode_t mode;
+    union {
+        /* PWM_MODE_CYCLIC: the width of the pulses, at most the period */
+        volatile uint16_t width;
+        /* PWM_MODE_TICK */
+        rtos_event_t tick;
+    } u;
 };

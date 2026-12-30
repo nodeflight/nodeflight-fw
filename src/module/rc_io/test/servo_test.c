@@ -50,23 +50,13 @@ typedef struct servo_test_pwm_s {
     /* First, so the interface is the output */
     if_pwm_t pwm;
     if_pwm_cf_t config;
-    /* In the interrupts during configure() */
-    uint32_t configure_width;
+    uint32_t width;
+    int set_count;
     int hold_low_count;
     /* The inputs of the module: the next load resets the tables that find them by name */
     float *value;
     sc_t *sched;
 } servo_test_pwm_t;
-
-/* The width of the next pulse, as the interrupt of a driver takes it */
-static uint32_t servo_test_get_width(
-    const servo_test_pwm_t *output)
-{
-    uint32_t width = UINT32_MAX;
-
-    output->config.u.cyclic.update_values_cb(&width, output->config.u.cyclic.storage);
-    return width;
-}
 
 static int servo_test_configure(
     if_pwm_t *iface,
@@ -75,7 +65,7 @@ static int servo_test_configure(
     servo_test_pwm_t *output = (servo_test_pwm_t *) iface;
 
     output->config = *config;
-    output->configure_width = servo_test_get_width(output);
+    output->width = 0;
     return 0;
 }
 
@@ -83,6 +73,16 @@ static uint32_t servo_test_get_period_ticks(
     const if_pwm_t *iface)
 {
     return SERVO_TEST_PERIOD_TICKS;
+}
+
+static void servo_test_set_width(
+    if_pwm_t *iface,
+    uint32_t width)
+{
+    servo_test_pwm_t *output = (servo_test_pwm_t *) iface;
+
+    output->width = width;
+    output->set_count++;
 }
 
 static void servo_test_hold_low(
@@ -97,6 +97,7 @@ static void servo_test_hold_low(
             {                                                    \
                 .configure = servo_test_configure,               \
                 .get_period_ticks = servo_test_get_period_ticks, \
+                .set_width = servo_test_set_width,               \
                 .hold_low = servo_test_hold_low,                 \
             },                                                   \
     }
@@ -158,7 +159,7 @@ static uint32_t servo_test_run(
 {
     sc_trigger(output->sched);
     rtos_delay(SERVO_TEST_WAIT_TICKS);
-    return servo_test_get_width(output);
+    return output->width;
 }
 
 /* The first pulse has the first value, not the middle of 1500 ticks */
@@ -171,16 +172,17 @@ TEST servo_test_start(
     ASSERT_EQ(0, servo_test_create(&output, "sa", -1.0f));
     ASSERT_EQ(PWM_MODE_CYCLIC, output.config.mode);
     ASSERT_EQ(50, output.config.u.cyclic.frequency_hz);
-    ASSERT_EQ(1, output.config.u.cyclic.pulses_count);
-    ASSERT_EQ(0, output.configure_width);
-    ASSERT_EQ(0, servo_test_get_width(&output));
+    ASSERT_EQ(0, output.width);
     /* The schedule runs already, without the module until the stage starts */
     ASSERT_EQ(0, servo_test_run(&output));
 
     ASSERT_EQ(0, lk_connect(reason));
     ASSERT_EQ(0, sc_start(reason));
-    ASSERT_EQ(0, servo_test_get_width(&output));
+    ASSERT_EQ(0, output.width);
+    ASSERT_EQ(0, output.set_count);
     ASSERT_EQ(1000, servo_test_run(&output));
+    /* Once per run: the driver repeats the pulse */
+    ASSERT_EQ(1, output.set_count);
 
     *output.value = 0.0f;
     ASSERT_EQ(1500, servo_test_run(&output));

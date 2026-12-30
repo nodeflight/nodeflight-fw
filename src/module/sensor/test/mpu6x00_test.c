@@ -70,9 +70,17 @@ typedef struct mpu6x00_test_sensor_s {
     /* A sample waits to be read, and holds the interrupt pin low */
     volatile bool pending;
     if_gpio_cf_t irq_config;
+    /* The interrupt line belongs to another pin */
+    bool busy_line;
+    volatile uint32_t transfers;
+    /* The interrupt has no task, or a transfer came before the end of the init */
+    bool early;
 } mpu6x00_test_sensor_t;
 
-#define MPU6X00_TEST_SENSORS 5
+#define MPU6X00_TEST_SENSORS 6
+
+/* Longer than the time that the task gives the supply before the first transfer */
+#define MPU6X00_TEST_EARLY_MS 150
 
 static mpu6x00_test_sensor_t mpu6x00_test_sensors[MPU6X00_TEST_SENSORS];
 
@@ -93,7 +101,10 @@ static bool mpu6x00_test_pin(
 static void mpu6x00_test_edge(
     const mpu6x00_test_sensor_t *sensor)
 {
-    sensor->irq_config.u.in_edge.callback(sensor->irq_config.u.in_edge.storage);
+    const rtos_event_t *event = &sensor->irq_config.u.in_edge.event;
+
+    /* As the interrupt of the driver does, but from a task */
+    rtos_task_notify(event->task, RTOS_NOTIFY_EVENT, event->bits);
 }
 
 /**
@@ -187,6 +198,7 @@ static int mpu6x00_test_spi_transfer(
     uint8_t reg = tx_buf[0] & 0x7f;
     int i;
 
+    sensor->transfers++;
     if (cs != SPI_CS_RELEASE || (sensor->baud_rate <= 1000000 && sensor->cs_hold_us == 0)) {
         sensor->bad_select = true;
     }
@@ -223,8 +235,18 @@ static int mpu6x00_test_irq_configure(
     if_gpio_t *iface,
     const if_gpio_cf_t *config)
 {
-    mpu6x00_test_of_irq(iface)->irq_config = *config;
-    return 0;
+    mpu6x00_test_sensor_t *sensor = mpu6x00_test_of_irq(iface);
+
+    sensor->irq_config = *config;
+    /* The task waits for the end of the init: an edge of a chip that runs already starts nothing */
+    if (config->u.in_edge.event.task != NULL) {
+        mpu6x00_test_edge(sensor);
+        rtos_delay(rtos_ms_to_ticks(MPU6X00_TEST_EARLY_MS));
+        sensor->early |= sensor->transfers != 0;
+    } else {
+        sensor->early = true;
+    }
+    return sensor->busy_line ? -1 : 0;
 }
 
 static bool mpu6x00_test_gpio_get(
@@ -342,6 +364,7 @@ TEST mpu6x00_test_6500(
     ASSERT_FALSE(sensor->written[106]);
     ASSERT_FALSE(sensor->bad_transfer);
     ASSERT_FALSE(sensor->bad_select);
+    ASSERT_FALSE(sensor->early);
     PASS();
 }
 
@@ -538,6 +561,20 @@ TEST mpu6x00_test_no_interrupt(
     PASS();
 }
 
+/* The init fails, and the task that exists by then does not use the bus */
+TEST mpu6x00_test_busy_line(
+    void)
+{
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[5];
+
+    sensor->busy_line = true;
+    ASSERT_FALSE(mpu6x00_test_create(sensor, "motion_mpu6500", "f", 0x70));
+    ASSERT_FALSE(sensor->early);
+    rtos_delay(rtos_ms_to_ticks(MPU6X00_TEST_EARLY_MS));
+    ASSERT_EQ(0, sensor->transfers);
+    PASS();
+}
+
 SUITE(mpu6x00_suite)
 {
     RUN_TEST(mpu6x00_test_6500);
@@ -545,6 +582,7 @@ SUITE(mpu6x00_suite)
     RUN_TEST(mpu6x00_test_failed_transfer);
     RUN_TEST(mpu6x00_test_reset_chip);
     RUN_TEST(mpu6x00_test_no_interrupt);
+    RUN_TEST(mpu6x00_test_busy_line);
 }
 
 GREATEST_MAIN_DEFS();

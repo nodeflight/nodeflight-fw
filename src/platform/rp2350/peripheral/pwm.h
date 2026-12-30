@@ -23,6 +23,8 @@
 #include "core/interface_types.h"
 #include "platform/rp2350/peripheral/pwm_md.h"
 
+#include "integration/rtos.h"
+
 typedef struct pwm_def_s pwm_def_t;
 typedef struct pwm_if_s pwm_if_t;
 
@@ -42,8 +44,6 @@ struct pwm_if_s {
     if_pwm_t header;
     pwm_def_t def; /* Keep a copy for quick access. Just a few bytes */
 
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
-    void *storage;
+    /* PWM_MODE_TICK: read by the interrupt while the channel is in the table of its slice */
+    rtos_event_t tick;
 };

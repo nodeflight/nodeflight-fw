@@ -84,6 +84,10 @@ static uint32_t pwm_get_period_ticks(const if_pwm_t *iface);
 
 static float pwm_get_period_sec(const if_pwm_t *iface);
 
+static void pwm_set_width(
+    if_pwm_t *iface,
+    uint32_t width);
+
 static int pwm_send(
     if_pwm_t *iface,
     const uint32_t *widths);
@@ -110,6 +114,7 @@ int pwm_init(
     if_pwm->header.configure = pwm_configure;
     if_pwm->header.get_period_ticks = pwm_get_period_ticks;
     if_pwm->header.get_period_sec = pwm_get_period_sec;
+    if_pwm->header.set_width = pwm_set_width;
     if_pwm->header.send = pwm_send;
     if_pwm->header.hold_low = pwm_hold_low;
     return 0;
@@ -200,15 +205,18 @@ static void pwm_start_unit(
     pwm_start_sequence(reg);
 }
 
-static int pwm_configure_cyclic(
+/**
+ * @param event of PWM_MODE_TICK, or NULL for PWM_MODE_CYCLIC
+ */
+static int pwm_configure_period(
     pwm_if_t *if_pwm,
-    const if_pwm_cf_t *config)
+    uint32_t frequency_hz,
+    uint32_t period_ticks_min,
+    const rtos_event_t *event)
 {
     const pwm_def_t *def = pwm_get_def(if_pwm);
     pwm_unit_t *unit = &pwm_units[def->unit];
     pwm_if_t **slot = &unit->channels[def->channel];
-    uint32_t frequency_hz = config->u.cyclic.frequency_hz;
-    uint32_t period_ticks_min = config->u.cyclic.period_ticks_min;
     bool starts = unit->frequency_hz == 0;
     clkdiv_t clkdiv;
     uint64_t rate_centihz;
@@ -216,12 +224,6 @@ static int pwm_configure_cyclic(
     uint32_t mask;
     bool has_pin = gpio_get_pin(pwm_get_pin(if_pwm), &port, &mask);
 
-    /* The channels share one sequence, so its length is the same for all: longer buffers would have to match, also
-     * those of channels that are configured later */
-    if (config->u.cyclic.pulses_count != 1) {
-        log_synced_println("[pwm error]: Pulse count %u, not 1", (unsigned) config->u.cyclic.pulses_count);
-        return -1;
-    }
     if (!pwm_find_rate(frequency_hz, period_ticks_min, &clkdiv)) {
         cf_error("No rate %lu on pwm%u", (unsigned long) frequency_hz, (unsigned) def->unit);
         return -1;
@@ -245,8 +247,13 @@ static int pwm_configure_cyclic(
 
     /* Against the interrupt of the unit, which another channel may have started */
     rtos_critical_enter();
-    if_pwm->update_values_cb = config->u.cyclic.update_values_cb;
-    if_pwm->storage = config->u.cyclic.storage;
+    if (event != NULL) {
+        if_pwm->mode = PWM_MODE_TICK;
+        if_pwm->u.tick = *event;
+    } else {
+        if_pwm->mode = PWM_MODE_CYCLIC;
+        if_pwm->u.width = 0;
+    }
     if (*slot == NULL) {
         *slot = if_pwm;
         if (starts) {
@@ -278,7 +285,12 @@ int pwm_configure(
 {
     switch (config->mode) {
     case PWM_MODE_CYCLIC:
-        return pwm_configure_cyclic((pwm_if_t *) iface, config);
+        return pwm_configure_period(
+            (pwm_if_t *) iface, config->u.cyclic.frequency_hz, config->u.cyclic.period_ticks_min, NULL);
+
+    case PWM_MODE_TICK:
+        return pwm_configure_period(
+            (pwm_if_t *) iface, config->u.tick.frequency_hz, config->u.tick.period_ticks_min, &config->u.tick.event);
 
     case PWM_MODE_BURST:
     case PWM_MODE_BURST_CAPTURE:
@@ -298,6 +310,17 @@ float pwm_get_period_sec(
     const if_pwm_t *iface)
 {
     return clkdiv_period_sec(PWM_BASE_CLOCK_HZ, &pwm_units[pwm_get_def((const pwm_if_t *) iface)->unit].clkdiv);
+}
+
+/* The interrupt copies the width to compare[], which only it writes */
+void pwm_set_width(
+    if_pwm_t *iface,
+    uint32_t width)
+{
+    uint32_t period_ticks = pwm_get_period_ticks(iface);
+
+    /* The compare value has 15 bits, a width 32 */
+    ((pwm_if_t *) iface)->u.width = width < period_ticks ? width : period_ticks;
 }
 
 int pwm_send(
@@ -334,20 +357,21 @@ void pwm_hold_low(
     pwm_start_sequence(def->reg);
 }
 
-static inline void pwm_update_values(
+/* The compare value of a tick stays that of pwm_start_unit(), a low line */
+static inline void pwm_update_channels(
     pwm_unit_t *unit)
 {
     uint32_t i;
     for (i = 0; i < PWM_NUM_CHANNELS; i++) {
         const pwm_if_t *if_pwm = unit->channels[i];
-        if (if_pwm != NULL) {
-            uint32_t width = 0;
-            if_pwm->update_values_cb(&width, if_pwm->storage);
-            /* The compare value has 15 bits, a width 32 */
-            if (width > unit->clkdiv.period_ticks) {
-                width = unit->clkdiv.period_ticks;
-            }
-            unit->compare[i] = PWM_FALLING_EDGE | width;
+
+        if (if_pwm == NULL) {
+            continue;
+        }
+        if (if_pwm->mode == PWM_MODE_TICK) {
+            rtos_event_notify_from_isr(&if_pwm->u.tick);
+        } else {
+            unit->compare[i] = PWM_FALLING_EDGE | if_pwm->u.width;
         }
     }
 }
@@ -373,7 +397,7 @@ static void pwm_set_stop_levels(
 }
 
 /*
- * SEQSTARTED comes at the start of each period, as each period has its own SEQSTART. The widths that the callbacks give
+ * SEQSTARTED comes at the start of each period, as each period has its own SEQSTART. The widths that the handler copies
  * in a period are those of the next one. If the handler is later than a whole period, the unit repeats the last widths.
  *
  * A pin is connected between two periods: the handler gives a STOP in place of the SEQSTART, the unit stops at the end
@@ -386,7 +410,7 @@ static inline void pwm_irqhandler(
 {
     if (reg->EVENTS_SEQSTARTED[0] != 0) {
         reg->EVENTS_SEQSTARTED[0] = 0;
-        pwm_update_values(unit);
+        pwm_update_channels(unit);
         if ((reg->INTENSET & PWM_INTENSET_STOPPED_Msk) != 0) {
             pwm_set_stop_levels(reg, unit);
             reg->TASKS_STOP = 1;

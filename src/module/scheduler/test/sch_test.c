@@ -79,7 +79,6 @@ TEST sch_test_decim_refuses(
 TEST sch_test_timer_refuses(
     void)
 {
-    uint32_t width = UINT32_MAX;
     sc_t *sched = sc_define("timer_sch", 2);
     if_pwm_t pwm = {.configure = sch_test_configure, .get_period_sec = sch_test_get_period_sec};
     md_arg_t args[3] = {0};
@@ -89,16 +88,15 @@ TEST sch_test_timer_refuses(
     args[SCH_TIMER_ARG_FREQUENCY].const_int = 100;
 
     /* The location of cf_error() stays from the load of the first test */
-    ASSERT_EQ(0, sch_timer_init(NULL, NULL, args, test_alloc(sch_timer_storage_size)));
+    ASSERT_EQ(0, sch_timer_init(NULL, NULL, args, NULL));
     ASSERT_EQ(1, sch_test_configure_calls);
-    ASSERT_EQ(PWM_MODE_CYCLIC, sch_test_configured.mode);
-    ASSERT_EQ(100, sch_test_configured.u.cyclic.frequency_hz);
+    ASSERT_EQ(PWM_MODE_TICK, sch_test_configured.mode);
+    ASSERT_EQ(100, sch_test_configured.u.tick.frequency_hz);
     /* Not 1/frequency */
     ASSERT_EQ(SCH_TEST_PERIOD_SEC, sc_get_period(sched));
-    /* A timer with a pin sends no pulses */
-    sch_test_configured.u.cyclic.update_values_cb(&width, sch_test_configured.u.cyclic.storage);
-    ASSERT_EQ(0, width);
-    ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, test_alloc(sch_timer_storage_size)));
+    ASSERT_EQ(sc_get_trigger(sched).task, sch_test_configured.u.tick.event.task);
+    ASSERT_EQ(sc_get_trigger(sched).bits, sch_test_configured.u.tick.event.bits);
+    ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, NULL));
     /* The timer is left alone when the schedule refuses */
     ASSERT_EQ(1, sch_test_configure_calls);
     PASS();

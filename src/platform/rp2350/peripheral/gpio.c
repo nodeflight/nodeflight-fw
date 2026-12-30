@@ -44,13 +44,6 @@
 #define GPIO_EVENT_BITS(pin, event) ((uint32_t) (event) << ((pin) % 8 * 4))
 #define GPIO_EVENT_EDGES            (IO_BANK0_INTR0_GPIO0_EDGE_LOW_BITS | IO_BANK0_INTR0_GPIO0_EDGE_HIGH_BITS)
 
-typedef struct gpio_edge_state_s gpio_edge_state_t;
-
-struct gpio_edge_state_s {
-    void (*edge_callback)(void *storage);
-    void *edge_storage;
-};
-
 static int gpio_if_configure(
     if_gpio_t *iface,
     const if_gpio_cf_t *config);
@@ -62,7 +55,7 @@ static void gpio_if_set_value(
 static bool gpio_if_get_value(if_gpio_t *iface);
 
 /* Valid for the pins with an event enabled in PROC0_INTE */
-static gpio_edge_state_t edge_state[GPIO_NUM_PINS];
+static rtos_event_t gpio_edge_events[GPIO_NUM_PINS];
 
 static const uint32_t gpio_pull[] = {
     [GPIO_PULL_NONE] = GPIO_PAD_PULL_NONE,
@@ -112,7 +105,6 @@ int gpio_if_configure(
     gpio_if_t *gpio = (gpio_if_t *) iface;
     uint8_t pin = gpio->pin;
     uint32_t reg = GPIO_EVENT_REG(pin);
-    gpio_edge_state_t *st = &edge_state[pin];
 
     /* From here on, the interrupt does not read the state of the pin, and the edges of the change do not count */
     hw_clear_bits(&io_bank0_hw->proc0_irq_ctrl.inte[reg], GPIO_EVENT_BITS(pin, GPIO_EVENT_EDGES));
@@ -132,8 +124,7 @@ int gpio_if_configure(
         gpio_check_pull(config->u.in_edge.pull);
         gpio_configure_in(pin, gpio_pull[config->u.in_edge.pull]);
 
-        st->edge_callback = config->u.in_edge.callback;
-        st->edge_storage = config->u.in_edge.storage;
+        gpio_edge_events[pin] = config->u.in_edge.event;
         rtos_compiler_barrier();
 
         /* INTR latches the edges while they are not enabled too; a write of 1 clears one (9.5, page 543) */
@@ -163,7 +154,7 @@ bool gpio_if_get_value(
 /*
  * The summary registers have one bit per pin with an enabled event, GPIO 0 to 31 and 32 to 47 (page 613). GPIO_NSMASK,
  * 0 after a reset, gives all pins to the Secure interrupt (10.6.1, page 741). An edge between the clear and the
- * callback raises the interrupt again.
+ * notification raises the interrupt again.
  */
 void IO_IRQ_BANK0_Handler(
     void)
@@ -177,7 +168,7 @@ void IO_IRQ_BANK0_Handler(
             uint32_t pin = word * 32 + __builtin_ctz(pending);
             pending &= pending - 1;
             io_bank0_hw->intr[GPIO_EVENT_REG(pin)] = GPIO_EVENT_BITS(pin, GPIO_EVENT_EDGES);
-            edge_state[pin].edge_callback(edge_state[pin].edge_storage);
+            rtos_event_notify_from_isr(&gpio_edge_events[pin]);
         }
     }
 }

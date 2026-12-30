@@ -24,6 +24,8 @@
 
 #include "stm32.h"
 
+#include "integration/rtos.h"
+
 typedef struct timer_def_s timer_def_t;
 typedef struct timer_if_s timer_if_t;
 
@@ -50,14 +52,6 @@ struct timer_def_s {
         .channel = LL_TIM_CHANNEL_CH##_CH, .channel_n = LL_TIM_CHANNEL_CH##_CH##N, .timer_id = _TIMER_ID - 1, \
         .channel_id = _CH - 1,                                                                                \
     }
-
-/* The callback of PWM_MODE_CYCLIC, as in if_pwm_cf_t */
-typedef struct timer_cyclic_s {
-    void (*update_values_cb)(
-        uint32_t *values,
-        void *storage);
-    void *storage;
-} timer_cyclic_t;
 
 typedef enum timer_line_e {
     /* Nothing to receive: driven high until the first burst, released after receive() */
@@ -87,15 +81,18 @@ struct timer_if_s {
     /* The main block of the timer, private to timer.c */
     struct timer_s *timer;
 
-    /* NULL until configured. A burst ends with pulses of width 0, which pulses_count includes: one in PWM_MODE_BURST,
-     * two in PWM_MODE_BURST_CAPTURE, where the times of the captured edges replace the burst afterwards. */
+    /* Of the burst modes, NULL until configured. A burst ends with pulses of width 0, which pulses_count includes: one
+     * in PWM_MODE_BURST, two in PWM_MODE_BURST_CAPTURE, where the times of the captured edges replace the burst
+     * afterwards. */
     uint32_t *pulses;
     uint16_t pulses_count;
 
-    /* The member of u in use follows from mode; PWM_MODE_BURST has none */
+    bool configured;
+    /* Set with configured. The member of u in use follows from mode; PWM_MODE_CYCLIC and PWM_MODE_BURST have none */
     if_pwm_mode_t mode;
     union {
-        timer_cyclic_t cyclic;
+        /* PWM_MODE_TICK */
+        rtos_event_t tick;
         timer_capture_t capture;
     } u;
 };

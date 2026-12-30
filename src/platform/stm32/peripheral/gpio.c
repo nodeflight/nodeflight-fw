@@ -20,19 +20,13 @@
 #include "core/peripheral.h"
 #include "core/interface.h"
 #include "core/interface_types.h"
+#include "integration/rtos.h"
 #include "platform/stm32/peripheral/gpio.h"
 #include "platform/stm32/resource/gpio.h"
 
 #include "stm32.h"
 
 #define EXTI_IRQ_PRIORITY 7
-
-typedef struct gpio_edge_state_s gpio_edge_state_t;
-
-struct gpio_edge_state_s {
-    void (*edge_callback)(void *storage);
-    void *edge_storage;
-};
 
 static int gpio_if_configure(
     if_gpio_t *iface,
@@ -44,8 +38,8 @@ static void gpio_if_set_value(
 
 static bool gpio_if_get_value(if_gpio_t *iface);
 
-/* Even though there are more channels in EXTI, only 16 is used for pins */
-static gpio_edge_state_t edge_state[16] = {0};
+/* Even though there are more channels in EXTI, only 16 is used for pins. The task is NULL for a free line */
+static rtos_event_t gpio_edge_events[16] = {0};
 
 /* Mapping for exti pin and line reference */
 static const uint32_t exti_line[16] = {
@@ -130,18 +124,18 @@ int gpio_if_configure(
     /* The EXTI line of a pin is its number in the port; SYSCFG selects the port of each line */
     uint8_t line = __builtin_ctz(gpio->mask);
     uint8_t port = gpio_port_index(gpio->port);
-    gpio_edge_state_t *st = &edge_state[line];
+    rtos_event_t *event = &gpio_edge_events[line];
     /* A claimed line belongs to the port SYSCFG selects for it, so the same pin may configure again */
-    bool owned = st->edge_callback != NULL && LL_SYSCFG_GetEXTISource(exti_line[line]) == port;
+    bool owned = event->task != NULL && LL_SYSCFG_GetEXTISource(exti_line[line]) == port;
 
-    if (config->mode == GPIO_MODE_IN_EDGE && st->edge_callback != NULL && !owned) {
+    if (config->mode == GPIO_MODE_IN_EDGE && event->task != NULL && !owned) {
         cf_error("EXTI line %d busy", (int) line);
         return -1;
     }
 
     if (owned) {
         gpio_exti_stop(gpio->mask);
-        st->edge_callback = NULL;
+        event->task = NULL;
     }
 
     switch (config->mode) {
@@ -156,8 +150,9 @@ int gpio_if_configure(
     case GPIO_MODE_IN_EDGE:
         gpio_configure_in(gpio->port, gpio->mask, gpio_pull[config->u.in_edge.pull]);
 
-        st->edge_callback = config->u.in_edge.callback;
-        st->edge_storage = config->u.in_edge.storage;
+        *event = config->u.in_edge.event;
+        /* The registers are volatile, the event is not: it is complete before the interrupt is enabled */
+        rtos_compiler_barrier();
 
         /* The port first: an enabled line of another port would interrupt for the wrong pin */
         LL_SYSCFG_SetEXTISource(port, exti_line[line]);
@@ -200,7 +195,7 @@ static inline void gpio_exti_serve(
     while (pending != 0) {
         uint32_t line = __builtin_ctz(pending);
         pending &= pending - 1;
-        edge_state[line].edge_callback(edge_state[line].edge_storage);
+        rtos_event_notify_from_isr(&gpio_edge_events[line]);
     }
 }
 

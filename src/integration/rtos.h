@@ -414,6 +414,26 @@ static inline void rtos_task_notify_from_isr(
 }
 
 /**
+ * An event of a task: bits of its notification RTOS_NOTIFY_EVENT
+ *
+ * A module gives it to a driver, whose interrupt then runs no code of the
+ * module and does not know its storage.
+ */
+typedef struct rtos_event_s {
+    rtos_task_t *task;
+    uint32_t bits;
+} rtos_event_t;
+
+/**
+ * Notifies the task of an event from an ISR, as rtos_task_notify_from_isr()
+ */
+static inline void rtos_event_notify_from_isr(
+    const rtos_event_t *event)
+{
+    rtos_task_notify_from_isr(event->task, RTOS_NOTIFY_EVENT, event->bits);
+}
+
+/**
  * Waits for the notification of a kind of the calling task to be pending
  *
  * Stores the value of the notification in *value if value is not NULL, also

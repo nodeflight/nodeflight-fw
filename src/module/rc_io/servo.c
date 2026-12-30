@@ -43,16 +43,9 @@ struct servo_s {
 
     float ms_ticks;
 
-    /* Value for output buffer, in ticks */
-    uint32_t raw_value;
-
     /* Source value */
     const float *f_value;
 };
-
-static void servo_new_values(
-    uint32_t *values,
-    void *storage);
 
 static void servo_sched_init(
     float period_sec,
@@ -75,9 +68,8 @@ int servo_init(
 
     servo->if_pwm = IF_PWM(args[SERVO_ARG_PWM_OUT].iface);
 
-    /* No pulse before the first run: a stage that fails never runs, and an actuator must not move to a value that the
-     * configuration does not give */
-    servo->raw_value = 0;
+    /* No pulse before the first run, which sets the width: a stage that fails never runs, and an actuator must not move
+     * to a value that the configuration does not give */
     status = servo->if_pwm->configure(
         servo->if_pwm,
         &(const if_pwm_cf_t) {
@@ -86,9 +78,6 @@ int servo_init(
                 {
                     .frequency_hz = SERVO_FREQUENCY_HZ,
                     .period_ticks_min = SERVO_PERIOD_TICKS_MIN,
-                    .pulses_count = 1,
-                    .update_values_cb = servo_new_values,
-                    .storage = servo,
                 },
         });
     if (status != 0) {
@@ -108,14 +97,6 @@ int servo_init(
     sc_register_client(args[SERVO_ARG_SCHEDULE].sched, &servo->client, servo_sched_init, servo_sched_run, servo);
 
     return 0;
-}
-
-void servo_new_values(
-    uint32_t *values,
-    void *storage)
-{
-    servo_t *servo = storage;
-    values[0] = servo->raw_value;
 }
 
 void servo_sched_init(
@@ -139,7 +120,7 @@ void servo_sched_run(
         value = 1.0f;
     }
     /* The conversion truncates: 0.5 rounds to the nearest tick */
-    servo->raw_value = (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f);
+    servo->if_pwm->set_width(servo->if_pwm, (uint32_t) ((1.5f + value / 2.0f) * servo->ms_ticks + 0.5f));
 }
 
 /* A servo without pulses gets no command, and an ESC on servo pulses stops its motor */

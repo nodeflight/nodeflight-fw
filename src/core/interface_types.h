@@ -51,12 +51,12 @@ struct if_gpio_cf_s {
         struct {
             if_gpio_pull_t pull;
         } in;
-        /* GPIO_MODE_IN_EDGE: an input that calls callback, not NULL, from its interrupt at each edge */
+        /* GPIO_MODE_IN_EDGE: an input that notifies a task at each edge */
         struct {
             if_gpio_pull_t pull;
             if_gpio_edge_t edge;
-            void (*callback)(void *storage);
-            void *storage;
+            /* The task exists already */
+            rtos_event_t event;
         } in_edge;
     } u;
 };
@@ -187,6 +187,7 @@ typedef struct if_pwm_cf_s if_pwm_cf_t;
 
 typedef enum if_pwm_mode_e {
     PWM_MODE_CYCLIC = 0,
+    PWM_MODE_TICK,
     PWM_MODE_BURST,
     PWM_MODE_BURST_CAPTURE
 } if_pwm_mode_t;
@@ -207,7 +208,7 @@ typedef struct if_pwm_burst_cf_s {
 struct if_pwm_cf_s {
     if_pwm_mode_t mode;
     union {
-        /* PWM_MODE_CYCLIC: repeats a buffer of pulses without end, such as the pulse of a servo */
+        /* PWM_MODE_CYCLIC: repeats one pulse without end, such as that of a servo. The line is low until set_width() */
         struct {
             /**
              * Pulses per second. The driver takes the closest rate that it has, and logs it
@@ -219,23 +220,25 @@ struct if_pwm_cf_s {
              * 1 us at 50 Hz. get_period_ticks() returns the ticks that the driver chose
              */
             uint32_t period_ticks_min;
-
-            /**
-             * Pulses in the buffer. More than one needs DMA
-             */
-            uint16_t pulses_count;
-
-            /**
-             * Fills the buffer with pulse widths in ticks; called from an interrupt, once per cycle of the buffer. The
-             * calls start before configure() returns
-             *
-             * @param values pulses_count widths
-             */
-            void (*update_values_cb)(
-                uint32_t *values,
-                void *storage);
-            void *storage;
         } cyclic;
+
+        /* PWM_MODE_TICK: notifies a task once per period, without a pulse. A connected pin stays low */
+        struct {
+            /**
+             * Periods per second, as in cyclic
+             */
+            uint32_t frequency_hz;
+
+            /**
+             * Least ticks of a period, for its accuracy
+             */
+            uint32_t period_ticks_min;
+
+            /**
+             * The notifications start before configure() returns
+             */
+            rtos_event_t event;
+        } tick;
 
         /* PWM_MODE_BURST: sends pulses once per send(), such as a DShot frame; the line is low in between. Needs DMA */
         if_pwm_burst_cf_t burst;
@@ -276,6 +279,18 @@ struct if_pwm_s {
      * configure()
      */
     float (*get_period_sec)(const if_pwm_t *iface);
+
+    /**
+     * Sets the width of the pulses, in PWM_MODE_CYCLIC; 0 gives none, and a period or more a constant high
+     *
+     * A running pulse keeps its width. The new one starts within two periods. Of several calls in a period, the last
+     * one counts. Only one task calls it.
+     *
+     * @param width in ticks of get_period_ticks()
+     */
+    void (*set_width)(
+        if_pwm_t *iface,
+        uint32_t width);
 
     /**
      * Starts a burst, in PWM_MODE_BURST and PWM_MODE_BURST_CAPTURE, and returns without waiting for its end

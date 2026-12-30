@@ -19,6 +19,7 @@
 #pragma once
 
 #include "core/model_time.h"
+#include "integration/rtos.h"
 
 #include <stdint.h>
 
@@ -204,7 +205,10 @@ void sc_remove_tap(
     sc_t *sched,
     sc_tap_t *tap);
 
-void sc_trigger_from_isr(sc_t *scheduler);
+/**
+ * Returns the event that starts a run, for a driver whose interrupt triggers the schedule
+ */
+rtos_event_t sc_get_trigger(const sc_t *sched);
 
 void sc_trigger(sc_t *scheduler);
 

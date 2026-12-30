@@ -96,6 +96,21 @@ static const char *scheduler_test_trigger(
     return scheduler_test_calls;
 }
 
+/* The event for a driver starts one run, as sc_trigger() */
+TEST scheduler_test_event(
+    void)
+{
+    rtos_event_t event = sc_get_trigger(scheduler_test_a);
+    sc_timing_t before;
+    sc_timing_t after;
+
+    sc_get_timing(scheduler_test_a, &before);
+    rtos_task_notify(event.task, RTOS_NOTIFY_EVENT, event.bits);
+    sc_get_timing(scheduler_test_a, &after);
+    ASSERT_EQ(before.runs + 1, after.runs);
+    PASS();
+}
+
 TEST scheduler_test_tap_order(
     void)
 {
@@ -191,6 +206,7 @@ TEST scheduler_test_period(
 
 SUITE(scheduler_test_taps)
 {
+    RUN_TEST(scheduler_test_event);
     RUN_TEST(scheduler_test_tap_order);
     RUN_TEST(scheduler_test_tap_remove);
     RUN_TEST(scheduler_test_tap_move);

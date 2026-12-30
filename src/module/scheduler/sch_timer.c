@@ -27,18 +27,7 @@
 /* The period is rounded to a whole tick, so the rate is within 0.5 % */
 #define SCH_TIMER_PERIOD_TICKS_MIN 100
 
-typedef struct sch_timer_s sch_timer_t;
-
-struct sch_timer_s {
-    if_pwm_t *if_timer;
-    sc_t *scheduler;
-};
-
-void sch_timer_trigger(
-    uint32_t *values,
-    void *storage);
-
-MD_STORAGE(sch_timer, sch_timer_t);
+MD_NO_STORAGE(sch_timer);
 
 int sch_timer_init(
     const md_decl_t *md,
@@ -46,43 +35,30 @@ int sch_timer_init(
     md_arg_t *args,
     void *storage)
 {
-    sch_timer_t *schtm = storage;
+    if_pwm_t *timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
+    sc_t *sched = args[SCH_TIMER_ARG_SCHEDULE].sched;
     int status;
 
-    schtm->if_timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
-    schtm->scheduler = args[SCH_TIMER_ARG_SCHEDULE].sched;
-
     /* Before the timer, which a schedule with another source must not get. The timer knows its real period only after */
-    if (sc_configure_source(schtm->scheduler, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int) < 0) {
+    if (sc_configure_source(sched, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int) < 0) {
         return -1;
     }
 
-    status = schtm->if_timer->configure(
-        schtm->if_timer,
+    status = timer->configure(
+        timer,
         &(const if_pwm_cf_t) {
-            .mode = PWM_MODE_CYCLIC,
-            .u.cyclic =
+            .mode = PWM_MODE_TICK,
+            .u.tick =
                 {
                     .frequency_hz = args[SCH_TIMER_ARG_FREQUENCY].const_int,
                     .period_ticks_min = SCH_TIMER_PERIOD_TICKS_MIN,
-                    .pulses_count = 1,
-                    .update_values_cb = sch_timer_trigger,
-                    .storage = schtm,
+                    .event = sc_get_trigger(sched),
                 },
         });
     if (status != 0) {
         return -1;
     }
-    sc_set_period(schtm->scheduler, schtm->if_timer->get_period_sec(schtm->if_timer));
+    sc_set_period(sched, timer->get_period_sec(timer));
 
     return 0;
-}
-
-void sch_timer_trigger(
-    uint32_t *values,
-    void *storage)
-{
-    sch_timer_t *schtm = storage;
-    *values = 0;
-    sc_trigger_from_isr(schtm->scheduler);
 }

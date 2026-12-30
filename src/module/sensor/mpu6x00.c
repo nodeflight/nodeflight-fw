@@ -71,6 +71,7 @@
 #define MPU6X00_REPORT_MS 1000
 
 #define MPU6X00_NOTIFY_INT     0x00000001
+#define MPU6X00_NOTIFY_START   0x00000002
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
 
 /* From the end of the startup to the first interrupt, at most */
@@ -112,8 +113,6 @@ MD_STORAGE(motion_mpu6000, mpu6x00_t);
 MD_STORAGE(motion_mpu6500, mpu6x00_t);
 
 static void mpu6x00_task(void *storage);
-
-static void mpu6x00_wakeup(void *storage);
 
 /*
  * The chip select stays low for tHD.CS, 500 ns after the last clock at 1 MHz (PS-MPU-6500A-01 rev 1.1, table 7, page
@@ -183,7 +182,10 @@ int mpu6x00_init(
         return -1;
     }
 
-    /* Before the task, so a busy interrupt line fails the init without a task left behind */
+    /* The interrupt needs the task. That waits for the start below, so with a busy interrupt line it never uses the
+     * bus */
+    RTOS_TASK_MODULE_STATIC(MPU6X00, name, &mpu->task, &mpu->task_memory, mpu6x00_task, mpu);
+
     status = mpu->pin_int->configure(
         mpu->pin_int,
         &(const if_gpio_cf_t) {
@@ -192,26 +194,15 @@ int mpu6x00_init(
                 {
                     .pull = GPIO_PULL_NONE,
                     .edge = GPIO_EDGE_FALLING,
-                    .callback = mpu6x00_wakeup,
-                    .storage = mpu,
+                    .event = {.task = mpu->task, .bits = MPU6X00_NOTIFY_INT},
                 },
         });
     if (status != 0) {
         return -1;
     }
 
-    RTOS_TASK_MODULE_STATIC(MPU6X00, name, &mpu->task, &mpu->task_memory, mpu6x00_task, mpu);
+    rtos_task_notify(mpu->task, RTOS_NOTIFY_EVENT, MPU6X00_NOTIFY_START);
     return 0;
-}
-
-static void mpu6x00_wakeup(
-    void *storage)
-{
-    mpu6x00_t *mpu = storage;
-    /* An edge before the task exists carries no data to read: the startup of the task resets the device */
-    if (mpu->task != NULL) {
-        rtos_task_notify_from_isr(mpu->task, RTOS_NOTIFY_EVENT, MPU6X00_NOTIFY_INT);
-    }
 }
 
 /**
@@ -406,6 +397,11 @@ void mpu6x00_task(
     uint8_t rx_buf[MPU6X00_SAMPLE_SIZE];
     uint32_t notify_value;
     int i;
+
+    /* An edge before the start carries no data to read: the startup resets the device */
+    do {
+        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, RTOS_WAIT_FOREVER);
+    } while (!(notify_value & MPU6X00_NOTIFY_START));
 
     /* If the board has different power rails, give the system some margin to power up */
     vTaskDelay(pdMS_TO_TICKS(100));

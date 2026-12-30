@@ -282,10 +282,10 @@ void sc_remove_tap(
     rtos_critical_exit();
 }
 
-void sc_trigger_from_isr(
-    sc_t *sched)
+rtos_event_t sc_get_trigger(
+    const sc_t *sched)
 {
-    rtos_task_notify_from_isr(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
+    return (rtos_event_t) {.task = sched->task, .bits = SCHEDULER_NOTIFY_EXECUTE};
 }
 
 void sc_trigger(
