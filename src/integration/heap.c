@@ -106,6 +106,12 @@ void heap_init(
     heap_free_end = __heap_end;
 }
 
+const uint8_t *heap_get_stage_end(
+    void)
+{
+    return heap_free_start;
+}
+
 uint32_t heap_get_size(
     void)
 {

@@ -145,7 +145,8 @@ PROJECTS = {**{name: ALL.format(rc=line) for name, line in RADIOS.items()}, "log
 
 # The functions that take memory from the heap
 ALLOCATION = re.compile(
-    r"\b(rtos_alloc|rtos_alloc_stage|heap_alloc|heap_alloc_stage|str_dup|str_dup_argv|capture_buffer_init|map_set|malloc|calloc)\(")
+    r"\b(rtos_alloc|rtos_alloc_stage|heap_alloc|heap_alloc_stage|stage_begin|str_dup|str_dup_argv|"
+    r"capture_buffer_init|map_set|malloc|calloc)\(")
 
 LOAD_COMPLETE, LOAD_STOPPED_AT_LINE = nfcp_check.LOAD_COMPLETE, nfcp_check.LOAD_STOPPED_AT_LINE
 

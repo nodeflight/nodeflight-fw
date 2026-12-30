@@ -38,6 +38,11 @@ void *heap_alloc(size_t size);
  */
 void *heap_alloc_stage(size_t size);
 
+/**
+ * Returns the end of the memory that heap_alloc_stage() has handed out: the address of its next block
+ */
+const uint8_t *heap_get_stage_end(void);
+
 uint32_t heap_get_size(void);
 
 /**

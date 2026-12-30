@@ -27,6 +27,7 @@
 #include "core/version.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
+#include "integration/stage.h"
 #include "integration/sys_allocation.h"
 #include "lib/strops.h"
 #include "core/map.h"
@@ -345,7 +346,7 @@ static int cf_process_begin(
     }
 
     /* Any value other than NULL marks the name */
-    if (str_dup(&name, argv[1]) < 0 || map_set(&cf_stage_names, name, &cf_stage) < 0) {
+    if (str_dup(&name, argv[1]) < 0 || map_set(&cf_stage_names, name, &cf_stage) < 0 || stage_begin() < 0) {
         return -1;
     }
     cf_stage.tag = CF_STAGE_OPEN;

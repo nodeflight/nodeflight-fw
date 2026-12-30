@@ -31,6 +31,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "integration/stage.h"
 
 #include "greatest.h"
 
@@ -313,6 +314,93 @@ TEST config_test_join(
     ASSERT_EQ(1, config_test_run("jn_a"));
     ASSERT_EQ(2.0f, *x);
     ASSERT_EQ(4.0f, *y);
+    PASS();
+}
+
+/**
+ * Returns the number of the stage whose memory holds an address, or 0
+ */
+static uint16_t config_test_stage_of(
+    const void *address)
+{
+    stage_range_t range;
+    uint16_t number;
+
+    for (number = stage_get_count(); number > 0; number--) {
+        range = stage_get_range(number);
+        if ((const uint8_t *) address >= range.start && (const uint8_t *) address < range.end) {
+            break;
+        }
+    }
+    return number;
+}
+
+/* Each stage has the memory of its modules and parameters, across files; schedules and tasks are in none */
+TEST config_test_stage_memory(
+    void)
+{
+    static const char later[] = "begin m2 0.1\nmod my add_f m_a mx.out mx.out\nend m2\n"
+                                "begin m3 0.1\nvar mv float 2\nsch m_c 1\nmod - sch_decim m_a m_c 1000 1\n"
+                                "mod mz add_f m_c my.out @mv\nend m3\n";
+    const uint16_t before = stage_get_count();
+    stage_range_t range[3];
+    lk_type_t type;
+    int i;
+
+    ASSERT_EQ(0, test_disk_file("/int/m2.nfnet", later, sizeof(later) - 1));
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin m1 0.1\n"
+            "sch m_a 0\n"
+            "mod - sch_decim m_a m_a 1000 1\n"
+            "var mk float 1\n"
+            "mod mx add_f m_a @mk @mk\n"
+            "end m1\n"
+            "inc /int/m2.nfnet\n"));
+    ASSERT_EQ(before + 3, stage_get_count());
+
+    ASSERT_EQ(before + 1, config_test_stage_of(lk_find("mx.out", &type)));
+    ASSERT_EQ(before + 1, config_test_stage_of(lk_find("@mk", &type)));
+    ASSERT_EQ(before + 2, config_test_stage_of(lk_find("my.out", &type)));
+    ASSERT_EQ(before + 3, config_test_stage_of(lk_find("mz.out", &type)));
+    ASSERT_EQ(before + 3, config_test_stage_of(lk_find("@mv", &type)));
+    ASSERT_EQ(0, config_test_stage_of(sc_get("m_a")));
+    ASSERT_EQ(0, config_test_stage_of(sc_get("m_c")));
+
+    for (i = 0; i < 3; i++) {
+        range[i] = stage_get_range(before + 1 + i);
+        ASSERT(range[i].start < range[i].end);
+    }
+    ASSERT_EQ(range[0].end, range[1].start);
+    ASSERT_EQ(range[1].end, range[2].start);
+    /* The stacks of the schedules are in the stages that define them */
+    ASSERT(range[0].end - range[0].start > SYS_ALLOCATION_SC_STACK_WORDS * 4);
+    ASSERT(range[1].end - range[1].start < SYS_ALLOCATION_SC_STACK_WORDS * 4);
+    ASSERT(range[2].end - range[2].start > SYS_ALLOCATION_SC_STACK_WORDS * 4);
+    PASS();
+}
+
+/* A rejected begin line starts no stage. A stage that stops keeps its number and its memory, and the next one follows */
+TEST config_test_stage_memory_stopped(
+    void)
+{
+    const uint16_t before = stage_get_count();
+    stage_range_t stopped;
+    stage_range_t next;
+
+    ASSERT_EQ(-1, config_test_load("begin ms1 9.9\n"));
+    ASSERT_EQ(before, stage_get_count());
+    ASSERT_EQ(-1, config_test_load("begin ms2 0.1\nvar msv float 1\nmod x nothing\nend ms2\n"));
+    ASSERT_EQ(before + 1, stage_get_count());
+    ASSERT_EQ(0, config_test_load("begin ms3 0.1\nvar msw float 1\nend ms3\n"));
+    ASSERT_EQ(before + 2, stage_get_count());
+
+    stopped = stage_get_range(before + 1);
+    next = stage_get_range(before + 2);
+    ASSERT(stopped.start < stopped.end);
+    ASSERT_EQ(stopped.end, next.start);
+    ASSERT(next.start < next.end);
     PASS();
 }
 
@@ -660,6 +748,8 @@ SUITE(config_suite)
     RUN_TEST(config_test_name_31);
     RUN_TEST(config_test_link_later);
     RUN_TEST(config_test_join);
+    RUN_TEST(config_test_stage_memory);
+    RUN_TEST(config_test_stage_memory_stopped);
     RUN_TEST(config_test_nested_name);
     RUN_TEST(config_test_nested_later);
     RUN_TEST(config_test_long_name);
