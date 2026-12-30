@@ -92,8 +92,8 @@ source tree: the copies in `modules/` are flat.
 - `symbol` names the shape that tools draw for the module, optional: see
   [Symbol format](symbol_format.md).
 
-Version 1 of the format has no `class`, no `warning`, no `symbol`, no `size`, no `list` and no type
-`arming`; they are errors there. The generator reads both versions.
+Version 1 of the format has no `class`, no `warning`, no `symbol`, no `size`, no `list` and neither of the types
+`arming` and `heartbeat`; they are errors there. The generator reads both versions.
 
 ## Kinds and structural types
 
@@ -105,7 +105,7 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
 | ------------ | ------------------------------ | -------------------------- | ------------------------------- |
 | `peripheral` | tag of a `per` line            | `type=any\|gpio\|serial\|pwm\|spi` | `PERIPHERAL`, `PP_NONE`, `PP_GPIO`, ... |
 | `scheduler`  | name of a `sch` line           | `dir=in\|out`              | `SCHEDULER`, `SC_DIR_IN`, `SC_DIR_OUT` |
-| `link`       | `<instance>.<output>`, `@<var>` | `type=float\|bool\|int\|arming` | `LINK`, `LK_TYPE_*`       |
+| `link`       | `<instance>.<output>`, `@<var>` | `type=float\|bool\|int\|arming\|heartbeat` | `LINK`, `LK_TYPE_*`       |
 | `const`      | number, `true` or `false`      | `type=float\|bool\|int`    | `CONST`, `LK_TYPE_*`            |
 | `string`     | any word                       | none                       | `STRING`                        |
 
@@ -125,10 +125,13 @@ and the subtype of `md_arg_decl_t`, which the generated declaration holds.
   (`MD_ARG_MODE_LIST_NONEMPTY`). All links have the type and the quantity of the argument. A list is not
   `optional`.
 - An output has the structural type of a link
-  (`type=float|bool|int|arming`).
+  (`type=float|bool|int|arming|heartbeat`).
 - `type=arming` is a permit to arm, see [Arming](configuration.md#arming). It
   comes from an output only: no constant and no `var` has the type, so
   `@<var>` does not fit it either.
+- `type=heartbeat` is a time of issue that shows whether a schedule runs, see
+  [Heartbeat of a schedule](configuration.md#heartbeat-of-a-schedule). As
+  `arming`, it comes from an output only. The two types do not connect.
 
 | Kind         | Properties of `arg`                                                  |
 | ------------ | -------------------------------------------------------------------- |
@@ -216,7 +219,7 @@ arg int kind=peripheral type=gpio edge=#true {                  // motion_mpu600
 ## Quantities
 
 A float or int value (a `link` or `const` argument, or an output) has a
-quantity: `quantity="<expression>"`. A bool and a permit to arm have none. Quantities exist
+quantity: `quantity="<expression>"`. A bool, a permit to arm and a heartbeat have none. Quantities exist
 only in the descriptions and in the language of the host tooling; the
 firmware checks structural types only.
 

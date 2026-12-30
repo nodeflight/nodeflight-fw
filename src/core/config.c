@@ -148,6 +148,7 @@ int cf_parse_value(
 
     case LK_TYPE_NULL:
     case LK_TYPE_ARMING:
+    case LK_TYPE_HEARTBEAT:
     case LK_TYPE_FLOAT_VECTOR_BASE:
     case LK_TYPE_FLOAT_VECTOR_LAST:
         break;

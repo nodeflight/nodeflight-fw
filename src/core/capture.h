@@ -130,7 +130,7 @@ __attribute__((warn_unused_result)) int capture_buffer_init(
 void capture_buffer_clear(capture_buffer_t *buffer);
 
 /**
- * Returns true for the types that a channel can have: float, bool and int, not a permit to arm
+ * Returns true for the types that a channel can have: float, bool and int, not a permit to arm or a heartbeat
  */
 bool capture_has_type(lk_type_t type);
 

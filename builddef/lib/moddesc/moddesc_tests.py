@@ -354,6 +354,32 @@ class Descriptions(unittest.TestCase):
         # Version 1 stays readable
         self.assertEqual(len(moddesc.parse_description("t.nfmod", HEADER_1 + ADD_F, UNITS)), 1)
 
+    def test_heartbeat(self):
+        """The type heartbeat, as arming: of links and outputs of version 2 only, without properties of a value."""
+        out = "output o type=heartbeat {\n doc \"O.\"\n }\n"
+        link = "arg a kind=link type=heartbeat {\n doc \"A.\"\n }\n"
+        text = 'module m {\n doc "M."\n' + link + out + "}"
+        (module,) = describe(text)
+        self.assertEqual(module.args[0].sig, ("a", "normal", "link", "heartbeat"))
+        self.assertEqual(module.outputs[0].sig, ("o", "heartbeat"))
+        source = moddesc.generate_source("m.nfmod", [module], "m_md.h")
+        self.assertIn(".type = MD_ARG_TYPE_LINK, .subtype = LK_TYPE_HEARTBEAT }", source)
+        self.assertIn('{ .name = "o", .type = LK_TYPE_HEARTBEAT }', source)
+        with self.assertRaises(moddesc.ModdescError) as cm:
+            moddesc.parse_description("t.nfmod", HEADER_1 + text, UNITS)
+        self.assertIn("Invalid type heartbeat, expected one of float, bool, int", str(cm.exception))
+        for body, message in {
+            'arg a kind=const type=heartbeat {\n doc "A."\n}': "Invalid type heartbeat, expected one of float, bool, int",
+            'arg a kind=link type=heartbeat quantity="1" {\n doc "A."\n}': "Invalid quantity for heartbeat",
+            'arg a kind=link type=heartbeat min=0 {\n doc "A."\n}': "Invalid min for heartbeat",
+            "output o type=heartbeat size=4 {\n doc \"O.\"\n}\n": "Invalid size for heartbeat",
+            'output o type=heartbeat unit="Hz" {\n doc "O."\n}\n': "Invalid unit for heartbeat",
+        }.items():
+            with self.subTest(body=body):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe('module m {\n doc "M."\n' + body + "\n}")
+                self.assertIn(message, str(cm.exception))
+
     def test_version_2_rejected(self):
         cases = {
             "class risky": "Invalid class risky of module m, expected one of dangerous",

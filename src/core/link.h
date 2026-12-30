@@ -29,6 +29,9 @@ typedef enum lk_type_s {
     /* arming_permit_t (lib/arming.h). Of module outputs only: no constant and no parameter has it, and it has no value
      * that a host reads. lib/arming.h checks it, nothing else reads it. */
     LK_TYPE_ARMING,
+    /* heartbeat_t (lib/heartbeat.h). Of module outputs only and without a value, as LK_TYPE_ARMING. The two types do
+     * not connect: a heartbeat arms nothing, and a permit is no heartbeat */
+    LK_TYPE_HEARTBEAT,
     /* The type of a vector of floats is LK_TYPE_FLOAT_VECTOR(size). The size is part of the type, so vectors of two
      * sizes do not connect. Of module outputs only, as LK_TYPE_ARMING. The values are those of NFCP, one byte */
     LK_TYPE_FLOAT_VECTOR_BASE = 0x80,
@@ -103,8 +106,8 @@ __attribute__((warn_unused_result)) int lk_request(
  * stage that did not start are found too.
  *
  * @param type receives the type of the value; unchanged for an unknown name
- * @return the storage of the value, float *, bool *, int32_t * or arming_permit_t * by the type, float * to the first
- *         element of a vector,
+ * @return the storage of the value, float *, bool *, int32_t *, arming_permit_t * or heartbeat_t * by the type, float *
+ *         to the first element of a vector,
  *         valid for the life time of the firmware;
  *         NULL for an unknown name
  */

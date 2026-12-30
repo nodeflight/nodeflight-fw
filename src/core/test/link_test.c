@@ -27,6 +27,8 @@
 #include "core/module.h"
 #include "core/param.h"
 #include "integration/rtos.h"
+#include "lib/arming.h"
+#include "lib/heartbeat.h"
 
 #include "greatest.h"
 
@@ -42,6 +44,12 @@ static const lk_named_type_t link_test_outputs[] = {
     LK_NULL_TYPE,
 };
 static const md_decl_t link_test_md = {.name = "test", .outputs = link_test_outputs};
+static const lk_named_type_t link_test_valueless_outputs[] = {
+    {.name = "permit", .type = LK_TYPE_ARMING},
+    {.name = "beat", .type = LK_TYPE_HEARTBEAT},
+    LK_NULL_TYPE,
+};
+static const md_decl_t link_test_md_valueless = {.name = "valueless", .outputs = link_test_valueless_outputs};
 static const md_decl_t link_test_md_none = {.name = "none"};
 
 typedef struct {
@@ -54,6 +62,8 @@ typedef struct {
 static link_test_storage_t link_test_a;
 static link_test_storage_t link_test_ab;
 static link_test_storage_t link_test_level;
+static arming_permit_t link_test_permit;
+static heartbeat_t link_test_beat;
 
 TEST link_test_find_output(
     void)
@@ -183,6 +193,42 @@ TEST link_test_connect_vector(
     PASS();
 }
 
+/* A permit and a heartbeat connect to their own type only, and no parameter has either */
+TEST link_test_connect_valueless(
+    void)
+{
+    static const struct {
+        const char *name;
+        lk_type_t type;
+    } bad[] = {
+        {"v.permit", LK_TYPE_HEARTBEAT},
+        {"v.permit", LK_TYPE_BOOL},
+        {"v.beat", LK_TYPE_ARMING},
+        {"v.beat", LK_TYPE_BOOL},
+        {"a.ok", LK_TYPE_ARMING},
+        {"a.ok", LK_TYPE_HEARTBEAT},
+    };
+    char reason[IDENTITY_REASON_SIZE];
+    char expected[IDENTITY_REASON_SIZE];
+    void *value = NULL;
+    size_t i;
+
+    ASSERT_EQ(0, lk_request("v.beat", LK_TYPE_HEARTBEAT, &value));
+    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ((void *) &link_test_beat, value);
+
+    value = NULL;
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, &value));
+        ASSERT_EQ(-1, lk_connect(reason));
+        snprintf(expected, sizeof(expected), "Bad type %s", bad[i].name);
+        ASSERT_STR_EQ(expected, reason);
+        ASSERT_EQ(NULL, value);
+    }
+    ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_HEARTBEAT, &value));
+    PASS();
+}
+
 SUITE(link_test_suite)
 {
     RUN_TEST(link_test_find_output);
@@ -190,6 +236,7 @@ SUITE(link_test_suite)
     RUN_TEST(link_test_find_unknown);
     RUN_TEST(link_test_connect);
     RUN_TEST(link_test_connect_vector);
+    RUN_TEST(link_test_connect_valueless);
 }
 
 GREATEST_MAIN_DEFS();
@@ -214,6 +261,7 @@ static void link_test_task(
             &link_test_level.ok,
             &link_test_level.count,
             link_test_level.coef) < 0 ||
+        lk_register(&link_test_md_valueless, "v", &link_test_permit, &link_test_beat) < 0 ||
         lk_register(&link_test_md_none, "none") < 0) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);

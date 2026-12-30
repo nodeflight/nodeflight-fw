@@ -881,7 +881,7 @@ integer.
 | Type | `model_time_t`, 64-bit microseconds | `rtos_tick_t`, and microseconds in 32 bits |
 | On a board | The microsecond counter of the chip | The tick of FreeRTOS, and the microsecond counter |
 | In a simulation | Set by the simulation, stands still during a run | The clock of the build machine |
-| Used for | When a schedule runs, its period, time stamps of samples, all that a module calculates from time, permits to arm | Waits and timeouts of tasks, delays for hardware, execution times and load, times in the log |
+| Used for | When a schedule runs, its period, time stamps of samples, all that a module calculates from time, permits to arm, heartbeats | Waits and timeouts of tasks, delays for hardware, execution times and load, times in the log |
 
 A simulation can only speed up what follows the model time. A module that
 measures time from run to run takes `model_time_now()`. With `rtos_tick_count()`

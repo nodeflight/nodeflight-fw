@@ -58,8 +58,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
-# Version 2 adds the link type arming, the size and the list of a link, the unit of a value, the use of a peripheral,
-# and class, warning and symbol of a module
+# Version 2 adds the link types arming and heartbeat, the size and the list of a link, the unit of a value, the
+# use of a peripheral, and class, warning and symbol of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -78,8 +78,9 @@ RESOURCE_KINDS = ("pin", "dma")
 EDGE_SHARED = ("member",)
 SCHEDULER_DIRS = ("in", "out")
 VALUE_TYPES = ("float", "bool", "int")
-# The types of links and outputs, by the version of the file: a permit to arm has no constant
-LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + ("arming",)}
+# The types of links and outputs, by the version of the file: a permit to arm and a heartbeat have no constant
+VALUELESS_TYPES = ("arming", "heartbeat")
+LINK_TYPES = {1: VALUE_TYPES, 2: VALUE_TYPES + VALUELESS_TYPES}
 # The elements of a float vector, the size of a link or an output. The type byte of NFCP holds up to 127
 VECTOR_SIZE_MIN = 2
 VECTOR_SIZE_MAX = 16
@@ -285,7 +286,7 @@ class _Validator:
 
     def quantity(self, node: Node, value_type: str) -> List[str]:
         """Validates the quantity of a value; returns its variables."""
-        if value_type in ("bool", "arming"):
+        if value_type == "bool" or value_type in VALUELESS_TYPES:
             if "quantity" in node.props:
                 self.error(node, f"Invalid quantity for {value_type}")
             return []
