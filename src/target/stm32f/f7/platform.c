@@ -108,10 +108,15 @@ void platform_post_init(
  * PM0253 rev 6, 4.6.6, table 91, page 228). PRIVDEFENA keeps the default memory map elsewhere, for the tasks too, as
  * they run privileged. The MPU is set before the D-cache is enabled, so no SRAM line is allocated.
  *
- * Region 1: 0x00000000 to 0x000fffff, no access and no code. The ITCM RAM of 16 KiB lies there, which nothing uses,
- * below a reserved range (RM0385 rev 9, page 70; RM0410 rev 5, page 77; RM0431 rev 5, page 58). Without the region, a
- * write through a null pointer changes that RAM and goes unnoticed; with it, the access ends in MemManage. The size
- * covers the fields of a struct at a null pointer too. The ROM boot loader starts at 0x00100000.
+ * Region 1: 0x00000000 to 0x1fffffff, the fast code and the flash, read only for all code, with the attributes of the
+ * flash in the default map (TEX 0, C 1, B 0). A write there ends in MemManage. Nothing writes the flash through its
+ * address.
+ *
+ * Region 2: 0x00000000 to 0x00001fff, no access and no code, for null pointers and the fields of a struct there. This
+ * is the lower half of the ITCM RAM of 16 KiB (RM0385 rev 9, page 70; RM0410 rev 5, page 77; RM0431 rev 5, page 58).
+ * The upper half holds the fast code: the region has 16 KiB, with its upper four parts of 2 KiB switched off. It lies
+ * in region 1 and needs the higher number: where regions overlap, the highest number wins (DDI 0403E.e, B3.5.3, page
+ * B3-633).
  *
  * The region of stack_guard.h detects an overflow of the main stack.
  *
@@ -124,8 +129,9 @@ static void platform_memory_config(
     ARM_MPU_Disable();
     ARM_MPU_SetRegion(
         ARM_MPU_RBAR(0, RAMDTCM_BASE), ARM_MPU_RASR(0, ARM_MPU_AP_FULL, 1, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_512KB));
+    ARM_MPU_SetRegion(ARM_MPU_RBAR(1, 0), ARM_MPU_RASR(0, ARM_MPU_AP_RO, 0, 0, 1, 0, 0, ARM_MPU_REGION_SIZE_512MB));
     ARM_MPU_SetRegion(
-        ARM_MPU_RBAR(1, RAMITCM_BASE), ARM_MPU_RASR(1, ARM_MPU_AP_NONE, 0, 0, 0, 0, 0, ARM_MPU_REGION_SIZE_1MB));
+        ARM_MPU_RBAR(2, RAMITCM_BASE), ARM_MPU_RASR(1, ARM_MPU_AP_NONE, 0, 0, 0, 0, 0xf0, ARM_MPU_REGION_SIZE_16KB));
     stack_guard_set();
     ARM_MPU_Enable(MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_HFNMIENA_Msk);
 

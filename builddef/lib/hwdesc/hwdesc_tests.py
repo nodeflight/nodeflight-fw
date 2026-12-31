@@ -798,6 +798,14 @@ class Memory(unittest.TestCase):
         # A region with a gap below the RAM, such as the CCM RAM of the F405
         self.assertEqual(stack(FLASH_FAMILY.replace(ram, ram + '\n    ram ccm origin=0x10000000 size="64K"')), "RAM")
 
+    def test_fast_code(self):
+        ram = 'ram ram origin=0x20000000 size="256K"'
+        with_code = FLASH_FAMILY.replace(ram, ram + '\n    ram ram_code origin=0x00002000 size="8K"')
+        self.assertEqual(chip(FLASH_FAMILY, "one").memory.fast_code.name, "FLASH_APP")
+        self.assertEqual(chip(with_code, "one").memory.fast_code.name, "RAM_CODE")
+        self.assertIn('REGION_ALIAS("FAST_CODE", RAM_CODE)',
+                      hwdesc.generate("t.nfchip", "one", types(), textwrap.dedent(with_code), True)["memory.ld"])
+
     def test_l1conf(self):
         flash = 'sectors="16K*4 64K 128K*3"'
         small = FLASH_FAMILY.replace('size="512K" ' + flash, 'size="256K" sectors="2K*128"')
@@ -845,6 +853,9 @@ class Memory(unittest.TestCase):
             "",
             "/* Below its start is no RAM, so an overflow of a stack there reaches no other data */",
             'REGION_ALIAS("RAM_STACK", RAM_TCM)',
+            "",
+            "/* The code of .text.fast.* runs here */",
+            'REGION_ALIAS("FAST_CODE", FLASH_APP)',
             "",
         ])
         self.assertIn("Source: t.nfchip, chip two */", files["memory.ld"])

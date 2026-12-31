@@ -757,6 +757,8 @@ chip stm32f722xe family=stm32f7xx {
     flash origin=0x08000000 size="512K" sectors="16K*4 64K 128K*3"
     // One region over DTCM, SRAM1 and SRAM2 (RM0431 rev 5, page 61, 1.7)
     ram ram origin=0x20000000 size="256K"
+    // The upper half of the ITCM RAM (RM0431 rev 5, page 58). The MPU closes the lower one for null pointers (platform.c)
+    ram ram_code origin=0x00002000 size="8K"
 }
 
 chip stm32f745xg family=stm32f7xx {
@@ -785,6 +787,8 @@ chip stm32f745xg family=stm32f7xx {
     flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
     // One region over DTCM 64K, SRAM1 240K and SRAM2 16K (RM0385 rev 9, page 74, 2.3)
     ram ram origin=0x20000000 size="320K"
+    // The upper half of the ITCM RAM (RM0385 rev 9, page 70). The MPU closes the lower one for null pointers (platform.c)
+    ram ram_code origin=0x00002000 size="8K"
 }
 
 chip stm32f746xg family=stm32f7xx {
@@ -812,6 +816,8 @@ chip stm32f746xg family=stm32f7xx {
     flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
     // One region over DTCM 64K, SRAM1 240K and SRAM2 16K (RM0385 rev 9, page 74, 2.3)
     ram ram origin=0x20000000 size="320K"
+    // The upper half of the ITCM RAM (RM0385 rev 9, page 70). The MPU closes the lower one for null pointers (platform.c)
+    ram ram_code origin=0x00002000 size="8K"
 }
 
 chip stm32f765xi family=stm32f7xx {
@@ -841,4 +847,6 @@ chip stm32f765xi family=stm32f7xx {
     ram ram_tcm origin=0x20000000 size="128K"
     ram ram origin=0x20020000 size="368K"
     ram ram2 origin=0x2007c000 size="16K"
+    // The upper half of the ITCM RAM (RM0410 rev 5, page 77). The MPU closes the lower one for null pointers (platform.c)
+    ram ram_code origin=0x00002000 size="8K"
 }

@@ -92,6 +92,10 @@ ATTR_COMPLEMENTARY = 0x0100
 MAIN_RAM = "ram"
 # The alias of the region whose start has no RAM below, for the main stack
 RAM_STACK = "RAM_STACK"
+# The ram node of this name holds the code of the sections .text.fast.*. The alias
+# FAST_CODE is its region, or that of the program on a chip without such a node.
+CODE_RAM = "ram_code"
+FAST_CODE = "FAST_CODE"
 # The regions of the flash: the sectors at its end hold the internal disk
 # /int, the sectors before them the program. Per chip, not per deployment: the
 # build links before any deployment exists.
@@ -448,6 +452,11 @@ class MemoryMap:
         while region.origin in by_end:
             region = by_end[region.origin]
         return region
+
+    @property
+    def fast_code(self) -> Region:
+        """The region from which the most frequent code runs."""
+        return next((r for r in self.rams if r.name == CODE_RAM.upper()), self.flash.app)
 
 
 @dataclass(frozen=True)
@@ -1192,7 +1201,9 @@ def generate_memory(source: str, memory: MemoryMap) -> str:
         out.append(f"{head:<{width}} : ORIGIN = {r.origin:#010x}, LENGTH = {format_size(r.length)}")
     out += ["}", "",
             "/* Below its start is no RAM, so an overflow of a stack there reaches no other data */",
-            f'REGION_ALIAS("{RAM_STACK}", {memory.stack.name})']
+            f'REGION_ALIAS("{RAM_STACK}", {memory.stack.name})', "",
+            "/* The code of .text.fast.* runs here */",
+            f'REGION_ALIAS("{FAST_CODE}", {memory.fast_code.name})']
     return "\n".join(out) + "\n"
 
 

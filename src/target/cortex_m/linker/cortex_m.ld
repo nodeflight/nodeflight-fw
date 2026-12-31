@@ -1,4 +1,4 @@
-/* The regions RAM, RAM_STACK, FLASH_APP and FLASH_L1CONF are those of memory.ld,
+/* The regions RAM, RAM_STACK, FAST_CODE, FLASH_APP and FLASH_L1CONF are those of memory.ld,
    which the build generates from the chip node of the hardware description of
    the family and the link reads before this script
    (docs/hardware_descriptions.md) */
@@ -30,6 +30,19 @@ SECTIONS
     KEEP (*(.note.gnu.build-id))
     PROVIDE_HIDDEN (__nf_build_id_end = .);
   } >FLASH_APP
+
+  /* The code that runs most often, before .text, which takes the rest. On a chip
+     with a RAM for code, fast_code.c copies it there from the flash. */
+  .fast_code :
+  {
+    . = ALIGN(4);
+    PROVIDE_HIDDEN (__fast_code_start = .);
+    *(.text.fast.*)   /* a function does not have the dot in its own name */
+    *(.text.PendSV_Handler)
+    . = ALIGN(4);
+    PROVIDE_HIDDEN (__fast_code_end = .);
+  } >FAST_CODE AT>FLASH_APP
+  PROVIDE_HIDDEN (__fast_code_load = LOADADDR(.fast_code));
 
   .text :
   {

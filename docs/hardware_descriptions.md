@@ -268,6 +268,8 @@ chip stm32f765xi family=stm32f7xx {
     ram ram_tcm origin=0x20000000 size="128K"
     ram ram origin=0x20020000 size="368K"
     ram ram2 origin=0x2007c000 size="16K"
+    // The upper half of the ITCM RAM (RM0410 rev 5, page 77). The MPU closes the lower one for null pointers (platform.c)
+    ram ram_code origin=0x00002000 size="8K"
 }
 ```
 
@@ -286,9 +288,11 @@ Each node becomes a region of the linker:
 | `flash`          | `FLASH_APP`, the program | `rx` | `origin`            | The sectors before `FLASH_L1CONF` |
 | `flash`          | `FLASH_L1CONF`, the disk `/int` | `rx` | After `FLASH_APP` | `l1conf`, or the last sector |
 
-`ram ram` is required: data, heap and task stacks are in `RAM`. The other RAM regions are declared, and only the main stack can be there. `/int` belongs to the chip and not to the deployment, so the program links without one.
+`ram ram` is required: data, heap and task stacks are in `RAM`. The other RAM regions are declared, and only the main stack and the fast code can be there. `/int` belongs to the chip and not to the deployment, so the program links without one.
 
 `RAM_STACK` is a second name for the lowest region that adjoins `RAM` without a gap, or for `RAM` itself. `cortex_m.ld` places the main stack at its start: no RAM is below, and an MPU region there turns an overflow into a fault. On the F765 it is `RAM_TCM`. `RP2350.ld` places the main stack at the end of `RAM`, where a limit register of the core detects an overflow.
+
+`FAST_CODE` is a second name for the region of `ram ram_code`, or for `FLASH_APP` on a chip without this node. `cortex_m.ld` places the task switch and the functions of the sections `.text.fast.*` there. On the STM32F7, this is the ITCM RAM, which has no cache: the time of this code does not depend on its address. The firmware copies it from the flash before `main()`.
 
 ## Generated files
 
@@ -307,10 +311,12 @@ The instances are sorted by the name of their type, then in the order of the des
 MEMORY
 {
 RAM (xrw)         : ORIGIN = 0x20000000, LENGTH = 256K
+RAM_CODE (xrw)    : ORIGIN = 0x00002000, LENGTH = 8K
 FLASH_APP (rx)    : ORIGIN = 0x08000000, LENGTH = 384K
 FLASH_L1CONF (rx) : ORIGIN = 0x08060000, LENGTH = 128K
 }
 REGION_ALIAS("RAM_STACK", RAM)
+REGION_ALIAS("FAST_CODE", RAM_CODE)
 ```
 
 The script of the architecture places the sections into the regions: `src/target/cortex_m/linker/cortex_m.ld`, or `src/target/rp2350/linker/RP2350.ld`.

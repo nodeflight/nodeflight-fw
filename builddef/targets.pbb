@@ -58,7 +58,9 @@ let
             # What a program does not use is left out. The build ID is a SHA-1
             # hash of the linked program, which the firmware reads from its
             # note (core/identity.c).
-            ldflags = common_flags ++ ["-Wl,--gc-sections,--sort-section=alignment,--build-id=sha1",] ++ refuse_stalls;
+            # Pages of 4 KiB: with the default of 64 KiB, lld loads the ELF headers
+            # to address 0 of a chip whose fast code starts at 8 KiB.
+            ldflags = common_flags ++ ["-Wl,--gc-sections,--sort-section=alignment,--build-id=sha1,-z,max-page-size=4096",] ++ refuse_stalls;
             defines = {
                 # The name of the target, as a C string
                 NF_TARGET = "\\\"nodeflight-${chip}\\\"";
