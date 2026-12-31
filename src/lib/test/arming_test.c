@@ -247,6 +247,67 @@ TEST arming_test_torn(
     PASS();
 }
 
+/**
+ * A reader between the two words of a renewal, or a renewal between the two of a reader: the state before or after it,
+ * for each time from the issue before up to 3 s, and up to twice the life after the renewal
+ *
+ * @verifies nffwlib-data-3@1
+ */
+TEST arming_test_mixed(
+    void)
+{
+    const uint64_t old_ms = 5000;
+    uint64_t new_ms;
+    uint64_t ms;
+
+    for (new_ms = old_ms; new_ms <= old_ms + 3000; new_ms++) {
+        arming_permit_t before = arming_test_permit(arming_test_word(0, old_ms), arming_test_word(1, old_ms));
+        arming_permit_t after = arming_test_permit(arming_test_word(0, new_ms), arming_test_word(1, new_ms));
+        arming_permit_t half = arming_test_permit(arming_test_word(0, new_ms), arming_test_word(1, old_ms));
+        arming_permit_t other_half = arming_test_permit(arming_test_word(0, old_ms), arming_test_word(1, new_ms));
+
+        for (ms = new_ms; ms < new_ms + 2 * ARMING_TEST_LIFETIME; ms++) {
+            bool was = arming_is_valid_at(&before, arming_test_ms(ms));
+            bool is = arming_is_valid_at(&after, arming_test_ms(ms));
+
+            ASSERT(
+                arming_is_valid_at(&half, arming_test_ms(ms)) == was ||
+                arming_is_valid_at(&half, arming_test_ms(ms)) == is);
+            ASSERT(
+                arming_is_valid_at(&other_half, arming_test_ms(ms)) == was ||
+                arming_is_valid_at(&other_half, arming_test_ms(ms)) == is);
+        }
+    }
+    PASS();
+}
+
+/**
+ * A revoked permit is not valid at the time of its end and after it, until the next issue
+ *
+ * @verifies nffwlib-age-2@1
+ */
+TEST arming_test_revoke(
+    void)
+{
+    size_t i;
+
+    for (i = 0; i < ARMING_TEST_COUNT(arming_test_times); i++) {
+        uint64_t ms = arming_test_times[i];
+        arming_permit_t permit;
+        uint64_t k;
+
+        arming_issue_at(&permit, arming_test_ms(ms));
+        ASSERT(arming_is_valid_at(&permit, arming_test_ms(ms)));
+        arming_revoke(&permit);
+        for (k = 0; k < 2 * ARMING_TEST_LIFETIME; k++) {
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms + k)));
+        }
+        arming_issue_at(&permit, arming_test_ms(ms + 1));
+        ASSERT(arming_is_valid_at(&permit, arming_test_ms(ms + 1)));
+    }
+    PASS();
+}
+
 /* The implementation of this test gives the time of issue for words of arming_issue_at() */
 TEST arming_test_reference(
     void)
@@ -264,7 +325,11 @@ TEST arming_test_reference(
     PASS();
 }
 
-/* No pair of patterns is valid at any time */
+/**
+ * No pair of patterns is valid at any time
+ *
+ * @verifies nffwlib-data-1@1
+ */
 TEST arming_test_never_valid(
     void)
 {
@@ -340,9 +405,11 @@ TEST arming_test_random(
     PASS();
 }
 
-/*
+/**
  * One word replaced by a random one: the first word while it alone shows the expiry, the second one at the time of
  * issue. Valid with the chance 200 / 2^32 and 1 / 2^32 to 2 / 2^32. 2^28 trials give 12.5 and about 0.1 on average
+ *
+ * @verifies nffwlib-data-1@1
  */
 TEST arming_test_random_word(
     void)
@@ -368,7 +435,11 @@ TEST arming_test_random_word(
     PASS();
 }
 
-/* The versions that read the model time */
+/**
+ * The versions that read the model time
+ *
+ * @verifies nffwlib-age-2@1
+ */
 TEST arming_test_now(
     void)
 {
@@ -387,6 +458,8 @@ SUITE(arming_suite)
     RUN_TEST(arming_test_life);
     RUN_TEST(arming_test_wrap);
     RUN_TEST(arming_test_torn);
+    RUN_TEST(arming_test_mixed);
+    RUN_TEST(arming_test_revoke);
     RUN_TEST(arming_test_reference);
     RUN_TEST(arming_test_never_valid);
     RUN_TEST(arming_test_bits);

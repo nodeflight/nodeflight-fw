@@ -31,6 +31,7 @@
 #include "greatest.h"
 
 #include <stddef.h>
+#include <stdlib.h>
 
 #define HEARTBEAT_TEST_COUNT(_array) (sizeof(_array) / sizeof((_array)[0]))
 
@@ -178,7 +179,11 @@ TEST heartbeat_test_wrap(
     PASS();
 }
 
-/* The null heartbeat, at every time of the 139 years, in steps below the age */
+/**
+ * The null heartbeat, at every time of the 139 years, in steps below the age
+ *
+ * @verifies nffwlib-data-1@1
+ */
 TEST heartbeat_test_never_issued(
     void)
 {
@@ -212,6 +217,94 @@ TEST heartbeat_test_torn(
     ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, heartbeat_test_ms(1000)));
     heartbeat = heartbeat_test_words(old_0, 0);
     ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, heartbeat_test_ms(1000)));
+    PASS();
+}
+
+/**
+ * A reader between the two words of a renewal, or a renewal between the two of a reader: the state before or after it,
+ * for each time from the issue before up to 3 s, and up to twice the age after the renewal
+ *
+ * @verifies nffwlib-data-3@1
+ */
+TEST heartbeat_test_mixed(
+    void)
+{
+    const uint64_t old_ms = 5000;
+    uint64_t new_ms;
+    uint64_t ms;
+
+    for (new_ms = old_ms; new_ms <= old_ms + 3000; new_ms++) {
+        heartbeat_t before = heartbeat_test_words(heartbeat_test_word(0, old_ms), heartbeat_test_word(1, old_ms));
+        heartbeat_t after = heartbeat_test_words(heartbeat_test_word(0, new_ms), heartbeat_test_word(1, new_ms));
+        heartbeat_t half = heartbeat_test_words(heartbeat_test_word(0, new_ms), heartbeat_test_word(1, old_ms));
+        heartbeat_t other_half = heartbeat_test_words(heartbeat_test_word(0, old_ms), heartbeat_test_word(1, new_ms));
+
+        for (ms = new_ms; ms < new_ms + 2 * 200; ms++) {
+            bool was = heartbeat_is_younger_at(&before, 200, heartbeat_test_ms(ms));
+            bool is = heartbeat_is_younger_at(&after, 200, heartbeat_test_ms(ms));
+
+            ASSERT(
+                heartbeat_is_younger_at(&half, 200, heartbeat_test_ms(ms)) == was ||
+                heartbeat_is_younger_at(&half, 200, heartbeat_test_ms(ms)) == is);
+            ASSERT(
+                heartbeat_is_younger_at(&other_half, 200, heartbeat_test_ms(ms)) == was ||
+                heartbeat_is_younger_at(&other_half, 200, heartbeat_test_ms(ms)) == is);
+        }
+    }
+    PASS();
+}
+
+static int heartbeat_test_compare(
+    const void *a,
+    const void *b)
+{
+    uint32_t left = *(const uint32_t *) a;
+    uint32_t right = *(const uint32_t *) b;
+
+    return (left > right) - (left < right);
+}
+
+/**
+ * One word replaced by a random one, at the time of issue and with the largest age
+ *
+ * The first word is young for exactly the 60000 words of the milliseconds within the age: a chance of 1 in 71582. The
+ * trials find no other word that is young. The second one has the chance 60 / 2^32.
+ *
+ * @verifies nffwlib-data-1@1
+ */
+TEST heartbeat_test_random_word(
+    void)
+{
+    static uint32_t young[HEARTBEAT_AGE_MAX_MS];
+    const uint64_t ms = 1024 * UINT64_C(5000000);
+    model_time_t now = heartbeat_test_ms(ms);
+    uint32_t word_0 = heartbeat_test_word(0, ms);
+    uint32_t word_1 = heartbeat_test_word(1, ms);
+    int count = 0;
+    int count_1 = 0;
+    prng_t prng;
+    int i;
+
+    for (i = 0; i < HEARTBEAT_AGE_MAX_MS; i++) {
+        young[i] = heartbeat_test_word(0, ms - (uint64_t) i);
+    }
+    qsort(young, HEARTBEAT_AGE_MAX_MS, sizeof(young[0]), heartbeat_test_compare);
+
+    prng_init(&prng, 3);
+    for (i = 0; i < 1 << 26; i++) {
+        uint32_t word = prng_get(&prng);
+        heartbeat_t heartbeat = heartbeat_test_words(word, word_1);
+
+        if (heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, now)) {
+            ASSERT(bsearch(&word, young, HEARTBEAT_AGE_MAX_MS, sizeof(young[0]), heartbeat_test_compare) != NULL);
+            count++;
+        }
+        heartbeat = heartbeat_test_words(word_0, word);
+        count_1 += heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, now);
+    }
+    /* 937 on average */
+    ASSERT_IN_RANGE(937, count, 150);
+    ASSERT(count_1 <= 10);
     PASS();
 }
 
@@ -314,6 +407,8 @@ SUITE(heartbeat_suite)
     RUN_TEST(heartbeat_test_wrap);
     RUN_TEST(heartbeat_test_never_issued);
     RUN_TEST(heartbeat_test_torn);
+    RUN_TEST(heartbeat_test_mixed);
+    RUN_TEST(heartbeat_test_random_word);
     RUN_TEST(heartbeat_test_damaged);
     RUN_TEST(heartbeat_test_no_permit);
     RUN_TEST(heartbeat_test_now);
