@@ -48,6 +48,7 @@
 #define FPORT_FLAG_CH18       0x02
 #define FPORT_FLAG_CH17       0x01
 
+/* The longest time between control frames without a loss */
 #define FPORT_TIMEOUT_MS 50
 
 /**
@@ -160,91 +161,104 @@ int fport_init(
     return RTOS_TASK_MODULE(FPORT, name, &fport_if->task, &fport_if->task_stack, fport_task, fport_if);
 }
 
-void fport_task(
+/**
+ * Handles the bytes up to a frame boundary, and drops an empty or damaged frame
+ *
+ * @return true for a control frame, the only one with channels
+ */
+static bool fport_handle_frame(
+    fport_t *fport_if,
+    uint8_t *buf,
+    int len)
+{
+    uint16_t checksum = 0;
+    int i;
+
+    len = hdlc_frame_unstuff(buf, len);
+
+    /* Ignore error frames and empty frames */
+    if (len <= 0) {
+        return false;
+    }
+
+    /* Validate buf length against length header */
+    if (len != buf[0] + 2) {
+        D_ERROR_PRINTLN("Invalid length %d %u", len, buf[0]);
+        return false;
+    }
+
+    for (i = 0; i < len; i++) {
+        checksum += buf[i];
+    }
+    while (checksum > 0xff) {
+        checksum = (checksum & 0xff) + (checksum >> 8);
+    }
+    if (checksum != 0xff) {
+        D_ERROR_PRINTLN("Invalid checksum %u", checksum);
+        return false;
+    }
+
+    /* TODO: add telemetry, the answer to a frame with buf[0] == 0x01 */
+    if (buf[1] != 0x00 || len != 27) {
+        return false;
+    }
+    rc_channels_decode(fport_if->f_chn, &buf[2]);
+    fport_if->ch17 = (buf[24] & FPORT_FLAG_CH17) != 0;
+    fport_if->ch18 = (buf[24] & FPORT_FLAG_CH18) != 0;
+    fport_if->f_rssi = (float) buf[25];
+    fport_if->failsafe = (buf[24] & FPORT_FLAG_FAILSAFE) != 0;
+    fport_if->signal_loss = (buf[24] & FPORT_FLAG_FRAME_LOST) != 0;
+    return true;
+}
+
+static void fport_task(
     void *storage)
 {
     fport_t *fport_if = storage;
-
+    const rtos_tick_t timeout_ticks = rtos_ms_to_ticks(FPORT_TIMEOUT_MS);
+    /* Start of the present wait for a control frame */
+    rtos_tick_t wait_start = rtos_tick_count();
     uint8_t buf[FPORT_RX_MAX_PACKET_SIZE];
-    uint16_t checksum;
+    rtos_tick_t waited;
+    bool update;
+    int len = 0;
     int res;
-    int len;
-    int i;
-
-    bool channel_update;
 
     for (;;) {
-        /* Reading is guaranteed to end with frame boundary to keep sync */
-        len = 0;
-        while (len == 0 || buf[len - 1] != HDLC_FRAME_BOUNDARY) {
-            if (len == FPORT_RX_MAX_PACKET_SIZE) {
-                /* TODO: Error handling. For now, wrap around, the packet will get bad checksum anyway */
+        waited = rtos_tick_count() - wait_start;
+        res = if_serial_rx_read(
+            fport_if->if_ser,
+            &buf[len],
+            FPORT_RX_MAX_PACKET_SIZE - len,
+            (waited < timeout_ticks) ? timeout_ticks - waited : 0);
+        update = false;
+        /* TODO: error handling for a negative result */
+        if (res > 0) {
+            len += res;
+            /* A read ends at a frame boundary, which keeps the sync */
+            if (buf[len - 1] == HDLC_FRAME_BOUNDARY) {
+                update = fport_handle_frame(fport_if, buf, len);
+                len = 0;
+            } else if (len == FPORT_RX_MAX_PACKET_SIZE) {
+                /* Too long for a frame: the rest of it gets a bad checksum */
                 len = 0;
             }
-            res = if_serial_rx_read(
-                fport_if->if_ser, &buf[len], FPORT_RX_MAX_PACKET_SIZE - len, rtos_ms_to_ticks(FPORT_TIMEOUT_MS));
-            if (res < 0) {
-                /* TODO: error handling */
-            } else if (res == 0) {
-                /* Timeout, force scheduler to trigger with loss */
-                fport_if->failsafe = true;
-                fport_if->signal_loss = true;
-                D_ERROR_PRINTLN("timeout");
-                if (fport_if->target_scheduler.index != 0) {
-                    sc_trigger_handle(fport_if->target_scheduler);
-                }
-            } else {
-                len += res;
+        }
+        /*
+         * After the read: a frame that waited in the buffer of the port is no loss. Damaged frames and frames without
+         * channels do not end the wait
+         */
+        if (!update && rtos_tick_count() - wait_start >= timeout_ticks) {
+            fport_if->failsafe = true;
+            fport_if->signal_loss = true;
+            D_ERROR_PRINTLN("timeout");
+            update = true;
+        }
+        if (update) {
+            wait_start = rtos_tick_count();
+            if (fport_if->target_scheduler.index != 0) {
+                sc_trigger_handle(fport_if->target_scheduler);
             }
-        }
-        /* Unstuff bytes */
-        len = hdlc_frame_unstuff(buf, len);
-
-        /* Ignore error frames and empty frames */
-        if (len <= 0) {
-            continue;
-        }
-
-        /* Validate buf length against length header */
-        if (len != buf[0] + 2) {
-            /* Invalid length, drop */
-            D_ERROR_PRINTLN("Invalid length %d %u", len, buf[0]);
-            continue;
-        }
-
-        /* Calculate checksum */
-        checksum = 0;
-        for (i = 0; i < len; i++) {
-            checksum += buf[i];
-        }
-
-        while (checksum > 0xff) {
-            checksum = (checksum & 0xff) + (checksum >> 8);
-        }
-        if (checksum != 0xff) {
-            /* Invalid checksum, drop */
-            D_ERROR_PRINTLN("Invalid checksum %u", checksum);
-            continue;
-        }
-
-        /* Parse packet */
-        channel_update = false;
-        if (buf[1] == 0x00 && len == 27) {
-            /* Control frame */
-            rc_channels_decode(fport_if->f_chn, &buf[2]);
-            fport_if->ch17 = (buf[24] & FPORT_FLAG_CH17) != 0;
-            fport_if->ch18 = (buf[24] & FPORT_FLAG_CH18) != 0;
-            fport_if->f_rssi = (float) buf[25];
-            fport_if->failsafe = (buf[24] & FPORT_FLAG_FAILSAFE) ? true : false;
-            fport_if->signal_loss = (buf[24] & FPORT_FLAG_FRAME_LOST) ? true : false;
-            channel_update = true;
-        } else if (buf[0] == 0x01) {
-            /* Downlink data */
-            /* TODO: add telemetry */
-        }
-
-        if (channel_update && fport_if->target_scheduler.index != 0) {
-            sc_trigger_handle(fport_if->target_scheduler);
         }
     }
 }

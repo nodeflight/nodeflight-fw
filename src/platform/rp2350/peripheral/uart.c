@@ -331,7 +331,7 @@ int uart_rx_read(
 
     /*
      * The interrupt handler notifies rx_task also while it does not wait, which ends its next wait at once. Returning
-     * 0 then reads as a timeout to the caller, such as a signal loss to fport
+     * 0 then reads as a timeout to the caller
      */
     vTaskSetTimeOutState(&start);
     while (if_uart->rx_buf_head == if_uart->rx_buf_tail && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {

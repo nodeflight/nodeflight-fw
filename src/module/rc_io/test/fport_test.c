@@ -25,6 +25,7 @@
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
+#include "core/scheduler.h"
 #include "core/test/test_disk.h"
 #include "core/test/test_interface.h"
 #include "integration/rtos.h"
@@ -76,6 +77,7 @@ static const float fport_test_values[16] = {
     -292.0f / 819};
 
 static int fport_test_fd;
+static sc_t *fport_test_sched;
 
 static const float *fport_test_ch[16];
 static const bool *fport_test_ch17;
@@ -83,6 +85,34 @@ static const bool *fport_test_ch18;
 static const float *fport_test_rssi;
 static const bool *fport_test_failsafe;
 static const bool *fport_test_loss;
+
+/**
+ * Writes a frame
+ *
+ * @param body length, type and data, at most 26 bytes
+ * @param sum_error value that is added to the checksum
+ */
+static bool fport_test_send_frame(
+    const uint8_t *body,
+    int size,
+    uint8_t sum_error)
+{
+    /* Boundary, body and checksum, stuffed */
+    uint8_t frame[1 + 2 * 27 + 1];
+    uint16_t sum = 0;
+    int len;
+    int i;
+
+    frame[0] = HDLC_FRAME_BOUNDARY;
+    memcpy(&frame[1], body, size);
+    for (i = 0; i < size; i++) {
+        sum += body[i];
+        sum = (sum & 0xff) + (sum >> 8);
+    }
+    frame[1 + size] = 0xff - sum + sum_error;
+    len = hdlc_frame_stuff(&frame[1], size + 1);
+    return len > 0 && write(fport_test_fd, frame, 1 + len) == 1 + len;
+}
 
 /**
  * Writes a control frame
@@ -94,25 +124,38 @@ static bool fport_test_send(
     uint8_t rssi,
     uint8_t sum_error)
 {
-    /* Boundary, length, type, channels, flags, RSSI and checksum, stuffed */
-    uint8_t frame[1 + 2 * 27 + 1];
-    uint16_t sum = 0;
-    int len;
-    int i;
+    /* Length, type, channels, flags and RSSI */
+    uint8_t body[26] = {25, 0x00};
 
-    frame[0] = HDLC_FRAME_BOUNDARY;
-    frame[1] = 25;
-    frame[2] = 0x00;
-    memcpy(&frame[3], fport_test_channels, sizeof(fport_test_channels));
-    frame[25] = flags;
-    frame[26] = rssi;
-    for (i = 1; i <= 26; i++) {
-        sum += frame[i];
-        sum = (sum & 0xff) + (sum >> 8);
-    }
-    frame[27] = 0xff - sum + sum_error;
-    len = hdlc_frame_stuff(&frame[1], 27);
-    return len > 0 && write(fport_test_fd, frame, 1 + len) == 1 + len;
+    memcpy(&body[2], fport_test_channels, sizeof(fport_test_channels));
+    body[24] = flags;
+    body[25] = rssi;
+    return fport_test_send_frame(body, sizeof(body), sum_error);
+}
+
+/* A control frame with a wrong checksum */
+static bool fport_test_send_damaged(
+    void)
+{
+    return fport_test_send(0, 31, 1);
+}
+
+/* A valid downlink frame, which has no channels */
+static bool fport_test_send_downlink(
+    void)
+{
+    static const uint8_t body[9] = {8, 0x01, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00};
+
+    return fport_test_send_frame(body, sizeof(body), 0);
+}
+
+/* Bytes without a frame boundary */
+static bool fport_test_send_noise(
+    void)
+{
+    static const uint8_t noise[7] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55};
+
+    return write(fport_test_fd, noise, sizeof(noise)) == sizeof(noise);
 }
 
 /**
@@ -201,6 +244,51 @@ TEST fport_test_timeout(
     PASS();
 }
 
+/* Data without a valid control frame does not delay the loss, and the next control frame ends it */
+TEST fport_test_no_channels(
+    bool (*send)(void))
+{
+    rtos_tick_t start;
+    rtos_tick_t elapsed;
+    sc_timing_t before;
+    sc_timing_t after;
+
+    /* From before the frame: the time below is a lower bound */
+    start = rtos_tick_count();
+    ASSERT(fport_test_send(FPORT_TEST_CH17, 30, 0));
+    ASSERT(fport_test_wait(30));
+    ASSERT(!*fport_test_failsafe);
+    ASSERT(!*fport_test_loss);
+    do {
+        ASSERT(send());
+        rtos_delay(5);
+        elapsed = rtos_tick_count() - start;
+    } while (!*fport_test_loss && elapsed < rtos_ms_to_ticks(1000));
+    ASSERT(*fport_test_loss);
+    ASSERT(*fport_test_failsafe);
+    ASSERT(elapsed >= rtos_ms_to_ticks(50) && elapsed < rtos_ms_to_ticks(500));
+
+    /* The schedule goes on, a run per 50 ms */
+    sc_get_timing(fport_test_sched, &before);
+    start = rtos_tick_count();
+    while (rtos_tick_count() - start < rtos_ms_to_ticks(300)) {
+        ASSERT(send());
+        rtos_delay(5);
+    }
+    sc_get_timing(fport_test_sched, &after);
+    ASSERT(after.runs - before.runs >= 3);
+    ASSERT(*fport_test_loss);
+    ASSERT_EQ(30.0f, *fport_test_rssi);
+    ASSERT(*fport_test_ch17);
+
+    /* The boundary that starts this frame ends the noise */
+    ASSERT(fport_test_send(0, 32, 0));
+    ASSERT(fport_test_wait(32));
+    ASSERT(!*fport_test_failsafe);
+    ASSERT(!*fport_test_loss);
+    PASS();
+}
+
 /* A port that refuses each configure; it has no other function */
 static int fport_test_refuse(
     if_serial_t *iface,
@@ -247,6 +335,9 @@ SUITE(fport_suite)
     RUN_TEST(fport_test_flags);
     RUN_TEST(fport_test_checksum);
     RUN_TEST(fport_test_timeout);
+    RUN_TESTp(fport_test_no_channels, fport_test_send_damaged);
+    RUN_TESTp(fport_test_no_channels, fport_test_send_downlink);
+    RUN_TESTp(fport_test_no_channels, fport_test_send_noise);
     RUN_TEST(fport_test_configure_refused);
 }
 
@@ -279,6 +370,7 @@ static bool fport_test_setup(
     }
     unlink(addr.sun_path);
 
+    fport_test_sched = sc_get("fast");
     for (i = 0; i < 16; i++) {
         snprintf(name, sizeof(name), "rx.ch%d", i + 1);
         fport_test_ch[i] = lk_find(name, &type);

@@ -35,7 +35,7 @@ mod rx crsf rc radio 250
 | Analog channels, -1 to 1 | `ch1` to `ch16` | `ch1` to `ch16` |
 | Digital channels, bool | None. Switches are analog, the ExpressLRS arming switch in `ch5` | `ch17`, `ch18` |
 | Signal strength | `rssi_dbm` in dBm, `link_quality`, `snr` | `rssi`, 0 to 255 |
-| `signal_loss` | After 100 ms without channels | After 50 ms without data, or from the receiver |
+| `signal_loss` | After 100 ms without channels | After 50 ms without channels, or from the receiver |
 | `failsafe` | After 1 s without channels | As `signal_loss` |
 | Schedule without frames | Runs every 100 ms | Runs every 50 ms |
 | Tested | ExpressLRS at 250 Hz (2026-12-28). nRF52840: generated frames at 250 and 1000 Hz | No recorded test |
