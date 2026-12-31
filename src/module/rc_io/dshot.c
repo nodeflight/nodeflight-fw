@@ -30,6 +30,8 @@
 
 #include "integration/rtos.h"
 
+#include <math.h>
+
 /* Bit times of low line after the bits, so that frames never join */
 #define DSHOT_PAUSE_BITS 3
 #define DSHOT_BURST_BITS (DSHOT_FRAME_BITS + DSHOT_PAUSE_BITS)
@@ -48,10 +50,8 @@ typedef struct dshot_s dshot_t;
 typedef struct dshot_bidir_s dshot_bidir_t;
 
 typedef enum dshot_state_e {
-    /* Not started, or the period of the schedule is too short: no frames */
-    DSHOT_STATE_OFF = 0,
     /* Before the first run */
-    DSHOT_STATE_READY,
+    DSHOT_STATE_READY = 0,
     /* For DSHOT_START_MS: only stop is sent */
     DSHOT_STATE_START,
     /* The permit decides */
@@ -66,6 +66,10 @@ struct dshot_s {
     uint32_t bit_rate;
     /* Of a pulse, in ticks: read once, since a run makes as few calls to the driver as possible */
     uint32_t period_ticks;
+    /* A frame goes out on one of so many runs, 1 unless the schedule is faster than the frames */
+    uint32_t frame_runs;
+    /* Runs to drop before the next frame */
+    uint32_t drop_runs;
     dshot_state_t state;
     union {
         /* DSHOT_STATE_START */
@@ -126,7 +130,9 @@ static int dshot_setup(
     dshot->pwm = pwm;
     dshot->bit_rate = bit_rate;
     dshot->period_ticks = if_pwm_get_period_ticks(pwm);
-    dshot->state = DSHOT_STATE_OFF;
+    dshot->frame_runs = 1;
+    dshot->drop_runs = 0;
+    dshot->state = DSHOT_STATE_READY;
 
     if (lk_request(throttle, LK_TYPE_FLOAT, (const void **) &dshot->throttle) < 0 ||
         lk_request(armed, LK_TYPE_ARMING, (const void **) &dshot->armed) < 0) {
@@ -229,7 +235,10 @@ int dshot_dshot_bidir_init(
 }
 
 /**
- * Lets frames out if the period of the schedule has room for one
+ * Sets the runs that have a frame, so that each frame has the time frame_sec
+ *
+ * The runs are counted, not timed: the driver does not wait for an answer, and a burst on one channel of a timer ends
+ * the capture of the others. Modules that share the timer and the schedule count alike and send in the same runs.
  */
 static void dshot_start(
     dshot_t *dshot,
@@ -237,10 +246,24 @@ static void dshot_start(
     float frame_sec)
 {
     if (period_sec < frame_sec) {
-        log_println("[dshot error]: Schedule faster than frames, no output");
-        return;
+        dshot->frame_runs = (uint32_t) ceilf(frame_sec / period_sec);
+        log_println("[dshot error]: Schedule faster than frames, sends 1 of %lu", (unsigned long) dshot->frame_runs);
     }
-    dshot->state = DSHOT_STATE_READY;
+}
+
+/**
+ * Returns whether this run has a frame. A run without one changes nothing else: neither the start time nor the permit
+ * depends on it
+ */
+static bool dshot_is_due(
+    dshot_t *dshot)
+{
+    if (dshot->drop_runs > 0) {
+        dshot->drop_runs--;
+        return false;
+    }
+    dshot->drop_runs = dshot->frame_runs - 1;
+    return true;
 }
 
 /**
@@ -298,7 +321,7 @@ static void dshot_sched_run(
     uint32_t widths[DSHOT_BURST_BITS];
     int i;
 
-    if (dshot->state == DSHOT_STATE_OFF) {
+    if (!dshot_is_due(dshot)) {
         return;
     }
 
@@ -336,11 +359,11 @@ static void dshot_bidir_sched_run(
     bool valid;
     int count;
 
-    if (dshot->state == DSHOT_STATE_OFF) {
+    if (!dshot_is_due(dshot)) {
         return;
     }
 
-    /* The answer to the frame of the previous run; the next burst drops it */
+    /* The answer to the previous frame; the next burst drops it */
     count = if_pwm_receive(pwm, received);
     valid = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer) &&
             dshot_frame_get_speed(answer, &speed);

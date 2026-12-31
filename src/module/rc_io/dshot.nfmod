@@ -2,12 +2,12 @@
 nodeflight-modules version=2
 
 module dshot {
-    doc "Drives an ESC with DShot: one frame on each run of a schedule. A throttle of 0 is the lowest speed, not stop: the motor stops without a valid permit on `armed`. Sends only stop for the first 3 s, on which the ESC arms. Without a running schedule there are no frames, and the ESC stops after its own timeout."
+    doc "Drives an ESC with DShot: one frame on each run of a schedule, or on every second, third and so on if the schedule is faster than the frames. A throttle of 0 is the lowest speed, not stop: the motor stops without a valid permit on `armed`. Sends only stop for the first 3 s, on which the ESC arms. Without a running schedule there are no frames, and the ESC stops after its own timeout."
     arg pwm kind=peripheral type=pwm rate=rate factor=1000 {
         doc "Timer channel of the signal, with a pin and a DMA stream. Modules on the channels of one timer have the same rate."
     }
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that sends the frames. A period shorter than a frame, 64 µs at rate 300 and 32 µs at rate 600, gives no output and an error in the log."
+        doc "Schedule that sends the frames. With a period shorter than a frame, 64 µs at rate 300 and 32 µs at rate 600, only one of several runs sends a frame, and the log has an error at the start."
     }
     arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
         doc "Throttle: 0 turns the motor at its lowest speed, the value 48 of DShot, and 1 is full throttle, 2047. Values outside 0 to 1 are clamped. A NaN stops the motor."
@@ -26,7 +26,7 @@ module dshot_bidir {
         doc "Timer channel of the signal, with a pin and a DMA stream. The other channels of the timer are free or drive `dshot_bidir` too, with the same rate and the same schedule."
     }
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that sends the frames and reads the answers. A period too short for a frame and its answer, 155 µs at rate 300 and 95 µs at rate 600, gives no output and an error in the log."
+        doc "Schedule that sends the frames and reads the answers. With a period too short for a frame and its answer, 155 µs at rate 300 and 95 µs at rate 600, only one of several runs sends a frame, and the log has an error at the start."
     }
     arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
         doc "Throttle, as for `dshot`: 0 turns the motor at its lowest speed. A NaN stops the motor."
@@ -41,9 +41,9 @@ module dshot_bidir {
         doc "Pole pairs of the motor, half the number of its magnets. The ESC measures the electrical speed, which is this many times that of the motor."
     }
     output speed type=float quantity="angle/time" unit="rpm" min=0.0 {
-        doc "Speed of the motor, without its direction, as answered to the frame of the previous run. Keeps its last value while `valid` is false; 0 before the first answer."
+        doc "Speed of the motor, without its direction, as answered to the previous frame. Keeps its last value while `valid` is false; 0 before the first answer."
     }
     output valid type=bool {
-        doc "True if the last run got an answer with a speed. The checksum of an answer has 4 bits, so a disturbed one can pass with a wrong speed."
+        doc "True if the previous frame got an answer with a speed. The checksum of an answer has 4 bits, so a disturbed one can pass with a wrong speed."
     }
 }

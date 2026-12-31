@@ -66,18 +66,20 @@ mod - dshot motor_1 motor throttle.out gate.out 600
 | First 3 s of the schedule | Stop, also with a permit. The ESC arms itself on these frames |
 | No valid permit, or an invalid throttle | Stop |
 | Valid permit | Throttle: 0 gives the DShot value 48, 1 gives 2047 |
+| Schedule faster than the frames | A frame on every second, third and so on run, whichever is the first after the end of the one before. Its values are those of its own run. The log shows `Schedule faster than frames` with the ratio at the start |
 | Schedule stopped | No frames. The ESC stops the motor by its own [failsafe](#failsafe-of-the-esc) |
 | Schedule returns after 200 ms or more | Stop until the permit has been invalid once, see [Permits without a sequence](arming.md#permits-without-a-sequence). A pause that begins in the first 3 s does not count |
 
 | Limit | Effect |
 | ----- | ------ |
+| Shortest time between frames of `dshot` | 32 µs at rate 600, 64 µs at rate 300 |
 | Rates 300 and 600 kbit/s | All channels of one timer have the same rate |
 | STM32 only | Other chips cannot send bursts. The log shows `No bursts` |
 | ESC power later than the first 3 s, with a valid permit | The ESC gets no stop frames and does not arm. AM32 needs 1 s of them, after a start tune of 0.6 s or more |
 | Gate armed within the first 3 s | The motor starts at the end of them |
 | DShot commands | Not supported |
 
-A disarm stops the motor with the next frame after the run of the gate.
+A disarm stops the motor with the next frame after the run of the gate. In a schedule faster than the frames, that is the next run with a frame.
 
 ### Failsafe of the ESC
 
@@ -100,7 +102,7 @@ mod m1 dshot_bidir motor_1 motor throttle.out gate.out 600 7
 | ----- | ----- |
 | Pin | STM32, no complementary output (`CHxN`) |
 | Modules on one timer | All `dshot_bidir`, with the same rate and schedule |
-| Shortest period | 95 µs at rate 600, 155 µs at rate 300. A schedule of 8 kHz needs rate 600 |
+| Shortest time between frames, with the answer | 95 µs at rate 600, 155 µs at rate 300. A schedule of 8 kHz needs rate 600 for a frame on each run |
 | Missing answer | `valid` is false, `speed` keeps its last value |
 | Checksum | 4 bits. A disturbed answer can pass with a wrong speed, so a filter or controller has to tolerate single wrong values |
 

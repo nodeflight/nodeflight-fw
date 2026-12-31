@@ -25,6 +25,7 @@
 #include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
+#include "core/log.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
@@ -431,18 +432,96 @@ TEST dshot_test_pause(
     PASS();
 }
 
-/* 19 bits at 300 kbit/s take 63.3 us: 15 kHz fits, 16 kHz does not */
-TEST dshot_test_period(
-    void)
-{
-    static dshot_test_pwm_t slow = DSHOT_TEST_PWM;
-    static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
+/* The last line of the log about a schedule that is too fast, and how many there were */
+static char dshot_test_log_line[LOG_MAX_LEN + 1];
+static uint32_t dshot_test_log_count;
 
-    ASSERT_EQ(0, dshot_test_create(&slow, "ds", 15000, false, 300, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(0, dshot_test_run(&slow, 0.5f, false));
-    ASSERT_EQ(0, dshot_test_create(&fast, "df", 16000, false, 300, DSHOT_TEST_ONE_WAY));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, false));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, true));
+static void dshot_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    if (strstr(message, "faster than frames") != NULL) {
+        snprintf(dshot_test_log_line, sizeof(dshot_test_log_line), "%s", message);
+        dshot_test_log_count++;
+    }
+}
+
+/**
+ * Checks that the first of each frame_runs runs has a frame and the others have none, and that the log has one line
+ * about it at the start if frame_runs is more than 1
+ */
+TEST dshot_test_period(
+    const char *stage,
+    int frequency,
+    int32_t rate,
+    int32_t pole_pairs,
+    uint32_t frame_runs)
+{
+    dshot_test_pwm_t *output = test_alloc(sizeof(*output));
+    uint32_t logged = dshot_test_log_count;
+    char line[LOG_MAX_LEN + 1];
+    uint32_t i;
+
+    *output = (dshot_test_pwm_t) DSHOT_TEST_PWM;
+    ASSERT_EQ(0, dshot_test_create(output, stage, frequency, false, rate, pole_pairs));
+    for (i = 0; i < 2 * frame_runs + 1; i++) {
+        ASSERT_EQ_FMT((i % frame_runs == 0) ? 0 : DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false), "%d");
+    }
+    ASSERT_EQ_FMT((unsigned) (frame_runs > 1), (unsigned) (dshot_test_log_count - logged), "%u");
+    if (frame_runs > 1) {
+        snprintf(
+            line, sizeof(line), "[dshot error]: Schedule faster than frames, sends 1 of %u", (unsigned) frame_runs);
+        ASSERT_STR_EQ(line, dshot_test_log_line);
+    }
+    PASS();
+}
+
+/* Three runs for a frame: the runs without one change neither the start time nor the answer to the permit */
+TEST dshot_test_fast(
+    const char *stage,
+    int frequency,
+    int32_t pole_pairs)
+{
+    dshot_test_pwm_t *output = test_alloc(sizeof(*output));
+    int i;
+
+    *output = (dshot_test_pwm_t) DSHOT_TEST_PWM;
+    ASSERT_EQ(0, dshot_test_create(output, stage, frequency, true, 300, pole_pairs));
+
+    /* The start time counts from the first run, and the first frame after it follows the permit */
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+    dshot_test_advance(DSHOT_TEST_START_MS - 1);
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+    dshot_test_advance(1);
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+
+    /* The permit ends right after a frame: the next one is a stop. A frame has the throttle of its own run */
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
+
+    /* A pause: only stop, also if the first runs after it have no frame, until a frame has seen no permit */
+    dshot_test_advance(ARMING_LIFETIME_MS);
+    for (i = 0; i < 3; i++) {
+        ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+        ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+        ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+    }
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, true));
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
     PASS();
 }
 
@@ -660,17 +739,30 @@ TEST dshot_test_bidir(
     PASS();
 }
 
-/* 155 us at 300 kbit/s: 6 kHz fits, 7 kHz does not */
-TEST dshot_test_bidir_period(
+/* A run without a frame leaves the capture alone, which receive() would end, and keeps the outputs */
+TEST dshot_test_bidir_fast(
     void)
 {
-    static dshot_test_pwm_t slow = DSHOT_TEST_PWM;
-    static dshot_test_pwm_t fast = DSHOT_TEST_PWM;
+    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
+    lk_type_t type;
+    const float *speed;
+    const bool *valid;
 
-    ASSERT_EQ(0, dshot_test_create(&slow, "dc", 6000, true, 300, 1));
-    ASSERT_EQ(0, dshot_test_run(&slow, 0.5f, true));
-    ASSERT_EQ(0, dshot_test_create(&fast, "dd", 7000, false, 300, 1));
-    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&fast, 0.5f, false));
+    ASSERT_EQ(0, dshot_test_create(&output, "dd", 7000, false, 300, 7));
+    speed = lk_find("dd.speed", &type);
+    valid = lk_find("dd.valid", &type);
+
+    ASSERT_EQ(0, dshot_test_run(&output, 0.0f, false));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run_answer(&output, 100));
+    ASSERT(output.answer_count > 0);
+    ASSERT_FALSE(*valid);
+    ASSERT_EQ(0, dshot_test_run(&output, 0.0f, false));
+    ASSERT(*valid);
+    ASSERT_IN_RANGE(8975.979f, *speed, 0.01f);
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(&output, 0.0f, false));
+    ASSERT(*valid);
+    ASSERT_EQ(0, dshot_test_run(&output, 0.0f, false));
+    ASSERT_FALSE(*valid);
     PASS();
 }
 
@@ -703,9 +795,23 @@ SUITE(dshot_suite)
     RUN_TESTp(dshot_test_armed, &dshot_test_two_way);
     RUN_TESTp(dshot_test_pause, &dshot_test_one_way);
     RUN_TESTp(dshot_test_pause, &dshot_test_two_way);
-    RUN_TEST(dshot_test_period);
+    /* 19 bits at 300 kbit/s take 63.3 us, at 600 kbit/s 31.7 us */
+    RUN_TESTp(dshot_test_period, "p0", 15000, 300, DSHOT_TEST_ONE_WAY, 1);
+    RUN_TESTp(dshot_test_period, "p1", 16000, 300, DSHOT_TEST_ONE_WAY, 2);
+    RUN_TESTp(dshot_test_period, "p2", 31000, 300, DSHOT_TEST_ONE_WAY, 2);
+    RUN_TESTp(dshot_test_period, "p3", 32000, 300, DSHOT_TEST_ONE_WAY, 3);
+    RUN_TESTp(dshot_test_period, "p4", 31000, 600, DSHOT_TEST_ONE_WAY, 1);
+    RUN_TESTp(dshot_test_period, "p5", 1000000, 600, DSHOT_TEST_ONE_WAY, 32);
+    /* With the answer 155 us, and 95 us */
+    RUN_TESTp(dshot_test_period, "p6", 6000, 300, 1, 1);
+    RUN_TESTp(dshot_test_period, "p7", 7000, 300, 1, 2);
+    RUN_TESTp(dshot_test_period, "p8", 13000, 300, 1, 3);
+    RUN_TESTp(dshot_test_period, "p9", 10000, 600, 1, 1);
+    RUN_TESTp(dshot_test_period, "pa", 11000, 600, 1, 2);
+    RUN_TESTp(dshot_test_fast, "f1", 32000, DSHOT_TEST_ONE_WAY);
+    RUN_TESTp(dshot_test_fast, "f2", 13000, 1);
     RUN_TEST(dshot_test_refuses);
-    RUN_TEST(dshot_test_bidir_period);
+    RUN_TEST(dshot_test_bidir_fast);
     RUN_TEST(dshot_test_bidir_refuses);
 }
 
@@ -714,10 +820,13 @@ GREATEST_MAIN_DEFS();
 static void dshot_test_task(
     void *storage)
 {
+    static log_output_t log_output;
+
     if (!test_disk_start()) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
+    log_register(&log_output, dshot_test_log_handler, NULL);
     model_time_simulate();
     RUN_SUITE(dshot_suite);
     GREATEST_PRINT_REPORT();
