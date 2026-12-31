@@ -146,14 +146,12 @@ __attribute__((warn_unused_result)) int sc_register_observer(
  * @param target a schedule of the stage that loads, without a source
  * @param source a schedule of any stage
  * @param divisor above 0
- * @param period_sec nominal period of the target
- * @return 0, or -1 after reporting that the target has a source or that the memory is full
+ * @return 0, or -1 after reporting that the target has a source or that the source follows the target
  */
 __attribute__((warn_unused_result)) int sc_follow(
     sc_t *target,
     sc_t *source,
-    uint32_t divisor,
-    float period_sec);
+    uint32_t divisor);
 
 /**
  * Returns whether the stage that loads has defined the schedule; outside of a stage, true for every schedule
@@ -211,6 +209,9 @@ void sc_set_period(
 
 /**
  * Returns the nominal period of a schedule in seconds, or 0 for a schedule without a source
+ *
+ * That of a schedule that follows another one is the period of the other one times the divisor, and 0 as long as the
+ * other one has no source. From the end of the stage on, it is final.
  */
 float sc_get_period(const sc_t *sched);
 

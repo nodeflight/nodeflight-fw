@@ -130,11 +130,10 @@ static int servo_test_create(
         sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s 0\n"
-        "mod - sch_decim %s %s 1000 1000\n"
+        "mod - sch_manual %s 1000\n"
         "var %s float 0\n"
         "end %s\n",
         stage,
-        schedule,
         schedule,
         schedule,
         &name[1],

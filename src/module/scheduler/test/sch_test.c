@@ -19,7 +19,7 @@
 /*
  * Checks that sch_decim_init() and sch_timer_init() return -1 when the target schedule already has a source, so that
  * the load stops at the line. The tests run in a task of the RTOS: sc_define() creates a mutex and a task.
- * sch_timer sets the period that the timer has.
+ * sch_timer sets the period that the timer has, and sch_decim that of its source times the factor.
  */
 
 #include "core/scheduler.h"
@@ -67,8 +67,8 @@ TEST sch_test_decim_refuses(
     static const char cfg[] = "begin t 0.1\n"
                               "sch src 0\n"
                               "sch tgt 1\n"
-                              "mod - sch_decim src tgt 2 100\n"
-                              "mod - sch_decim src tgt 2 100\n"
+                              "mod - sch_decim src tgt 2\n"
+                              "mod - sch_decim src tgt 2\n"
                               "end t\n";
 
     ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
@@ -87,7 +87,7 @@ TEST sch_test_decim_factor(
     int len = snprintf(
         cfg,
         sizeof(cfg),
-        "begin t 0.1\nsch src%d 0\nsch tgt%d 1\nmod - sch_decim src%d tgt%d %d 100\nend t\n",
+        "begin t 0.1\nsch src%d 0\nsch tgt%d 1\nmod - sch_decim src%d tgt%d %d\nend t\n",
         factor,
         factor,
         factor,
@@ -98,6 +98,64 @@ TEST sch_test_decim_factor(
     ASSERT_EQ(-1, test_disk_load(cfg, len));
     ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
     ASSERT_STR_EQ(reason, identity_get_load_reason());
+    PASS();
+}
+
+/* Through two factors, across stages, and with each source on a later line than the schedules that follow it */
+TEST sch_test_decim_period(
+    void)
+{
+    static const char cfg[] = "begin p1 0.1\n"
+                              "sch p_c 0\n"
+                              "sch p_b 1\n"
+                              "sch p_a 2\n"
+                              "mod - sch_decim p_b p_c 5\n"
+                              "mod - sch_decim p_a p_b 4\n"
+                              "mod - sch_manual p_a 8000\n"
+                              "end p1\n"
+                              "begin p2 0.1\n"
+                              "sch p_d 0\n"
+                              "mod - sch_decim p_c p_d 3\n"
+                              "end p2\n";
+
+    ASSERT_EQ(0, test_disk_load(cfg, sizeof(cfg) - 1));
+    ASSERT_IN_RANGE(1.0f / 8000, sc_get_period(sc_get("p_a")), 1e-9f);
+    ASSERT_IN_RANGE(4.0f / 8000, sc_get_period(sc_get("p_b")), 1e-9f);
+    ASSERT_IN_RANGE(20.0f / 8000, sc_get_period(sc_get("p_c")), 1e-8f);
+    ASSERT_IN_RANGE(60.0f / 8000, sc_get_period(sc_get("p_d")), 1e-8f);
+    PASS();
+}
+
+/* No schedule of a circle would ever run. The load stops at the line that closes it */
+TEST sch_test_decim_circle(
+    void)
+{
+    static const char one[] = "begin c1 0.1\nsch c_a 0\nmod - sch_decim c_a c_a 2\nend c1\n";
+    static const char three[] = "begin c2 0.1\nsch c_b 0\nsch c_c 0\nsch c_d 0\n"
+                                "mod - sch_decim c_b c_c 2\nmod - sch_decim c_c c_d 2\n"
+                                "mod - sch_decim c_d c_b 2\nend c2\n";
+
+    ASSERT_EQ(-1, test_disk_load(one, sizeof(one) - 1));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Sch c_a follows itself", identity_get_load_reason());
+    ASSERT_EQ(-1, test_disk_load(three, sizeof(three) - 1));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    ASSERT_STR_EQ("Sch c_b follows itself", identity_get_load_reason());
+    /* Later loads start all schedules */
+    ASSERT_EQ(0, sc_configure_source(sc_get("c_a"), 1.0f));
+    ASSERT_EQ(0, sc_configure_source(sc_get("c_b"), 1.0f));
+    PASS();
+}
+
+/* The schedule without a source is named, not the one that follows it */
+TEST sch_test_decim_no_source(
+    void)
+{
+    static const char cfg[] = "begin n1 0.1\nsch n_a 0\nsch n_b 0\nmod - sch_decim n_a n_b 2\nend n1\n";
+
+    ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
+    ASSERT_STR_EQ("No period n_a", identity_get_load_reason());
+    ASSERT_EQ(0.0f, sc_get_period(sc_get("n_b")));
     PASS();
 }
 
@@ -129,6 +187,10 @@ TEST sch_test_timer_refuses(
 
 SUITE(sch_source)
 {
+    /* Before the loads that leave schedules without a source */
+    RUN_TEST(sch_test_decim_period);
+    RUN_TEST(sch_test_decim_circle);
+    RUN_TEST(sch_test_decim_no_source);
     RUN_TEST(sch_test_decim_refuses);
     RUN_TESTp(sch_test_decim_factor, 0);
     RUN_TESTp(sch_test_decim_factor, -1);

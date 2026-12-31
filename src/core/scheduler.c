@@ -58,27 +58,45 @@ typedef struct sc_client_list_s {
     volatile int initialized;
 } sc_client_list_t;
 
-typedef struct sc_follower_s sc_follower_t;
+typedef enum {
+    SC_SOURCE_NONE,
+    /* A module or a driver triggers the schedule */
+    SC_SOURCE_EXTERNAL,
+    /* The schedule runs after every divisor-th run of another one */
+    SC_SOURCE_SCHEDULE
+} sc_source_type_t;
 
-/* A schedule that runs after every divisor-th run of another one */
-struct sc_follower_s {
-    sc_follower_t *next;
-    sc_t *target;
-    uint32_t divisor;
-    /* Runs of the source until the next trigger; changed by the task of the source only */
-    uint32_t left;
-};
+/* What triggers a schedule. The period follows from it, see sc_get_period() */
+typedef struct sc_source_s {
+    sc_source_type_t type;
+    union {
+        /* SC_SOURCE_EXTERNAL */
+        struct {
+            float period_sec;
+        } external;
+        /* SC_SOURCE_SCHEDULE */
+        struct {
+            const sc_t *sched;
+            /* The next one that follows the same schedule */
+            sc_t *next;
+            uint32_t divisor;
+            /* Runs of the source until the next trigger; changed by the task of the source only */
+            uint32_t left;
+        } schedule;
+    } u;
+} sc_source_t;
 
 struct sc_s {
     sc_t *next;
     sc_client_list_t clients;
     /* Run after the clients */
     sc_client_list_t observers;
-    sc_follower_t *followers;
+    /* The first one that follows this schedule, linked by source.u.schedule.next */
+    sc_t *followers;
     /* Changed in a critical section, read by sc_task without one, see sc_remove_tap() */
     sc_tap_t *volatile taps;
     rtos_task_t *task;
-    float period_sec;
+    sc_source_t source;
     /* Set by sc_start(); before, the task runs no client and keeps no timing */
     volatile bool started;
     /* Written by sc_task only */
@@ -264,29 +282,61 @@ int sc_register_observer(
     return sc_add_client(&sched->observers, init, run, NULL, storage);
 }
 
+/**
+ * Returns the schedule that a schedule follows, or NULL
+ */
+static const sc_t *sc_get_followed(
+    const sc_t *sched)
+{
+    return (sched->source.type == SC_SOURCE_SCHEDULE) ? sched->source.u.schedule.sched : NULL;
+}
+
+/**
+ * Sets the source of a schedule that has none; returns 0, or -1 after reporting that it has one
+ */
+static int sc_set_source(
+    sc_t *sched,
+    const sc_source_t *source)
+{
+    if (sched->source.type != SC_SOURCE_NONE) {
+        cf_error("Sch %s has source", sched->name);
+        return -1;
+    }
+    sched->source = *source;
+    return 0;
+}
+
 int sc_follow(
     sc_t *target,
     sc_t *source,
-    uint32_t divisor,
-    float period_sec)
+    uint32_t divisor)
 {
-    sc_follower_t *follower;
-    sc_follower_t **end = &source->followers;
+    const sc_t *cur;
+    sc_t **end = &source->followers;
 
     RTOS_ASSERT(sc_is_of_stage(target) && divisor > 0);
-    if (sc_configure_source(target, period_sec) < 0 || rtos_alloc((void **) &follower, sizeof(*follower)) < 0) {
+    /* No schedule of a circle would ever run, and sc_get_period() would not end */
+    for (cur = source; cur != NULL; cur = sc_get_followed(cur)) {
+        if (cur == target) {
+            cf_error("Sch %s follows itself", target->name);
+            return -1;
+        }
+    }
+    if (sc_set_source(
+            target,
+            &(const sc_source_t) {
+                .type = SC_SOURCE_SCHEDULE,
+                .u.schedule = {.sched = source, .divisor = divisor, .left = divisor},
+            }) < 0) {
         return -1;
     }
-    follower->target = target;
-    follower->divisor = divisor;
-    follower->left = divisor;
 
     while (*end != NULL) {
-        end = &(*end)->next;
+        end = &(*end)->source.u.schedule.next;
     }
     /* As in sc_add_client() */
     rtos_compiler_barrier();
-    *end = follower;
+    *end = target;
     return 0;
 }
 
@@ -315,7 +365,6 @@ sc_t *sc_define(
     strcpy(sched->name, name);
     sched->clients.end = &sched->clients.first;
     sched->observers.end = &sched->observers.first;
-    sched->period_sec = -1.0f;
 
     if (RTOS_TASK_SCHEDULE(name, priority, &sched->task, task_stack, sc_task, sched) < 0) {
         return NULL;
@@ -335,25 +384,30 @@ int sc_configure_source(
     sc_t *sched,
     float period_sec)
 {
-    if (sched->period_sec >= 0.0f) {
-        cf_error("Sch %s has source", sched->name);
-        return -1;
-    }
-    sched->period_sec = period_sec;
-    return 0;
+    return sc_set_source(
+        sched, &(const sc_source_t) {.type = SC_SOURCE_EXTERNAL, .u.external = {.period_sec = period_sec}});
 }
 
 void sc_set_period(
     sc_t *sched,
     float period_sec)
 {
-    sched->period_sec = period_sec;
+    RTOS_ASSERT(sched->source.type == SC_SOURCE_EXTERNAL);
+    sched->source.u.external.period_sec = period_sec;
 }
 
 float sc_get_period(
     const sc_t *sched)
 {
-    return (sched->period_sec >= 0.0f) ? sched->period_sec : 0.0f;
+    const sc_t *cur = sched;
+    const sc_t *followed;
+    float runs = 1.0f;
+
+    for (followed = sc_get_followed(cur); followed != NULL; followed = sc_get_followed(cur)) {
+        runs *= (float) cur->source.u.schedule.divisor;
+        cur = followed;
+    }
+    return (cur->source.type == SC_SOURCE_EXTERNAL) ? runs * cur->source.u.external.period_sec : 0.0f;
 }
 
 /*
@@ -426,7 +480,7 @@ static const char *sc_check_clients(
 
     for (cli = sched->clients.first; cli != NULL; cli = cli->next) {
         if (cur_client >= sched->clients.initialized && cli->check != NULL) {
-            reason = cli->check(sched->period_sec, cli->storage);
+            reason = cli->check(sc_get_period(sched), cli->storage);
             if (reason != NULL) {
                 return reason;
             }
@@ -468,8 +522,8 @@ int sc_start(
      * Checked before any client initializes, so no client of a failing start runs
      */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
-        if (!sched->started && sched->period_sec < 0.0f) {
-            /* No module of the configuration drives the schedule */
+        if (!sched->started && sched->source.type == SC_SOURCE_NONE) {
+            /* No module of the configuration drives the schedule, nor those that follow it */
             tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
             return -1;
         }
@@ -482,8 +536,8 @@ int sc_start(
 
     /* Also the observers that joined a running schedule */
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
-        sc_init_clients(&sched->clients, sched->period_sec);
-        sc_init_clients(&sched->observers, sched->period_sec);
+        sc_init_clients(&sched->clients, sc_get_period(sched));
+        sc_init_clients(&sched->observers, sc_get_period(sched));
         sched->started = true;
     }
     return 0;
@@ -511,12 +565,12 @@ static inline void sc_run_clients(
 static inline void sc_trigger_followers(
     const sc_t *sched)
 {
-    sc_follower_t *follower;
+    sc_t *follower;
 
-    for (follower = sched->followers; follower != NULL; follower = follower->next) {
-        if (follower->target->started && --follower->left == 0) {
-            follower->left = follower->divisor;
-            sc_trigger(follower->target);
+    for (follower = sched->followers; follower != NULL; follower = follower->source.u.schedule.next) {
+        if (follower->started && --follower->source.u.schedule.left == 0) {
+            follower->source.u.schedule.left = follower->source.u.schedule.divisor;
+            sc_trigger(follower);
         }
     }
 }

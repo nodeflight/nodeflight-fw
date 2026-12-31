@@ -9,8 +9,10 @@ per tim_control tim4_ch1 pin_none dma_none
 sch control 5
 sch slow 1
 mod - sch_timer tim_control control 1000
-mod - sch_decim control slow 20 50
+mod - sch_decim control slow 20
 ```
+
+`slow` runs once in 20 runs of `control`, at 50 Hz. The firmware calculates its period from the real rate of the timer.
 
 [Sensors](sensors.md) and [receivers](receivers_outputs.md#radio-receivers) trigger schedules too.
 

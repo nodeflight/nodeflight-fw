@@ -248,9 +248,9 @@ TEST scheduler_test_follow(
     sc_t *third = sc_define("third", 5);
     sc_timing_t timing;
 
-    ASSERT_EQ(0, sc_follow(half, scheduler_test_a, 2, 0.002f));
-    ASSERT_EQ(0, sc_follow(third, scheduler_test_a, 3, 0.003f));
-    ASSERT_EQ(0.002f, sc_get_period(half));
+    ASSERT_EQ(0, sc_follow(half, scheduler_test_a, 2));
+    ASSERT_EQ(0, sc_follow(third, scheduler_test_a, 3));
+    ASSERT_EQ(2 * sc_get_period(scheduler_test_a), sc_get_period(half));
     ASSERT_EQ(0, sc_register_client(half, scheduler_test_client_init, scheduler_test_letter_run, "h"));
     ASSERT_EQ(0, sc_register_client(third, scheduler_test_client_init, scheduler_test_letter_run, "t"));
     ASSERT_EQ(0, sc_register_observer(scheduler_test_a, scheduler_test_client_init, scheduler_test_letter_run, "o"));

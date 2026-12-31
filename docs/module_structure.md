@@ -144,7 +144,7 @@ A module with a `dir=out` argument sets the period with `sc_configure_source()`,
 | Own task of the module   | Motion sensors, receivers                   |
 | Simulated time           | `sch_sim`                                   |
 
-`sch_decim` calls `sc_follow()` in its init function instead. The kernel then counts the runs of the source and triggers the target, so the module has no storage and runs no code later.
+`sch_decim` calls `sc_follow()` in its init function instead. The kernel then counts the runs of the source and triggers the target, so the module has no storage and runs no code later. The period is that of the source times n. `sc_get_period()` calculates it, and it is final at the `end` of the stage: the source can get its own source on a later line.
 
 [Scheduling](system/scheduling.md) describes the behaviour.
 

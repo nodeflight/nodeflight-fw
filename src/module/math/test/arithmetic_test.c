@@ -60,13 +60,12 @@ static int arithmetic_test_load(
         sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
-        "mod - sch_decim %s_s %s_s 1000 1\n"
+        "mod - sch_manual %s_s 1\n"
         "var v float 0\n"
         "var w float 0\n"
         "var x float 0\n"
         "mod m %s %s_s @v %s\n"
         "end %s\n",
-        stage,
         stage,
         stage,
         stage,
@@ -344,7 +343,7 @@ TEST arithmetic_test_add(
 {
     static const char text[] = "begin ad 0.1\n"
                                "sch ad_s 0\n"
-                               "mod - sch_decim ad_s ad_s 1000 1\n"
+                               "mod - sch_manual ad_s 1\n"
                                "var v float 1.5\n"
                                "var w float -4\n"
                                "mod n0 add_f ad_s\n"

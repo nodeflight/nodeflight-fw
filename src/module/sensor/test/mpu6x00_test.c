@@ -501,7 +501,7 @@ TEST mpu6x00_test_reset_chip(
                                  "var g_arm bool false\n"
                                  "var g_ok bool true\n"
                                  "sch g 1\n"
-                                 "mod - sch_decim d g 1 1000\n"
+                                 "mod - sch_decim d g 1\n"
                                  "mod g arming_gate g @g_pre @g_arm @g_ok @g_ok\n"
                                  "end g\n";
     sc_tap_t tap = {.run = mpu6x00_test_count};

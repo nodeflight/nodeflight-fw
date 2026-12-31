@@ -1,0 +1,7 @@
+|{ cwd, ... } { lib, ... }|
+# What only the target `test` has, the unit tests: the module sch_manual, the
+# source of the schedules that a test triggers itself.
+lib.merge [
+    (lib.lang.c.mod { src = ["${cwd}/sch_manual.c",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["sch_manual.nfmod",]; }),
+]

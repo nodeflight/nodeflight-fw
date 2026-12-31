@@ -174,22 +174,20 @@ static int dshot_test_create(
         sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s 0\n"
-        "mod - sch_decim %s %s 1000 %d\n"
+        "mod - sch_manual %s %d\n"
         "var %s float 0\n"
         "var %s_a bool %s\n"
         "sch %s_q 0\n"
-        "mod - sch_decim %s_q %s_q 2000000000 100\n"
+        "mod - sch_manual %s_q 100\n"
         "mod %s_p arming_from_bool %s_q @%s_a\n"
         "end %s\n",
         stage,
-        schedule,
         schedule,
         schedule,
         frequency,
         &throttle[1],
         stage,
         armed ? "true" : "false",
-        stage,
         stage,
         stage,
         stage,

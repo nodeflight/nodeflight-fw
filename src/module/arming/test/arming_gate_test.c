@@ -79,7 +79,7 @@ static const void *arming_gate_test_link(
 }
 
 /**
- * Loads the text as a stage; the schedules in it have sources that the tests never reach
+ * Loads the text as a stage; the schedules in it have the source sch_manual, which never triggers them
  */
 static int arming_gate_test_load(
     const char *text)
@@ -129,7 +129,7 @@ static bool arming_gate_test_create(
     if (arming_gate_test_load(
             "begin ga 0.1\n"
             "sch ga_s 0\n"
-            "mod - sch_decim ga_s ga_s 2000000000 100\n"
+            "mod - sch_manual ga_s 100\n"
             "var ga_pre bool false\n"
             "var ga_arm bool false\n"
             "var ga_arm_ok bool false\n"
@@ -411,7 +411,7 @@ TEST arming_gate_test_start(
         arming_gate_test_load(
             "begin st 0.1\n"
             "sch st_s 0\n"
-            "mod - sch_decim st_s st_s 2000000000 100\n"
+            "mod - sch_manual st_s 100\n"
             "var st_on bool true\n"
             "var st_arm bool false\n"
             "mod st_both arming_gate st_s @st_on @st_on @st_on @st_on\n"
@@ -442,7 +442,7 @@ TEST arming_gate_test_missing_input(
         arming_gate_test_load(
             "begin mi 0.1\n"
             "sch mi_s 0\n"
-            "mod - sch_decim mi_s mi_s 2000000000 100\n"
+            "mod - sch_manual mi_s 100\n"
             "var mi_on bool false\n"
             "mod mi arming_gate mi_s @mi_on @mi_on @mi_on\n"
             "end mi\n"));
@@ -633,10 +633,10 @@ TEST arming_gate_test_to_bool(
         arming_gate_test_load(
             "begin tb 0.1\n"
             "sch tb_s 0\n"
-            "mod - sch_decim tb_s tb_s 2000000000 100\n"
+            "mod - sch_manual tb_s 100\n"
             "mod tb_always arming_always tb_s\n"
             "sch tb_r 0\n"
-            "mod - sch_decim tb_r tb_r 2000000000 100\n"
+            "mod - sch_manual tb_r 100\n"
             "mod tb arming_to_bool tb_r tb_always.out\n"
             "end tb\n"));
     shown = arming_gate_test_link("tb.out", LK_TYPE_BOOL);
@@ -670,7 +670,7 @@ TEST arming_gate_test_from_bool(
         arming_gate_test_load(
             "begin fb 0.1\n"
             "sch fb_s 0\n"
-            "mod - sch_decim fb_s fb_s 2000000000 100\n"
+            "mod - sch_manual fb_s 100\n"
             "var fb_in bool true\n"
             "mod fb arming_from_bool fb_s @fb_in\n"
             "end fb\n"));
@@ -705,7 +705,7 @@ TEST arming_gate_test_example(
         arming_gate_test_load(
             "begin ex 0.1\n"
             "sch radio 2\n"
-            "mod - sch_decim radio radio 2000000000 100\n"
+            "mod - sch_manual radio 100\n"
             "var ch3 float -1\n"
             "var ch5 float -1\n"
             "var ch6 float -1\n"

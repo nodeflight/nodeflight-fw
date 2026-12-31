@@ -69,7 +69,7 @@ A control loop reacts fastest when it starts as soon as new data exists. A sched
 | Other schedule | Every n-th run | Slower loops in step with a fast one |
 | Simulated time | Simulation clock | Tests on a computer |
 
-Each schedule has exactly one source. The source also sets the **nominal period**, which filters and integrators use in their calculation. They do not use the measured period. The load stops at a schedule without a source.
+Each schedule has exactly one source. The source also sets the **nominal period**, which filters and integrators use in their calculation. They do not use the measured period. A schedule that follows another one has the nominal period of that one times n. The load stops at a schedule without a source, and at one that follows itself, directly or through others.
 
 ```mermaid
 flowchart TB

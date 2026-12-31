@@ -73,7 +73,7 @@ per port host_stdio
 sch ctrl 3
 sch slow 1
 {rc}
-mod - sch_decim ctrl slow 10 10
+mod - sch_decim ctrl slow 10
 mod beat heartbeat_source ctrl
 mod gated heartbeat_source_gated ctrl @on
 mod beats heartbeat_monitor slow beat.out 0.1
@@ -95,7 +95,7 @@ mod dt time_diff_f ctrl
 end first
 begin second 0.1
 sch late 3
-mod - sch_decim ctrl late 1 100
+mod - sch_decim ctrl late 1
 mod and and_b late rc.failsafe @on
 mod or or_b late and.out @on rc.failsafe
 mod not not_b late or.out
@@ -266,8 +266,9 @@ class FaultTest(sim_tests.InteractiveTest):
                         number += 24
                 lines = lines[:lines.index(None)]
                 self.assertEqual(lines, sorted(lines))
-                # Each line that defines something allocates
-                expected = [i + 1 for i, line in enumerate(project.splitlines()) if not line.startswith("end")]
+                # Each line that defines something allocates; sch_decim only links two schedules
+                expected = [i + 1 for i, line in enumerate(project.splitlines())
+                            if not line.startswith(("end", "mod - sch_decim "))]
                 self.assertEqual(sorted(set(lines) - {0}), expected)
                 print(f"{name}: {len(lines)} allocations, {sum(line > 0 for line in lines)} in the project")
 

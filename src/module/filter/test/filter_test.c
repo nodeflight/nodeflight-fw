@@ -78,12 +78,11 @@ static int filter_test_load(
         "var v float 0\n"
         "var w float 0\n"
         "%s"
-        "mod - sch_decim %s_s %s_s 2000000000 1000\n"
+        "mod - sch_manual %s_s 1000\n"
         "end %s\n",
         stage,
         stage,
         lines,
-        stage,
         stage,
         stage);
     return test_disk_load(cfg, strlen(cfg));

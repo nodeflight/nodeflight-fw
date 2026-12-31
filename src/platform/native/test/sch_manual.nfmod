@@ -1,0 +1,12 @@
+// Module descriptions of sch_manual.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module sch_manual {
+    doc "Gives a schedule a period and never triggers it: the test does, with `sc_trigger()`. Only in the target `test`, the unit tests."
+    arg schedule kind=scheduler dir=out {
+        doc "Schedule that the test triggers."
+    }
+    arg frequency kind=const type=int quantity="1/time" min=1 {
+        doc "Nominal rate of the schedule in Hz, which sets its nominal period."
+    }
+}

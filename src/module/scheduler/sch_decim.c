@@ -39,10 +39,5 @@ int sch_decim_init(
         cf_error("Decimation %ld, min 1", (long) factor);
         return -1;
     }
-    /* TODO: Determine frequency from source */
-    return sc_follow(
-        args[SCH_DECIM_ARG_SCHEDULE_OUT].sched,
-        args[SCH_DECIM_ARG_SCHEDULE_IN].sched,
-        factor,
-        1.0f / args[SCH_DECIM_ARG_OUT_FREQUENCY].const_int);
+    return sc_follow(args[SCH_DECIM_ARG_SCHEDULE_OUT].sched, args[SCH_DECIM_ARG_SCHEDULE_IN].sched, factor);
 }

@@ -40,7 +40,7 @@
 /* A decimation factor the test never reaches: the schedule is its own source, triggered by the test only */
 static const char timebase_test_cfg[] = "begin tb 0.1\n"
                                         "sch tb_s 0\n"
-                                        "mod - sch_decim tb_s tb_s 2000000000 1000\n"
+                                        "mod - sch_manual tb_s 1000\n"
                                         "mod t time_diff_f tb_s\n"
                                         "end tb\n";
 

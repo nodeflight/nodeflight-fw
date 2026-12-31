@@ -46,15 +46,15 @@
 
 /*
  * The sources are in one stage and their monitors in the next one, in each direction, as either schedule can have the
- * higher priority. The schedules of the monitors run once after each run of low and of high. sch_decim gives the
- * schedules a source, whose triggers the test does not reach.
+ * higher priority. The schedules of the monitors run once after each run of low and of high. sch_manual gives low
+ * and high a period and never triggers them.
  */
 static const char heartbeat_monitor_test_cfg[] = "begin m 0.1\n"
                                                  "var ok bool true\n"
                                                  "sch low 1\n"
                                                  "sch high 4\n"
-                                                 "mod - sch_decim low low 1000000 1\n"
-                                                 "mod - sch_decim high high 1000000 1\n"
+                                                 "mod - sch_manual low 1\n"
+                                                 "mod - sch_manual high 1\n"
                                                  "mod low_beat heartbeat_source low\n"
                                                  "mod high_beat heartbeat_source high\n"
                                                  "mod gated heartbeat_source_gated high @ok\n"
@@ -62,8 +62,8 @@ static const char heartbeat_monitor_test_cfg[] = "begin m 0.1\n"
                                                  "begin n 0.1\n"
                                                  "sch at_low 1\n"
                                                  "sch at_high 4\n"
-                                                 "mod - sch_decim low at_low 1 1\n"
-                                                 "mod - sch_decim high at_high 1 1\n"
+                                                 "mod - sch_decim low at_low 1\n"
+                                                 "mod - sch_decim high at_high 1\n"
                                                  "mod from_low heartbeat_monitor at_low high_beat.out 0.01\n"
                                                  "mod from_high heartbeat_monitor at_high low_beat.out 0.01\n"
                                                  "mod from_gated heartbeat_monitor at_low gated.out 0.01\n"
@@ -258,9 +258,8 @@ static enum greatest_test_res heartbeat_monitor_test_load(
     snprintf(
         cfg,
         sizeof(cfg),
-        "begin %s 0.1\nsch %s 0\nmod - sch_decim %s %s 1000 1\n"
+        "begin %s 0.1\nsch %s 0\nmod - sch_manual %s 1\n"
         "mod beat heartbeat_source %s\nmod permit arming_always %s\nmod x %s\nend %s\n",
-        stage,
         stage,
         stage,
         stage,

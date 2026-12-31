@@ -21,7 +21,7 @@
  * configuration stages (their syntax, their version, and the start of each stage at its end, with the stages before a
  * stop left running), links to instances with long names that hold `/`, and the length of a log line. The schedules of
  * the tests run in their own tasks; a test triggers a schedule and waits for its run. Each schedule gets a period from
- * a sch_decim on itself, which never triggers within a test.
+ * sch_manual, which never triggers it.
  */
 
 #include "core/config.h"
@@ -171,7 +171,7 @@ TEST config_test_stage_starts(
             "\n"
             "begin st 0.1\n"
             "sch st_a 0\n"
-            "mod - sch_decim st_a st_a 1000 1\n"
+            "mod - sch_manual st_a 1\n"
             "var k float 1\n"
             "mod x add_f st_a @k @k\n"
             "mod y add_f st_a x.out x.out\n"
@@ -223,7 +223,7 @@ typedef struct {
 
 static const config_test_reject_t config_test_rejects[] = {
     {"inc", "begin ib 0.1\ninc /int/x.nfnet\nend ib\n", 2, "Inc in stage"},
-    {"mod", "mod - sch_decim a a 1 1\n", 1, "Not in stage"},
+    {"mod", "mod - sch_manual a 1\n", 1, "Not in stage"},
     {"var", "begin ob 0.1\nend ob\nvar k float 1\n", 3, "Not in stage"},
     {"end", "end x\n", 1, "Not in stage"},
     {"nested", "begin nb 0.1\nbegin nc 0.1\n", 2, "Begin in stage"},
@@ -275,7 +275,7 @@ TEST config_test_link_later(
         config_test_load(
             "begin l1 0.1\n"
             "sch ll_a 0\n"
-            "mod - sch_decim ll_a ll_a 1000 1\n"
+            "mod - sch_manual ll_a 1\n"
             "mod y add_f ll_a z.out z.out\n"
             "end l1\n"
             "begin l2 0.1\n"
@@ -292,7 +292,7 @@ TEST config_test_link_later(
 TEST config_test_follow(
     void)
 {
-    static const char stage_2[] = "begin j2 0.1\nsch jn_b 1\nmod - sch_decim jn_a jn_b 2 1\n"
+    static const char stage_2[] = "begin j2 0.1\nsch jn_b 1\nmod - sch_decim jn_a jn_b 2\n"
                                   "mod y add_f jn_b x.out x.out\nend j2\n";
     const float *x;
     const float *y;
@@ -303,7 +303,7 @@ TEST config_test_follow(
         config_test_load(
             "begin j1 0.1\n"
             "sch jn_a 0\n"
-            "mod - sch_decim jn_a jn_a 1000 1\n"
+            "mod - sch_manual jn_a 1\n"
             "var k float 1\n"
             "mod x add_f jn_a @k @k\n"
             "end j1\n"
@@ -329,7 +329,7 @@ TEST config_test_other_stage(
         uint32_t line;
     } later[] = {
         {"begin o2 0.1\nvar ok float 1\nmod y add_f %s @ok @ok\nend o2\n", 7},
-        {"begin o2 0.1\nsch ot_c 1\nmod - sch_decim ot_c %s 2 1\nend o2\n", 7},
+        {"begin o2 0.1\nsch ot_c 1\nmod - sch_decim ot_c %s 2\nend o2\n", 7},
     };
     char text[256];
     char name[8];
@@ -340,8 +340,7 @@ TEST config_test_other_stage(
         int len;
 
         snprintf(name, sizeof(name), "ot_%u", (unsigned) i);
-        len = snprintf(
-            text, sizeof(text), "begin o1 0.1\nsch %s 0\nmod - sch_decim %s %s 1000 1\nend o1\n", name, name, name);
+        len = snprintf(text, sizeof(text), "begin o1 0.1\nsch %s 0\nmod - sch_manual %s 1\nend o1\n", name, name);
         snprintf(&text[len], sizeof(text) - len, later[i].text, name);
         snprintf(reason, sizeof(reason), "Sch %s of other stage", name);
         ASSERT_EQ(-1, config_test_load(text));
@@ -359,7 +358,7 @@ TEST config_test_stage_memory(
     void)
 {
     static const char later[] = "begin m2 0.1\nvar my float 3\nend m2\n"
-                                "begin m3 0.1\nvar mv float 2\nsch m_c 1\nmod - sch_decim m_a m_c 1000 1\n"
+                                "begin m3 0.1\nvar mv float 2\nsch m_c 1\nmod - sch_decim m_a m_c 1000\n"
                                 "mod mz add_f m_c @my @mv\nend m3\n";
     const uint16_t before = stage_get_count();
     stage_range_t range[3];
@@ -372,7 +371,7 @@ TEST config_test_stage_memory(
         config_test_load(
             "begin m1 0.1\n"
             "sch m_a 0\n"
-            "mod - sch_decim m_a m_a 1000 1\n"
+            "mod - sch_manual m_a 1\n"
             "var mk float 1\n"
             "mod mx add_f m_a @mk @mk\n"
             "end m1\n"
@@ -438,7 +437,7 @@ TEST config_test_nested_name(
         config_test_load(
             "begin h1 0.1\n"
             "sch hn_a 0\n"
-            "mod - sch_decim hn_a hn_a 1000 1\n"
+            "mod - sch_manual hn_a 1\n"
             "var k float 1\n"
             "mod gen/sum add_f hn_a @k @k\n"
             "mod gen/sin sin_f hn_a gen/sum.out\n"
@@ -467,12 +466,12 @@ TEST config_test_nested_later(
             "end vars\n"
             "begin h2 0.1\n"
             "sch hl_a 0\n"
-            "mod - sch_decim hl_a hl_a 1000 1\n"
+            "mod - sch_manual hl_a 1\n"
             "mod ctrl/roll/kp add_f hl_a @gen/omega @gen/omega\n"
             "end h2\n"
             "begin h3 0.1\n"
             "sch hl_b 1\n"
-            "mod - sch_decim hl_a hl_b 1 1\n"
+            "mod - sch_decim hl_a hl_b 1\n"
             "mod ctrl/out add_f hl_b ctrl/roll/kp.out ctrl/roll/kp.out\n"
             "end h3\n"));
     ASSERT_EQ(3, identity_get_stages_started());
@@ -507,7 +506,7 @@ TEST config_test_long_name(
         config_test_load(
             "begin h4 0.1\n"
             "sch ln_a 0\n"
-            "mod - sch_decim ln_a ln_a 1000 1\n"
+            "mod - sch_manual ln_a 1\n"
             "var one float 1\n"
             "var two float 2\n"
             "mod " CONFIG_TEST_LONG_1 " add_f ln_a @one @one\n"
@@ -533,7 +532,7 @@ TEST config_test_nested_unknown(
         config_test_load(
             "begin h5 0.1\n"
             "sch hu_a 0\n"
-            "mod - sch_decim hu_a hu_a 1000 1\n"
+            "mod - sch_manual hu_a 1\n"
             "var k float 1\n"
             "mod gen/sum add_f hu_a @k @k\n"
             "mod gen/sin sin_f hu_a gen/nosuch.out\n"
@@ -614,23 +613,21 @@ TEST config_test_fail(
         sizeof(text),
         "begin f1 0.1\n"
         "sch %s 0\n"
-        "mod - sch_decim %s %s 1000 1\n"
+        "mod - sch_manual %s 1\n"
         "var k float 1\n"
         "mod x add_f %s @k @k\n"
         "mod y add_f %s x.out x.out\n"
         "end f1\n"
         "begin f2 0.1\n"
         "sch %s 1\n"
-        "mod - sch_decim %s %s 1 1\n"
+        "mod - sch_manual %s 1\n"
         "mod z add_f %s y.out y.out\n"
         "%s",
         first,
         first,
         first,
         first,
-        first,
         sched,
-        first,
         sched,
         sched,
         test->stage_2);

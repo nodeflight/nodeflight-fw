@@ -54,10 +54,9 @@ static int logic_test_load(
         sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
-        "mod - sch_decim %s_s %s_s 1000 1\n"
+        "mod - sch_manual %s_s 1\n"
         "%s"
         "end %s\n",
-        stage,
         stage,
         stage,
         stage,

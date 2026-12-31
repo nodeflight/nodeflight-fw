@@ -323,7 +323,7 @@ class BatchTest(SimTest):
             with self.subTest(name=name):
                 lines = "".join(f"mod - sch_sim_pause a {after} {until}\n" for after, until in pauses)
                 image = self.image("begin t 0.1\nsch a 1\nsch b 2\nsch c 3\n"
-                                   f"mod - sch_sim a 3000\n{lines}mod - sch_sim b 1000\nmod - sch_decim a c 3 1000\n"
+                                   f"mod - sch_sim a 3000\n{lines}mod - sch_sim b 1000\nmod - sch_decim a c 3\n"
                                    "mod ms_a sim_in_f a ms_a\nmod ms_b sim_in_f b ms_b\n"
                                    "mod ms_c sim_in_f c ms_c\n"
                                    "mod - sim_out_f a ms_a ms_a.out\nmod - sim_out_f b ms_b ms_b.out\n"
@@ -349,7 +349,7 @@ class BatchTest(SimTest):
                 with self.subTest(name=name, priority=priority):
                     image = self.image(f"begin t 0.1\nsch a 1\nmod - sch_sim a 1000\nmod ms_a sim_in_f a ms_a\n"
                                        f"mod - sim_out_f a ms_a ms_a.out\n{border}"
-                                       f"sch c {priority}\nmod - sch_decim a c 2 500\nmod ms_c sim_in_f c ms_c\n"
+                                       f"sch c {priority}\nmod - sch_decim a c 2\nmod ms_c sim_in_f c ms_c\n"
                                        f"mod - sim_out_f c ms_c ms_c.out\nmod - sim_out_f a late ms_a.out\n"
                                        f"end {'u' if border else 't'}\n",
                                        f"{name}{priority}")

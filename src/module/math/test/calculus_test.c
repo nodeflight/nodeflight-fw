@@ -68,7 +68,7 @@ static int calculus_test_load_module(
         sizeof(cfg),
         "begin %s 0.1\n"
         "sch %s_s 0\n"
-        "mod - sch_decim %s_s %s_s 2000000000 1000\n"
+        "mod - sch_manual %s_s 1000\n"
         "var v float 0\n"
         "var reset bool false\n"
         "var start float 0\n"
@@ -76,7 +76,6 @@ static int calculus_test_load_module(
         "var max float 0\n"
         "mod w %s %s_s @v %s\n"
         "end %s\n",
-        stage,
         stage,
         stage,
         stage,

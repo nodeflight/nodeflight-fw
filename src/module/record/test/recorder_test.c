@@ -54,7 +54,7 @@
 static const char recorder_test_cfg[] =
     "begin main 0.1\n"
     "sch fast 1\n"
-    "mod - sch_decim fast fast 2000000000 8000\n"
+    "mod - sch_manual fast 8000\n"
     "var x float 0\n"
     "var b bool false\n"
     "var n int 0\n"
@@ -697,7 +697,7 @@ TEST recorder_test_always(
     CHECK_CALL(recorder_test_load(
         "begin always 0.1\n"
         "sch always 1\n"
-        "mod - sch_decim always always 2000000000 100\n"
+        "mod - sch_manual always 100\n"
         "var n int 7\n"
         "mod always recorder always int 1 384 1 -\n"
         "mod - rec_i always @n\n"
@@ -747,7 +747,7 @@ TEST recorder_test_load_dir(
     CHECK_CALL(recorder_test_load(
         "begin dir 0.1\n"
         "sch dir 1\n"
-        "mod - sch_decim dir dir 2000000000 100\n"
+        "mod - sch_manual dir 100\n"
         "var off bool false\n"
         "mod dir recorder dir int 1 384 1 @off\n"
         "mod again recorder dir int 1 384 1 @off\n"
@@ -764,7 +764,7 @@ TEST recorder_test_load_dir_error(
 {
     static const char cfg[] = "begin late 0.1\n"
                               "sch late 1\n"
-                              "mod - sch_decim late late 2000000000 100\n"
+                              "mod - sch_manual late 100\n"
                               "var n int 7\n"
                               "var late bool false\n"
                               "mod late recorder late int 1 384 1 @late\n"
@@ -803,7 +803,7 @@ TEST recorder_test_degraded(
 {
     const char cfg[] = "begin good 0.1\n"
                        "sch good 1\n"
-                       "mod - sch_decim good good 2000000000 100\n"
+                       "mod - sch_manual good 100\n"
                        "var n int 7\n"
                        "mod good recorder good int 1 384 1 -\n"
                        "mod - rec_i good @n\n"
@@ -848,7 +848,7 @@ static enum greatest_test_res recorder_test_reject(
         cfg,
         sizeof(cfg),
         "begin e 0.1\n%svar n int 0\nvar f float 0\n%send e\n",
-        (count == 0) ? "sch s 0\nmod - sch_decim s s 2000000000 100\n" : "",
+        (count == 0) ? "sch s 0\nmod - sch_manual s 100\n" : "",
         lines);
     count++;
     ASSERT_EQ(-1, test_disk_load(cfg, (size_t) len));
