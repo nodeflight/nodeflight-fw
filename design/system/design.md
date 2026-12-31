@@ -601,14 +601,8 @@ design des-25 rev=1 {
 
 | Item | Code today |
 | ---- | ---------- |
-| `des-14`, `nffwplt-mem-3`, `nffwplt-mem-4`, `nffwplt-flt-1`, `nffwplt-flt-2` | Every fault stops the whole firmware, a stage can write to all memory, and a run has no time limit. In work: nodeflight-fw#kfgm |
+| `des-13`, `des-14`, `nffwplt-mem-3`, `nffwplt-mem-4`, `nffwplt-flt-1`, `nffwplt-flt-2`, `nffwplt-flt-4` | Every fault stops the whole firmware, a stage can write to all memory, and a run has no time limit. In work: nodeflight-fw#kfgm |
 | `nffwplt-load-6` | An error that is found at the end of a stage, such as an unknown link or a schedule without a source, is reported with the reason, but without the file and the line |
 | `nffwplt-flt-3` | Except on the RP2350, the kernel checks the stack only at a task switch, after other data can have changed. Planned: nodeflight-fw#p3tp |
-| `nffwfun-calc-3` | The time of `sin_f` depends on its input, and that of `print_f` on the text that it writes. The longest time of both is not measured |
-| `nffwfun-calc-5` | `map_f` gives the lower end of its output range for an input that is not a number |
-| `nffwfun-calc-6` | `int_f` gives no number any more after one such input |
-| `nffwfun-div-1` | The project states the rate of the following schedule, and a wrong value is not found |
+| `nffwfun-calc-3` | The time of `sin_f` depends on its input, and that of `print_f` on the text that it writes. The [measured times](../../docs/modules/calculation.md#execution-time) are no proven limit |
 | `nffw-host-4`, `nffwmgt-ctl-2`, `nffwtgt-chip-3` | The RP2350 has a boot loader for USB, but the firmware does not start it. The STM32 does. Planned: nodeflight-fw#8hqj |
-| `nffwcom-dev-6` | In a schedule that is faster than its signal, a motor output stays silent for good, and the log reports it. In work: nodeflight-fw#1n8d |
-| `nffwcom-rcv-3` | `fport` reports a loss only when no byte arrives. Damaged frames, or frames without channels, leave the last channels without a report |
-| `des-13`, `nffwplt-flt-4` | After an unexpected interrupt, or one that cannot be masked, the firmware halts without setting the outputs. Servo pulses can continue. In work: nodeflight-fw#468k |
