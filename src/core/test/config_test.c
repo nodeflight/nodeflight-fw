@@ -328,7 +328,11 @@ TEST config_test_follow(
     PASS();
 }
 
-/* A module joins no schedule of another stage, and is no source of one. The earlier stage runs on */
+/**
+ * A module joins no schedule of another stage, and is no source of one. The earlier stage runs on
+ *
+ * @verifies nffwplt-sch-8@1
+ */
 TEST config_test_other_stage(
     void)
 {

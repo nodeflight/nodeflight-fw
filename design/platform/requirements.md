@@ -185,7 +185,17 @@ requirement sch-7 rev=1 {
     allocated "nffwd-des-18@1"
     test "Each such function is called while another task holds what it needs." on=computer
 }
+requirement sch-8 rev=1 {
+    title "Node in a schedule of its own stage"
+    text "A line that puts its node into a schedule of another stage, or makes the node the source of one, shall be an error in the stage."
+    derived "nffwd-des-14@1" {
+        reason "A schedule runs with the rights of its stage. A node of another stage in it could write to the memory of that stage, and not to its own."
+    }
+    test "A node in a schedule of an earlier stage, and one as its source. The load ends with an error, and the earlier stage continues." on=computer
+}
 ```
+
+A line can still name a schedule of an earlier stage to follow it, to record it, or to write simulated outputs. The kernel or the firmware does this work, so no code of the later stage runs there with the rights of the earlier one.
 
 ## Peripherals
 
