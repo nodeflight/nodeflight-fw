@@ -333,7 +333,11 @@ static enum greatest_test_res arming_gate_test_needs_sequence(
     PASS();
 }
 
-/* An arming that a criterion refuses: the criterion turns true with the switches still on, and nothing starts */
+/**
+ * An arming that a criterion refuses: the criterion turns true with the switches still on, and nothing starts
+ *
+ * @verifies nffwfun-arm-2@1
+ */
 TEST arming_gate_test_refused(
     const arming_gate_test_t *test)
 {
