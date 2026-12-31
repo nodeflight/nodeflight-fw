@@ -72,6 +72,116 @@ def arming_example():
     return netlist, table, changes
 
 
+# The node types of docs/modules/calculation.md and docs/modules/arming.md that the products of
+# BatchTest.test_two_products share; none knows what the product is
+GENERAL_NODES = {"add_f", "arming_gate", "arming_to_bool", "clamp_f", "int_f", "int_limit_f", "lowpass_f", "mul_f",
+                 "not_b", "select_f", "sub_f", "threshold_f"}
+
+
+def controller(loop, name):
+    """Returns the lines of a control with a proportional and an integral part, from <name>_set to <name>_cmd."""
+    return f"""\
+mod {name}_set sim_in_f {loop} {name}
+mod {name}_err sub_f {loop} {name}_set.out {name}_now.out
+mod {name}_p mul_f {loop} {name}_err.out @kp
+mod {name}_step mul_f {loop} {name}_err.out @ki
+mod {name}_i int_limit_f {loop} {name}_step.out disarmed.out - @i_min @i_max
+mod {name}_cmd add_f {loop} {name}_p.out {name}_i.out
+"""
+
+
+def gate(loop, criterion):
+    """Returns the lines of an arming gate with two switches, from the criterion to run to <disarmed>."""
+    return f"""\
+mod pre_arm sim_in_b {loop} pre_arm
+mod arm sim_in_b {loop} arm
+mod gate arming_gate {loop} pre_arm.out arm.out {criterion} {criterion}
+mod armed arming_to_bool {loop} gate.out
+mod disarmed not_b {loop} armed.out
+"""
+
+
+def quadcopter():
+    """Returns the netlist of a control of three rates with four motors, and of a body that turns."""
+    lines = """\
+begin quad 0.1
+sch loop 1
+mod - sch_sim loop 1000
+var kp float 0.2
+var ki float 1
+var i_min float -0.3
+var i_max float 0.3
+var zero float 0
+var one float 1
+var gain float 25
+mod throttle sim_in_f loop throttle
+mod push sim_in_f loop push
+mod still threshold_f loop roll_now.out 30 0
+mod steady not_b loop still.out
+"""
+    lines += gate("loop", "steady.out")
+    lines += "".join(controller("loop", axis) + f"mod {axis}_rev sub_f loop @zero {axis}_cmd.out\n"
+                     for axis in ("roll", "pitch", "yaw"))
+    for motor, (roll, pitch, yaw) in enumerate((("cmd", "cmd", "cmd"), ("rev", "cmd", "rev"), ("rev", "rev", "cmd"),
+                                                ("cmd", "rev", "rev")), 1):
+        lines += f"""\
+mod mix{motor} add_f loop throttle.out roll_{roll}.out pitch_{pitch}.out yaw_{yaw}.out
+mod lim{motor} clamp_f loop mix{motor}.out @zero @one
+mod out{motor} select_f loop armed.out lim{motor}.out @zero
+mod - sim_out_f loop motor{motor} out{motor}.out
+mod thrust{motor} lowpass_f loop out{motor}.out 20
+"""
+    for axis, more, less, push in (("roll", (1, 4), (2, 3), " push.out"), ("pitch", (1, 2), (3, 4), ""),
+                                   ("yaw", (1, 3), (2, 4), "")):
+        lines += f"""\
+mod {axis}_more add_f loop thrust{more[0]}.out thrust{more[1]}.out
+mod {axis}_less add_f loop thrust{less[0]}.out thrust{less[1]}.out
+mod {axis}_diff sub_f loop {axis}_more.out {axis}_less.out
+mod {axis}_turn mul_f loop {axis}_diff.out @gain
+mod {axis}_acc add_f loop {axis}_turn.out{push}
+mod {axis}_now int_f loop {axis}_acc.out
+mod - sim_out_f loop {axis} {axis}_now.out
+"""
+    return lines + "end quad\n"
+
+
+def oven():
+    """Returns the netlist of a control of a temperature with one heater, and of an oven that loses heat."""
+    return """\
+begin oven 0.1
+sch loop 1
+mod - sch_sim loop 10
+var kp float 0.05
+var ki float 0.0005
+var i_min float 0
+var i_max float 1
+var zero float 0
+var one float 1
+var gain float 2
+var loss float 0.01
+mod room sim_in_f loop room
+mod hot threshold_f loop heat_now.out 90 0
+mod cool not_b loop hot.out
+""" + gate("loop", "cool.out") + controller("loop", "heat") + """\
+mod lim clamp_f loop heat_cmd.out @zero @one
+mod heater select_f loop armed.out lim.out @zero
+mod - sim_out_f loop heater heater.out
+mod gained mul_f loop heater.out @gain
+mod lost mul_f loop rise.out @loss
+mod change sub_f loop gained.out lost.out
+mod rise int_f loop change.out
+mod heat_now add_f loop rise.out room.out
+mod - sim_out_f loop heat heat_now.out
+end oven
+"""
+
+
+def node_types(netlist):
+    """Returns the types of the modules of a netlist, without those of the simulation."""
+    return {line.split()[2] for line in netlist.splitlines() if line.startswith("mod ")} - {
+        "sch_sim", "sim_in_f", "sim_in_b", "sim_out_f"}
+
+
 def value_changes(samples):
     """Returns (number, time, values...) of the first sample and of each with other values than the one before."""
     changes, time_us, last = [], 0, None
@@ -551,6 +661,98 @@ class BatchTest(SimTest):
             self.assertEqual(len(re.findall(rf"^  0:00:\d\d\.\d{{3}}  main +: {text}$", res.stdout, re.M)), 1, text)
         self.assertRegex(res.stdout, r"memory usage: [^\n]+\n[^\n]+: \n\Z")
 
+    # @verifies nffw-exec-2@1
+    def test_two_products(self):
+        """A quadcopter and a temperature control from the same general nodes, each reaches what it is set to."""
+        self.assertEqual(node_types(quadcopter()), GENERAL_NODES)
+        self.assertLessEqual(node_types(oven()), GENERAL_NODES)
+        switches = [("pre_arm", "bool"), ("arm", "bool")]
+
+        # Armed at 0.2 s, turned by a push from 1 s on, and disarmed at 3 s
+        path = self.record("quad.nfrec", [("throttle",), ("push",), ("roll",), ("pitch",), ("yaw",), *switches], [
+            (0, 0.5, 0.0, 0.0, 0.0, 0.0, 0, 0), (100000, 0.5, 0.0, 0.0, 0.0, 0.0, 1, 0),
+            (100000, 0.5, 0.0, 1.0, -0.5, 0.3, 1, 1), (800000, 0.5, 5.0, 1.0, -0.5, 0.3, 0, 1),
+            (2000000, 0.5, 0.0, 1.0, -0.5, 0.3, 0, 0)])
+        self.assert_done(self.batch(self.image(quadcopter(), "quad"), 3100000, SIM_IN=path,
+                                    SIM_OUT=self.path("quad_out")))
+        record = nfrec.read(self.path("quad_out", "loop.nfrec"))
+        at = {channel.name: i for i, channel in enumerate(record.channels)}
+        motors = slice(at["motor1"], at["motor4"] + 1)
+        for number, sample in enumerate(record.samples):
+            if number < 200 or number >= 3000:
+                self.assertEqual(sample.values[motors], (0.0,) * 4, number)
+        for number in (999, 2999):
+            for axis, rate in (("roll", 1.0), ("pitch", -0.5), ("yaw", 0.3)):
+                self.assertAlmostEqual(record.samples[number].values[at[axis]], rate, delta=0.02, msg=(number, axis))
+        # The push shows, so that the control had something to do
+        self.assertGreater(max(s.values[at["roll"]] for s in record.samples[1000:1500]), 1.05)
+
+        # Armed at 2 s; the room cools down at 1000 s, and is too hot at 2000 s, which ends the heating for good
+        path = self.record("oven.nfrec", [("room",), ("heat",), *switches], [
+            (0, 20.0, 60.0, 0, 0), (1000000, 20.0, 60.0, 1, 0), (1000000, 20.0, 60.0, 1, 1),
+            (998000000, 5.0, 60.0, 0, 1), (1000000000, 95.0, 60.0, 0, 1), (10000000, 5.0, 60.0, 0, 1)])
+        self.assert_done(self.batch(self.image(oven(), "oven"), 2500000000, SIM_IN=path,
+                                    SIM_OUT=self.path("oven_out")))
+        record = nfrec.read(self.path("oven_out", "loop.nfrec"))
+        self.assertEqual([channel.name for channel in record.channels], ["heater", "heat"])
+        heater, heat = zip(*[sample.values for sample in record.samples])
+        self.assertEqual({*heater[:20], *heater[20001:]}, {0.0})
+        self.assertAlmostEqual(heat[9999], 60.0, delta=0.5)
+        self.assertAlmostEqual(heat[19999], 60.0, delta=0.5)
+        self.assertLess(max(heat[:20000]), 65.0)
+        self.assertLess(min(heat[10000:20000]), 55.0)
+
+    def test_clock_wraps(self):
+        """Arming, a heartbeat and the time of a run are the same where microseconds in 32 bits wrap as at the start.
+
+        This is the part of nffw-exec-15 that a simulation reaches: the model time passes 2^31 and 2^32 us, after 36 and
+        72 minutes. The clocks of a device, its ticks and its counter of cycles, are not simulated.
+        """
+        period, length = 50000, 5000000
+        netlist = arming_example()[0].replace("sch_sim radio 100", f"sch_sim radio {1000000 // period}")
+        # A heartbeat at 4 s, 9 s, 14 s and so on, which the monitors see in their next run. The first wrap comes 3.48 s
+        # after one, the second 0.97 s, so that each wrap is within the time that one of the monitors waits
+        netlist = netlist.replace("end arming", """\
+sch second 0
+sch slow 0
+mod - sch_sim second 1
+mod - sch_decim second slow 5
+mod beat heartbeat_source slow
+mod long heartbeat_monitor radio beat.out 3.57
+mod short heartbeat_monitor radio beat.out 1.07
+mod dt time_diff_f radio
+mod - sim_out_b radio long long.healthy
+mod - sim_out_b radio short short.healthy
+mod - sim_out_f radio dt dt.out
+end arming""")
+        # A cycle of 5 s: armed from 0.2 s to 3 s, which has the first wrap, and from 4.5 s on, which has the second
+        cycle = [(0, 0, 0, 1, 1), (100000, 1, 0, 1, 1), (100000, 1, 1, 1, 1), (2800000, 0, 1, 1, 0),
+                 (500000, 0, 0, 1, 1), (500000, 1, 0, 1, 1), (500000, 1, 1, 1, 1)]
+        starts = [0, length]
+        for wrap in (2**31, 2**32):
+            starts += [(wrap // length + i) * length for i in (-1, 0, 1)]
+        samples, last = [], 0
+        for start in starts:
+            time_us = start
+            for delta, *values in cycle:
+                time_us += delta
+                samples.append((time_us - last, *values))
+                last = time_us
+        path = self.record("in.nfrec", [(name, "bool") for name in GATE_INPUTS], samples)
+        self.assert_done(self.batch(self.image(netlist), starts[-1] + length, SIM_IN=path, SIM_OUT=self.path("out")))
+        record = nfrec.read(self.path("out", "radio.nfrec"))
+        self.assertEqual([channel.name for channel in record.channels], ["armed", "long", "short", "dt"])
+        self.assertEqual({sample.time_us for sample in record.samples[1:]}, {period})
+        values = [sample.values for sample in record.samples]
+        expected = values[length // period:2 * length // period]
+        self.assertEqual(value_changes([(period if i else 0, *v[:3]) for i, v in enumerate(expected)]), [
+            (0, 0, 0, 1, 1), (2, 100000, 0, 1, 0), (4, 200000, 1, 1, 0), (52, 2600000, 1, 0, 0), (60, 3000000, 0, 0, 0),
+            (81, 4050000, 0, 1, 1), (90, 4500000, 1, 1, 1)])
+        self.assertEqual({v[3] for v in expected}, {struct.unpack("f", struct.pack("f", period / 1e6))[0]})
+        # The inputs hold between the groups of cycles, so each cycle starts from the end of another one
+        for start in starts[1:]:
+            self.assertEqual(values[start // period:(start + length) // period], expected, start)
+
     # @verifies nffw-safe-3@1
     def test_log_permit_sources(self):
         """The log warns of each source of a permit without the sequence, and not of the gate."""
@@ -701,6 +903,37 @@ class InteractiveTest(SimTest):
         self.assertEqual((res.returncode, res.stderr), (0, b""))
         record = nfrec.read(self.path("out", "control.nfrec"))
         self.assertEqual(values, [(sample.time_us, *sample.values) for sample in record.samples])
+
+    # @verifies nffw-host-2@1
+    def test_changed_gain(self):
+        """The loop follows a changed gain from the next run on, without a restart, and the host reads the gain."""
+        self.start()
+        link = self.link()
+        values = []
+
+        class Recorder(nfcp_check.Stream):
+            def add(self, payload, size):
+                super().add(payload, size)
+                for at in range(nfcp_check.M_FRAME_HEAD, len(payload), self.sample_size):
+                    values.append(struct.unpack(">If", payload[at:at + self.sample_size])[1])
+
+        def gain():
+            return struct.unpack(">Bf", link.call(nfcp_check.PARAM, 2, b"test_kp")[1][:5])
+
+        self.monitor(link, "control", ["position.out"])
+        link.stream = Recorder(0, 1)
+        link.call(SIM, nfcp_check.S_SET_INPUT, struct.pack(">f", 1.0) + b"setpoint")
+        self.assertEqual(gain(), (1, 0.5))
+        self.run_until(link, 1000000)
+        link.call(nfcp_check.PARAM, 3, struct.pack(">Bf", 1, 2.0) + b"test_kp")
+        self.assertEqual(gain(), (1, 2.0))
+        self.run_until(link, 2000000)
+        self.receive_samples(link, link.stream, 2000)
+        self.assertEqual((link.stream.errors, link.stream.gaps, len(values)), ([], [], 2000))
+        error = 1.0
+        for number, position in enumerate(values):
+            error *= 1 - (0.5 if number < 1000 else 2.0) / 1000
+            self.assertAlmostEqual(position, 1 - error, delta=1e-4, msg=number)
 
     def test_arming(self):
         """The arming example, with the inputs from a host and the permit in a stream."""
