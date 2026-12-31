@@ -21,7 +21,7 @@
 #include "core/link.h"
 #include "core/config.h"
 #include "core/log.h"
-#include "module/signal/monitor_md.h"
+#include "module/signal/print_md.h"
 
 #include "integration/rtos.h"
 
@@ -29,11 +29,11 @@
 #include <stdint.h>
 
 /* 2^32: the integer part of a smaller magnitude fits a uint32_t */
-#define MONITOR_INT_LIMIT 4294967296.0f
+#define PRINT_INT_LIMIT 4294967296.0f
 
-typedef struct monitor_print_s monitor_print_t;
+typedef struct print_print_s print_print_t;
 
-struct monitor_print_s {
+struct print_print_s {
     const float *in;
     const char *name;
     uint32_t every;
@@ -42,7 +42,7 @@ struct monitor_print_s {
 };
 
 /* tinyprintf has no float conversion: the value is split into an integer part and a fraction in thousandths. */
-static void monitor_print_value(
+static void print_print_value(
     const char *name,
     float value)
 {
@@ -51,7 +51,7 @@ static void monitor_print_value(
     uint32_t whole;
     uint32_t milli;
 
-    if (!(mag < MONITOR_INT_LIMIT)) {
+    if (!(mag < PRINT_INT_LIMIT)) {
         log_println("%s %s%s", name, sign, isnan(value) ? "nan" : (mag == INFINITY ? "inf" : "ovf"));
         return;
     }
@@ -69,33 +69,33 @@ static void monitor_print_value(
     log_println("%s %s%lu.%03lu", name, sign, (unsigned long) whole, (unsigned long) milli);
 }
 
-static void monitor_print_sch_init(
+static void print_print_sch_init(
     float period_sec,
     void *storage)
 {
     /* Do nothing */
 }
-static void monitor_print_sch_run(
+static void print_print_sch_run(
     void *storage)
 {
-    monitor_print_t *p = storage;
+    print_print_t *p = storage;
 
     if (--p->left == 0) {
         p->left = p->every;
-        monitor_print_value(p->name, *p->in);
+        print_print_value(p->name, *p->in);
     }
 }
 
-MD_STORAGE(monitor_print_f, monitor_print_t);
+MD_STORAGE(print_print_f, print_print_t);
 
-int monitor_print_f_init(
+int print_print_f_init(
     const md_decl_t *md,
     const char *name,
     md_arg_t *args,
     void *storage)
 {
-    monitor_print_t *p = storage;
-    int32_t every = args[MONITOR_PRINT_F_ARG_EVERY].const_int;
+    print_print_t *p = storage;
+    int32_t every = args[PRINT_PRINT_F_ARG_EVERY].const_int;
 
     if (every < 1) {
         cf_error("Every %ld, min 1", (long) every);
@@ -106,10 +106,10 @@ int monitor_print_f_init(
     p->every = (uint32_t) every;
     p->left = 1;
 
-    if (lk_request(args[MONITOR_PRINT_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &p->in) < 0) {
+    if (lk_request(args[PRINT_PRINT_F_ARG_IN].name, LK_TYPE_FLOAT, (const void **) &p->in) < 0) {
         return -1;
     }
 
     return sc_register_client(
-        args[MONITOR_PRINT_F_ARG_SCHEDULE].sched, monitor_print_sch_init, monitor_print_sch_run, p);
+        args[PRINT_PRINT_F_ARG_SCHEDULE].sched, print_print_sch_init, print_print_sch_run, p);
 }

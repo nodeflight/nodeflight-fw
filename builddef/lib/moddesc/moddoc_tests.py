@@ -211,7 +211,7 @@ class Modules(unittest.TestCase):
         self.assertEqual(moddoc.first_sentence("No end"), "No end")
 
     def test_category(self):
-        self.assertEqual(moddoc.category("/repo/src/module/signal/monitor.nfmod", ROOT), "signal")
+        self.assertEqual(moddoc.category("/repo/src/module/signal/print.nfmod", ROOT), "signal")
         self.assertEqual(moddoc.category("/repo/src/usb/usb_msc.nfmod", ROOT), "usb")
         for path in ("/repo/other/m.nfmod", "/repo/src/m.nfmod"):
             with self.subTest(path=path):
