@@ -20,6 +20,8 @@
  * Runs the modules motion_mpu6500 and motion_mpu6000 on a sensor in memory: a register file behind the SPI and GPIO
  * interfaces, with a sample and an interrupt at each tick once it has its setup.
  *
+ * The model time follows the ticks: with the time of the host, a permit expires while the computer lets the tasks wait.
+ *
  * @program-verifies nffwcom-sen-3@1
  */
 
@@ -27,6 +29,7 @@
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
+#include "core/model_time.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
@@ -37,6 +40,7 @@
 #include "lib/arming.h"
 #include "common/sensor/motion_mpu6000_md.h"
 #include "common/sensor/motion_mpu6500_md.h"
+#include "model_time_sim.h"
 
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
@@ -89,6 +93,9 @@ typedef struct mpu6x00_test_sensor_s {
     volatile uint32_t transfers;
     /* The interrupt has no task, or a transfer came before the end of the init */
     bool early;
+    /* Counts the runs of the schedule of the module. Here, since a test that fails leaves it at the schedule */
+    sc_tap_t tap;
+    volatile uint32_t runs;
 } mpu6x00_test_sensor_t;
 
 /* Longest wait for an event */
@@ -151,6 +158,7 @@ static void mpu6x00_test_chip_task(
 
     for (;;) {
         rtos_delay(1);
+        model_time_set((model_time_t) {.us = rtos_tick_count() * (UINT64_C(1000000) / rtos_ms_to_ticks(1000))});
         for (sensor = mpu6x00_test_sensors; sensor < &mpu6x00_test_sensors[MPU6X00_TEST_SENSORS]; sensor++) {
             if (mpu6x00_test_is_set_up(sensor) && !sensor->silent && !sensor->pending) {
                 sensor->pending = true;
@@ -432,13 +440,42 @@ TEST mpu6x00_test_6000(
     PASS();
 }
 
-static volatile uint32_t mpu6x00_test_runs;
-
 static void mpu6x00_test_count(
     model_time_t start,
     void *storage)
 {
-    mpu6x00_test_runs++;
+    mpu6x00_test_sensor_t *sensor = storage;
+
+    sensor->runs++;
+}
+
+/**
+ * Counts the runs of a schedule in sensor->runs
+ */
+static void mpu6x00_test_add_count(
+    mpu6x00_test_sensor_t *sensor,
+    const char *name)
+{
+    sensor->tap = (sc_tap_t) {.run = mpu6x00_test_count, .storage = sensor};
+    sc_add_tap(sc_get(name), &sensor->tap);
+}
+
+/* More than are under way when a test changes something, so at least one run follows with the change */
+#define MPU6X00_TEST_NEW_RUNS 5
+
+/**
+ * Waits for MPU6X00_TEST_NEW_RUNS more runs, at most 5 s
+ */
+static bool mpu6x00_test_wait_runs(
+    const mpu6x00_test_sensor_t *sensor)
+{
+    uint32_t runs = sensor->runs;
+    int i;
+
+    for (i = 0; i < 5000 && sensor->runs - runs < MPU6X00_TEST_NEW_RUNS; i++) {
+        rtos_delay(rtos_ms_to_ticks(1));
+    }
+    return sensor->runs - runs >= MPU6X00_TEST_NEW_RUNS;
 }
 
 /**
@@ -452,7 +489,7 @@ static void mpu6x00_test_count_pair(
 {
     do {
         *samples = sensor->samples;
-        *runs = mpu6x00_test_runs;
+        *runs = sensor->runs;
     } while (*samples != sensor->samples);
 }
 
@@ -467,7 +504,6 @@ TEST mpu6x00_test_failed_transfer(
 {
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[2];
     char reason[IDENTITY_REASON_SIZE];
-    sc_tap_t tap = {.run = mpu6x00_test_count};
     uint32_t samples;
     uint32_t samples_after;
     uint32_t runs;
@@ -477,27 +513,25 @@ TEST mpu6x00_test_failed_transfer(
     sensor->fail = true;
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "c", 0x70));
     ASSERT_EQ(0, sc_start(reason));
-    sc_add_tap(sc_get("c"), &tap);
+    mpu6x00_test_add_count(sensor, "c");
     rtos_delay(rtos_ms_to_ticks(600));
     ASSERT_EQ(0.0f, mpu6x00_test_output("c.accel_x"));
-    ASSERT_EQ(0, mpu6x00_test_runs);
+    ASSERT_EQ(0, sensor->runs);
 
     sensor->fail = false;
     ASSERT(mpu6x00_test_wait("c.accel_x"));
-    rtos_delay(rtos_ms_to_ticks(50));
-    ASSERT(mpu6x00_test_runs > 0);
+    ASSERT(mpu6x00_test_wait_runs(sensor));
 
     sensor->fail = true;
     /* A transfer that is under way ends first */
     rtos_delay(rtos_ms_to_ticks(20));
-    runs = mpu6x00_test_runs;
+    runs = sensor->runs;
     rtos_delay(rtos_ms_to_ticks(50));
-    ASSERT_EQ(runs, mpu6x00_test_runs);
+    ASSERT_EQ(runs, sensor->runs);
     CHECK_CALL(mpu6x00_test_motion("c"));
 
     sensor->fail = false;
-    rtos_delay(rtos_ms_to_ticks(50));
-    ASSERT(mpu6x00_test_runs > runs);
+    ASSERT(mpu6x00_test_wait_runs(sensor));
 
     /*
      * One transfer fails between good ones: no run for it. The next read releases the interrupt pin, and the driver
@@ -505,7 +539,7 @@ TEST mpu6x00_test_failed_transfer(
      */
     mpu6x00_test_count_pair(sensor, &samples, &runs);
     sensor->fail_once = true;
-    for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && (sensor->fail_once || mpu6x00_test_runs - runs <= 10); i++) {
+    for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && (sensor->fail_once || sensor->runs - runs <= 10); i++) {
         rtos_delay(1);
     }
     ASSERT_FALSE(sensor->fail_once);
@@ -513,7 +547,6 @@ TEST mpu6x00_test_failed_transfer(
     ASSERT_GT(runs_after - runs, 10);
     ASSERT_LT(runs_after - runs, samples_after - samples);
     CHECK_CALL(mpu6x00_test_motion("c"));
-    sc_remove_tap(sc_get("c"), &tap);
     PASS();
 }
 
@@ -524,15 +557,12 @@ static bool mpu6x00_test_wait_restart(
     const mpu6x00_test_sensor_t *sensor,
     uint32_t resets)
 {
-    uint32_t runs;
     int i;
 
     for (i = 0; i < 500 && (sensor->resets == resets || !mpu6x00_test_is_set_up(sensor)); i++) {
         rtos_delay(rtos_ms_to_ticks(10));
     }
-    runs = mpu6x00_test_runs;
-    rtos_delay(rtos_ms_to_ticks(50));
-    return sensor->resets == resets + 1 && mpu6x00_test_runs > runs + 10;
+    return mpu6x00_test_wait_runs(sensor) && sensor->resets == resets + 1;
 }
 
 /*
@@ -551,7 +581,6 @@ TEST mpu6x00_test_reset_chip(
                                  "mod - sch_decim d g 1\n"
                                  "mod g arming_gate g @g_pre @g_arm @g_ok @g_ok\n"
                                  "end g\n";
-    sc_tap_t tap = {.run = mpu6x00_test_count};
     const arming_permit_t *permit;
     const float *accel;
     lk_type_t type;
@@ -568,20 +597,20 @@ TEST mpu6x00_test_reset_chip(
     ASSERT(permit != NULL && type == LK_TYPE_ARMING);
     pre_arm = (bool *) param_get_value_ptr(param_get("g_pre"));
     arm = (bool *) param_get_value_ptr(param_get("g_arm"));
-    sc_add_tap(sc_get("d"), &tap);
+    mpu6x00_test_add_count(sensor, "d");
     ASSERT(mpu6x00_test_wait_restart(sensor, 0));
     *pre_arm = true;
-    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(mpu6x00_test_wait_runs(sensor));
     *arm = true;
-    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(mpu6x00_test_wait_runs(sensor));
     ASSERT(arming_is_valid(permit));
 
     mpu6x00_test_reset(sensor);
     /* Of the edge of the reset at most one run */
     rtos_delay(rtos_ms_to_ticks(10));
-    runs = mpu6x00_test_runs;
+    runs = sensor->runs;
     rtos_delay(rtos_ms_to_ticks(ARMING_LIFETIME_MS));
-    ASSERT_EQ(runs, mpu6x00_test_runs);
+    ASSERT_EQ(runs, sensor->runs);
     ASSERT_FALSE(arming_is_valid(permit));
 
     ASSERT(mpu6x00_test_wait_restart(sensor, 1));
@@ -590,14 +619,13 @@ TEST mpu6x00_test_reset_chip(
     ASSERT_FALSE(arming_is_valid(permit));
     *pre_arm = false;
     *arm = false;
-    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(mpu6x00_test_wait_runs(sensor));
     ASSERT_FALSE(arming_is_valid(permit));
     *pre_arm = true;
-    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(mpu6x00_test_wait_runs(sensor));
     *arm = true;
-    rtos_delay(rtos_ms_to_ticks(20));
+    ASSERT(mpu6x00_test_wait_runs(sensor));
     ASSERT(arming_is_valid(permit));
-    sc_remove_tap(sc_get("d"), &tap);
     PASS();
 }
 
@@ -610,25 +638,23 @@ TEST mpu6x00_test_no_interrupt(
 {
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[4];
     char reason[IDENTITY_REASON_SIZE];
-    sc_tap_t tap = {.run = mpu6x00_test_count};
     uint32_t runs;
 
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "e", 0x70));
     ASSERT_EQ(0, sc_start(reason));
-    sc_add_tap(sc_get("e"), &tap);
+    mpu6x00_test_add_count(sensor, "e");
     ASSERT(mpu6x00_test_wait("e.accel_x"));
 
     sensor->silent = true;
     rtos_delay(rtos_ms_to_ticks(10));
-    runs = mpu6x00_test_runs;
+    runs = sensor->runs;
     rtos_delay(rtos_ms_to_ticks(700));
-    ASSERT_EQ(runs, mpu6x00_test_runs);
+    ASSERT_EQ(runs, sensor->runs);
     ASSERT_EQ(2, sensor->resets);
 
     sensor->silent = false;
     ASSERT(mpu6x00_test_wait_restart(sensor, 2));
     CHECK_CALL(mpu6x00_test_motion("e"));
-    sc_remove_tap(sc_get("e"), &tap);
     PASS();
 }
 
@@ -755,6 +781,7 @@ static void mpu6x00_test_task(
     static RTOS_TASK_MEMORY(MPU6X00_TEST_CHIP_STACK_WORDS) chip_memory;
 
     lk_init();
+    model_time_simulate();
     if (!test_disk_start()) {
         fprintf(stderr, "[test error]: Cannot create disk\n");
         exit(EXIT_FAILURE);

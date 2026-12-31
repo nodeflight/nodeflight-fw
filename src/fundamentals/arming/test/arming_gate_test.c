@@ -21,6 +21,9 @@
  * runs of a schedule, the permits are read from the links. The tests run in a task of the RTOS, as the schedules run in
  * tasks.
  *
+ * The model time stands still but for arming_gate_test_dropout(): with the time of the host, a permit expires while the
+ * computer lets the test wait.
+ *
  * @program-verifies nffwfun-arm-1@1
  * @program-verifies nffwfun-arm-2@1
  * @program-verifies nffwfun-arm-3@1
@@ -29,14 +32,15 @@
 
 #include "core/link.h"
 #include "core/log.h"
+#include "core/model_time.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
-#include "core/test/test_model_time.h"
 #include "integration/rtos.h"
 #include "lib/arming.h"
 #include "lib/prng.h"
 #include "fundamentals/arming/arming_gate.h"
+#include "model_time_sim.h"
 
 #include "greatest.h"
 
@@ -457,15 +461,15 @@ TEST arming_gate_test_missing_input(
 }
 
 /**
- * Lets the schedule of the gate stand still, with the inputs of the last run
+ * Lets the schedules stand still, with the inputs of the last run
  */
 static void arming_gate_test_dropout(
     uint32_t ms)
 {
-    test_model_time_wait(ms);
+    model_time_set((model_time_t) {.us = model_time_now().us + ms * UINT64_C(1000)});
 }
 
-/* The schedule stops shorter than a permit lives: the consumers have not stopped, and the gate stays armed */
+/* The schedule stops 1 ms shorter than a permit lives: the consumers have not stopped, and the gate stays armed */
 TEST arming_gate_test_dropout_short(
     const arming_gate_test_t *test)
 {
@@ -474,7 +478,7 @@ TEST arming_gate_test_dropout_short(
     ASSERT(arming_gate_test_goto(test, ARMED));
     /* Together longer than the life of a permit: each run issues a new one */
     for (i = 0; i < 4; i++) {
-        arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
+        arming_gate_test_dropout(ARMING_LIFETIME_MS - 1);
         ASSERT(arming_is_valid(test->out));
         ASSERT_EQ(1, arming_gate_test_step(test, GOOD | ARM));
     }
@@ -515,7 +519,7 @@ TEST arming_gate_test_dropout_before_arming(
     const arming_gate_test_t *test)
 {
     ASSERT(arming_gate_test_goto(test, PRE_ARMED));
-    arming_gate_test_dropout(ARMING_LIFETIME_MS / 2);
+    arming_gate_test_dropout(ARMING_LIFETIME_MS - 1);
     ASSERT_EQ(1, arming_gate_test_step(test, GOOD | PRE | ARM));
 
     ASSERT(arming_gate_test_goto(test, PRE_ARMED));
@@ -655,7 +659,7 @@ TEST arming_gate_test_to_bool(
     ASSERT(arming_gate_test_run(sc_get("tb_s")));
     ASSERT(arming_gate_test_run(sched));
     ASSERT(*shown);
-    test_model_time_wait(ARMING_LIFETIME_MS);
+    arming_gate_test_dropout(ARMING_LIFETIME_MS);
     ASSERT(arming_gate_test_run(sched));
     ASSERT_FALSE(*shown);
     ASSERT(arming_gate_test_run(sc_get("tb_s")));
@@ -859,6 +863,7 @@ SUITE(arming_gate_suite)
 {
     static arming_gate_test_t test;
 
+    model_time_simulate();
     if (!arming_gate_test_create(&test)) {
         fprintf(stderr, "[test error]: Cannot load gate\n");
         exit(EXIT_FAILURE);
