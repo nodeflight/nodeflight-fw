@@ -45,7 +45,8 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FORMAT, Entry, FileError, entries_of, read_nodes, split_link, write_nodes  # noqa: E402
 from kdl import KdlError, Node, Value  # noqa: E402
 
-RESULTS = ("pass", "fail", "skip")
+# From the best to the worst. A program has the worst result of its cases
+RESULTS = ("pass", "skip", "fail")
 ENVIRONMENTS = ("computer", "simulation", "board")
 
 
@@ -64,27 +65,51 @@ class Evidence:
         return Node("evidence", [self.case], props, [], 0)
 
 
+@dataclass(frozen=True)
+class ProgramEvidence(Evidence):
+    """All cases of a test program together. Their number shows a case that was removed."""
+
+    count: int = field(kw_only=True)
+
+    def node(self) -> Node:
+        node = super().node()
+        return Node(node.name, node.args, {**node.props, "cases": self.count}, node.children, 0)
+
+
 def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence]]:
     """Returns the evidence of a test report by requirement. `revisions` has every requirement."""
     found: Dict[str, List[Evidence]] = defaultdict(list)
     head, *programs = read_nodes(path, "report")
 
+    def linked(link: Node, place: str) -> Tuple[List[Evidence], int]:
+        name, rev = _verified_link(path, link)
+        if name not in revisions:
+            raise FileError(path, link.line, f"Unknown requirement `{name}` in {place}")
+        if rev > revisions[name]:
+            raise FileError(path, link.line, f"Future revision {rev} of `{name}` in {place}")
+        return found[name], rev
+
     for program in programs:
         on = program.props.get("on")
         if program.name != "program" or len(program.args) != 1 or on not in ENVIRONMENTS:
             raise FileError(path, program.line, "Invalid program, expected name and `on`")
-        for case in program.children:
+        links = [n for n in program.children if n.name == "verifies"]
+        cases = [n for n in program.children if n.name != "verifies"]
+        for case in cases:
             result = case.props.get("result")
             if case.name != "case" or len(case.args) != 1 or result not in RESULTS or "at" not in case.props:
                 raise FileError(path, case.line, "Invalid case, expected name, `result` and `at`")
             place = str(case.props["at"])
             for link in case.children:
-                name, rev = _verified_link(path, link)
-                if name not in revisions:
-                    raise FileError(path, link.line, f"Unknown requirement `{name}` in {place}")
-                if rev > revisions[name]:
-                    raise FileError(path, link.line, f"Future revision {rev} of `{name}` in {place}")
-                found[name].append(Evidence(str(case.args[0]), str(result), str(on), rev, place))
+                evidence, rev = linked(link, place)
+                evidence.append(Evidence(str(case.args[0]), str(result), str(on), rev, place))
+        for link in links:
+            if not cases or "at" not in link.props:
+                raise FileError(path, link.line, "Invalid link of program, expected cases and `at`")
+            place = str(link.props["at"])
+            evidence, rev = linked(link, place)
+            worst = max((str(c.props["result"]) for c in cases), key=RESULTS.index)
+            evidence.append(ProgramEvidence(str(program.args[0]), worst, str(on), rev, place, count=len(cases)))
     return found
 
 

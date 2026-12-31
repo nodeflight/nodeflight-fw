@@ -229,6 +229,20 @@ class TestReport(unittest.TestCase):
         self.assertEqual(found["nffw-sys-1"], [Evidence("one", "pass", "computer", 2, "a.c:1")])
         self.assertEqual(set(found), {"nffw-sys-1", "nffwlib-low-1"})
 
+    def test_program_mark(self):
+        for results, worst in ((("pass", "pass"), "pass"), (("pass", "skip"), "skip"), (("skip", "fail"), "fail")):
+            with self.subTest(results=results):
+                text = 'report format=1\nprogram "p" on=computer {\n    verifies "nffw-sys-1@1" at="p.c:3"\n' + "".join(
+                    f'    case "c{i}" result={result} at="p.c:9"\n' for i, result in enumerate(results)) + "}\n"
+                evidence = read_report(self.write("r.kdl", text), {"nffw-sys-1": 2})["nffw-sys-1"]
+                self.assertEqual(format_nodes([e.node() for e in evidence]),
+                                 f'evidence p result={worst} on=computer checked=1 at="p.c:3" cases=2\n')
+
+    def test_program_mark_without_case(self):
+        text = 'report format=1\nprogram "p" on=computer {\n    verifies "nffw-sys-1@1" at="p.c:3"\n}\n'
+        path = self.write("r.kdl", text)
+        with self.assertRaises(FileError):
+            read_report(path, {"nffw-sys-1": 2})
 
     def test_errors(self):
         for old, new, message in (

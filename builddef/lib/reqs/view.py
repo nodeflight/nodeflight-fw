@@ -151,8 +151,10 @@ class Summary:
             on = f" on {node.props['on']}" if "on" in node.props else ""
             note(f"Intended {node.name}{on}{': ' + esc(node.args[0]) if node.args else ''}")
         for node in entry.children("evidence"):
+            cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
+            of = " of" if "cases" in node.props else ""
             note(
-                f"Test case on {node.props['on']} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
+                f"{cases} on {node.props['on']}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
                 f"for @{node.props['checked']}: {esc(node.props['at'])}"
             )
         for node in entry.children("argument"):

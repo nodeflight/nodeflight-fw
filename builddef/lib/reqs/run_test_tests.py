@@ -34,10 +34,11 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FileError  # noqa: E402
 from kdl import format_nodes  # noqa: E402
-from run_test import find_cases, report  # noqa: E402
+from run_test import read_source, report  # noqa: E402
 
 # The mark in two parts, so that this file has none
 AT = "@" + "verifies"
+ALL = "@" + "program-verifies"
 
 C_SOURCE = f"""\
 static const char *text = "/* {AT} nffw-a-9@1 */";
@@ -77,14 +78,14 @@ class B(unittest.TestCase):
 
 
 def results(path, source, output, status=0):
-    nodes = report(path, "computer", find_cases(path, source), lambda: (status, output))
+    nodes = report(path, "computer", read_source(path, source), lambda: (status, output))
     return {str(c.args[0]): c.props["result"] for n in nodes[1:] for c in n.children}
 
 
 class TestMarks(unittest.TestCase):
     def test_c(self):
         self.assertEqual(
-            [(c.name, c.line, c.links) for c in find_cases("t.c", C_SOURCE)],
+            [(c.name, c.line, c.links) for c in read_source("t.c", C_SOURCE).cases],
             [
                 ("t_table", 7, ("nffw-a-1@2", "nffw-a-2@1")),
                 ("t_table_module", 12, ()),
@@ -94,7 +95,7 @@ class TestMarks(unittest.TestCase):
 
     def test_python(self):
         self.assertEqual(
-            [(c.name, c.line, c.links) for c in find_cases("t.py", PY_SOURCE)],
+            [(c.name, c.line, c.links) for c in read_source("t.py", PY_SOURCE).cases],
             [("A.test_one", 5, ("nffw-a-1@1",)), ("A.test_two", 8, ()), ("B.test_one", 12, ())],
         )
 
@@ -104,10 +105,14 @@ class TestMarks(unittest.TestCase):
             (f"/* {AT} nffw-a-1@1 */\nint x;\n", "t.c:1: Mark `@verifies` without test case"),
             (f"/* {AT} nffw-a-1 */\nTEST t(void)\n", "t.c:1: Invalid mark"),
             (f"/* {AT} */\nTEST t(void)\n", "t.c:1: Invalid mark"),
+            (f"/* {ALL} nffw-a-1 */\n\nTEST t(void)\n", "t.c:1: Invalid mark, expected `@program-verifies"),
+            (f"/* {ALL} nffw-a-1@1 */\nTEST t(void)\n", "t.c:1: Mark `@program-verifies` not before first test case"),
+            (f"\nTEST t(void)\n\n/* {ALL} nffw-a-1@1 */\n", "t.c:4: Mark `@program-verifies` not before first"),
+            (f"/* {ALL} nffw-a-1@1 */\n", "t.c:1: Mark `@program-verifies` not before first test case"),
         ):
             with self.subTest(source=source):
                 with self.assertRaises(FileError) as cm:
-                    find_cases("t.c", source)
+                    read_source("t.c", source)
                 self.assertIn(message, str(cm.exception))
 
 
@@ -148,8 +153,51 @@ FAIL: test_one (__main__.A.test_one)
         self.assertIn("t.c:17: Marked test case not run: `t_last`", str(cm.exception))
 
     def test_program_without_mark_is_not_run(self):
-        nodes = report("t.c", "computer", find_cases("t.c", "TEST t(void)\n"), lambda: self.fail("Test was run"))
+        nodes = report("t.c", "computer", read_source("t.c", "TEST t(void)\n"), lambda: self.fail("Test was run"))
         self.assertEqual(format_nodes(nodes), "report format=1\n")
+
+
+class TestProgramMark(unittest.TestCase):
+    SOURCE = f"""\
+/*
+ * Text
+ *
+ * {ALL} nffw-a-1@2
+ * {ALL} nffw-a-2@1
+ */
+
+TEST t_one(void)
+{{
+}}
+
+/* {AT} nffw-a-3@1 */
+TEST t_two(void)
+"""
+
+    def report(self, output, status=0):
+        return report("t.c", "computer", read_source("t.c", self.SOURCE), lambda: (status, output))
+
+    def test_report(self):
+        self.assertEqual(format_nodes(self.report("PASS t_one: \nFAIL t_two: \n", 1)), """\
+report format=1
+program t on=computer {
+    verifies "nffw-a-1@2" at="t.c:1"
+    verifies "nffw-a-2@1" at="t.c:1"
+    case "t_one" result=pass at="t.c:8"
+    case "t_two" result=fail at="t.c:13" {
+        verifies "nffw-a-3@1"
+    }
+}
+""")
+
+    def test_each_case_has_to_run(self):
+        with self.assertRaises(FileError) as cm:
+            self.report("PASS t_two: \n")
+        self.assertIn("t.c:8: Marked test case not run: `t_one`", str(cm.exception))
+
+    def test_python(self):
+        source = read_source("t.py", f"# {ALL} nffw-a-1@1\n\n" + PY_SOURCE)
+        self.assertEqual((source.program_links, len(source.cases)), ((("nffw-a-1@1", 1),), 3))
 
 
 class TestProgram(unittest.TestCase):

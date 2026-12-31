@@ -116,6 +116,14 @@ TEST dshot_test_armed(
 
 In Python, the comment is `# @verifies <identifier>@<revision>`. A test with several requirements has one mark for each.
 
+When all cases of a program together show the requirement, one mark in a comment before the first case is enough:
+
+```
+/* @program-verifies nffwfun-arm-1@1 */
+```
+
+The result is the worst one of all cases, so a skipped case also leaves the requirement without evidence. The report shows the number of cases, and each case of the source has to run.
+
 A mark that is not directly above a test case, or above one that its program does not run, stops the build.
 
 Code has no marks. The measurement of the executed code finds code without a requirement, and marks in the code would have to be maintained as well.
@@ -244,7 +252,7 @@ The summary has everything of the master file, and the result for each requireme
 | `gap` | What leaves the design undefined: the requirement itself, a decision with an `open`, or a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
 | `missing` | A verification method without passed evidence |
-| `evidence` | A test case with its result, its place, and in `checked` the revision that it names |
+| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its place, and in `checked` the revision that it names |
 
 | State | Condition |
 | ----- | --------- |
@@ -277,6 +285,15 @@ program "src/module/rc_io/test/dshot_test" on=computer {
 ```
 
 `result` is `pass`, `fail` or `skip`. A case that runs several times has its worst result. When a program ends with an error and without a failed case, such as by a crash, all its cases are failed.
+
+A mark for the whole program is a link of the program, with its own place:
+
+```
+program "src/module/arming/test/arming_gate_test" on=computer {
+    verifies "nffwfun-arm-1@1" at="src/module/arming/test/arming_gate_test.c:22"
+    case "arming_gate_test_table" result=pass at="src/module/arming/test/arming_gate_test.c:180"
+}
+```
 
 A failed test does not stop the target `requirements`, so that the report can show it. `build.sh` fails by the report of the unit tests.
 
