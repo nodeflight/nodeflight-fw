@@ -1,6 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # Fundamentals: modules that use only the Platform and Libraries.
 lib.merge [
+    # The test of the outputs of all modules
+    (lib.lang.c.mod { tests = ["${cwd}/test/start_values_test.c",]; }),
     (include "${cwd}/arming/arming.pbb" { lib; }),
     (include "${cwd}/filter/filter.pbb" { lib; }),
     (include "${cwd}/heartbeat/heartbeat.pbb" { lib; }),

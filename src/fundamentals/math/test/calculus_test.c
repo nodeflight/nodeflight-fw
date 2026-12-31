@@ -159,7 +159,11 @@ TEST calculus_test_sum(
     PASS();
 }
 
-/* 0 when the interval holds it, min otherwise; max is exclusive */
+/**
+ * 0 when the interval holds it, min otherwise; max is exclusive
+ *
+ * @verifies nffwfun-calc-7@1
+ */
 TEST calculus_test_start(
     void)
 {

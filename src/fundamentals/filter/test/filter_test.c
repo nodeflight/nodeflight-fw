@@ -188,7 +188,11 @@ TEST filter_test_same(
     PASS();
 }
 
-/* The frequency is limited to min and to 0.45 of the rate; a value that is not finite counts as the last one */
+/**
+ * The frequency is limited to min and to 0.45 of the rate; a value that is not finite counts as the last one
+ *
+ * @verifies nffwfun-calc-7@1
+ */
 TEST filter_test_frequency(
     const filter_test_filter_t *filter)
 {
@@ -239,6 +243,7 @@ TEST filter_test_frequency(
     PASS();
 }
 
+/* @verifies nffwfun-calc-8@1 */
 TEST filter_test_bad_const(
     void)
 {
@@ -269,6 +274,130 @@ TEST filter_test_bad_const(
     PASS();
 }
 
+/* A node with one constant at %g, behind the schedule, and the word for the constant in an error */
+typedef struct {
+    const char *line;
+    const char *what;
+} filter_test_const_t;
+
+static const filter_test_const_t filter_test_consts[] = {
+    {"lowpass_f %s @v %.6g", "Cutoff"},
+    {"highpass_f %s @v %.6g", "Cutoff"},
+    {"lowpass2_f %s @v %.6g", "Cutoff"},
+    {"notch_f %s @v %.6g 30", "Frequency"},
+    {"notch_f %s @v 200 %.6g", "Width"},
+    {"bandpass_f %s @v %.6g 30", "Frequency"},
+    {"bandpass_f %s @v 200 %.6g", "Width"},
+    {"lowpass_coef_f %s @w %.6g", "Min"},
+    {"highpass_coef_f %s @w %.6g", "Min"},
+    {"lowpass2_coef_f %s @w %.6g", "Min"},
+    {"notch_coef_f %s @w 30 %.6g", "Min"},
+    {"notch_coef_f %s @w %.6g 50", "Width"},
+    {"bandpass_coef_f %s @w 30 %.6g", "Min"},
+    {"bandpass_coef_f %s @w %.6g 50", "Width"},
+    {"der_f %s @v %.6g", "Cutoff"},
+};
+#define FILTER_TEST_CONSTS (sizeof(filter_test_consts) / sizeof(filter_test_consts[0]))
+
+/* The rates of the schedules, the one of a gyro and a slow one */
+static const int filter_test_rates[] = {8000, 250};
+
+/* The limits as an angle per run, FILTER_COEF_ANGLE_MIN and FILTER_COEF_ANGLE_MAX, and values just beside them */
+#define FILTER_TEST_LOW_BAD   0.9999e-4f
+#define FILTER_TEST_LOW_GOOD  1.0001e-4f
+#define FILTER_TEST_HIGH_GOOD 2.82740f
+#define FILTER_TEST_HIGH_BAD  2.82747f
+
+/**
+ * Loads a stage with a schedule of the rate and the node of each entry from first to last, each constant at the angle
+ */
+static int filter_test_load_consts(
+    const char *stage,
+    int rate,
+    float angle,
+    size_t first,
+    size_t last)
+{
+    char cfg[1024];
+    size_t i;
+    int len;
+
+    len = snprintf(
+        cfg,
+        sizeof(cfg),
+        "begin %s 0.1\nsch %s 0\nmod - sch_manual %s %d\nvar v float 0\nvar w float 0\n",
+        stage,
+        stage,
+        stage,
+        rate);
+    for (i = first; i <= last; i++) {
+        len += snprintf(&cfg[len], sizeof(cfg) - len, "mod n%d ", (int) i);
+        len += snprintf(&cfg[len], sizeof(cfg) - len, filter_test_consts[i].line, stage, (double) (angle * rate));
+        len += snprintf(&cfg[len], sizeof(cfg) - len, "\n");
+    }
+    snprintf(&cfg[len], sizeof(cfg) - len, "end %s\n", stage);
+    return test_disk_load(cfg, strlen(cfg));
+}
+
+/* @verifies nffwfun-calc-8@1 */
+TEST filter_test_limits_good(
+    void)
+{
+    char stage[16];
+    size_t rate;
+
+    for (rate = 0; rate < 2; rate++) {
+        snprintf(stage, sizeof(stage), "gl%d", (int) rate);
+        ASSERT_EQm(
+            identity_get_load_reason(),
+            0,
+            filter_test_load_consts(stage, filter_test_rates[rate], FILTER_TEST_LOW_GOOD, 0, FILTER_TEST_CONSTS - 1));
+        snprintf(stage, sizeof(stage), "gh%d", (int) rate);
+        ASSERT_EQm(
+            identity_get_load_reason(),
+            0,
+            filter_test_load_consts(stage, filter_test_rates[rate], FILTER_TEST_HIGH_GOOD, 0, FILTER_TEST_CONSTS - 1));
+    }
+    PASS();
+}
+
+/**
+ * Each start checks the schedules of the failed loads before as well, the newest first: the reason names the schedule
+ *
+ * @verifies nffwfun-calc-8@1
+ */
+TEST filter_test_limits_bad(
+    void)
+{
+    char expected[IDENTITY_REASON_SIZE];
+    char stage[16];
+    size_t rate;
+    size_t i;
+    int high;
+
+    for (rate = 0; rate < 2; rate++) {
+        for (i = 0; i < FILTER_TEST_CONSTS; i++) {
+            for (high = 0; high < 2; high++) {
+                snprintf(stage, sizeof(stage), "x%d_%d_%d", (int) rate, (int) i, high);
+                snprintf(
+                    expected,
+                    sizeof(expected),
+                    "%s too %s, sch %s",
+                    filter_test_consts[i].what,
+                    high ? "high" : "low",
+                    stage);
+                ASSERT_EQ(
+                    -1,
+                    filter_test_load_consts(
+                        stage, filter_test_rates[rate], high ? FILTER_TEST_HIGH_BAD : FILTER_TEST_LOW_BAD, i, i));
+                ASSERT_STR_EQ(expected, identity_get_load_reason());
+                ASSERT_EQ(IDENTITY_LOAD_STOP_CLIENTS, identity_get_load_state());
+            }
+        }
+    }
+    PASS();
+}
+
 SUITE(filter_test_suite)
 {
     size_t i;
@@ -277,8 +406,9 @@ SUITE(filter_test_suite)
         RUN_TESTp(filter_test_same, &filter_test_filters[i]);
         RUN_TESTp(filter_test_frequency, &filter_test_filters[i]);
     }
-    /* Last: each failed load leaves a schedule without a period, which stops every later stage. The limits by the
-     * period are in tools/sim_tests.py, with a process for each load */
+    RUN_TEST(filter_test_limits_good);
+    /* Last: each failed load leaves a schedule that stops every later stage */
+    RUN_TEST(filter_test_limits_bad);
     RUN_TEST(filter_test_bad_const);
 }
 
