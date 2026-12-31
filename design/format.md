@@ -299,7 +299,7 @@ A failed test does not stop the target `requirements`, so that the report can sh
 
 ### Comparison
 
-`tools/compare_requirements.sh <old commit> [<new commit>]` compares two versions, or one with the working tree. It writes the report of the new version with the section "Changes" to `out/requirements/comparison.html`, and `comparison.kdl` beside it:
+`tools/compare_requirements.sh <old> [<new>]` compares two versions, or one with the working tree. Each is a commit, or the `summary.kdl` of a build, which brings the results of its tests. It writes the report of the new version with the section "Changes" to `out/requirements/comparison.html`, and `comparison.kdl` beside it:
 
 | Node | Content |
 | ---- | ------- |

@@ -20,9 +20,11 @@
 #
 # Usage: compare_requirements.sh OLD [NEW]
 #
+# A summary.kdl of a build in place of a commit brings the results of its tests.
+#
 # The page is out/requirements/comparison.html, and comparison.kdl beside it has
-# the same as data. Both sides are read by the tools of the working tree. The
-# results of tests are not part of it, as no commit has them.
+# the same as data. Commits are read by the tools of the working tree, and have no
+# results of tests.
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
     echo "usage: $(basename "$0") OLD [NEW]" >&2
@@ -47,13 +49,22 @@ extract() {
     git -C "$root" archive "$2" design | tar -x -C "$work/$1"
 }
 
-old=$(git -C "$root" rev-parse --short --verify "$1^{commit}")
-extract old-tree "$old"
-summarize old "$work/old-tree" "$old"
+# Writes the summary of $2, a commit or the file of a summary, to $1.kdl
+load() {
+    local commit
+
+    if [ -f "$2" ]; then
+        cp "$2" "$work/$1.kdl"
+        return
+    fi
+    commit=$(git -C "$root" rev-parse --short --verify "$2^{commit}")
+    extract "$1-tree" "$commit"
+    summarize "$1" "$work/$1-tree" "$commit"
+}
+
+load old "$1"
 if [ $# -eq 2 ]; then
-    new=$(git -C "$root" rev-parse --short --verify "$2^{commit}")
-    extract new-tree "$new"
-    summarize new "$work/new-tree" "$new"
+    load new "$2"
 else
     summarize new "$root" "working tree"
 fi
