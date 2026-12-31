@@ -22,6 +22,9 @@
  *
  * A frame that shall have no effect is followed by one of link statistics: once its link quality is there, the module
  * has handled both.
+ *
+ * The model time stands still: with the time of the host, the gate blocks when the computer lets a run wait longer than
+ * a permit lives. The module counts its waits in ticks.
  */
 
 #include "core/identity.h"
@@ -34,6 +37,7 @@
 #include "integration/rtos.h"
 #include "lib/crc.h"
 #include "common/receiver/crsf_md.h"
+#include "model_time_sim.h"
 
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
@@ -541,6 +545,7 @@ static bool crsf_test_setup(
     lk_type_t type;
     int i;
 
+    model_time_simulate();
     snprintf(addr.sun_path, sizeof(addr.sun_path), "/tmp/crsf_test.%d", (int) getpid());
     setenv("NODEFLIGHT_NFCP", addr.sun_path, 1);
     if (!test_disk_start()) {
