@@ -544,6 +544,18 @@ class InteractiveTest(SimTest):
         self.assertEqual(link.reached, time_us)
 
     @staticmethod
+    def receive_samples(link, stream, count):
+        """Receives until a stream has `count` samples, and for a short time after that to find surplus ones.
+
+        The process sends a frame that is not full with a delay in real time, which an overloaded computer prolongs. The
+        caller checks the count, also after the time limit.
+        """
+        limit = time.monotonic() + TIMEOUT
+        while stream.samples < count and time.monotonic() < limit:
+            link.receive(0.01)
+        link.receive(0.2)
+
+    @staticmethod
     def state(link):
         return struct.unpack(">QB", link.call(SIM, nfcp_check.S_GET_STATE)[1])
 
@@ -582,7 +594,7 @@ class InteractiveTest(SimTest):
         for time_us, setpoint in ((100000, 0.0), (1500000, 1.0), (2000000, -1.0)):
             link.call(SIM, nfcp_check.S_SET_INPUT, struct.pack(">f", setpoint) + b"setpoint")
             self.run_until(link, time_us)
-        link.receive(0.2)
+        self.receive_samples(link, link.stream, 2000)
         self.assertEqual((link.stream.errors, link.stream.gaps), ([], []))
 
         res = subprocess.run([PROGRAM], env=self.environment(
@@ -618,7 +630,7 @@ class InteractiveTest(SimTest):
             for channel, value in zip(steps.channels, sample.values):
                 link.call(SIM, nfcp_check.S_SET_INPUT_BOOL, struct.pack(">I", value) + channel.name.encode())
         self.run_until(link, 1000000)
-        link.receive(0.2)
+        self.receive_samples(link, link.stream, 100)
         self.assertEqual((link.stream.errors, link.stream.gaps, len(values)), ([], [], 100))
         self.assertEqual(value_changes(values), changes)
 
@@ -632,7 +644,7 @@ class InteractiveTest(SimTest):
         stream = self.monitor(link, "a", ["dt.out"])
         for time_us, samples in ((2000, 0), (5000, 0), (5001, 1), (8000, 3)):
             self.run_until(link, time_us)
-            link.receive(0.2)
+            self.receive_samples(link, stream, samples)
             self.assertEqual((self.state(link), stream.samples), ((time_us, 0), samples))
         self.assertEqual((stream.gaps, stream.errors), ([], []))
 
@@ -648,7 +660,7 @@ class InteractiveTest(SimTest):
         while link.reached is None:
             self.assertLess(time.monotonic(), limit)
             link.receive(0.05)
-        link.receive(0.2)
+        self.receive_samples(link, stream, 40000)
         self.assertEqual((stream.samples, stream.gaps, stream.errors), (40000, [], []))
 
     def test_disconnect_in_run(self):
