@@ -20,10 +20,10 @@
 #include "lib/stamp.h"
 
 /*
- * 13 days apart, so the null heartbeat is too old at any time.
+ * 8 days apart, so the null heartbeat is too old at any time.
  *
  * The words of a permit, read with these keys, stand for times that differ from its time of issue by an xor with a
- * constant for each word. The two constants differ such that the times are 12 days apart or more, whatever the time of
+ * constant for each word. The two constants differ such that the times are 18 hours apart or more, whatever the time of
  * issue, so no permit is a heartbeat, and the same holds for a heartbeat read as a permit.
  */
 static const stamp_keys_t heartbeat_keys = {{0xcdb310b5, 0x14bddfa8}};

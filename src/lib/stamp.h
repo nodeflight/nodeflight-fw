@@ -28,14 +28,19 @@
  * A time of issue in two words, for links whose value is only valid for some time: permits to arm (lib/arming.h) and
  * heartbeats (lib/heartbeat.h)
  *
- * Both words hold the time in milliseconds, each scrambled in its own way, so each one checks the other. One schedule
- * writes them and any number of others read them, without a lock.
+ * The first word holds the time in milliseconds, the second one in blocks of 1024 ms, both modulo 2^32. Each is
+ * scrambled in its own way, so each one checks the other. Together they repeat after 2^42 ms, 139 years, or when the
+ * model time does. One schedule writes them and any number of others read them, without a lock.
+ *
+ * The second word is up to 2 s longer young than the first one. In this time, the first word alone shows that the time
+ * of issue is too old.
  */
 
 /**
  * The keys of one kind of link, one for each word, so that the words of another kind are not valid for it
  *
- * A word of 0 stands for the time of its key: keys that are far apart make zeroed words invalid at any time.
+ * A word of 0 stands for the time of its key: keys whose times are far apart make zeroed words invalid at any time.
+ * Both words contain bits 10 to 31 of the milliseconds, so these bits of the keys are compared.
  */
 typedef struct stamp_keys_s {
     uint32_t words[2];
@@ -55,10 +60,10 @@ void stamp_write(
 void stamp_clear(rtos_atomic_u32_t words[2]);
 
 /**
- * Returns true if both words are younger than age_ms at a given time, and not from the future
+ * Returns true if the words are younger than age_ms at a given time, and not from the future
  *
- * The age is a difference of whole milliseconds, modulo 2^32: at age_ms or more it is always false, and in the last
- * millisecond before it can be false already.
+ * The age is a difference of whole milliseconds, modulo 2^42: at age_ms or more it is false for 139 years, and in the
+ * last millisecond before it can be false already.
  */
 bool stamp_is_younger_at(
     const rtos_atomic_u32_t words[2],

@@ -83,8 +83,7 @@ A source after the control modules issues its heartbeat only once they have retu
 | Range of `max_age` | 0.001 to 60 s, rounded to 1 ms |
 | Lowest useful `max_age` | Longest time between two runs of the source, plus 1 ms |
 | Reaction time | Up to `max_age` plus one period of the monitoring schedule |
-| Damaged memory | Zeroed or overwritten memory is no heartbeat. A heartbeat that is too old stays too old if one of its two words changes |
-| Time wrap | After a stop of 49.7 days, `healthy` is true again for the time `max_age` |
+| Damaged memory | Zeroed memory is never a heartbeat. If one of the two words is overwritten with a random value, it is a heartbeat with a probability of at most 1 in 70,000 |
 
 A configuration without a monitor loads. The target project decides which values need one.
 

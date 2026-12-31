@@ -33,8 +33,7 @@
  * It proves that its issuer ran, not that what the schedule computed is right. It is no permit to arm: the type is
  * another one, and with the keys of heartbeats no permit is a heartbeat at any time, nor a heartbeat a permit.
  *
- * The time is the model time in milliseconds, modulo 2^32: 49.7 days after the last issue a heartbeat is young again,
- * for the age that the reader accepts.
+ * The time is the model time in milliseconds, modulo 2^42: a heartbeat that is too old stays too old for 139 years.
  */
 
 /* The largest age that a reader can accept */

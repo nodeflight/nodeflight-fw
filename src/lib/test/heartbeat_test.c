@@ -31,8 +31,13 @@
 
 #define HEARTBEAT_TEST_COUNT(_array) (sizeof(_array) / sizeof((_array)[0]))
 
-/* Times of issue in milliseconds: around 0 and the wrap, and some between */
-static const uint32_t heartbeat_test_times[] = {
+/* The first word repeats after this time, in milliseconds */
+#define HEARTBEAT_TEST_WRAP (UINT64_C(1) << 32)
+/* Both words repeat after this time, 139 years */
+#define HEARTBEAT_TEST_REPEAT (UINT64_C(1) << 42)
+
+/* Times of issue in milliseconds: around 0 and the wraps of both words, and some between */
+static const uint64_t heartbeat_test_times[] = {
     0,
     1,
     200,
@@ -43,14 +48,25 @@ static const uint32_t heartbeat_test_times[] = {
     0x80000000,
     0xffff15a0,
     0xffffffff,
+    0x100000000,
+    0x3ffffff15a0,
+    0x3ffffffffff,
 };
 
 static const uint32_t heartbeat_test_ages[] = {1, 2, 10, 200, 1000, HEARTBEAT_AGE_MAX_MS};
 
 static model_time_t heartbeat_test_ms(
-    uint32_t ms)
+    uint64_t ms)
 {
-    return (model_time_t) {.us = (uint64_t) ms * 1000};
+    return (model_time_t) {.us = ms * 1000};
+}
+
+static uint64_t heartbeat_test_random_ms(
+    prng_t *prng)
+{
+    uint64_t high = prng_get(prng);
+
+    return (high << 32 | prng_get(prng)) % HEARTBEAT_TEST_REPEAT;
 }
 
 static heartbeat_t heartbeat_test_words(
@@ -66,7 +82,7 @@ static heartbeat_t heartbeat_test_words(
 
 static uint32_t heartbeat_test_word(
     int index,
-    uint32_t ms)
+    uint64_t ms)
 {
     heartbeat_t heartbeat;
 
@@ -74,7 +90,7 @@ static uint32_t heartbeat_test_word(
     return rtos_atomic_u32_load(&heartbeat.words[index]);
 }
 
-/* Younger than the age from the issue on, across the wrap of the milliseconds, and not before the issue */
+/* Younger than the age from the issue on, across the wraps of the words, and not before the issue */
 TEST heartbeat_test_age(
     void)
 {
@@ -82,7 +98,7 @@ TEST heartbeat_test_age(
     size_t k;
 
     for (i = 0; i < HEARTBEAT_TEST_COUNT(heartbeat_test_times); i++) {
-        uint32_t ms = heartbeat_test_times[i];
+        uint64_t ms = heartbeat_test_times[i];
         heartbeat_t heartbeat;
 
         heartbeat_issue_at(&heartbeat, heartbeat_test_ms(ms));
@@ -93,7 +109,7 @@ TEST heartbeat_test_age(
             for (age = 0; age < 2 * max; age++) {
                 ASSERT_EQ(age < max, heartbeat_is_younger_at(&heartbeat, max, heartbeat_test_ms(ms + age)));
             }
-            for (age = 1; age < 2 * max; age++) {
+            for (age = 1; age < 2 * max && age <= ms; age++) {
                 ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, max, heartbeat_test_ms(ms - age)));
             }
             ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, max, heartbeat_test_ms(ms + 0x80000000)));
@@ -125,15 +141,41 @@ TEST heartbeat_test_age_us(
     PASS();
 }
 
-/* The null heartbeat, at every time in steps below the age */
+/* A heartbeat that is too old stays so until both words repeat: at each wrap of the first one, the second one tells */
+TEST heartbeat_test_wrap(
+    void)
+{
+    size_t i;
+
+    for (i = 0; i < HEARTBEAT_TEST_COUNT(heartbeat_test_times); i++) {
+        uint64_t ms = heartbeat_test_times[i];
+        heartbeat_t heartbeat;
+        uint64_t age;
+
+        heartbeat_issue_at(&heartbeat, heartbeat_test_ms(ms));
+        for (age = HEARTBEAT_TEST_WRAP; age < HEARTBEAT_TEST_REPEAT; age += HEARTBEAT_TEST_WRAP) {
+            uint64_t k;
+
+            for (k = 0; k <= HEARTBEAT_AGE_MAX_MS; k += 100) {
+                model_time_t now = heartbeat_test_ms(ms + age + k);
+
+                ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, 1, now));
+                ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, now));
+            }
+        }
+    }
+    PASS();
+}
+
+/* The null heartbeat, at every time of the 139 years, in steps below the age */
 TEST heartbeat_test_never_issued(
     void)
 {
     static heartbeat_t heartbeat;
     uint64_t ms;
 
-    for (ms = 0; ms <= UINT32_MAX; ms += HEARTBEAT_AGE_MAX_MS / 2) {
-        ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, heartbeat_test_ms((uint32_t) ms)));
+    for (ms = 0; ms < HEARTBEAT_TEST_REPEAT; ms += HEARTBEAT_AGE_MAX_MS / 2) {
+        ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, heartbeat_test_ms(ms)));
     }
     PASS();
 }
@@ -146,10 +188,14 @@ TEST heartbeat_test_torn(
     uint32_t old_1 = heartbeat_test_word(1, 1000);
     heartbeat_t heartbeat = heartbeat_test_words(heartbeat_test_word(0, 1009), old_1);
 
-    /* Issued again: as old as the older word */
-    ASSERT(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1009)));
-    ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1010)));
+    /* Issued again: as old as the first word. The issuer ran at its time */
     ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1008)));
+    ASSERT(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1009)));
+    ASSERT(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1018)));
+    ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(1019)));
+    /* After a longer stop, the second word is too old */
+    heartbeat = heartbeat_test_words(heartbeat_test_word(0, 3000), old_1);
+    ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, 10, heartbeat_test_ms(3000)));
     /* Revoked: one word is enough, whichever */
     heartbeat = heartbeat_test_words(0, old_1);
     ASSERT_FALSE(heartbeat_is_younger_at(&heartbeat, HEARTBEAT_AGE_MAX_MS, heartbeat_test_ms(1000)));
@@ -160,7 +206,7 @@ TEST heartbeat_test_torn(
 
 /*
  * One bit of a young heartbeat changes: refused at an age of 200 ms. Of one that is too old, in one or in both words:
- * too old at any age, so damage does not revive a stopped schedule
+ * too old at any age in these trials, so damage hardly ever revives a stopped schedule
  */
 TEST heartbeat_test_damaged(
     void)
@@ -170,7 +216,7 @@ TEST heartbeat_test_damaged(
 
     prng_init(&prng, 1);
     for (trial = 0; trial < 1000; trial++) {
-        uint32_t ms = prng_get(&prng);
+        uint64_t ms = heartbeat_test_random_ms(&prng);
         model_time_t old = heartbeat_test_ms(ms + HEARTBEAT_AGE_MAX_MS + prng_get(&prng) % 100000);
         uint32_t word_0 = heartbeat_test_word(0, ms);
         uint32_t word_1 = heartbeat_test_word(1, ms);
@@ -196,8 +242,9 @@ TEST heartbeat_test_damaged(
 }
 
 /*
- * The words of a permit in a heartbeat, and those of a heartbeat in a permit, in their order and swapped, at the time of
- * issue and at the times that one of the words could stand for: the xor of the keys moves the time of issue
+ * The words of a permit in a heartbeat, and those of a heartbeat in a permit, at the time of issue and at the times
+ * that one of the words stands for: the xor of the keys moves the time of issue. Bits 10 to 31 of the milliseconds are
+ * in both words, and there the times are more than the largest age apart
  */
 TEST heartbeat_test_no_permit(
     void)
@@ -209,13 +256,16 @@ TEST heartbeat_test_no_permit(
 
     prng_init(&prng, 2);
     for (i = 0; i < 1000000; i++) {
-        uint32_t ms = prng_get(&prng);
-        uint32_t times[3] = {ms, ms ^ moves[0], ms ^ moves[1]};
-        uint32_t apart = times[1] - times[2];
+        uint64_t ms = heartbeat_test_random_ms(&prng);
+        uint32_t moved_ms = (uint32_t) ms ^ moves[0];
+        uint32_t moved_block = (uint32_t) (ms / 1024) ^ moves[1];
+        /* The first word at its time in the 2^32 ms of the second one, and the second one at its time */
+        uint64_t times[3] = {ms, (uint64_t) (moved_block >> 22) << 32 | moved_ms, (uint64_t) moved_block * 1024};
+        uint32_t apart = ((moved_ms >> 10) - moved_block) & 0x3fffff;
         arming_permit_t permit;
         heartbeat_t heartbeat;
 
-        ASSERT(apart >= HEARTBEAT_AGE_MAX_MS && -apart >= HEARTBEAT_AGE_MAX_MS);
+        ASSERT(apart > HEARTBEAT_AGE_MAX_MS / 1024 + 1 && 0x400000 - apart > HEARTBEAT_AGE_MAX_MS / 1024 + 1);
         arming_issue_at(&permit, heartbeat_test_ms(ms));
         heartbeat = heartbeat_test_words(
             rtos_atomic_u32_load(&permit.words[0]), rtos_atomic_u32_load(&permit.words[1]));
@@ -250,6 +300,7 @@ SUITE(heartbeat_suite)
 {
     RUN_TEST(heartbeat_test_age);
     RUN_TEST(heartbeat_test_age_us);
+    RUN_TEST(heartbeat_test_wrap);
     RUN_TEST(heartbeat_test_never_issued);
     RUN_TEST(heartbeat_test_torn);
     RUN_TEST(heartbeat_test_damaged);

@@ -18,6 +18,10 @@
 
 #include "lib/stamp.h"
 
+/* The second word counts blocks of 2^10 ms */
+#define STAMP_BLOCK_BITS 10
+#define STAMP_BLOCK_MS   (1U << STAMP_BLOCK_BITS)
+
 typedef struct stamp_scramble_s stamp_scramble_t;
 
 /*
@@ -41,9 +45,9 @@ static const stamp_scramble_t stamp_scrambles[2] = {
 static inline uint32_t stamp_scramble(
     const stamp_scramble_t *scramble,
     uint32_t key,
-    uint32_t ms)
+    uint32_t time)
 {
-    uint32_t x = ms ^ key;
+    uint32_t x = time ^ key;
 
     x = (x ^ (x >> 16)) * scramble->factor_1;
     x = (x ^ (x >> 15)) * scramble->factor_2;
@@ -63,9 +67,12 @@ static inline uint32_t stamp_unscramble(
 }
 
 /**
- * Checks the age of both words, modulo 2^32: a time of issue in the future has a huge age
+ * Checks the age of both words, each modulo 2^32: a time of issue in the future has a huge age
  *
- * The words need not be equal. A producer that is interrupted between them leaves an old and a new one, both valid.
+ * The first word decides to the millisecond, and is young again every 49.7 days. The second one tells these times
+ * apart. Within the age, at most as many blocks begin as the age has, rounded up. A producer that is interrupted
+ * between the words leaves a new one and an old one: valid from the new one on, unless the old one is too many blocks
+ * behind.
  */
 static bool stamp_is_fresh(
     uint32_t word_0,
@@ -74,10 +81,12 @@ static bool stamp_is_fresh(
     uint32_t age_ms,
     model_time_t now)
 {
-    uint32_t ms = model_time_get_ms(now);
+    uint64_t ms = model_time_get_ms(now);
+    uint32_t block = (uint32_t) (ms >> STAMP_BLOCK_BITS);
 
-    return ms - stamp_unscramble(&stamp_scrambles[0], keys->words[0], word_0) < age_ms &&
-           ms - stamp_unscramble(&stamp_scrambles[1], keys->words[1], word_1) < age_ms;
+    return (uint32_t) ms - stamp_unscramble(&stamp_scrambles[0], keys->words[0], word_0) < age_ms &&
+           block - stamp_unscramble(&stamp_scrambles[1], keys->words[1], word_1) <=
+               (age_ms + STAMP_BLOCK_MS - 1) / STAMP_BLOCK_MS;
 }
 
 void stamp_write(
@@ -85,10 +94,11 @@ void stamp_write(
     const stamp_keys_t *keys,
     model_time_t now)
 {
-    uint32_t ms = model_time_get_ms(now);
+    uint64_t ms = model_time_get_ms(now);
 
-    rtos_atomic_u32_store(&words[0], stamp_scramble(&stamp_scrambles[0], keys->words[0], ms));
-    rtos_atomic_u32_store(&words[1], stamp_scramble(&stamp_scrambles[1], keys->words[1], ms));
+    rtos_atomic_u32_store(&words[0], stamp_scramble(&stamp_scrambles[0], keys->words[0], (uint32_t) ms));
+    rtos_atomic_u32_store(
+        &words[1], stamp_scramble(&stamp_scrambles[1], keys->words[1], (uint32_t) (ms >> STAMP_BLOCK_BITS)));
 }
 
 void stamp_clear(

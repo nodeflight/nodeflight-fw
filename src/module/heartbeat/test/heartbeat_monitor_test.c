@@ -192,7 +192,7 @@ TEST heartbeat_monitor_test_damaged(
     PASS();
 }
 
-/* The monitoring schedule runs between the two words of the source: the heartbeat is as old as the older word */
+/* The monitoring schedule runs between the two words of the source: the heartbeat is as old as the first word */
 TEST heartbeat_monitor_test_interrupted(
     void)
 {
@@ -204,13 +204,13 @@ TEST heartbeat_monitor_test_interrupted(
     rtos_atomic_u32_store(&heartbeat_monitor_test_high_beat->words[0], rtos_atomic_u32_load(&next.words[0]));
     ASSERT(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
     heartbeat_monitor_test_go_on(1000);
-    ASSERT_FALSE(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
+    ASSERT(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
     rtos_atomic_u32_store(&heartbeat_monitor_test_high_beat->words[1], rtos_atomic_u32_load(&next.words[1]));
     ASSERT(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
     PASS();
 }
 
-/* Runs on across the wrap of the milliseconds; then a stop, until the heartbeat is young again after 2^32 ms */
+/* Runs on across 2^32 ms; then a stop: too old also when these milliseconds repeat, until the next issue */
 TEST heartbeat_monitor_test_wrap(
     void)
 {
@@ -238,10 +238,12 @@ TEST heartbeat_monitor_test_wrap(
         model_time_set((model_time_t) {.us = stopped_us + later_ms[i] * 1000});
         ASSERT_FALSE(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
     }
-    heartbeat_monitor_test_go_on(1000);
+    for (i = 0; i <= HEARTBEAT_MONITOR_TEST_MAX_AGE_MS; i++) {
+        heartbeat_monitor_test_go_on(1000);
+        ASSERT_FALSE(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
+    }
+    sc_trigger(sc_get("high"));
     ASSERT(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
-    heartbeat_monitor_test_go_on(HEARTBEAT_MONITOR_TEST_MAX_AGE_MS * 1000);
-    ASSERT_FALSE(heartbeat_monitor_test_check("low", heartbeat_monitor_test_from_low));
     PASS();
 }
 

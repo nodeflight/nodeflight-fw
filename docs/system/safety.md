@@ -121,6 +121,6 @@ The firmware has no complete protection against the faults in this table. For ea
 | Unexpected interrupt, or an interrupt that cannot be masked | The firmware halts without fault handlers. Servo pulses can continue |
 | Late [stack check](memory.md#task-stacks) on most CPU families | A short overflow between two task switches can damage memory unseen |
 | Chip counter failure | A permit does not expire and a heartbeat does not age if the microsecond counter stops |
-| Time wrap every 49.7 days | If a schedule stops without revoking its permit or heartbeat, the value is valid again 49.7 days later, for the length of its age limit |
+| Time without a restart above 8.9 years, STM32 only | The model time starts again from 0. A permit or heartbeat that its schedule neither renewed nor revoked is valid again 8.9 years after its issue, for the length of its age limit |
 
 A measure outside the firmware, such as an independent power switch for motors, does not depend on any of these points.

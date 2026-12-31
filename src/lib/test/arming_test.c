@@ -18,8 +18,8 @@
 
 /*
  * Checks lib/arming.c: the life of a permit, and that wrong data is never a permit. A second implementation of the
- * scrambling gives the time that any word stands for, which shows for a pair of words whether a ms exists at which it
- * is valid.
+ * scrambling gives the time that any word stands for, which shows for a pair of words whether a time exists at which it
+ * is valid, in all 2^42 ms before the words repeat.
  */
 
 #include "lib/arming.h"
@@ -32,8 +32,29 @@
 #define ARMING_TEST_LIFETIME      200
 #define ARMING_TEST_COUNT(_array) (sizeof(_array) / sizeof((_array)[0]))
 
-/* Times of issue: in milliseconds: around 0 and the wrap, and some between */
-static const uint32_t arming_test_times[] = {0, 1, 199, 200, 12345678, 0x7fffffff, 0x80000000, 0xffffff38, 0xffffffff};
+/* The first word repeats after this time, in milliseconds */
+#define ARMING_TEST_WRAP (UINT64_C(1) << 32)
+/* Both words repeat after this time, 139 years */
+#define ARMING_TEST_REPEAT (UINT64_C(1) << 42)
+
+/* Times of issue in milliseconds: around 0, the wraps of both words and the edges of a block, and some between */
+static const uint64_t arming_test_times[] = {
+    0,
+    1,
+    199,
+    200,
+    1023,
+    1024,
+    12345678,
+    0x7fffffff,
+    0x80000000,
+    0xffffff38,
+    0xffffffff,
+    0x100000000,
+    0x123456789ab,
+    0x3ffffffff38,
+    0x3ffffffffff,
+};
 
 /* What memory holds: null, all ones, numbers, the fill patterns of FreeRTOS and of debuggers, a NaN and addresses */
 static const uint32_t arming_test_patterns[] = {
@@ -43,9 +64,17 @@ static const uint32_t arming_test_patterns[] = {
 };
 
 static model_time_t arming_test_ms(
-    uint32_t ms)
+    uint64_t ms)
 {
-    return (model_time_t) {.us = (uint64_t) ms * 1000};
+    return (model_time_t) {.us = ms * 1000};
+}
+
+static uint64_t arming_test_random_ms(
+    prng_t *prng)
+{
+    uint64_t high = prng_get(prng);
+
+    return (high << 32 | prng_get(prng)) % ARMING_TEST_REPEAT;
 }
 
 static arming_permit_t arming_test_permit(
@@ -61,7 +90,7 @@ static arming_permit_t arming_test_permit(
 
 static uint32_t arming_test_word(
     int index,
-    uint32_t ms)
+    uint64_t ms)
 {
     arming_permit_t permit;
 
@@ -100,7 +129,7 @@ static uint32_t arming_test_divide(
     return x;
 }
 
-/* The time of issue that a word stands for */
+/* The time of issue that a word stands for: milliseconds in the first one, blocks of 1024 ms in the second one */
 static uint32_t arming_test_time(
     int index,
     uint32_t word)
@@ -115,38 +144,67 @@ static uint32_t arming_test_time(
     return arming_test_unshift(x, 16) ^ constants[index][0];
 }
 
-/* A time at which both words are valid exists only if their times are less than the lifetime apart */
+/* The first word is young for the lifetime in each 2^32 ms. In one of these times the second one is as well if the bits
+ * that both have are of the same block or of the one before */
 static bool arming_test_is_ever_valid(
     uint32_t word_0,
     uint32_t word_1)
 {
-    uint32_t difference = arming_test_time(0, word_0) - arming_test_time(1, word_1);
+    uint32_t first_ms = arming_test_time(0, word_0);
+    uint32_t last_ms = first_ms + ARMING_TEST_LIFETIME - 1;
+    uint32_t block = arming_test_time(1, word_1);
 
-    return difference < ARMING_TEST_LIFETIME || -difference < ARMING_TEST_LIFETIME;
+    return (((first_ms >> 10) - block) & 0x3fffff) <= 1 || (((last_ms >> 10) - block) & 0x3fffff) <= 1;
 }
 
-/* Valid from the issue on for 200 ms, across the wrap of the milliseconds, and not before the issue */
+/* Valid from the issue on for 200 ms, across the wraps of the words, and not before the issue */
 TEST arming_test_life(
     void)
 {
     size_t i;
 
     for (i = 0; i < ARMING_TEST_COUNT(arming_test_times); i++) {
-        uint32_t ms = arming_test_times[i];
+        uint64_t ms = arming_test_times[i];
         arming_permit_t permit;
-        uint32_t age;
+        uint64_t age;
 
         arming_issue_at(&permit, arming_test_ms(ms));
         for (age = 0; age < 1000; age++) {
             ASSERT_EQ(age < ARMING_TEST_LIFETIME, arming_is_valid_at(&permit, arming_test_ms(ms + age)));
         }
-        for (age = 1; age < 1000; age++) {
+        for (age = 1; age < 1000 && age <= ms; age++) {
             ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms - age)));
         }
         ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms + 0x80000000)));
 
         arming_revoke(&permit);
         ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms)));
+    }
+    PASS();
+}
+
+/* An expired permit stays expired until both words repeat: at each wrap of the first one, only the second one tells */
+TEST arming_test_wrap(
+    void)
+{
+    size_t i;
+
+    for (i = 0; i < ARMING_TEST_COUNT(arming_test_times); i++) {
+        uint64_t ms = arming_test_times[i];
+        arming_permit_t permit;
+        uint64_t age;
+
+        arming_issue_at(&permit, arming_test_ms(ms));
+        for (age = ARMING_TEST_WRAP; age < ARMING_TEST_REPEAT; age += ARMING_TEST_WRAP) {
+            uint64_t k;
+
+            for (k = 0; k < 2 * ARMING_TEST_LIFETIME; k++) {
+                ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms + age + k)));
+            }
+            ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(ms + age - 1)));
+        }
+        /* The limit of the format */
+        ASSERT(arming_is_valid_at(&permit, arming_test_ms(ms + ARMING_TEST_REPEAT)));
     }
     PASS();
 }
@@ -160,10 +218,17 @@ TEST arming_test_torn(
     uint32_t new_0 = arming_test_word(0, 1199);
     arming_permit_t permit = arming_test_permit(new_0, old_1);
 
-    /* Refreshed: valid until the older word expires */
-    ASSERT(arming_is_valid_at(&permit, arming_test_ms(1199)));
-    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1200)));
+    /* Refreshed: the first word counts. The producer ran at its time */
     ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1198)));
+    ASSERT(arming_is_valid_at(&permit, arming_test_ms(1199)));
+    ASSERT(arming_is_valid_at(&permit, arming_test_ms(1398)));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1399)));
+    /* After a stop of the producer: valid with a second word of the block before, not with an older one */
+    permit = arming_test_permit(arming_test_word(0, 2047), old_1);
+    ASSERT(arming_is_valid_at(&permit, arming_test_ms(2047)));
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(2048)));
+    permit = arming_test_permit(arming_test_word(0, 2048), old_1);
+    ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(2048)));
     /* Revoked: one word is enough, whichever */
     permit = arming_test_permit(0, old_1);
     ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(1000)));
@@ -181,9 +246,10 @@ TEST arming_test_reference(
 
     prng_init(&prng, 1);
     for (i = 0; i < 100000; i++) {
-        uint32_t ms = (i < (int) ARMING_TEST_COUNT(arming_test_times)) ? arming_test_times[i] : prng_get(&prng);
-        ASSERT_EQ_FMT(ms, arming_test_time(0, arming_test_word(0, ms)), "%08x");
-        ASSERT_EQ_FMT(ms, arming_test_time(1, arming_test_word(1, ms)), "%08x");
+        uint64_t ms = (i < (int) ARMING_TEST_COUNT(arming_test_times)) ? arming_test_times[i]
+                                                                       : arming_test_random_ms(&prng);
+        ASSERT_EQ_FMT((uint32_t) ms, arming_test_time(0, arming_test_word(0, ms)), "%08x");
+        ASSERT_EQ_FMT((uint32_t) (ms / 1024), arming_test_time(1, arming_test_word(1, ms)), "%08x");
     }
     PASS();
 }
@@ -222,8 +288,8 @@ TEST arming_test_bits(
 
     prng_init(&prng, 2);
     for (trial = 0; trial < 1000; trial++) {
-        uint32_t ms = prng_get(&prng);
-        uint32_t expired = ms + ARMING_TEST_LIFETIME + prng_get(&prng) % 100000;
+        uint64_t ms = arming_test_random_ms(&prng);
+        uint64_t expired = ms + ARMING_TEST_LIFETIME + prng_get(&prng) % 100000;
         uint32_t word_0 = arming_test_word(0, ms);
         uint32_t word_1 = arming_test_word(1, ms);
         int i;
@@ -247,7 +313,7 @@ TEST arming_test_bits(
     PASS();
 }
 
-/* Random words at random times: each check has the chance 2.2e-15 */
+/* Random words at random times: each check has the chance 2.2e-17 */
 TEST arming_test_random(
     void)
 {
@@ -259,8 +325,36 @@ TEST arming_test_random(
         uint32_t word_0 = prng_get(&prng);
         arming_permit_t permit = arming_test_permit(word_0, prng_get(&prng));
 
-        ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(prng_get(&prng))));
+        ASSERT_FALSE(arming_is_valid_at(&permit, arming_test_ms(arming_test_random_ms(&prng))));
     }
+    PASS();
+}
+
+/*
+ * One word replaced by a random one: the first word while it alone shows the expiry, the second one at the time of
+ * issue. Valid with the chance 200 / 2^32 and 1 / 2^32 to 2 / 2^32. 2^28 trials give 12.5 and about 0.1 on average
+ */
+TEST arming_test_random_word(
+    void)
+{
+    const uint64_t ms = 1024 * UINT64_C(5000000);
+    uint32_t word_0 = arming_test_word(0, ms);
+    uint32_t word_1 = arming_test_word(1, ms);
+    int valid[2] = {0, 0};
+    prng_t prng;
+    int i;
+
+    prng_init(&prng, 4);
+    for (i = 0; i < 1 << 28; i++) {
+        uint32_t word = prng_get(&prng);
+        arming_permit_t permit = arming_test_permit(word, word_1);
+
+        valid[0] += arming_is_valid_at(&permit, arming_test_ms(ms + 500));
+        permit = arming_test_permit(word_0, word);
+        valid[1] += arming_is_valid_at(&permit, arming_test_ms(ms));
+    }
+    ASSERT(valid[0] <= 30);
+    ASSERT(valid[1] <= 3);
     PASS();
 }
 
@@ -281,11 +375,13 @@ TEST arming_test_now(
 SUITE(arming_suite)
 {
     RUN_TEST(arming_test_life);
+    RUN_TEST(arming_test_wrap);
     RUN_TEST(arming_test_torn);
     RUN_TEST(arming_test_reference);
     RUN_TEST(arming_test_never_valid);
     RUN_TEST(arming_test_bits);
     RUN_TEST(arming_test_random);
+    RUN_TEST(arming_test_random_word);
     RUN_TEST(arming_test_now);
 }
 

@@ -26,6 +26,7 @@
 
 #include "greatest.h"
 
+#include <inttypes.h>
 #include <stdint.h>
 
 static model_time_t model_time_test_us(
@@ -37,11 +38,11 @@ static model_time_t model_time_test_us(
 static enum greatest_test_res model_time_test_check_ms(
     uint64_t us)
 {
-    ASSERT_EQ_FMT((uint32_t) (us / 1000), model_time_get_ms(model_time_test_us(us)), "%u");
+    ASSERT_EQ_FMT(us / 1000, model_time_get_ms(model_time_test_us(us)), "%" PRIu64);
     PASS();
 }
 
-/* Against a division of 64 bits: around each power of two, around the wrap of the result, and at random */
+/* Against a division of 64 bits: around each power of two, around 2^32 ms, and at random */
 TEST model_time_test_ms(
     void)
 {

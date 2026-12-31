@@ -534,7 +534,7 @@ TEST arming_gate_test_overwritten_permit(
     PASS();
 }
 
-/* The limit, also where the milliseconds wrap between two runs */
+/* The limit, also across 2^32 ms, and a stop of 2^32 ms, which is 49.7 days */
 TEST arming_gate_test_late(
     void)
 {
@@ -550,6 +550,7 @@ TEST arming_gate_test_late(
         ASSERT_FALSE(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + lifetime * 1000 - 1}));
         ASSERT(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + lifetime * 1000}));
         ASSERT(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + UINT64_C(0x80000000) * 1000}));
+        ASSERT(arming_gate_is_late(last_run, (model_time_t) {.us = last_run.us + UINT64_C(0x100000000) * 1000}));
     }
     PASS();
 }

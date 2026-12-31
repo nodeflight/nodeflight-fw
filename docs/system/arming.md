@@ -7,7 +7,7 @@ A motor that starts by mistake can injure a person or damage property. A single 
 A **permit** is the right to drive a dangerous output. It differs from a bool in two ways:
 
 - **Own type.** A permit connects to permit inputs only. A bool, a parameter or a host write cannot replace it.
-- **Expiry.** A permit is valid for 200 ms. The issuing module renews it in each run, so a stopped schedule also ends the permit.
+- **Expiry.** A permit is valid for 200 ms. The issuing module renews it in each run, so a stopped schedule also ends the permit. An expired permit stays expired.
 
 ```mermaid
 flowchart LR

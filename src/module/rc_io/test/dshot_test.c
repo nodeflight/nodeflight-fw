@@ -386,6 +386,11 @@ TEST dshot_test_armed(
     ASSERT_EQ(2047, dshot_test_run_only(output));
     dshot_test_advance(1);
     ASSERT_EQ(0, dshot_test_run_only(output));
+    /* Also after 2^32 ms, when the first word of the permit is young again. The run before: no pause of the schedule */
+    dshot_test_advance(UINT32_MAX - ARMING_LIFETIME_MS);
+    ASSERT_EQ(0, dshot_test_run_only(output));
+    dshot_test_advance(1);
+    ASSERT_EQ(0, dshot_test_run_only(output));
 
     /* A running burst skips the frame, the next run sends again */
     output->busy = true;

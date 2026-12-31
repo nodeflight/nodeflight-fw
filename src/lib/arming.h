@@ -42,9 +42,9 @@
 /**
  * A permit, written by one producer and read by any number of consumers, without a lock
  *
- * Both words hold the time of issue in milliseconds, each scrambled in its own way, so each one checks the other. A struct,
- * so that a bool or an integer does not convert to it. Zeroed memory, as from rtos_alloc(), is a null permit, which is
- * never valid.
+ * Both words hold the time of issue, each scrambled in its own way, so each one checks the other (lib/stamp.h). A
+ * struct, so that a bool or an integer does not convert to it. Zeroed memory, as from rtos_alloc(), is a null permit,
+ * which is never valid.
  */
 typedef struct arming_permit_s {
     rtos_atomic_u32_t words[2];
@@ -63,7 +63,8 @@ void arming_revoke(arming_permit_t *permit);
 /**
  * Returns true if the permit is valid now
  *
- * A consumer checks at each run. Everything but true means not armed.
+ * A consumer checks at each run. Everything but true means not armed. An expired permit is not valid again for 139
+ * years.
  */
 bool arming_is_valid(const arming_permit_t *permit);
 

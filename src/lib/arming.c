@@ -19,7 +19,7 @@
 #include "lib/arming.h"
 #include "lib/stamp.h"
 
-/* 20 days apart, so the null permit is not valid at any time */
+/* 12 days apart, so the null permit is not valid at any time */
 static const stamp_keys_t arming_keys = {{0x5ba9d417, 0xc2a75e39}};
 
 void arming_issue_at(

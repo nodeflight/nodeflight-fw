@@ -13,6 +13,6 @@ module heartbeat_monitor {
         doc "Age from which on the heartbeat is too old, rounded to 1 ms. At least the longest time between two runs of the source plus 1 ms: a lower value gives false between its runs."
     }
     output healthy type=bool {
-        doc "True if the heartbeat was younger than `max_age` at the last run of `schedule`. False before the first run of either schedule, for a heartbeat that is too old, revoked or damaged. It changes only on a run of `schedule`. Once the monitored schedule has stood still for 49.7 days, it is true again for the time `max_age`."
+        doc "True if the heartbeat was younger than `max_age` at the last run of `schedule`. False before the first run of either schedule, for a heartbeat that is too old, revoked or damaged. It changes only on a run of `schedule`."
     }
 }

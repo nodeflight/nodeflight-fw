@@ -66,20 +66,23 @@ static inline float model_time_elapsed_sec(
 }
 
 /**
- * Returns the lower 32 bits of the whole milliseconds, which wrap after 49.7 days
+ * Returns the whole milliseconds; does not wrap in the life of a device
  */
-static inline uint32_t model_time_get_ms(
+static inline uint64_t model_time_get_ms(
     model_time_t time)
 {
     /* us / 8 / 125, by hand in digits of 16 bits: the chips divide 32 bits, and 64 bits are a call of the library. A
      * remainder below 125 and a digit fit in 32 bits, and give a digit of the quotient. */
     uint64_t rest = time.us >> 3;
-    uint32_t digit = (uint32_t) (rest >> 48) % 125;
-    uint32_t ms;
+    uint32_t digit = (uint32_t) (rest >> 48);
+    uint32_t high = digit / 125;
+    uint32_t low;
 
-    digit = (digit << 16 | ((uint32_t) (rest >> 32) & 0xffff)) % 125;
-    digit = digit << 16 | ((uint32_t) rest >> 16);
-    ms = digit / 125;
+    digit = (digit % 125) << 16 | ((uint32_t) (rest >> 32) & 0xffff);
+    high = high << 16 | digit / 125;
+    digit = (digit % 125) << 16 | ((uint32_t) rest >> 16);
+    low = digit / 125;
     digit = (digit % 125) << 16 | ((uint32_t) rest & 0xffff);
-    return ms << 16 | digit / 125;
+    low = low << 16 | digit / 125;
+    return (uint64_t) high << 32 | low;
 }
