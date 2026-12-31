@@ -506,6 +506,7 @@ static void mpu6x00_test_count_pair(
  * the next good transfer. During the startup, it starts the startup again.
  *
  * @verifies nffwcom-sen-1@1
+ * @verifies nffwcom-dev-7@1
  */
 TEST mpu6x00_test_failed_transfer(
     void)
@@ -644,9 +645,11 @@ TEST mpu6x00_test_reset_chip(
     PASS();
 }
 
-/*
+/**
  * A chip that stops its interrupts with the pin high. The restart finds no interrupt either, until the chip gives them
  * again
+ *
+ * @verifies nffwcom-dev-7@1
  */
 TEST mpu6x00_test_no_interrupt(
     void)

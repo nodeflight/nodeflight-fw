@@ -490,6 +490,7 @@ static void dshot_test_log_handler(
  * about it at the start if frame_runs is more than 1
  *
  * @verifies nffwcom-dev-6@1
+ * @verifies nffwcom-dev-7@1
  */
 TEST dshot_test_period(
     const char *stage,

@@ -361,9 +361,11 @@ assumption asm-2 rev=1 {
 use-case uc-7 rev=1 {
     title "Find a problem in operation"
     actor "Integrator"
-    goal "The device shows which schedule has stopped, and whether its log is complete."
+    goal "The device shows which schedule has stopped, which faults occurred, and whether its log is complete."
     serves "nffw-mon-1@1"
     serves "nffw-mon-2@1"
+    serves "nffw-mon-5@1"
+    serves "nffw-mon-7@1"
 }
 use-case uc-12 rev=1 {
     title "Check a device before its use"
@@ -383,7 +385,18 @@ flowchart LR
   class n,q,c,t,o fw
 ```
 
-*Path of a log line. The report of a stopped schedule is part of [Safety](#safety)*
+*Path of a log line*
+
+```mermaid
+flowchart LR
+  p["Driver, node"] -->|"adds 1"| c["Counter of<br/>the fault"] --> t["Fault<br/>monitoring"]
+  t -->|"line"| l["Log"]
+  t -->|"line"| w["Fault report<br/>on a storage"]
+  classDef fw fill:#eaf1fa,stroke:#7a9cc6
+  class p,c,t,l,w fw
+```
+
+*Path of a reported fault. The report of a stopped schedule is part of [Safety](#safety)*
 
 ### Decisions
 
@@ -400,14 +413,22 @@ design des-27 rev=1 {
     text "The firmware and the configuration have an identity each, calculated from their content. The build puts the first one into the firmware, and the loader calculates the second one from the lines that it loads. A host reads both and compares them with those of its own files."
     meets "nffw-mon-3@1"
 }
+design des-31 rev=1 {
+    title "Fault monitoring with a task of its own"
+    text "A part registers each of its faults with the Platform during the load, and adds 1 to its counter at each occurrence. A task with a lower priority than every schedule compares the counters and writes the lines, to the log and to a storage that a node of Management offers. Nothing else reads the counters."
+    meets "nffw-mon-5@1"
+    meets "nffw-mon-6@1"
+    meets "nffw-mon-7@1"
+}
 ```
 
 ### Breakdown
 
 | Subsystem | Contribution | Decision |
 | --------- | ------------ | -------- |
-| Platform | Counter and report of lost lines, both identities | `des-19`, `des-27` |
-| Management | Transfer of the identities to a host | `des-27` |
+| Platform | Counter and report of lost lines, both identities, fault monitoring | `des-19`, `des-27`, `des-31` |
+| Management | Transfer of the identities to a host, file with the faults | `des-27`, `des-31` |
+| Common targets | Faults of the devices | `des-31` |
 | Fundamentals | Heartbeat source, monitor | `des-17` |
 | Libraries | Age of a heartbeat, hash | `des-17`, `des-27` |
 

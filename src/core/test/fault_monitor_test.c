@@ -20,6 +20,10 @@
 /*
  * Checks the lines of the faults in the log and to the writer, over their time. The ticks jump; the task of the fault
  * monitoring and the log run as on a device.
+ *
+ * @program-verifies nffwplt-rep-1@1
+ * @program-verifies nffwplt-rep-2@1
+ * @program-verifies nffwplt-rep-3@1
  */
 
 #include "core/fault_monitor.h"

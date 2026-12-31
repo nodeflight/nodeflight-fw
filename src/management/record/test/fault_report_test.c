@@ -20,6 +20,8 @@
  * Checks the module `fault_report` on a disk in RAM, as the writer of the fault monitoring: the content and the number
  * of the file, a missing and an exported disk, and the rejected lines. The tests are one start of the firmware, in
  * their order. The ticks jump over the long waits.
+ *
+ * @program-verifies nffwmgt-rec-4@1
  */
 
 #include "core/disk_access.h"

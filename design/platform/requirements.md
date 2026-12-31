@@ -17,6 +17,7 @@ part platform in=nodeflight prefix=nffwplt
 | [Memory](#memory) | Use during the load, separation of the stages |
 | [Faults](#faults) | Stop of a stage, halt, safe state |
 | [Log and identity](#log-and-identity) | Full queue, firmware and configuration that run |
+| [Fault monitoring](#fault-monitoring) | Report of faults that stop nothing |
 | [Storage and parameters](#storage-and-parameters) | Internal storage, changes by a host |
 | [Model time](#model-time) | Time and period for calculations |
 
@@ -340,6 +341,33 @@ requirement id-1 rev=1 {
     text "The Platform shall provide one identity of the firmware and one of the loaded lines, which change with each change of the program or of a word in these lines."
     allocated "nffwd-des-27@1"
     test "Each changed word, order of lines and added line gives another identity. A comment does not. The identity of the firmware equals the one in its file." on=computer
+}
+```
+
+## Fault monitoring
+
+A reported fault stops nothing, unlike the [faults](#faults) above.
+
+```kdl {nfreq}
+requirement rep-1 rev=1 {
+    title "Lines of a reported fault"
+    text "A reported fault shall have a line within 0.2 s of a new occurrence, but at most one line in 10 s. The line has the kind of the fault, the part that has it, and the number of times since the line before."
+    allocated "nffwd-des-31@1"
+    test "Two faults at different times, one of them often. The numbers of the lines add up to those of the faults, also when the counter starts again at 0." on=computer
+}
+requirement rep-2 rev=1 {
+    title "Report from everywhere"
+    text "A task or an interrupt shall be able to report a fault without waiting, and no report shall be lost."
+    allocated "nffwd-des-31@1"
+    test "An interrupt reports the same fault as the task that it interrupts. The number is the sum." on=computer
+}
+requirement rep-3 rev=1 {
+    title "Storage that is not available"
+    text "A line that the storage does not take shall not hold back the log. Its occurrences shall be in a later line to the storage."
+    derived "nffwd-des-31@1" {
+        reason "A card can be missing, full or in use by a host, and the faults of the start occur before it is ready."
+    }
+    test "The storage refuses lines before the first one and in between." on=computer
 }
 ```
 

@@ -205,6 +205,12 @@ requirement rec-3 rev=1 {
     }
     test "Power off at several points of a recording." on=board
 }
+requirement rec-4 rev=1 {
+    title "File with the reported faults"
+    text "The fault report shall write the reported faults of each start to a new file, which begins with the cause of the restart, both identities and the result of the load. A start without a fault shall have a file too."
+    allocated "nffwd-des-31@1"
+    test "A storage with files of earlier starts, which is missing at the start and later in use by a host. The file has the lines about the start and all faults." on=computer
+}
 ```
 
 Another task can change a value between two nodes of a run. Such a value is the one at the moment of the copy.

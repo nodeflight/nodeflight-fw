@@ -302,6 +302,31 @@ requirement mon-2 rev=1 {
 }
 ```
 
+### Reported faults
+
+A reported fault is an error in every application, such as a failed transfer. An event that an application can expect, such as a lost radio link, is not one. A reported fault stops nothing, unlike a [software fault](#reaction-to-a-software-fault).
+
+```kdl {nfreq}
+requirement mon-5 rev=1 {
+    title "Faults are reported"
+    text "NodeFlight shall report each error that is one in every application in the log, with its place and its number of times."
+    need "It is important that every unique fault is logged, but if a runtime fault continuously triggers, it is important that it won't spam the logs." from="nodeflight-fw#pf0h"
+    test "Two faults, one of them in each run of a schedule. The log has both with the right numbers, and stays short." on=simulation
+}
+requirement mon-6 rev=1 {
+    title "Report only informs"
+    text "A reported fault shall change no output and no permit, and shall not delay the part in which it occurs."
+    need "The intention of fault monitoring is never to block execution, but only to inform." from="nodeflight-fw#t52n"
+    test "A fault in each run of a fast schedule. The outputs and the times of the schedule stay the same." on=board
+}
+requirement mon-7 rev=1 {
+    title "Report after the operation"
+    text "NodeFlight shall be able to keep the reported faults of each start on a storage, without a host."
+    need "That's the main reason for it, to be able to after a flight identify what has happened." from="nodeflight-fw#t52n"
+    test "A device runs without a connection, a fault occurs, and the power is switched off 1 s later. A host reads the fault afterwards." on=board
+}
+```
+
 ### Recording
 
 ```kdl {nfreq}

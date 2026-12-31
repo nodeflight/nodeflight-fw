@@ -77,6 +77,12 @@ requirement dev-6 rev=1 {
     need "if possible, drop the frame to dshot, and continue on. Flight will be safe, just less resolution of the motor updates." from="nodeflight-fw#pf0h"
     test "A schedule slightly faster and one much faster than the frames. The motor follows the newest complete frame." on=computer
 }
+requirement dev-7 rev=1 {
+    title "Reported faults"
+    text "A sensor shall report each failed transfer of a sample, each restart after missing samples, and a start that fails. A motor output shall report a schedule that is faster than its signal."
+    allocated "nffwd-des-31@1"
+    test "Each of these faults, and none without its cause." on=computer
+}
 ```
 
 ## Sources of a schedule
