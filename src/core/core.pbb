@@ -9,5 +9,6 @@ lib.merge [
     (include "${cwd}/peripherals.pbb" { lib; }),
     (include "${cwd}/faults.pbb" { lib; }),
     (include "${cwd}/log.pbb" { lib; }),
+    (include "${cwd}/fault_monitor.pbb" { lib; }),
     (include "${cwd}/storage.pbb" { lib; }),
 ]

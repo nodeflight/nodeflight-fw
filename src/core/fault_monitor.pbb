@@ -1,0 +1,12 @@
+|{ cwd, include, ... } { lib, ... }|
+# The fault monitoring. The unit test checks its lines in the log and to the writer of a storage.
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/fault_monitor.c",
+        ];
+        tests = [
+            "${cwd}/test/fault_monitor_test.c",
+        ];
+    }),
+]

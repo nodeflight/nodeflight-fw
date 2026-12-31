@@ -81,7 +81,7 @@ Each task has its own stack with a fixed size. The size follows the task type, n
 | Schedule | 1 KB | Heap |
 | Sensor, receiver and memory card driver | 1 KB | Heap |
 | Host protocol, recorder | 3 KB, since file access needs more | Heap |
-| System tasks: load, log, USB | 0.5 to 4 KB | Static data |
+| System tasks: load, log, fault monitoring, USB | 0.5 to 4 KB | Static data |
 
 All modules in a schedule share its stack, one after the other. More modules therefore need no larger stack.
 

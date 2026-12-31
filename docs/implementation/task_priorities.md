@@ -14,7 +14,7 @@ Priority 16 is the highest. The level in a `sch` line, 0 to 7, adds to 8.
 | 4 | `sys usb` | First USB peripheral or module |
 | 3 | `md recorder <name>` | `recorder` |
 | 2 | `md nfcp <name>`, `md monitor <name>`, `md sdcard <name>` | `nfcp`, `monitor`, `sdcard` |
-| 2 | `sys log` | Startup |
+| 2 | `sys log`, `sys fault` | Startup |
 | 1 | `main`: configuration load, then timing output every 10 s | Startup |
 | 0 | `sys idle` | Startup |
 

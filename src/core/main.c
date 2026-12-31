@@ -29,6 +29,7 @@
 #include "core/link.h"
 #include "core/param.h"
 #include "core/random.h"
+#include "core/fault_monitor.h"
 #include "core/log.h"
 
 #include "integration/heap.h"
@@ -101,6 +102,7 @@ void main_task(
     int status;
 
     log_init();
+    fault_monitor_init();
     platform_post_init();
 
     random_init();
