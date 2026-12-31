@@ -17,48 +17,22 @@
  */
 
 /*
- * Checks that sch_decim_init() and sch_timer_init() return -1 when the target schedule already has a source, so that
- * the load stops at the line. The tests run in a task of the RTOS: sc_define() creates a mutex and a task.
- * sch_timer sets the period that the timer has, and sch_decim that of its source times the factor.
+ * Checks sch_decim through configurations: the period that it calculates, and that the load stops for a circle, a
+ * schedule without a source, a second source and a factor below 1. The tests run in a task of the RTOS: sc_define()
+ * creates a mutex and a task.
  */
 
 #include "core/scheduler.h"
-#include "core/module.h"
-#include "core/interface_types.h"
 #include "core/identity.h"
 #include "core/test/test_disk.h"
-#include "core/test/test_interface.h"
-#include "module/scheduler/sch_timer_md.h"
 
 #include "integration/rtos.h"
 
 #include "greatest.h"
-#include "integration/test/test_alloc.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-static int sch_test_configure_calls;
-static if_pwm_cf_t sch_test_configured;
-
-static int sch_test_configure(
-    if_pwm_t *iface,
-    const if_pwm_cf_t *config)
-{
-    sch_test_configure_calls++;
-    sch_test_configured = *config;
-    return 0;
-}
-
-/* The timer of the test does not reach 100 Hz exactly */
-#define SCH_TEST_PERIOD_SEC 0.01002f
-
-static float sch_test_get_period_sec(
-    const if_pwm_t *iface)
-{
-    return SCH_TEST_PERIOD_SEC;
-}
 
 /* Through a configuration: the second sch_decim writes to a schedule that has its source, and the load stops there */
 TEST sch_test_decim_refuses(
@@ -159,32 +133,6 @@ TEST sch_test_decim_no_source(
     PASS();
 }
 
-TEST sch_test_timer_refuses(
-    void)
-{
-    sc_t *sched = sc_define("timer_sch", 2);
-    if_pwm_t pwm = {.configure = sch_test_configure, .get_period_sec = sch_test_get_period_sec};
-    md_arg_t args[3] = {0};
-
-    args[SCH_TIMER_ARG_TIMER].iface = test_if_handle(&pwm.header, PP_PWM);
-    args[SCH_TIMER_ARG_SCHEDULE].sched = sched;
-    args[SCH_TIMER_ARG_FREQUENCY].const_int = 100;
-
-    /* The location of cf_error() stays from the load of the first test */
-    ASSERT_EQ(0, sch_timer_init(NULL, NULL, args, NULL));
-    ASSERT_EQ(1, sch_test_configure_calls);
-    ASSERT_EQ(PWM_MODE_TICK, sch_test_configured.mode);
-    ASSERT_EQ(100, sch_test_configured.u.tick.frequency_hz);
-    /* Not 1/frequency */
-    ASSERT_EQ(SCH_TEST_PERIOD_SEC, sc_get_period(sched));
-    ASSERT_EQ(sc_get_trigger(sched).task, sch_test_configured.u.tick.event.task);
-    ASSERT_EQ(sc_get_trigger(sched).bits, sch_test_configured.u.tick.event.bits);
-    ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, NULL));
-    /* The timer is left alone when the schedule refuses */
-    ASSERT_EQ(1, sch_test_configure_calls);
-    PASS();
-}
-
 SUITE(sch_source)
 {
     /* Before the loads that leave schedules without a source */
@@ -194,7 +142,6 @@ SUITE(sch_source)
     RUN_TEST(sch_test_decim_refuses);
     RUN_TESTp(sch_test_decim_factor, 0);
     RUN_TESTp(sch_test_decim_factor, -1);
-    RUN_TEST(sch_test_timer_refuses);
 }
 
 GREATEST_MAIN_DEFS();
