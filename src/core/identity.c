@@ -19,6 +19,7 @@
 #include "core/identity.h"
 #include "core/identity_commit.h"
 #include "core/log.h"
+#include "core/platform.h"
 #include "lib/sha256.h"
 
 #include "tinyprintf.h"
@@ -45,6 +46,15 @@ typedef struct {
     const char *path;
     uint32_t line;
 } identity_stop_config_t;
+
+static const char *const identity_reset_causes[] = {
+    [PLATFORM_RESET_UNKNOWN] = "unknown",
+    [PLATFORM_RESET_POWER_ON] = "power-on",
+    [PLATFORM_RESET_BROWN_OUT] = "brown-out",
+    [PLATFORM_RESET_PIN] = "pin",
+    [PLATFORM_RESET_SOFTWARE] = "software",
+    [PLATFORM_RESET_WATCHDOG] = "watchdog",
+};
 
 static identity_load_state_t identity_state;
 
@@ -268,48 +278,88 @@ static void identity_hex(
     *out = '\0';
 }
 
+/**
+ * Writes the line of the build
+ */
+static void identity_format_build(
+    char *line,
+    size_t size)
+{
+    const uint8_t *id = NULL;
+    char hex[2 * 8 + 1];
+
+    /* lld and GNU ld write 20 bytes for sha1; a missing or shorter ID gives zeros */
+    if (identity_get_build_id(&id) < 8) {
+        id = (const uint8_t *) "\0\0\0\0\0\0\0";
+    }
+    identity_hex(hex, id, 8);
+    tfp_snprintf(line, size, "build: %s %s", hex, identity_commit);
+}
+
+/**
+ * Writes the line of the load status
+ */
+static void identity_format_load(
+    char *line,
+    size_t size)
+{
+    const char *reason = identity_get_load_reason();
+    /* The started stages keep running after a stop */
+    const char *degraded = (identity_stages_started > 0) ? "degraded, " : "";
+    uint32_t line_no;
+    const char *path = identity_get_load_path(&line_no);
+
+    if (reason == NULL) {
+        tfp_snprintf(line, size, "load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
+    } else if (path != NULL) {
+        tfp_snprintf(line, size, "load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
+    } else {
+        tfp_snprintf(
+            line,
+            size,
+            "load: %sstop %s: %s",
+            degraded,
+            (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch",
+            reason);
+    }
+}
+
+bool identity_format(
+    uint8_t index,
+    char *line,
+    size_t size)
+{
+    char hex[2 * SHA256_SIZE + 1];
+    const uint8_t *digest;
+
+    switch (index) {
+    case 0:
+        tfp_snprintf(line, size, "reset: %s", identity_reset_causes[platform_get_reset_cause()]);
+        return true;
+    case 1:
+        identity_format_build(line, size);
+        return true;
+    case 2:
+        digest = identity_get_config_digest();
+        identity_hex(hex, digest, (digest != NULL) ? SHA256_SIZE : 0);
+        tfp_snprintf(line, size, "config: %s", hex);
+        return true;
+    case 3:
+        identity_format_load(line, size);
+        return true;
+    default:
+        return false;
+    }
+}
+
 void identity_log(
     void)
 {
-    const uint8_t *bytes = NULL;
-    uint32_t line_no;
-    const char *path;
-    const char *reason;
-    const char *degraded;
-    char hex[2 * SHA256_SIZE + 1];
+    char line[LOG_MAX_LEN + 1];
+    uint8_t i;
 
-    /* lld and GNU ld write 20 bytes for sha1; a missing or shorter ID logs as zeros */
-    if (identity_get_build_id(&bytes) < 8) {
-        bytes = (const uint8_t *) "\0\0\0\0\0\0\0";
-    }
-    log_synced_println(
-        "build: %02x%02x%02x%02x%02x%02x%02x%02x %s",
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3],
-        bytes[4],
-        bytes[5],
-        bytes[6],
-        bytes[7],
-        identity_commit);
-    bytes = identity_get_config_digest();
-    identity_hex(hex, bytes, (bytes != NULL) ? SHA256_SIZE : 0);
-    log_synced_println("config: %s", hex);
-
-    reason = identity_get_load_reason();
-    path = identity_get_load_path(&line_no);
-    if (reason == NULL) {
-        log_synced_println("load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
-        return;
-    }
-    /* The started stages keep running after a stop */
-    degraded = (identity_stages_started > 0) ? "degraded, " : "";
-    if (path != NULL) {
-        log_synced_println("load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
-    } else {
-        log_synced_println(
-            "load: %sstop %s: %s", degraded, (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch", reason);
+    for (i = 0; identity_format(i, line, sizeof(line)); i++) {
+        log_synced_println("%s", line);
     }
 }
 

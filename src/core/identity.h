@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -138,7 +140,19 @@ uint8_t identity_get_build_id(const uint8_t **id);
 const char *identity_get_commit(void);
 
 /**
- * Logs the build ID (first 8 bytes) and commit, the config digest and the load status, one line each
+ * Writes a line about this start: the cause of the reset, the build ID (first 8 bytes) with the commit, the config
+ * digest and the load status, in this order from index 0
+ *
+ * @param size a longer line is cut
+ * @return false after the last line
+ */
+bool identity_format(
+    uint8_t index,
+    char *line,
+    size_t size);
+
+/**
+ * Logs the lines of identity_format()
  */
 void identity_log(void);
 

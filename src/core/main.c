@@ -41,27 +41,6 @@
 
 #include <string.h>
 
-static const char *const main_reset_causes[] = {
-    [PLATFORM_RESET_UNKNOWN] = "unknown",
-    [PLATFORM_RESET_POWER_ON] = "power-on",
-    [PLATFORM_RESET_BROWN_OUT] = "brown-out",
-    [PLATFORM_RESET_PIN] = "pin",
-    [PLATFORM_RESET_SOFTWARE] = "software",
-    [PLATFORM_RESET_WATCHDOG] = "watchdog",
-};
-
-/**
- * Logs the cause of the last reset and the identity
- *
- * After the load: a log output of the configuration misses the lines before its own.
- */
-static void main_log_start(
-    void)
-{
-    log_synced_println("reset: %s", main_reset_causes[platform_get_reset_cause()]);
-    identity_log();
-}
-
 static void print_boot_message(
     void)
 {
@@ -71,7 +50,8 @@ static void print_boot_message(
     log_synced_println("");
     log_synced_println("NodeFlight loaded");
     identity_log_degraded();
-    main_log_start();
+    /* After the load: a log output of the configuration misses the lines before its own */
+    identity_log();
 
     mem_size = heap_get_size();
     mem_used = heap_get_usage();
@@ -90,7 +70,7 @@ static void print_boot_message(
 static void main_stop(
     void)
 {
-    main_log_start();
+    identity_log();
     rtos_task_suspend_self();
     for (;;) {
     }
