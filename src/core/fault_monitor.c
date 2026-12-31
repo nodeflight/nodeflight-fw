@@ -25,6 +25,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define FAULT_MONITOR_POLL_MS 100
 /* The least time between two lines of a fault, and from a refused line to the next try */
@@ -107,6 +108,21 @@ bool fault_monitor_set_writer(
     rtos_compiler_barrier();
     fault_monitor_writer = writer;
     return true;
+}
+
+/* Only for the unit tests of the parts that report, which declare it in test_fault.h. The firmware does not contain it */
+uint32_t fault_monitor_test_count(
+    const char *type,
+    const char *name)
+{
+    const fault_monitor_t *fault;
+
+    for (fault = fault_monitor_first; fault != NULL; fault = fault->next) {
+        if (strcmp(fault->type, type) == 0 && strcmp(fault->name, name) == 0) {
+            return rtos_atomic_u32_load(&fault->count);
+        }
+    }
+    return UINT32_MAX;
 }
 
 /**

@@ -43,10 +43,10 @@ The outputs keep the last good sample. One exception: a reset of the chip can ca
 
 | Fault | Schedule | Log |
 | ----- | -------- | --- |
-| Failed SPI transfer | No run for this sample | `[sensor error]: Failed SPI transfers of <chip>: <count>`, at most once per second |
-| No interrupt for 2 ms | Stops for 0.4 s or more, while the module restarts the chip | `[sensor error]: No interrupt of <chip>, starts again` |
-| Other chip, or no chip | Does not run. A new attempt follows after 1 s | `[sensor error]: Unknown chip <id>, expected <chip>` |
-| No start of the chip | Does not run. A new attempt follows after 1 s | `[sensor error]: Cannot start <chip>, <reason>` |
+| Failed SPI transfer | No run for this sample | [Fault](../configuration.md#faults) `sensor.spi` |
+| No interrupt for 2 ms | Stops for 0.4 s or more, while the module restarts the chip | Fault `sensor.stopped` |
+| Other chip, or no chip | Does not run. A new attempt follows after 1 s | Fault `sensor.start`, and `[sensor error]: Unknown chip <id>, expected <chip>` |
+| No start of the chip | Does not run. A new attempt follows after 1 s | Fault `sensor.start`, and `[sensor error]: Cannot start <chip>, <reason>` |
 
 The stop of 0.4 s is longer than the life of a [permit](../system/arming.md). An arming gate in the schedule of the sensor therefore needs the whole sequence again.
 

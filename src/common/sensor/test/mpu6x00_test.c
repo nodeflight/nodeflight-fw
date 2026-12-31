@@ -34,6 +34,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_fault.h"
 #include "core/test/test_interface.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
@@ -515,6 +516,7 @@ TEST mpu6x00_test_failed_transfer(
     uint32_t samples_after;
     uint32_t runs;
     uint32_t runs_after;
+    uint32_t failed;
     int i;
 
     sensor->fail = true;
@@ -524,6 +526,9 @@ TEST mpu6x00_test_failed_transfer(
     rtos_delay(rtos_ms_to_ticks(600));
     ASSERT_EQ(0.0f, mpu6x00_test_output("c.accel_x"));
     ASSERT_EQ(0, sensor->runs);
+    /* The failed start counts once, not at each attempt, and not as a failed sample */
+    ASSERT_EQ(1, fault_monitor_test_count("sensor.start", "c"));
+    ASSERT_EQ(0, fault_monitor_test_count("sensor.spi", "c"));
 
     sensor->fail = false;
     ASSERT(mpu6x00_test_wait("c.accel_x"));
@@ -545,11 +550,14 @@ TEST mpu6x00_test_failed_transfer(
      * drops its sample, so there are fewer runs than good reads. A late tick of the host drops further samples.
      */
     mpu6x00_test_count_pair(sensor, &samples, &runs);
+    failed = fault_monitor_test_count("sensor.spi", "c");
+    ASSERT_GT(failed, 0);
     sensor->fail_once = true;
     for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && (sensor->fail_once || sensor->runs - runs <= 10); i++) {
         rtos_delay(1);
     }
     ASSERT_FALSE(sensor->fail_once);
+    ASSERT_EQ(failed + 1, fault_monitor_test_count("sensor.spi", "c"));
     mpu6x00_test_count_pair(sensor, &samples_after, &runs_after);
     ASSERT_GT(runs_after - runs, 10);
     ASSERT_LT(runs_after - runs, samples_after - samples);
@@ -646,18 +654,22 @@ TEST mpu6x00_test_no_interrupt(
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[4];
     char reason[IDENTITY_REASON_SIZE];
     uint32_t runs;
+    uint32_t stopped;
 
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "e", 0x70));
     ASSERT_EQ(0, sc_start(reason));
     mpu6x00_test_add_count(sensor, "e");
     ASSERT(mpu6x00_test_wait("e.accel_x"));
 
+    stopped = fault_monitor_test_count("sensor.stopped", "e");
+    ASSERT_LT(stopped, 10);
     sensor->silent = true;
     rtos_delay(rtos_ms_to_ticks(10));
     runs = sensor->runs;
     rtos_delay(rtos_ms_to_ticks(700));
     ASSERT_EQ(runs, sensor->runs);
     ASSERT_EQ(2, sensor->resets);
+    ASSERT_GT(fault_monitor_test_count("sensor.stopped", "e"), stopped);
 
     sensor->silent = false;
     ASSERT(mpu6x00_test_wait_restart(sensor, 2));

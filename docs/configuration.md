@@ -432,6 +432,9 @@ A fault is information only. It changes no output and no permit.
 
 | Fault | Of | Meaning | Counted |
 | ----- | -- | ------- | ------- |
+| `sensor.spi` | Motion sensor | A transfer of a sample failed | Each sample |
+| `sensor.start` | Motion sensor | The chip does not start, or is another one. The log has a line with the reason | Each change of the reason, not each attempt |
+| `sensor.stopped` | Motion sensor | No interrupt for 2 ms: the module starts the chip again | Each restart |
 | `serial.lost` | Serial port | The module reads too slowly, or the interrupt comes too late | Each byte of a full buffer. One per overrun, which can lose more bytes |
 
 A USB port loses no bytes: the host waits.

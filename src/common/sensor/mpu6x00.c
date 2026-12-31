@@ -31,6 +31,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "core/fault_monitor.h"
 #include "core/log.h"
 #include "lib/arming.h"
 #include "common/sensor/mpu6x00.h"
@@ -67,9 +68,6 @@
 /* From a failed startup to the next one */
 #define MPU6X00_RETRY_MS 1000
 
-/* At most one line in the log per time for failed transfers */
-#define MPU6X00_REPORT_MS 1000
-
 #define MPU6X00_NOTIFY_INT     0x00000001
 #define MPU6X00_NOTIFY_START   0x00000002
 #define MPU6X00_NOTIFY_TIMEOUT pdMS_TO_TICKS(2)
@@ -103,9 +101,10 @@ typedef struct mpu6x00_s {
     float out_acc[3];
     float out_temp;
 
-    /* Failed transfers of samples, and the time of the last line in the log about them */
-    uint32_t failures;
-    rtos_tick_t failure_logged;
+    fault_monitor_t *fault_spi;
+    fault_monitor_t *fault_stopped;
+    /* Not each attempt: the first of a row that fails for the same reason */
+    fault_monitor_t *fault_start;
 } mpu6x00_t;
 
 /* Of the module types that call mpu6x00_init(), so that the struct stays in this file */
@@ -179,6 +178,13 @@ int mpu6x00_init(
         &mpu->out_acc[2],
         &mpu->out_temp);
     if (status < 0) {
+        return -1;
+    }
+
+    mpu->fault_spi = fault_monitor_register("sensor.spi", name);
+    mpu->fault_stopped = fault_monitor_register("sensor.stopped", name);
+    mpu->fault_start = fault_monitor_register("sensor.start", name);
+    if (mpu->fault_spi == NULL || mpu->fault_stopped == NULL || mpu->fault_start == NULL) {
         return -1;
     }
 
@@ -321,6 +327,7 @@ static void mpu6x00_start(
     mpu6x00_configure_startup(mpu);
     while ((result = mpu6x00_startup(mpu, &who_am_i)) != MPU6X00_STARTUP_DONE) {
         if (result != reported) {
+            fault_monitor_report(mpu->fault_start);
             if (result == MPU6X00_STARTUP_UNKNOWN_CHIP) {
                 log_println("[sensor error]: Unknown chip 0x%02x, expected %s", who_am_i, mpu->chip->name);
             } else {
@@ -352,7 +359,7 @@ static float mpu6x00_raw(
  * 7 - temperature
  * 9 - gyro x, y, z
  *
- * @return false if the transfer fails, after a line in the log
+ * @return false if the transfer fails
  */
 static inline bool mpu6x00_read_sample(
     mpu6x00_t *mpu,
@@ -361,10 +368,7 @@ static inline bool mpu6x00_read_sample(
     if (if_spi_transfer(mpu->spi, mpu->tx_sample, rx_buf, MPU6X00_SAMPLE_SIZE, SPI_CS_RELEASE) == 0) {
         return true;
     }
-    if (mpu->failures++ == 0 || rtos_tick_count() - mpu->failure_logged >= rtos_ms_to_ticks(MPU6X00_REPORT_MS)) {
-        mpu->failure_logged = rtos_tick_count();
-        log_println("[sensor error]: Failed SPI transfers of %s: %lu", mpu->chip->name, (unsigned long) mpu->failures);
-    }
+    fault_monitor_report(mpu->fault_spi);
     return false;
 }
 
@@ -413,7 +417,7 @@ void mpu6x00_task(
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, MPU6X00_NOTIFY_TIMEOUT);
 
         if (!(notify_value & MPU6X00_NOTIFY_INT) && !mpu6x00_resume(mpu)) {
-            log_println("[sensor error]: No interrupt of %s, starts again", mpu->chip->name);
+            fault_monitor_report(mpu->fault_stopped);
             /*
              * The startup alone can be shorter than the life of a permit. A gate in the schedule of the sensor would
              * stay armed then, and the motors would go on with a sensor that has just started
