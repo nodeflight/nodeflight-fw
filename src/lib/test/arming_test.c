@@ -159,7 +159,11 @@ static bool arming_test_is_ever_valid(
     return (((first_ms >> 10) - block) & 0x3fffff) <= 1 || (((last_ms >> 10) - block) & 0x3fffff) <= 1;
 }
 
-/* Valid from the issue on for 200 ms, across the wraps of the words, and not before the issue */
+/**
+ * Valid from the issue on for 200 ms, across the wraps of the words, and not before the issue
+ *
+ * @verifies nffwlib-age-4@2
+ */
 TEST arming_test_life(
     void)
 {
@@ -185,7 +189,11 @@ TEST arming_test_life(
     PASS();
 }
 
-/* An expired permit stays expired until both words repeat: at each wrap of the first one, only the second one tells */
+/**
+ * An expired permit stays expired until both words repeat: at each wrap of the first one, only the second one tells
+ *
+ * @verifies nffwlib-age-4@2
+ */
 TEST arming_test_wrap(
     void)
 {

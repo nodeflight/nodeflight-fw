@@ -213,7 +213,11 @@ TEST heartbeat_monitor_test_interrupted(
     PASS();
 }
 
-/* Runs on across 2^32 ms; then a stop: too old also when these milliseconds repeat, until the next issue */
+/**
+ * Runs on across 2^32 ms; then a stop: too old also when these milliseconds repeat, until the next issue
+ *
+ * @verifies nffwfun-beat-3@1
+ */
 TEST heartbeat_monitor_test_wrap(
     void)
 {

@@ -93,7 +93,11 @@ static uint32_t heartbeat_test_word(
     return rtos_atomic_u32_load(&heartbeat.words[index]);
 }
 
-/* Younger than the age from the issue on, across the wraps of the words, and not before the issue */
+/**
+ * Younger than the age from the issue on, across the wraps of the words, and not before the issue
+ *
+ * @verifies nffwlib-age-4@2
+ */
 TEST heartbeat_test_age(
     void)
 {
@@ -144,7 +148,11 @@ TEST heartbeat_test_age_us(
     PASS();
 }
 
-/* A heartbeat that is too old stays so until both words repeat: at each wrap of the first one, the second one tells */
+/**
+ * A heartbeat that is too old stays so until both words repeat: at each wrap of the first one, the second one tells
+ *
+ * @verifies nffwlib-age-4@2
+ */
 TEST heartbeat_test_wrap(
     void)
 {
