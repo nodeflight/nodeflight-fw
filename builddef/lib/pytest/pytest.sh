@@ -10,7 +10,8 @@
 # the module search path, and
 # with each NAME set to VALUE in its environment. TEST, PYTHONPATH and the
 # values are kept as given, so OUTPUT is to be run from the directory that
-# this is run from, as the tests of the build are.
+# this is run from, as the tests of the build are. Its arguments are passed on
+# to TEST.
 
 set -eu
 
@@ -34,6 +35,6 @@ shift $((OPTIND - 1))
 mkdir -p "$(dirname "$output")"
 cat > "$output" <<SCRIPT
 #!/bin/sh
-${env}PYTHONPATH="$pythonpath\${PYTHONPATH:+:\$PYTHONPATH}" exec python3 "$1"
+${env}PYTHONPATH="$pythonpath\${PYTHONPATH:+:\$PYTHONPATH}" exec python3 "$1" "\$@"
 SCRIPT
 chmod +x "$output"

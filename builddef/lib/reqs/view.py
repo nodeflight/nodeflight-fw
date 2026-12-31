@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Reads the verification summary and shows its items as HTML.
+
+The page of the report and the pages of the documents show an item with the
+same marks and notes.
+"""
+
+from __future__ import annotations
+
+import html
+import os
+import sys
+from collections import defaultdict
+from typing import Callable, Dict, List, Set, Tuple
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from entries import Entry, entries_of, split_link  # noqa: E402
+from kdl import Node  # noqa: E402
+
+STATES = {
+    "verified": ("✓", "verified"),
+    "failed": ("✗", "failed"),
+    "outdated": ("↻", "evidence outdated"),
+    "open": ("○", "not verified"),
+}
+RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped"}
+
+
+def esc(text: object) -> str:
+    return html.escape(str(text))
+
+
+def code(name: str) -> str:
+    return f"<code>{esc(name)}</code>"
+
+
+def step(entry: Entry, key: str) -> bool:
+    return bool(entry.children("coverage")[0].props[key])
+
+
+def gaps_of(entry: Entry) -> List[str]:
+    return [str(n.args[0]) for n in entry.children("gap")]
+
+
+def is_by_inspection(entry: Entry) -> bool:
+    """Returns whether only an inspection can verify the entry. It stays open, as no result is stored."""
+    return bool(entry.children("inspection")) and not entry.children("test", "analysis")
+
+
+def mark(css: str, text: str) -> str:
+    return f'<b class="{css}">{text}</b>'
+
+
+def count(number: int, noun: str) -> str:
+    return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+class Summary:
+    """The items of a summary, and what is above and below each."""
+
+    def __init__(self, nodes: List[Node]):
+        self.commit = str(nodes[0].props["commit"])
+        self.unchecked = [n for n in nodes if n.name == "unchecked"]
+        self.entries = {e.id: e for e in entries_of(nodes)}
+        self.requirements = [e for e in self.entries.values() if e.kind == "requirement"]
+        parents = {str(n.args[0]): n.props.get("in") for n in nodes if n.name == "part"}
+        # In the order of the files, the parts without a parent first
+        self.parts = sorted(parents, key=lambda name: parents[name] is not None)
+        self.tops = {name for name, parent in parents.items() if parent is None}
+        # Each decision once, from the first requirement that has it
+        self.decisions: Dict[str, Node] = {}
+        self.met: Dict[str, List[str]] = defaultdict(list)
+        for entry in self.requirements:
+            for node in entry.children("design"):
+                name = split_link(str(node.args[0]))[0]
+                self.decisions.setdefault(name, node)
+                self.met[name].append(entry.id)
+        self.below: Dict[str, List[Tuple[Entry, Node]]] = defaultdict(list)
+        for entry in self.entries.values():
+            for node, decision, _ in entry.sources():
+                self.below[decision].append((entry, node))
+
+    def part_title(self, name: str) -> str:
+        return "System" if name in self.tops else name.replace("-", " ").capitalize()
+
+    def parts_of(self, decision: str) -> Set[str]:
+        """Returns the parts of the requirements that a decision meets."""
+        return {self.entries[name].part for name in self.met[decision]}
+
+    def marks(self, entry: Entry) -> str:
+        if entry.kind == "assumption":
+            return ""
+        state = str(entry.value("state"))
+        sign, text = STATES[state]
+        if state == "open" and is_by_inspection(entry):
+            text = "open, by inspection only"
+        # The state "open" is that of most requirements, and "open" the style of a warning
+        out = [mark("none" if state == "open" else state, f"{sign} {text}")]
+        gaps = gaps_of(entry)
+        if gaps:
+            own = [g for g in gaps if g == entry.id or g in self.decisions]
+            where = "gap in the design" if own else "gap below"
+            # Without this word, the mark "verified" beside it would look like the end of the work
+            out.append(mark("open", f"△ not finished: {where}" if state == "verified" else f"△ {where}"))
+        if entry.children("outdated"):
+            out.append(mark("outdated", "↻ link outdated"))
+        return " ".join(out)
+
+    def notes(self, entry: Entry, source: Node | None, show: Callable[[str], str]) -> List[str]:
+        """Returns everything about an entry but its text. `source` is the link to the decision
+        that it is shown below, and `show` gives the HTML of an identifier."""
+        out: List[str] = []
+        note = out.append
+
+        for node in entry.children("open"):
+            note(f"Open: {esc(node.args[0])}")
+        others = [show(g) for g in gaps_of(entry) if g != entry.id]
+        if len(others) != len(gaps_of(entry)) and not step(entry, "design"):
+            note("Gap: no design decision")
+        if others:
+            note(f"Gap in: {', '.join(others)}")
+        for node in entry.children("need"):
+            note(f"Need: “{esc(node.args[0])}” {esc(node.props['from'])}")
+        for node in entry.children("proposal"):
+            note(f"Proposal, approved in {esc(node.props['from'])}: {esc(node.args[0])}")
+        for node in entry.children("problem"):
+            note(f"Problem: {esc(node.args[0])}")
+        for node in entry.children("owner"):
+            note(f"Owner: {esc(node.args[0])}")
+        for reason in source.children if source is not None else []:
+            note(f"Reason: {esc(reason.args[0])}")
+        for node in entry.children("test", "analysis", "inspection"):
+            on = f" on {node.props['on']}" if "on" in node.props else ""
+            note(f"Intended {node.name}{on}{': ' + esc(node.args[0]) if node.args else ''}")
+        for node in entry.children("evidence"):
+            note(
+                f"Test case on {node.props['on']} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
+                f"for @{node.props['checked']}: {esc(node.props['at'])}"
+            )
+        for node in entry.children("argument"):
+            note(f"Analysis <code>{esc(node.args[0])}</code> {esc(node.props['title'])}: {esc(node.props['at'])}")
+        for node in entry.children("missing"):
+            on = f" on {node.props['on']}" if "on" in node.props else ""
+            note(f"Without passed evidence: {esc(node.args[0])}{on}")
+        for node in entry.children("outdated"):
+            origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
+            note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
+        return out

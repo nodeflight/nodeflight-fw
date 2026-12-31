@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Runs a test program and writes its report, if one of its cases names a requirement.
+
+    run_test.py --root <repo> --program <program> --source <path without extension>
+                --on <environment> --out <report.kdl>
+
+A case names a requirement with the mark `@verifies <identifier>@<revision>` in
+the comment directly above it, see design/format.md. The source is a C test
+with greatest or a Python test with unittest. A program without a mark is not
+run, and its report is empty.
+
+A failed test does not fail this program, so that the report can show it. A
+mark that belongs to no case, or to one that the program does not run, does.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import io
+import os
+import re
+import subprocess
+import sys
+import tokenize
+from dataclasses import dataclass
+from typing import Callable, Dict, Iterator, List, Tuple
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from entries import FORMAT, LINK, FileError, write_nodes  # noqa: E402
+from kdl import Node  # noqa: E402
+
+MARK = "@verifies"
+
+_MARK = re.compile(r"@verifies\b[ \t]*([^\s*]*)")
+# Strings and characters are matched to skip a comment sign inside them
+_C_TOKEN = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.DOTALL)
+_C_CASE = re.compile(r"^(?:GREATEST_)?TEST\s+(\w+)\s*\(", re.MULTILINE)
+_C_RESULT = re.compile(r"^\.*(PASS|FAIL|SKIP) (\w+)", re.MULTILINE)
+_PY_START = re.compile(r"^(test\w*) \(([\w.]+)\)", re.MULTILINE)
+_PY_RESULT = re.compile(r"(?:^|\s)(ok|FAIL|ERROR|expected failure|unexpected success|skipped .*)$", re.MULTILINE)
+
+# From the best to the worst. A case that runs several times has its worst result
+RESULTS = ("pass", "skip", "fail")
+
+
+@dataclass(frozen=True)
+class Comment:
+    first: int
+    last: int
+    text: str
+
+
+@dataclass(frozen=True)
+class Case:
+    """A test case of a source: its name in the output of the program, and its line."""
+
+    name: str
+    line: int
+    links: Tuple[str, ...]
+
+
+def _c_comments(text: str) -> Iterator[Comment]:
+    for match in _C_TOKEN.finditer(text):
+        if match[0].startswith("/"):
+            first = text.count("\n", 0, match.start()) + 1
+            yield Comment(first, first + match[0].count("\n"), match[0])
+
+
+def _c_cases(text: str) -> List[Tuple[str, int, int]]:
+    found = []
+    for match in _C_CASE.finditer(text):
+        line = text.count("\n", 0, match.start()) + 1
+        found.append((match[1], line, line))
+    return found
+
+
+def _py_comments(text: str) -> Iterator[Comment]:
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            yield Comment(token.start[0], token.start[0], token.string)
+
+
+def _py_cases(text: str) -> List[Tuple[str, int, int]]:
+    return [
+        (f"{group.name}.{node.name}", node.lineno, min([node.lineno, *(d.lineno for d in node.decorator_list)]))
+        for group in ast.parse(text).body
+        if isinstance(group, ast.ClassDef)
+        for node in group.body
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+    ]
+
+
+def find_cases(path: str, text: str) -> List[Case]:
+    """Returns the cases of a source with the links of their marks. `path` is for the messages."""
+    python = path.endswith(".py")
+    comments = list(_py_comments(text) if python else _c_comments(text))
+    by_end = {c.last: c for c in comments}
+    marked = {c for c in comments if MARK in c.text}
+    cases = []
+    for name, line, start in _py_cases(text) if python else _c_cases(text):
+        above: List[Comment] = []
+        while start - 1 in by_end:
+            above.insert(0, by_end[start - 1])
+            start = above[0].first
+        links: List[str] = []
+        for comment in above:
+            links += _links(path, comment)
+            marked.discard(comment)
+        cases.append(Case(name, line, tuple(links)))
+    for comment in sorted(marked, key=lambda c: c.first):
+        raise FileError(path, comment.first, f"Mark `{MARK}` without test case directly below")
+    return cases
+
+
+def _links(path: str, comment: Comment) -> List[str]:
+    links = _MARK.findall(comment.text)
+    for link in links:
+        if not LINK.fullmatch(link):
+            raise FileError(path, comment.first, f"Invalid mark, expected `{MARK} <identifier>@<revision>`")
+    return links
+
+
+def c_results(output: str, cases: List[Case]) -> Dict[str, List[str]]:
+    """Returns the results of each case in the output of greatest with `-v`. A name in it can have
+    a suffix, so it belongs to the longest name of a case that it starts with."""
+    found: Dict[str, List[str]] = {}
+    for result, printed in _C_RESULT.findall(output):
+        names = [c.name for c in cases if f"{printed}_".startswith(f"{c.name}_")]
+        if names:
+            found.setdefault(max(names, key=len), []).append(result.lower())
+    return found
+
+
+def py_results(output: str, cases: List[Case]) -> Dict[str, List[str]]:
+    """Returns the results of each case in the output of unittest with `-v`. Lines that the test
+    prints can stand between its name and its result."""
+    # The summary behind the cases repeats the failed ones
+    output = re.split(r"^={70}$|^-{70}$", output, maxsplit=1, flags=re.MULTILINE)[0]
+    known = {c.name for c in cases}
+    found: Dict[str, List[str]] = {}
+    starts = list(_PY_START.finditer(output))
+    for i, match in enumerate(starts):
+        path = match[2].split(".")
+        # Before Python 3.11, the path ends with the class
+        name = ".".join(path[-2:]) if path[-1] == match[1] else f"{path[-1]}.{match[1]}"
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(output)
+        for word in _PY_RESULT.findall(output, match.end(), end):
+            result = "skip" if word.startswith("skipped") else "pass" if word in ("ok", "expected failure") else "fail"
+            if name in known:
+                found.setdefault(name, []).append(result)
+    return found
+
+
+def report(path: str, on: str, cases: List[Case], run: Callable[[], Tuple[int, str]]) -> List[Node]:
+    """Returns the nodes of the report. `run` returns the exit code and the output of the program."""
+    nodes = [Node("report", [], {"format": FORMAT}, [], 0)]
+    if not any(c.links for c in cases):
+        return nodes
+    status, output = run()
+    results = (py_results if path.endswith(".py") else c_results)(output, cases)
+    # A program that ends without a failed case has crashed, or failed outside of its cases, and
+    # proves nothing
+    crashed = status != 0 and not any("fail" in found for found in results.values())
+    children = []
+    for case in cases:
+        found = results.get(case.name, [])
+        if crashed or (not found and status != 0):
+            found = ["fail"]
+        elif not found:
+            if case.links:
+                raise FileError(path, case.line, f"Marked test case not run: `{case.name}`")
+            continue
+        result = max(found, key=RESULTS.index)
+        links = [Node("verifies", [link], {}, [], 0) for link in case.links]
+        children.append(Node("case", [case.name], {"result": result, "at": f"{path}:{case.line}"}, links, 0))
+    return nodes + [Node("program", [os.path.splitext(path)[0]], {"on": on}, children, 0)]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Runs a test program and writes its report.")
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--program", required=True)
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--on", required=True, choices=("computer", "simulation"))
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    def run() -> Tuple[int, str]:
+        process = subprocess.run(
+            [os.path.abspath(args.program), "-v"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        return process.returncode, process.stdout.decode("utf-8", "replace")
+
+    source = next((args.source + e for e in (".c", ".py") if os.path.exists(args.source + e)), None)
+    if source is None:
+        print(f"[file error]: Missing source of test program: {args.source}", file=sys.stderr)
+        return 1
+    path = os.path.relpath(source, args.root)
+    try:
+        with open(source, encoding="utf-8") as f:
+            cases = find_cases(path, f.read())
+        nodes = report(path, args.on, cases, run)
+    except FileError as e:
+        print(e, file=sys.stderr)
+        return 1
+    write_nodes(args.out, nodes)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

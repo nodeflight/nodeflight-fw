@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Verifies the requirements of the master file: writes the summary.
+
+    verify.py --master <master.kdl> --commit <text> --out <summary.kdl> [--reports <report.kdl>...]
+
+The summary has every entry of the master file, and for each requirement its
+state, its coverage, the gaps in its design, its outdated links, the methods
+without passed evidence, and the evidence. design/format.md has the format and
+the rules. The summary has no layout, and a later tool calculates none of this
+again.
+
+The evidence comes from the reports of run_test.py. A failed
+test does not fail this program, so that the report can show it. A report that
+names an unknown requirement does.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Dict, List, Set, Tuple
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from entries import FORMAT, Entry, FileError, entries_of, read_nodes, split_link, write_nodes  # noqa: E402
+from kdl import KdlError, Node, Value  # noqa: E402
+
+RESULTS = ("pass", "fail", "skip")
+ENVIRONMENTS = ("computer", "simulation", "board")
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """A test case, its environment, and the revision of the requirement that it names."""
+
+    case: str
+    result: str
+    on: str
+    checked: int
+    place: str
+
+    def node(self) -> Node:
+        props: Dict[str, Value] = {"result": self.result, "on": self.on, "checked": self.checked, "at": self.place}
+        return Node("evidence", [self.case], props, [], 0)
+
+
+def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence]]:
+    """Returns the evidence of a test report by requirement. `revisions` has every requirement."""
+    found: Dict[str, List[Evidence]] = defaultdict(list)
+    head, *programs = read_nodes(path, "report")
+
+    for program in programs:
+        on = program.props.get("on")
+        if program.name != "program" or len(program.args) != 1 or on not in ENVIRONMENTS:
+            raise FileError(path, program.line, "Invalid program, expected name and `on`")
+        for case in program.children:
+            result = case.props.get("result")
+            if case.name != "case" or len(case.args) != 1 or result not in RESULTS or "at" not in case.props:
+                raise FileError(path, case.line, "Invalid case, expected name, `result` and `at`")
+            place = str(case.props["at"])
+            for link in case.children:
+                name, rev = _verified_link(path, link)
+                if name not in revisions:
+                    raise FileError(path, link.line, f"Unknown requirement `{name}` in {place}")
+                if rev > revisions[name]:
+                    raise FileError(path, link.line, f"Future revision {rev} of `{name}` in {place}")
+                found[name].append(Evidence(str(case.args[0]), str(result), str(on), rev, place))
+    return found
+
+
+def _verified_link(path: str, node: Node) -> Tuple[str, int]:
+    try:
+        if node.name == "verifies" and len(node.args) == 1:
+            return split_link(str(node.args[0]))
+    except ValueError:
+        pass
+    raise FileError(path, node.line, "Invalid link of case, expected `verifies` with `<identifier>@<revision>`")
+
+
+@dataclass
+class Verifier:
+    nodes: List[Node]
+    evidence: Dict[str, List[Evidence]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.entries = {e.id: e for e in entries_of(self.nodes)}
+        self.requirements = [e for e in self.entries.values() if e.kind == "requirement"]
+        self.parents = {str(n.args[0]): n.props.get("in") for n in self.nodes if n.name == "part"}
+        # The present revision of each decision. A decision that meets nothing is an error of Collect
+        self.decisions = dict(split_link(str(d.args[0])) for r in self.requirements for d in r.children("design"))
+        self.below: Dict[str, List[Entry]] = defaultdict(list)
+        for entry in self.requirements:
+            for _, decision, rev in entry.sources():
+                if self.decisions.get(decision) == rev:
+                    self.below[decision].append(entry)
+        self.verified = self._find_verified()
+
+    def needs_design(self, entry: Entry) -> bool:
+        """A component is the lowest level, and can fulfil a requirement without a decision."""
+        parent = self.parents.get(entry.part)
+        return parent is None or self.parents.get(str(parent)) is None and parent in self.parents
+
+    def current_designs(self, entry: Entry) -> List[Node]:
+        return [d for d in entry.children("design") if d.props["meets"] == entry.rev]
+
+    def lower(self, entry: Entry) -> List[Entry]:
+        """Returns the requirements on other parts that come from the decisions for this one."""
+        found: Dict[str, Entry] = {}
+        for design in self.current_designs(entry):
+            for low in self.below[split_link(str(design.args[0]))[0]]:
+                if low.part != entry.part:
+                    found.setdefault(low.id, low)
+        return list(found.values())
+
+    def gaps(self, entry: Entry) -> List[str]:
+        """Returns what leaves the design of the entry undefined: its identifier, or that of a
+        decision with an open point."""
+        designs = self.current_designs(entry)
+        own = [entry.id] if entry.children("open") or (not designs and self.needs_design(entry)) else []
+        return own + [
+            split_link(str(d.args[0]))[0] for d in designs if any(c.name == "open" for c in d.children)
+        ]
+
+    def with_gap(self) -> Set[str]:
+        """Returns the requirements with a gap of their own or in a requirement below."""
+        found = {r.id for r in self.requirements if self.gaps(r)}
+        size = -1
+        while size != len(found):
+            size = len(found)
+            found |= {r.id for r in self.requirements if any(low.id in found for low in self.lower(r))}
+        return found
+
+    def missing(self, entry: Entry, verified: Set[str]) -> List[Node]:
+        """Returns the methods of the entry without passed evidence for its present revision."""
+        passed = {
+            e.on
+            for e in self.evidence.get(entry.id, [])
+            if e.checked == entry.rev and e.result == "pass"
+        }
+        found = []
+        for method in entry.children("test", "analysis", "inspection"):
+            if method.name == "test":
+                done = method.props["on"] in passed
+            elif method.name == "analysis":
+                done = any(self._holds(a, entry, verified) for a in entry.children("argument"))
+            else:
+                # Nothing stores the result of an inspection
+                done = False
+            if not done:
+                found.append(Node("missing", [method.name], dict(method.props), [], 0))
+        return found
+
+    def _holds(self, argument: Node, entry: Entry, verified: Set[str]) -> bool:
+        """An analysis is valid while all that it uses is verified in the revision that it names."""
+        if argument.props["shows"] != entry.rev:
+            return False
+        for used in argument.children:
+            if used.name == "uses":
+                name, rev = split_link(str(used.args[0]))
+                target = self.entries.get(name)
+                if target is None or target.rev != rev:
+                    return False
+                if target.kind == "requirement" and name not in verified:
+                    return False
+        return True
+
+    def _find_verified(self) -> Set[str]:
+        """Starts with nothing verified, so analyses that use each other in a circle prove nothing."""
+        found: Set[str] = set()
+        while True:
+            candidates = [r for r in self.requirements if self._state_without_open(r) is None]
+            more = {r.id for r in candidates if not self.missing(r, found)}
+            if more == found:
+                return found
+            found = more
+
+    def _state_without_open(self, entry: Entry) -> str | None:
+        """Returns the state that prevents "verified", if there is evidence for one."""
+        evidence = self.evidence.get(entry.id, [])
+        if any(e.checked == entry.rev and e.result == "fail" for e in evidence):
+            return "failed"
+        shown = [int(a.props["shows"]) for a in entry.children("argument")]
+        if any(rev != entry.rev for rev in [e.checked for e in evidence] + shown):
+            return "outdated"
+        return None
+
+    def state(self, entry: Entry) -> str:
+        blocked = self._state_without_open(entry)
+        return blocked or ("verified" if entry.id in self.verified else "open")
+
+    def outdated(self, entry: Entry) -> List[Node]:
+        """Returns the links of the entry, and those of its decisions to it, that name an old revision."""
+        found = []
+        for node, decision, rev in entry.sources():
+            present = self.decisions.get(decision, rev)
+            if present != rev:
+                found.append(Node("outdated", [str(node.args[0])], {"link": node.name, "present": present}, [], 0))
+        for node in entry.children("design"):
+            if node.props["meets"] != entry.rev:
+                props: Dict[str, Value] = {"from": str(node.args[0]), "link": "meets", "present": entry.rev}
+                found.append(Node("outdated", [f"{entry.id}@{node.props['meets']}"], props, [], 0))
+        return found
+
+    def summary(self, commit: str) -> List[Node]:
+        with_gap = self.with_gap()
+        nodes = [Node("summary", [], {"format": FORMAT, "commit": commit}, [], 0)]
+        for node in self.nodes[1:]:
+            if node.name == "requirement":
+                node = Node(node.name, node.args, node.props, node.children + self._result(Entry(node), with_gap), 0)
+            elif node.name == "assumption":
+                node = Node(node.name, node.args, node.props, node.children + self.outdated(Entry(node)), 0)
+            nodes.append(node)
+        return nodes
+
+    def _result(self, entry: Entry, with_gap: Set[str]) -> List[Node]:
+        evidence = self.evidence.get(entry.id, [])
+        lower = self.lower(entry)
+        gaps = self.gaps(entry)
+        coverage: Dict[str, Value] = {
+            "design": bool(self.current_designs(entry)),
+            "closed": not gaps,
+            "lower": bool(lower),
+            "test": bool(evidence or entry.children("argument")),
+            "passed": entry.id in self.verified,
+        }
+        return [
+            Node("state", [self.state(entry)], {}, [], 0),
+            Node("coverage", [], coverage, [], 0),
+            *[Node("gap", [name], {}, [], 0) for name in gaps + [low.id for low in lower if low.id in with_gap]],
+            *self.outdated(entry),
+            *self.missing(entry, self.verified),
+            *[e.node() for e in evidence],
+        ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Writes the verification summary of the master file.")
+    parser.add_argument("--master", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--reports", nargs="*", default=[])
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    try:
+        nodes = read_nodes(args.master, "master")
+        revisions = {e.id: e.rev for e in entries_of(nodes) if e.kind == "requirement"}
+        evidence: Dict[str, List[Evidence]] = defaultdict(list)
+        for path in args.reports:
+            for name, found in read_report(path, revisions).items():
+                evidence[name] += found
+    except (FileError, KdlError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    write_nodes(args.out, Verifier(nodes, evidence).summary(args.commit))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

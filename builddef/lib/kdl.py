@@ -251,6 +251,32 @@ def format_string(value: str) -> str:
     return quote_string(value)
 
 
+def format_nodes(nodes: List[Node], indent: str = "") -> str:
+    """Returns the text of the nodes, which parse_kdl() reads back as equal nodes.
+
+    The arguments of children are quoted also when they are valid identifiers,
+    so that a text of one word looks as one of several.
+    """
+    out = []
+    for node in nodes:
+        words = [node.name]
+        for arg in node.args:
+            quoted = indent and isinstance(arg, str)
+            words.append(quote_string(arg) if quoted else _format_value(arg))
+        words += [f"{key}={_format_value(value)}" for key, value in node.props.items()]
+        line = indent + " ".join(words)
+        if node.children:
+            line += " {\n" + format_nodes(node.children, indent + "    ") + indent + "}"
+        out.append(line + "\n")
+    return "".join(out)
+
+
+def _format_value(value: Value) -> str:
+    if isinstance(value, bool):
+        return "#true" if value else "#false"
+    return format_string(value) if isinstance(value, str) else repr(value)
+
+
 def parse_kdl(path: str, text: str) -> List[Node]:
     """Parses a document of the KDL subset into its top-level nodes."""
     parser = _Parser(path, text)

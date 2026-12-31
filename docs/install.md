@@ -119,6 +119,8 @@ Each test file is a program of its own with a `main()`, compiled and linked with
 
 `ninja test` builds and runs the tests and writes the report to `test_report.log` in the root of the repository; the output of a failed test is in the report. The report is written also when tests fail, so `ninja` succeeds; `./build.sh` prints the report and exits with 1 when it holds a `FAIL`. The default build includes the report.
 
+The target `requirements` builds the test programs as well. It runs each program whose source names a requirement, for the [verification summary](../design/format.md#test-report). Such a program therefore runs twice in a full build.
+
 The Python tests of the generators and tools (`builddef/lib/*/*_tests.py`, `tools/*_tests.py`) are programs of the report as well, listed in `builddef/tests.pbb` as `pytest { tests; pythonpath; deps; }` (`builddef/lib/pytest/`). `pytest.sh` wraps each file as an executable that runs it with `python3` and the given `PYTHONPATH`; it passes with exit code 0. The tests use `unittest`, no `pytest` package is needed. Python 3.11 or later is required (`tomllib`). A change to a `deps` file runs the test again.
 
 ### Git commit

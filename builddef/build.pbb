@@ -151,6 +151,41 @@
             outdir = pb.lock (repo / "out" / "docs");
         });
 
+        # The programs of the unit tests, as lib.test_report builds them
+        test_mods = [targets.test, vendor, src,] ++ py_tests;
+        test_programs =
+        let
+            self = lib.combine (test_mods ++ (lib.combine test_mods).tests.test_mods);
+        in
+        [ |test| test self for self.tests.tests ];
+
+        # The requirements of design/ in out/requirements/. An error in their
+        # blocks or links stops the build, and a failed test does not. A test that
+        # names a requirement runs here as well as for the test report
+        reqs = include "${cwd}/lib/reqs/reqs.pbb" { repo; kdl = "${cwd}/lib/kdl.py"; };
+        requirements =
+        let
+            outdir = pb.lock (repo / "out" / "requirements");
+            master = reqs.collect { outdir; };
+            # A test in the simulation runs the program of the target native
+            reports = [
+                |program|
+                let
+                    name = pb.rebase { path = program; base = repo / "out" / "test" / "testcases"; };
+                in
+                reqs.run_test {
+                    outdir; program; name;
+                    on = switch (name == "tools/sim_tests") {
+                        true => "simulation";
+                        false => "computer";
+                    };
+                }
+                for test_programs
+            ];
+            summary = reqs.verify { outdir; master; commit; reports; };
+        in
+        [master, summary, reqs.report { outdir; summary; },];
+
         # The same documentation as a site, in out/site/. Not a part of `all`
         site = switch (properdocs == null || mermaid == null) {
             true => {};
@@ -164,13 +199,14 @@
         # native build without main() (out/test/testcases/). The report is
         # written to the root, where build.sh reads it, also when a test fails. The
         # tests in Python of tests.pbb are programs of the report as well.
-        test = lib.test_report (repo / "test_report.log") ([targets.test, vendor, src,] ++ py_tests);
+        test = lib.test_report (repo / "test_report.log") test_mods;
 
         outputs = {
             test = test;
             docs = docs;
+            requirements = requirements;
             all = lib.tk.flatten (
-                [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ] ++ [docs,]
+                [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ] ++ [docs, requirements,]
             );
         } // {
             |t| (t, firmware t)

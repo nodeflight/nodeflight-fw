@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests for verify.py and entries.py: the state, the coverage and the gaps of a
+requirement, and the test reports.
+
+Run with:
+    python3 -I builddef/lib/reqs/verify_tests.py
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from entries import Entry, FileError, entries_of  # noqa: E402
+from kdl import Node, format_nodes, parse_kdl  # noqa: E402
+from verify import Evidence, Verifier, read_report  # noqa: E402
+
+# The system asks for sys-1, its decision divides it to the subsystem and the component
+MASTER = """\
+master format=1
+part system prefix=nffw at="s.md:1"
+part system prefix=nffwd at="d.md:1"
+part library in=system prefix=nffwlib at="l.md:1"
+part driver in=library prefix=nffwdrv at="r.md:1"
+unchecked "nftool-a-1@1" from=nffwd-des-1 link=meets at="d.md:9"
+requirement nffw-sys-1 rev=2 part=system at="s.md:2" {
+    title "A"
+    text "A"
+    need "A" from="x"
+    test on=board
+    design "nffwd-des-1@3" meets=2 at="d.md:2" title="D"
+}
+requirement nffwlib-low-1 rev=1 part=library at="l.md:2" {
+    title "B"
+    text "B"
+    allocated "nffwd-des-1@3"
+    test on=computer
+    design "nffwd-des-2@1" meets=1 at="d.md:5" title="E"
+}
+requirement nffwdrv-low-1 rev=1 part=driver at="r.md:2" {
+    title "C"
+    text "C"
+    allocated "nffwd-des-2@1"
+    test on=computer
+}
+"""
+
+
+def case(checked, result="pass", on="computer"):
+    return Evidence("case", result, on, checked, "t.c:1")
+
+
+def summary(master=MASTER, evidence=None):
+    nodes = parse_kdl("master.kdl", master)
+    return Verifier(nodes, evidence or {}).summary("abc")
+
+
+def result(name, master=MASTER, evidence=None):
+    return next(e for e in entries_of(summary(master, evidence)) if e.id == name)
+
+
+def coverage(entry: Entry):
+    return {key for key, value in entry.children("coverage")[0].props.items() if value}
+
+
+def names(entry: Entry, child: str):
+    return [n.args[0] for n in entry.children(child)]
+
+
+class TestState(unittest.TestCase):
+    def check(self, state, evidence, name="nffwlib-low-1", master=MASTER):
+        self.assertEqual(result(name, master, {name: evidence}).value("state"), state)
+
+    def test_state(self):
+        self.check("open", [])
+        self.check("verified", [case(1)])
+        self.check("failed", [case(1), case(1, "fail")])
+        self.check("open", [case(1, "skip")])
+
+    def test_old_revision_is_outdated(self):
+        self.check("outdated", [case(1, on="board")], "nffw-sys-1")
+        self.check("outdated", [case(2, on="board"), case(1, on="board")], "nffw-sys-1")
+        self.check("outdated", [case(1, "fail", "board")], "nffw-sys-1")
+
+    def test_environment_has_to_match(self):
+        self.check("open", [case(2)], "nffw-sys-1")
+        self.check("verified", [case(2, on="board")], "nffw-sys-1")
+
+    def test_each_method_needs_evidence(self):
+        both = MASTER.replace("test on=board", "test on=board\n    test on=computer")
+        entry = result("nffw-sys-1", both, {"nffw-sys-1": [case(2, on="board")]})
+        self.assertEqual(entry.value("state"), "open")
+        self.assertEqual([n.props for n in entry.children("missing")], [{"on": "computer"}])
+
+    def test_inspection_stays_open(self):
+        master = MASTER.replace("test on=board", "inspection")
+        self.check("open", [], "nffw-sys-1", master)
+        self.check("open", [case(2, on="board")], "nffw-sys-1", master)
+
+    def test_gap_stays_beside_verified(self):
+        opened = MASTER.replace("    test on=board", '    test on=board\n    open "Limit"')
+        entry = result("nffw-sys-1", opened, {"nffw-sys-1": [case(2, on="board")]})
+        self.assertEqual(entry.value("state"), "verified")
+        self.assertEqual(names(entry, "gap"), ["nffw-sys-1"])
+        self.assertEqual(coverage(entry), {"design", "lower", "test", "passed"})
+
+
+class TestAnalysis(unittest.TestCase):
+    def master(self, uses, shows=2):
+        argument = f'argument "nffwv-ana-1@1" shows={shows} at="v.md:1" title="F" {{ uses "{uses}"; }}'
+        return MASTER.replace("test on=board", "analysis\n    " + argument)
+
+    def state(self, uses, shows=2, evidence=None):
+        return result("nffw-sys-1", self.master(uses, shows), evidence).value("state")
+
+    def test_holds_while_the_used_requirement_is_verified(self):
+        self.assertEqual(self.state("nffwlib-low-1@1"), "open")
+        self.assertEqual(self.state("nffwlib-low-1@1", evidence={"nffwlib-low-1": [case(1)]}), "verified")
+        self.assertEqual(self.state("nffwlib-low-1@1", evidence={"nffwlib-low-1": [case(1, "fail")]}), "open")
+
+    def test_old_revision(self):
+        self.assertEqual(self.state("nffwlib-low-1@1", 1, {"nffwlib-low-1": [case(1)]}), "outdated")
+
+    def test_circle_proves_nothing(self):
+        self.assertEqual(self.state("nffw-sys-1@2"), "open")
+
+
+class TestCoverage(unittest.TestCase):
+    def test_steps(self):
+        self.assertEqual(coverage(result("nffw-sys-1")), {"design", "closed", "lower"})
+        self.assertEqual(coverage(result("nffwdrv-low-1")), {"closed"})
+        verified = result("nffwdrv-low-1", evidence={"nffwdrv-low-1": [case(1)]})
+        self.assertEqual(coverage(verified), {"closed", "test", "passed"})
+
+    def test_subsystem_needs_a_design(self):
+        no_design = MASTER.replace('    design "nffwd-des-2@1" meets=1 at="d.md:5" title="E"\n', "")
+        self.assertEqual(names(result("nffwlib-low-1", no_design), "gap"), ["nffwlib-low-1"])
+        # The gap is also one of the requirement above
+        self.assertEqual(names(result("nffw-sys-1", no_design), "gap"), ["nffwlib-low-1"])
+
+    def test_component_needs_no_design(self):
+        self.assertEqual(names(result("nffwdrv-low-1"), "gap"), [])
+
+    def test_gap_in_a_decision(self):
+        opened = MASTER.replace('title="E"', 'title="E" { open "Limit"; }')
+        self.assertEqual(names(result("nffwlib-low-1", opened), "gap"), ["nffwd-des-2"])
+        self.assertEqual(names(result("nffw-sys-1", opened), "gap"), ["nffwlib-low-1"])
+
+    def test_gap_reaches_the_top_over_two_levels(self):
+        opened = MASTER.replace("    test on=computer\n}\n", '    test on=computer\n    open "Limit"\n}\n')
+        self.assertEqual(names(result("nffwlib-low-1", opened), "gap"), ["nffwdrv-low-1"])
+        self.assertEqual(names(result("nffw-sys-1", opened), "gap"), ["nffwlib-low-1"])
+
+    def test_decision_for_an_old_revision(self):
+        entry = result("nffw-sys-1", MASTER.replace("meets=2", "meets=1"))
+        self.assertEqual(coverage(entry), set())
+        self.assertEqual(names(entry, "gap"), ["nffw-sys-1"])
+        self.assertEqual(
+            format_nodes(entry.children("outdated"), "    "),
+            '    outdated "nffw-sys-1@1" from="nffwd-des-1@3" link=meets present=2\n',
+        )
+
+    def test_link_to_an_old_decision(self):
+        old = MASTER.replace('allocated "nffwd-des-1@3"', 'allocated "nffwd-des-1@2"')
+        self.assertEqual(coverage(result("nffw-sys-1", old)), {"design", "closed"})
+        outdated = result("nffwlib-low-1", old).children("outdated")
+        self.assertEqual(
+            [(n.args, n.props) for n in outdated],
+            [(["nffwd-des-1@2"], {"link": "allocated", "present": 3})],
+        )
+
+    def test_everything_of_the_master_file_stays(self):
+        nodes = summary()
+        self.assertEqual(nodes[0].props, {"format": 1, "commit": "abc"})
+        master = parse_kdl("master.kdl", MASTER)
+        self.assertEqual([(n.name, n.args) for n in nodes[1:]], [(n.name, n.args) for n in master[1:]])
+        self.assertIn("unchecked", [n.name for n in nodes])
+        text = format_nodes(nodes)
+        self.assertEqual(format_nodes(parse_kdl("summary.kdl", text)), text)
+
+
+REPORT = """\
+report format=1
+program "a_test" on=computer {
+    case "one" result=pass at="a.c:1" {
+        verifies "nffw-sys-1@2"
+        verifies "nffwlib-low-1@1"
+    }
+    case "two" result=fail at="a.c:9"
+}
+"""
+
+
+class TestReport(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = directory.name
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_cases_by_requirement(self):
+        found = read_report(self.write("r.kdl", REPORT), {"nffw-sys-1": 2, "nffwlib-low-1": 1})
+        self.assertEqual(found["nffw-sys-1"], [Evidence("one", "pass", "computer", 2, "a.c:1")])
+        self.assertEqual(set(found), {"nffw-sys-1", "nffwlib-low-1"})
+
+
+    def test_errors(self):
+        for old, new, message in (
+            ("report format=1", "report format=2", "Unknown format of `report`"),
+            ("report format=1\n", "", "Missing `report` as first line"),
+            ("on=computer", "on=desk", "Invalid program"),
+            ("result=pass", "result=good", "Invalid case"),
+            ("verifies", "covers", "Invalid link of case"),
+            ("nffw-sys-1@2", "nffw-sys-1", "Invalid link of case"),
+            ("nffw-sys-1@2", "nffw-sys-9@2", "Unknown requirement `nffw-sys-9` in a.c:1"),
+            ("nffw-sys-1@2", "nffw-sys-1@3", "Future revision 3 of `nffw-sys-1` in a.c:1"),
+        ):
+            with self.subTest(message=message, new=new):
+                path = self.write("r.kdl", REPORT.replace(old, new, 1))
+                with self.assertRaises(FileError) as cm:
+                    read_report(path, {"nffw-sys-1": 2, "nffwlib-low-1": 1})
+                self.assertIn(message, str(cm.exception))
+
+    def run_program(self, *reports):
+        program = os.path.join(_HERE, "verify.py")
+        out = os.path.join(self.dir, "summary.kdl")
+        command = [sys.executable, "-I", program, "--master", self.write("m.kdl", MASTER), "--commit", "abc"]
+        return subprocess.run([*command, "--out", out, "--reports", *reports], capture_output=True, text=True), out
+
+    def test_program(self):
+        process, out = self.run_program(self.write("r.kdl", REPORT))
+        self.assertEqual((process.returncode, process.stderr), (0, ""))
+        with open(out, encoding="utf-8") as f:
+            self.assertIn('evidence "one" result=pass on=computer checked=1 at="a.c:1"', f.read())
+
+    def test_program_without_reports(self):
+        self.assertEqual(self.run_program()[0].returncode, 0)
+
+    def test_program_with_a_wrong_report(self):
+        process, out = self.run_program(self.write("r.kdl", REPORT.replace("sys-1@2", "sys-9@2")))
+        self.assertEqual(process.returncode, 1)
+        self.assertIn("[file error]:", process.stderr)
+        self.assertFalse(os.path.exists(out))
+
+
+if __name__ == "__main__":
+    unittest.main()

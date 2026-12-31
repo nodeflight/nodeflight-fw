@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests for report.py: the counts, the gaps, the tree and the marks of the page.
+
+Run with:
+    python3 -I builddef/lib/reqs/report_tests.py
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from html.parser import HTMLParser
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from kdl import format_nodes, parse_kdl  # noqa: E402
+from report import Report  # noqa: E402
+from verify import Evidence, Verifier  # noqa: E402
+
+MASTER = """\
+master format=1
+part product prefix=nffw at="s.md:1"
+part product prefix=nffwd at="d.md:1"
+part common-library in=product prefix=nffwlib at="l.md:1"
+requirement nffw-sys-1 rev=2 part=product at="s.md:2" chapter="Start" {
+    title "A <b>"
+    text "Text & more"
+    need "Words of the user" from="x#1"
+    proposal "Words of the author" from="x#2"
+    test on=board
+    design "nffwd-des-1@3" meets=2 at="d.md:2" title="Decision"
+}
+requirement nffw-sys-2 rev=1 part=product at="s.md:9" chapter="Stop" {
+    title "Second"
+    text "Text"
+    problem "x#3"
+    inspection "Look"
+    design "nffwd-des-1@3" meets=1 at="d.md:2" title="Decision"
+}
+requirement nffwlib-low-1 rev=1 part=common-library at="l.md:2" chapter="" {
+    title "Lower"
+    text "Text"
+    derived "nffwd-des-1@3" {
+        reason "Because"
+    }
+    test "Try" on=computer
+    design "nffwd-des-2@1" meets=1 at="d.md:5" title="Other"
+}
+assumption nffwd-asm-1 rev=1 part=product at="d.md:7" chapter="" {
+    title "Assumed"
+    text "Text"
+    owner "Product"
+    allocated "nffwd-des-1@3"
+}
+"""
+
+
+def page(master=MASTER, evidence=None):
+    nodes = parse_kdl("master.kdl", master)
+    return Report(Verifier(nodes, evidence or {}).summary("abc")).page()
+
+
+def case(checked, result="pass", on="computer"):
+    return Evidence("case_1", result, on, checked, "t.c:1")
+
+
+class Balance(HTMLParser):
+    """Checks that each element is closed in the right order."""
+
+    VOID = ("meta", "br")
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.VOID:
+            self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        assert self.stack and self.stack[-1] == tag, f"{tag} closes {self.stack[-1:]}"
+        self.stack.pop()
+
+
+class TestPage(unittest.TestCase):
+    def summary_of(self, text, name):
+        return next(s for s in re.findall(r"<summary>(.*?)</summary>", text) if f"<code>{name}@" in s)
+
+    def test_html(self):
+        text = page(evidence={"nffwlib-low-1": [case(1)]})
+        parser = Balance()
+        parser.feed(text)
+        self.assertEqual(parser.stack, [])
+        ids = re.findall(r' id="([^"]+)"', text)
+        self.assertEqual(len(ids), len(set(ids)))
+        for target in re.findall(r'href="#([^"]+)"', text):
+            self.assertIn(target, ids)
+
+    def test_page_needs_no_other_file(self):
+        self.assertEqual(re.findall(r'src=|href="[^#]|url\(', page()), [])
+
+    def test_text_is_escaped(self):
+        self.assertIn("A &lt;b&gt;", page())
+        self.assertIn("Text &amp; more", page())
+
+    def test_coverage(self):
+        text = page(evidence={"nffwlib-low-1": [case(1)]})
+        self.assertIn("System, 2 requirements", text)
+        library = text[text.index("Common library, 1 requirement<"):text.index('id="gaps"')]
+        self.assertEqual(re.findall(r'class="num">(.*?)<', library), ["1 of 1"] * 4)
+
+    def test_tree(self):
+        text = page()
+        self.assertIn("<h3>Start</h3>", text)
+        self.assertIn("also for <code>nffw-sys-2</code>", text)
+        # Below both requirements that the decision meets
+        self.assertEqual(text.count("<code>nffwlib-low-1@1</code>"), 2)
+        self.assertIn("Common library, derived", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("System, assumption, allocated", self.summary_of(text, "nffwd-asm-1"))
+        self.assertIn("Reason: Because", text)
+
+    def test_only_a_need_is_a_quote(self):
+        self.assertIn("“Words of the user”", page())
+        self.assertIn("Proposal, approved in x#2: Words of the author", page())
+
+    def test_marks(self):
+        for evidence, mark in (
+            ([], "○ not verified"),
+            ([case(1)], "✓ verified"),
+            ([case(1, "fail")], "✗ failed"),
+        ):
+            with self.subTest(mark=mark):
+                text = page(evidence={"nffwlib-low-1": evidence})
+                self.assertIn(mark, self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("↻ evidence outdated", page(evidence={"nffw-sys-1": [case(1, on="board")]}))
+
+    def test_inspection_is_no_forgotten_test(self):
+        text = page()
+        self.assertIn("○ open, by inspection only", self.summary_of(text, "nffw-sys-2"))
+        self.assertNotIn("by inspection only", self.summary_of(text, "nffw-sys-1"))
+        self.assertIn("Open requirements, by inspection only: 1", text)
+
+    def test_verified_with_a_gap_is_not_finished(self):
+        opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')
+        text = page(opened, {"nffwlib-low-1": [case(1)]})
+        self.assertIn("✓ verified", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("△ not finished: gap in the design", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("△ Not finished, gap in the design or below: 1 verified requirement<", text)
+        self.assertIn("Verified requirements with a gap in the design or below: 1", text)
+        self.assertIn("△ gap below", self.summary_of(text, "nffw-sys-1"))
+        self.assertNotIn("not finished", page(evidence={"nffwlib-low-1": [case(1)]}))
+
+    def test_decision_for_an_old_revision(self):
+        text = page(MASTER.replace("meets=2", "meets=1"))
+        self.assertIn("↻ checked for @1", self.summary_of(text, "nffwd-des-1"))
+        self.assertIn("System: requirements without a design decision: 1", text)
+        self.assertEqual(text.count("Gap: no design decision"), 1)
+
+    def test_requirement_without_one_above_is_shown(self):
+        other = MASTER.replace('derived "nffwd-des-1@3"', 'derived "x-a-1@3"')
+        self.assertIn("Without a requirement above", page(other))
+
+    def test_link_to_another_subproject(self):
+        line = 'unchecked "nftool-a-1@1" from=nffwd-des-1 link=meets at="d.md:9"\n'
+        text = page(MASTER.replace("requirement nffw-sys-1", line + "requirement nffw-sys-1"))
+        self.assertIn("Links to another subproject, not checked: 1", text)
+        self.assertIn("nftool-a-1@1", text)
+
+
+class TestProgram(unittest.TestCase):
+    def test_program(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, out = os.path.join(directory, "summary.kdl"), os.path.join(directory, "report.html")
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(format_nodes(Verifier(parse_kdl("master.kdl", MASTER)).summary("abc")))
+            program = [sys.executable, "-I", os.path.join(_HERE, "report.py"), "--out", out, "--summary"]
+            process = subprocess.run([*program, source], capture_output=True, text=True)
+            self.assertEqual((process.returncode, process.stderr), (0, ""))
+            with open(out, encoding="utf-8") as f:
+                self.assertIn("Commit <code>abc</code>", f.read())
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(MASTER)
+            process = subprocess.run([*program, source], capture_output=True, text=True)
+            self.assertEqual(process.returncode, 1)
+            self.assertIn("Missing `summary` as first line", process.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

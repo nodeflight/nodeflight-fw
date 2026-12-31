@@ -1,0 +1,88 @@
+|{ cwd, pb, ... } { repo, kdl }|
+# The tools for the requirements of design/, see design/format.md. Each reads
+# and writes files, and none reads git.
+#
+#   collect { outdir; }   Checks the blocks and links of design/, and returns
+#                         `<outdir>/master.kdl`, the requirements with their
+#                         places
+#   run_test { outdir; program; name; on; }
+#                         Runs a test program if a case in its source names a
+#                         requirement, and returns its report,
+#                         `<outdir>/tests/<name>.kdl`. `name` is the path of the
+#                         source in the repository without extension, and `on`
+#                         is `computer` or `simulation`
+#   verify { outdir; master; commit; reports ? []; }
+#                         Adds the state and the coverage of each requirement,
+#                         and returns `<outdir>/summary.kdl`. `commit` is the
+#                         text of the git commit
+#   report { outdir; summary; }
+#                         Returns `<outdir>/report.html`, the page of a summary
+#
+# `kdl` is builddef/lib/kdl.py, which the tools import.
+let
+    src = repo / "design";
+
+    # The depfile names the files and directories of design/, so that a new file
+    # causes a run
+    rule_collect = pb.rule (|{ input, output, ... }| {
+        command = [
+            "python3", input, "--root", repo, "--src", src, "--subproject", "nffw", "--out", output,
+        ];
+        description = "REQS ${output}";
+        depfile = "${output}.d";
+        restat = "1";
+    });
+
+    rule_run_test = pb.rule (|{ input, output, program, source, on, ... }| {
+        command = [
+            "python3", input, "--root", repo, "--program", program, "--source", source, "--on", on, "--out", output,
+        ];
+        description = "REQS ${output}";
+        restat = "1";
+    });
+
+    rule_verify = pb.rule (|{ input, output, master, commit, reports, ... }| {
+        command = [
+            "python3", input, "--master", master, "--commit", commit, "--out", output, "--reports", reports,
+        ];
+        description = "REQS ${output}";
+        restat = "1";
+    });
+
+    rule_report = pb.rule (|{ input, output, summary, ... }| {
+        command = ["python3", input, "--summary", summary, "--out", output,];
+        description = "REQS ${output}";
+        restat = "1";
+    });
+
+    lib = ["${cwd}/entries.py", kdl,];
+in
+{
+    collect = |{ outdir }| rule_collect {
+        input = "${cwd}/collect.py";
+        output = outdir / "master.kdl";
+        deps = ["${cwd}/blocks.py",] ++ lib;
+    };
+
+    run_test = |{ outdir, program, name, on }| rule_run_test {
+        input = "${cwd}/run_test.py";
+        output = outdir / "tests" / "${name}.kdl";
+        program; on;
+        source = repo / name;
+        deps = [program,] ++ lib;
+    };
+
+    verify = |{ outdir, master, commit, reports ? [] }| rule_verify {
+        input = "${cwd}/verify.py";
+        output = outdir / "summary.kdl";
+        master; commit; reports;
+        deps = [master,] ++ reports ++ lib;
+    };
+
+    report = |{ outdir, summary }| rule_report {
+        input = "${cwd}/report.py";
+        output = outdir / "report.html";
+        summary;
+        deps = [summary, "${cwd}/view.py",] ++ lib;
+    };
+}
