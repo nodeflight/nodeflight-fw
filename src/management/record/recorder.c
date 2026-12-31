@@ -34,6 +34,7 @@
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_file.h"
+#include "core/disk_numbered.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -46,7 +47,6 @@
 #include "lib/strops.h"
 
 #include "ff.h"
-#include "tinyprintf.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -66,13 +66,8 @@
 /* Longest time that a loss of power takes from the file, beside the time of a write */
 #define RECORDER_SYNC_MS 1000
 
-#define RECORDER_DIR        "rec"
-#define RECORDER_SUFFIX     ".nfrec"
-#define RECORDER_DIGITS     5
-#define RECORDER_NUMBER_MAX 99999
-
-/* Bytes of "/<number>.nfrec" with the terminator */
-#define RECORDER_NAME_SIZE (1 + RECORDER_DIGITS + sizeof(RECORDER_SUFFIX))
+#define RECORDER_DIR    "rec"
+#define RECORDER_SUFFIX ".nfrec"
 
 typedef struct recorder_s recorder_t;
 typedef struct recorder_file_s recorder_file_t;
@@ -107,9 +102,7 @@ struct recorder_s {
     const char **names;
     /* Holds a chunk, and the part of the file that crosses its end */
     uint8_t *chunk;
-    /* The directory in dir_len bytes, and room for the name of a file */
-    char *path;
-    uint32_t dir_len;
+    disk_numbered_t files;
     /*
      * The client of the schedule leaves IDLE and RECORDING, and FAILED; the task leaves STOPPING, and RECORDING after
      * an error. The client interrupts the task, never the other way round, so only the task needs a critical section
@@ -214,18 +207,6 @@ static bool recorder_check_args(
     return true;
 }
 
-/**
- * Creates the directory if it is missing; the path holds its name
- */
-static FRESULT recorder_make_dir(
-    const recorder_t *rec)
-{
-    FRESULT res = f_mkdir(rec->path);
-
-    /* Another recorder can have created it */
-    return (res == FR_EXIST) ? FR_OK : res;
-}
-
 MD_STORAGE(recorder, recorder_t);
 
 int recorder_init(
@@ -236,7 +217,6 @@ int recorder_init(
 {
     const disk_access_t *dacc = disk_access_get(args[RECORDER_ARG_DISK].name);
     uint32_t part_size;
-    uint32_t path_size;
     uint8_t channels;
     recorder_t *rec = storage;
 
@@ -258,22 +238,19 @@ int recorder_init(
     if (part_size < NFREC_CHANNEL_SIZE_MAX) {
         part_size = NFREC_CHANNEL_SIZE_MAX;
     }
-    rec->dir_len = (uint32_t) strlen(dacc->name) + sizeof("//" RECORDER_DIR) - 1;
-    path_size = rec->dir_len + RECORDER_NAME_SIZE;
     if (capture_buffer_init(&rec->capture, channels, (uint32_t) args[RECORDER_ARG_BUFFER].const_int) < 0 ||
         rtos_alloc((void **) &rec->names, channels * sizeof(char *)) < 0 ||
         rtos_alloc((void **) &rec->chunk, RECORDER_CHUNK + part_size) < 0 ||
-        rtos_alloc((void **) &rec->path, path_size) < 0) {
+        disk_numbered_init(&rec->files, dacc->name, RECORDER_DIR, RECORDER_SUFFIX) < 0) {
         return -1;
     }
-    tfp_snprintf(rec->path, path_size, "/%s/" RECORDER_DIR, dacc->name);
 
     /*
      * Here, since a card can take longer to create it than the ring lasts, which drops samples of the first recording.
      * An error does not end the load: the start of a recording tries again, and logs it
      */
     if (disk_access_hold(dacc)) {
-        recorder_make_dir(rec);
+        disk_numbered_make_dir(&rec->files);
         disk_access_release(dacc);
     }
 
@@ -548,84 +525,6 @@ static __attribute__((noinline)) uint32_t recorder_encode_channel(
 }
 
 /**
- * Returns the number of a file name of a record, or 0 for another name; FatFs compares names without case
- */
-static uint32_t recorder_parse_name(
-    const char *name)
-{
-    const char *suffix = RECORDER_SUFFIX;
-    uint32_t number = 0;
-    uint8_t i;
-
-    for (i = 0; i < RECORDER_DIGITS; i++, name++) {
-        if (*name < '0' || *name > '9') {
-            return 0;
-        }
-        number = number * 10 + (uint32_t) (*name - '0');
-    }
-    for (; *suffix != '\0'; suffix++, name++) {
-        if (*name != *suffix && (*suffix == '.' || *name != *suffix - 'a' + 'A')) {
-            return 0;
-        }
-    }
-    return (*name == '\0') ? number : 0;
-}
-
-/**
- * Finds the number after the highest in the directory, from 1, and creates a missing directory
- */
-static __attribute__((noinline)) FRESULT recorder_next_number(
-    recorder_t *rec,
-    uint32_t *next)
-{
-    uint32_t number;
-    FILINFO fno;
-    FRESULT res;
-    DIR dir;
-
-    *next = 1;
-    rec->path[rec->dir_len] = '\0';
-    res = f_opendir(&dir, rec->path);
-    if (res == FR_NO_PATH) {
-        /* Removed since the load, or the disk was not ready then */
-        return recorder_make_dir(rec);
-    }
-    while (res == FR_OK) {
-        res = f_readdir(&dir, &fno);
-        if (res != FR_OK || fno.fname[0] == '\0') {
-            break;
-        }
-        number = recorder_parse_name(fno.fname);
-        if (number >= *next) {
-            *next = number + 1;
-        }
-    }
-    f_closedir(&dir);
-    return res;
-}
-
-/**
- * Creates the file with the first free number from number on, and sets the path
- */
-static FRESULT recorder_create(
-    recorder_t *rec,
-    uint32_t number,
-    disk_file_t *file)
-{
-    FRESULT res;
-
-    /* Another recorder on the disk can take the number after the search */
-    for (; number <= RECORDER_NUMBER_MAX; number++) {
-        tfp_snprintf(&rec->path[rec->dir_len], RECORDER_NAME_SIZE, "/%05lu" RECORDER_SUFFIX, (unsigned long) number);
-        res = disk_file_open(file, rec->path, FA_WRITE | FA_CREATE_NEW);
-        if (res != FR_EXIST) {
-            return res;
-        }
-    }
-    return FR_EXIST;
-}
-
-/**
  * Writes the channels and the samples up to the end of the recording
  */
 static FRESULT recorder_write_samples(
@@ -681,7 +580,7 @@ static __attribute__((noinline)) FRESULT recorder_write_file(
 {
     recorder_file_t file;
     FRESULT close_res;
-    FRESULT res = recorder_create(rec, number, &file.file);
+    FRESULT res = disk_numbered_create(&rec->files, number, &file.file);
     bool empty;
 
     if (res != FR_OK) {
@@ -696,7 +595,7 @@ static __attribute__((noinline)) FRESULT recorder_write_file(
     close_res = disk_file_close(&file.file);
     if (empty) {
         /* A full disk would collect a file without a header at each start */
-        disk_file_remove(rec->path, &file.file.fil);
+        disk_file_remove(disk_numbered_get_path(&rec->files), &file.file.fil);
     }
     *samples = file.samples;
     return (res == FR_OK) ? close_res : res;
@@ -717,7 +616,7 @@ static FRESULT recorder_record(
     if (!disk_access_hold(rec->dacc)) {
         return FR_LOCKED;
     }
-    res = recorder_next_number(rec, &number);
+    res = disk_numbered_next(&rec->files, &number);
     if (res == FR_OK) {
         res = recorder_write_file(rec, number, head_size, samples);
     }
@@ -754,13 +653,13 @@ static void recorder_log_error(
         log_println("[recorder error]: Disk exported %s", rec->dacc->name);
         break;
     case FR_EXIST:
-        log_println("[recorder error]: No number left %s", rec->path);
+        log_println("[recorder error]: No number left %s", disk_numbered_get_path(&rec->files));
         break;
     case FR_DENIED:
-        log_println("[recorder error]: Disk full %s", rec->path);
+        log_println("[recorder error]: Disk full %s", disk_numbered_get_path(&rec->files));
         break;
     default:
-        log_println("[recorder error]: Cannot write %s, FR %d", rec->path, (int) res);
+        log_println("[recorder error]: Cannot write %s, FR %d", disk_numbered_get_path(&rec->files), (int) res);
         break;
     }
 }
@@ -784,7 +683,7 @@ void recorder_task(
         if (res == FR_OK) {
             log_println(
                 "recorded %s: %lu samples, %lu dropped",
-                rec->path,
+                disk_numbered_get_path(&rec->files),
                 (unsigned long) samples,
                 (unsigned long) (due - samples));
         } else {

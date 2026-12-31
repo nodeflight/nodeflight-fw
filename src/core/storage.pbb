@@ -1,12 +1,13 @@
 |{ cwd, include, ... } { lib, ... }|
-# The internal disk, the handover of a disk between FatFs and the USB host, and the protection of the files open for
-# writing. The unit tests check the handover and the protection.
+# The internal disk, the handover of a disk between FatFs and the USB host, the protection of the files open for
+# writing, and directories of numbered files. The unit tests check the handover and the protection.
 lib.merge [
     (lib.lang.c.mod {
         src = [
             "${cwd}/disk_access.c",
             "${cwd}/disk_file.c",
             "${cwd}/disk_int.c",
+            "${cwd}/disk_numbered.c",
         ];
         tests = [
             "${cwd}/test/disk_access_test.c",
