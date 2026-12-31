@@ -136,7 +136,11 @@ TEST derivative_test_noise(
     PASS();
 }
 
-/* The run is skipped: the output holds, and the next run continues from the filtered value before */
+/**
+ * The run is skipped: the output holds, and the next run continues from the filtered value before
+ *
+ * @verifies nffwfun-calc-6@1
+ */
 TEST derivative_test_not_finite(
     void)
 {

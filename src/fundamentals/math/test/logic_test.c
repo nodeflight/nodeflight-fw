@@ -240,7 +240,11 @@ TEST logic_test_threshold_no_hysteresis(
     PASS();
 }
 
-/* The chosen input passes unchanged; a NaN or an infinity at the other one has no effect */
+/**
+ * The chosen input passes unchanged; a NaN or an infinity at the other one has no effect
+ *
+ * @verifies nffwfun-calc-5@1
+ */
 TEST logic_test_select(
     void)
 {

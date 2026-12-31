@@ -148,7 +148,11 @@ static bool filter_test_run(
     return false;
 }
 
-/* The pair at the frequency of the fixed filter gives the same output, from the first value on */
+/**
+ * The pair at the frequency of the fixed filter gives the same output, from the first value on
+ *
+ * @verifies nffwfun-calc-6@1
+ */
 TEST filter_test_same(
     const filter_test_filter_t *filter)
 {

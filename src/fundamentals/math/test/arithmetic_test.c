@@ -160,7 +160,11 @@ TEST arithmetic_test_map_in_descending(
     PASS();
 }
 
-/* A NaN stays visible, also with an inverted output, and leaves no trace in the next run */
+/**
+ * A NaN stays visible, also with an inverted output, and leaves no trace in the next run
+ *
+ * @verifies nffwfun-calc-5@1
+ */
 TEST arithmetic_test_map_nan(
     void)
 {
@@ -230,7 +234,11 @@ static float arithmetic_test_eval(
     return *arithmetic_test_out;
 }
 
-/* @verifies nffwplt-par-1@1 */
+/**
+ * @verifies nffwplt-par-1@1
+ *
+ * @verifies nffwfun-calc-5@1
+ */
 TEST arithmetic_test_min(
     void)
 {
@@ -251,6 +259,7 @@ TEST arithmetic_test_min(
     PASS();
 }
 
+/* @verifies nffwfun-calc-5@1 */
 TEST arithmetic_test_max(
     void)
 {
@@ -309,6 +318,7 @@ TEST arithmetic_test_clamp_crossed(
     PASS();
 }
 
+/* @verifies nffwfun-calc-5@1 */
 TEST arithmetic_test_clamp_nan(
     void)
 {
@@ -401,8 +411,66 @@ TEST arithmetic_test_add_too_many(
     PASS();
 }
 
+/**
+ * A NaN at each input of the operations gives a NaN, and the next run a number again
+ *
+ * @verifies nffwfun-calc-5@1
+ */
+TEST arithmetic_test_operations_nan(
+    void)
+{
+    static const char text[] = "begin on 0.1\n"
+                               "sch on_s 0\n"
+                               "mod - sch_manual on_s 1000\n"
+                               "var v float 6\n"
+                               "var w float 2\n"
+                               "mod add add_f on_s @v @w\n"
+                               "mod sub sub_f on_s @v @w\n"
+                               "mod mul mul_f on_s @v @w\n"
+                               "mod div div_f on_s @v @w\n"
+                               "mod neg neg_f on_s @v\n"
+                               "end on\n";
+    static const struct {
+        const char *name;
+        float out;
+        bool uses_w;
+    } nodes[] = {
+        {"add.out", 8.0f, true},
+        {"sub.out", 4.0f, true},
+        {"mul.out", 12.0f, true},
+        {"div.out", 3.0f, true},
+        {"neg.out", -6.0f, false},
+    };
+    static const struct {
+        float v;
+        float w;
+    } inputs[] = {{6.0f, 2.0f}, {NAN, 2.0f}, {6.0f, NAN}, {6.0f, 2.0f}};
+    unsigned int i;
+    unsigned int k;
+    lk_type_t type;
+
+    ASSERT_EQ(0, test_disk_load(text, strlen(text)));
+    for (i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++) {
+        *(float *) param_get_value_ptr(param_get("v")) = inputs[i].v;
+        *(float *) param_get_value_ptr(param_get("w")) = inputs[i].w;
+        sc_trigger(sc_get("on_s"));
+        rtos_delay(ARITHMETIC_TEST_WAIT_TICKS);
+        for (k = 0; k < sizeof(nodes) / sizeof(nodes[0]); k++) {
+            float out = *(const float *) lk_find(nodes[k].name, &type);
+
+            if (isnan(inputs[i].v) || (isnan(inputs[i].w) && nodes[k].uses_w)) {
+                ASSERTm(nodes[k].name, isnan(out));
+            } else {
+                ASSERT_EQm(nodes[k].name, nodes[k].out, out);
+            }
+        }
+    }
+    PASS();
+}
+
 SUITE(arithmetic_add)
 {
+    RUN_TEST(arithmetic_test_operations_nan);
     RUN_TEST(arithmetic_test_add);
     RUN_TEST(arithmetic_test_add_too_many);
 }

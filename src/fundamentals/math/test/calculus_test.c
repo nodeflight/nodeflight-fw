@@ -245,7 +245,11 @@ TEST calculus_test_step_limit(
     PASS();
 }
 
-/* The sum holds on a NaN or an infinity, and continues from the held value */
+/**
+ * The sum holds on a NaN or an infinity, and continues from the held value
+ *
+ * @verifies nffwfun-calc-6@1
+ */
 TEST calculus_test_hold(
     void)
 {
@@ -365,7 +369,11 @@ TEST calculus_test_limit_no_start(
     PASS();
 }
 
-/* A NaN or an infinity at in adds nothing; at a limit or a start in use, the output is NaN and the sum is kept */
+/**
+ * A NaN or an infinity at in adds nothing; at a limit or a start in use, the output is NaN and the sum is kept
+ *
+ * @verifies nffwfun-calc-6@1
+ */
 TEST calculus_test_limit_nan(
     void)
 {
@@ -519,7 +527,11 @@ TEST calculus_test_small_bound(
     PASS();
 }
 
-/* int_f skips a step that is not finite or that makes the sum overflow, and the next one adds to the held sum */
+/**
+ * int_f skips a step that is not finite or that makes the sum overflow, and the next one adds to the held sum
+ *
+ * @verifies nffwfun-calc-6@1
+ */
 TEST calculus_test_int_not_finite(
     void)
 {

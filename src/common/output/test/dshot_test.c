@@ -341,6 +341,7 @@ static dshot_test_pwm_t dshot_test_two_way = DSHOT_TEST_PWM;
  * Only stop for 3 s from the first run on, also with a valid permit; then the permit decides, without a disarm first
  *
  * @verifies nffwcom-out-6@1
+ * @verifies nffwcom-out-3@1
  */
 TEST dshot_test_start(
     void)
@@ -374,6 +375,7 @@ TEST dshot_test_start(
     PASS();
 }
 
+/* @verifies nffwcom-out-3@1 */
 TEST dshot_test_armed(
     dshot_test_pwm_t *output)
 {
@@ -455,6 +457,8 @@ static void dshot_test_log_handler(
 /**
  * Checks that the first of each frame_runs runs has a frame and the others have none, and that the log has one line
  * about it at the start if frame_runs is more than 1
+ *
+ * @verifies nffwcom-dev-6@1
  */
 TEST dshot_test_period(
     const char *stage,
@@ -482,7 +486,11 @@ TEST dshot_test_period(
     PASS();
 }
 
-/* Three runs for a frame: the runs without one change neither the start time nor the answer to the permit */
+/**
+ * Three runs for a frame: the runs without one change neither the start time nor the answer to the permit
+ *
+ * @verifies nffwcom-dev-6@1
+ */
 TEST dshot_test_fast(
     const char *stage,
     int frequency,
@@ -750,7 +758,11 @@ TEST dshot_test_bidir(
     PASS();
 }
 
-/* A run without a frame leaves the capture alone, which receive() would end, and keeps the outputs */
+/**
+ * A run without a frame leaves the capture alone, which receive() would end, and keeps the outputs
+ *
+ * @verifies nffwcom-dev-6@1
+ */
 TEST dshot_test_bidir_fast(
     void)
 {

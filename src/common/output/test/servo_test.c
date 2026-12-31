@@ -216,7 +216,11 @@ TEST servo_test_start(
     PASS();
 }
 
-/* A NaN gives no pulse at first, and later keeps the last one */
+/**
+ * A NaN gives no pulse at first, and later keeps the last one
+ *
+ * @verifies nffwcom-out-3@1
+ */
 TEST servo_test_nan(
     void)
 {

@@ -118,6 +118,7 @@ TEST trigonometry_test_sin(
     PASS();
 }
 
+/* @verifies nffwfun-calc-5@1 */
 TEST trigonometry_test_nan(
     void)
 {
