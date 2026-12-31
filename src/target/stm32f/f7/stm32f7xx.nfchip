@@ -783,10 +783,8 @@ chip stm32f745xg family=stm32f7xx {
 
     // As the F746: RM0385 rev 9, page 79, table 3: sectors 0-3 32K, 4 128K, 5-7 256K
     flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
-    // DTCM, SRAM1 and SRAM2 (RM0385 rev 9, page 74, 2.3)
-    ram ram_tcm origin=0x20000000 size="64K"
-    ram ram origin=0x20010000 size="240K"
-    ram ram2 origin=0x2004c000 size="16K"
+    // One region over DTCM 64K, SRAM1 240K and SRAM2 16K (RM0385 rev 9, page 74, 2.3)
+    ram ram origin=0x20000000 size="320K"
 }
 
 chip stm32f746xg family=stm32f7xx {
@@ -812,10 +810,8 @@ chip stm32f746xg family=stm32f7xx {
 
     // RM0385 rev 9, page 79, table 3: sectors 0-3 32K, 4 128K, 5-7 256K
     flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
-    // DTCM, SRAM1 and SRAM2 (RM0385 rev 9, page 74, 2.3)
-    ram ram_tcm origin=0x20000000 size="64K"
-    ram ram origin=0x20010000 size="240K"
-    ram ram2 origin=0x2004c000 size="16K"
+    // One region over DTCM 64K, SRAM1 240K and SRAM2 16K (RM0385 rev 9, page 74, 2.3)
+    ram ram origin=0x20000000 size="320K"
 }
 
 chip stm32f765xi family=stm32f7xx {

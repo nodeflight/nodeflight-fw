@@ -37,13 +37,25 @@ Chips differ mainly in RAM. The heap limits the application size:
 | STM32F405 | 896 KB | 128 KB | 110 KB | 64 KB, not reachable by DMA |
 | STM32F411, F446 | 384 KB | 128 KB | 110 KB | None |
 | STM32F722 | 384 KB | 128 KB | 238 KB | None |
-| STM32F745, F746 | 768 KB | 256 KB | 223 KB | 79 KB |
+| STM32F745, F746 | 768 KB | 256 KB | 302 KB | None |
 | STM32F765 | 1792 KB | 256 KB | 351 KB | 143 KB |
 | nRF52840 | 896 KB | 128 KB | 239 KB | None |
 | RP2350, 2 MB flash | 1920 KB | 128 KB | 500 KB | None |
 | RP2350, 4 MB flash | 3968 KB | 128 KB | 500 KB | None |
 
-*Heap values are rounded and change slightly with each firmware version. The unused RAM is a separate address range, which the heap does not include. On the F745, F746 and F765, the interrupt stack lies there*
+*Heap values are rounded and change slightly with each firmware version. The unused RAM is a separate address range, which the heap does not include. On the F765, the interrupt stack lies there*
+
+### Fast memory
+
+On the STM32F722, F745 and F746, the first 64 KB of the RAM are fast memory (DTCM), which the processor reaches directly. The rest lies behind a bus. The firmware places nothing by hand: the order of the areas decides.
+
+| Area | Place |
+| ---- | ----- |
+| Interrupt stack, static data | Fast |
+| Memory of the stages, with the stacks of the schedules | Fast for the first 46 KB of all stages together, then slow |
+| Kernel and driver objects | Slow, unless the application fills almost the whole RAM |
+
+A schedule in the fast memory runs in less time. A stage that loads later than the first 46 KB is slower, but works the same.
 
 ## Heap
 

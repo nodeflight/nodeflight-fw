@@ -260,14 +260,14 @@ chip small family=fam {
 | `host`                 | As a process of the build machine | Neither                 |
 
 ```kdl
-chip stm32f746xg family=stm32f7xx {
+chip stm32f765xi family=stm32f7xx {
     ...
-    // RM0385 rev 9, page 79, table 3: sectors 0-3 32K, 4 128K, 5-7 256K
-    flash origin=0x08000000 size="1M" sectors="32K*4 128K 256K*3"
-    // DTCM, SRAM1 and SRAM2 (RM0385 rev 9, page 74, 2.3)
-    ram ram_tcm origin=0x20000000 size="64K"
-    ram ram origin=0x20010000 size="240K"
-    ram ram2 origin=0x2004c000 size="16K"
+    // Single bank, the default (nDBANK=1): RM0410 rev 5, page 88, table 3: sectors 0-3 32K, 4 128K, 5-11 256K
+    flash origin=0x08000000 size="2M" sectors="32K*4 128K 256K*7"
+    // DTCM 128K, SRAM1 368K and SRAM2 16K (RM0410 rev 5, page 77, figure 2, and page 81, 2.3)
+    ram ram_tcm origin=0x20000000 size="128K"
+    ram ram origin=0x20020000 size="368K"
+    ram ram2 origin=0x2007c000 size="16K"
 }
 ```
 
@@ -288,7 +288,7 @@ Each node becomes a region of the linker:
 
 `ram ram` is required: data, heap and task stacks are in `RAM`. The other RAM regions are declared, and only the main stack can be there. `/int` belongs to the chip and not to the deployment, so the program links without one.
 
-`RAM_STACK` is a second name for the lowest region that adjoins `RAM` without a gap, or for `RAM` itself. `cortex_m.ld` places the main stack at its start: no RAM is below, and an MPU region there turns an overflow into a fault. On the F745, F746 and F765 it is `RAM_TCM`. `RP2350.ld` places the main stack at the end of `RAM`, where a limit register of the core detects an overflow.
+`RAM_STACK` is a second name for the lowest region that adjoins `RAM` without a gap, or for `RAM` itself. `cortex_m.ld` places the main stack at its start: no RAM is below, and an MPU region there turns an overflow into a fault. On the F765 it is `RAM_TCM`. `RP2350.ld` places the main stack at the end of `RAM`, where a limit register of the core detects an overflow.
 
 ## Generated files
 
@@ -362,7 +362,7 @@ The generator checks the whole file, every chip, before it writes:
 [hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:505: Unknown instance uart9 of uart in family stm32f7xx
 [hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:541: Missing variant of uart5, expected uart5=<one of a, b>
 [hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:525: Invalid sectors, total 384K, expected size 512K
-[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:556: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:843: Overlapping regions RAM 0x20020000-0x2007c000 and RAM2 0x2007b000-0x2007f000
 ```
 
 | Subject    | Checked                                                                                                   |
