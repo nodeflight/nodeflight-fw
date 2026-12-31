@@ -88,7 +88,7 @@ let
     # built with. `variant` is the name of the target: `native`, the program,
     # `test`, the unit tests, which the modules build as native but without
     # main() (core/start.pbb), or `fault`, the program with allocations that
-    # fail on request (src/platform/native/fault/), for a test only.
+    # fail on request (src/target/native/fault/), for a test only.
     host_target = |variant|
     let
         common_flags = ["-g", "-O2",];

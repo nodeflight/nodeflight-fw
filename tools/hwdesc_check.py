@@ -55,11 +55,11 @@ DATA_URL = "https://github.com/embassy-rs/stm32-data-generated.git"
 DATA_BRANCH = "main"
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "nodeflight", "stm32-data-generated")
 CHIPS_DIR = os.path.join("data", "chips")
-DEFAULT_FAMILIES = os.path.join(REPO, "src", "platform", "stm32*", "*.nfchip")
+DEFAULT_FAMILIES = os.path.join(REPO, "src", "target", "stm32f", "*", "*.nfchip")
 PERIPHERAL_TYPES = os.path.join(REPO, "src", "**", "*.nfperiph")
 # Platforms name their peripheral types independently: those of another platform are not of an STM32 target
-PLATFORM_FILES = os.path.join(REPO, "src", "platform", "*")
-STM32_FILES = os.path.join(REPO, "src", "platform", "stm32*")
+PLATFORM_FILES = os.path.join(REPO, "src", "target", "*")
+STM32_FILES = os.path.join(REPO, "src", "target", "stm32f*")
 
 EXIT_CLEAN = 0
 EXIT_DIFFERENT = 1
@@ -845,7 +845,7 @@ def arguments() -> argparse.ArgumentParser:
         epilog="Markers: '-' in the description, not in the data; '+' in the data, not in the description; "
                "'~' information. See docs/hardware_descriptions.md.")
     parser.add_argument("families", nargs="*", metavar="family.nfchip",
-                        help="family descriptions (default: src/platform/stm32*/*.nfchip)")
+                        help="family descriptions (default: src/target/stm32f/*/*.nfchip)")
     parser.add_argument("--data", metavar="dir",
                         help="a checkout of stm32-data-generated (default: a sparse checkout in "
                              "~/.cache/nodeflight/stm32-data-generated, fetched on each run)")

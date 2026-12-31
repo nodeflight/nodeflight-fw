@@ -1,0 +1,29 @@
+|{ cwd, include, pb, ... } { lib, ... }|
+# The targets: what the core needs of the hardware (core/platform.h). The part
+# common to Cortex-M chips, the part common to all STM32 chips, and the part of
+# each family, or the RP2350, selected by the target, or the host for the native
+# target.
+let
+    is_family = |pattern self| pb.matches pattern self.config.variant;
+
+    cortex_m = include "${cwd}/cortex_m/cortex_m.pbb" { lib; };
+    stm32 = include "${cwd}/stm32f/stm32f.pbb" { lib; };
+    stm32f4xx = include "${cwd}/stm32f/f4/stm32f4xx.pbb" { lib; };
+    stm32f7xx = include "${cwd}/stm32f/f7/stm32f7xx.pbb" { lib; };
+    nrf52 = include "${cwd}/nrf52/nrf52.pbb" { lib; };
+    rp2350 = include "${cwd}/rp2350/rp2350.pbb" { lib; };
+    native = include "${cwd}/native/native.pbb" { lib; };
+    fault = include "${cwd}/native/fault/fault.pbb" { lib; };
+    test = include "${cwd}/native/test/test.pbb" { lib; };
+in
+lib.merge [
+    cortex_m,
+    (lib.gate (|self| self.config.arch == "stm32") stm32),
+    (lib.gate (is_family "stm32f4*") stm32f4xx),
+    (lib.gate (is_family "stm32f7*") stm32f7xx),
+    (lib.gate (|self| self.config.arch == "nrf52") nrf52),
+    (lib.gate (|self| self.config.arch == "rp2350") rp2350),
+    (lib.gate (|self| self.config.arch == "native") native),
+    (lib.gate (|self| self.config.variant == "fault") fault),
+    (lib.gate (|self| self.config.variant == "test") test),
+]

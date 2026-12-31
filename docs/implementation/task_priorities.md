@@ -20,7 +20,7 @@ Priority 16 is the highest. The level in a `sch` line, 0 to 7, adds to 8.
 
 ## Interrupts
 
-Priority 0 is the highest. The drivers in `src/platform` set these values.
+Priority 0 is the highest. The drivers in `src/target` set these values.
 
 | Interrupt | STM32 | nRF52 | RP2350 |
 | --------- | ----- | ----- | ------ |

@@ -14,6 +14,6 @@ lib.merge [
             "${cwd}/test/task_trace_test.c",
         ];
     }),
-    # The native target has its own, which a simulation sets (platform/native/model_time.c)
+    # The native target has its own, which a simulation sets (target/native/model_time.c)
     (lib.gate (|self| self.config.arch != "native") (lib.lang.c.mod { src = ["${cwd}/model_time.c",]; })),
 ]

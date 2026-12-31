@@ -20,7 +20,7 @@
 
 #include "systime.h"
 
-/* On a board. src/platform/native/model_time.c has the one of the native target, which a simulation sets. */
+/* On a board. src/target/native/model_time.c has the one of the native target, which a simulation sets. */
 model_time_t model_time_now(
     void)
 {

@@ -1,7 +1,7 @@
 |{ cwd, pb, ... } { lib, ... }|
 # The headers of the Pico SDK, for the RP2350: the register structs, the inline
 # functions on them, and the CMSIS device header RP2350.h. No source of the SDK
-# is compiled: src/platform/rp2350/sdk has the functions that TinyUSB calls,
+# is compiled: src/target/rp2350/sdk has the functions that TinyUSB calls,
 # and the headers that the build of the SDK generates (pico/version.h,
 # pico/config_autogen.h). The SDK also has a copy of the CMSIS core headers,
 # which is not in this list: RP2350.h takes core_cm33.h from arm/CMSIS_6.

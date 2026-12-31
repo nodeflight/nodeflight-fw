@@ -14,7 +14,7 @@ let
     };
 
     # The vector table and reset handler of a chip, startup_<startup>.s, which
-    # src/platform/stm32/startup.S includes, and the define that selects the
+    # src/target/stm32f/startup.S includes, and the define that selects the
     # chip in the device headers
     chip = |device startup define| lib.lang.c.mod {
         inc = ["${cwd}/cmsis_device_${device}/Source/Templates/gcc",];

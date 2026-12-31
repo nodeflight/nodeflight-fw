@@ -190,6 +190,6 @@ To build and run it, with the internal disk of the deployment `deployments/nativ
 ./tools/run_native.sh
 ```
 
-The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/platform/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`, or with `-d <name>` the image of another deployment of the target.
+The program reads the image of the internal disk from the file named by the environment variable `NODEFLIGHT_L1CONF`, at most the size of the region in `src/target/native/native.ld`; `run_native.sh` gives it `out/native/l1conf.img`, or with `-d <name>` the image of another deployment of the target.
 
 `deployments/native-sim` is a simulation: see [Simulation](simulation.md) for its batch mode, and for the interactive mode on the Unix socket that the serial port `host_socket` provides.

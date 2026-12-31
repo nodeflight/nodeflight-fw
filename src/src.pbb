@@ -13,7 +13,7 @@ lib.merge [
     (include "${cwd}/common/common.pbb" { lib; }),
     (include "${cwd}/management/management.pbb" { lib; }),
     (lib.gate (|self| self.config.arch == "native") (include "${cwd}/simulation/sim.pbb" { lib; })),
-    (include "${cwd}/platform/platform.pbb" { lib; }),
+    (include "${cwd}/target/target.pbb" { lib; }),
     (lib.lang.c.mod { inc = ["${cwd}",]; }),
     (lib.lang.sp.mod { inc = ["${cwd}",]; }),
     (lib.lang.moddesc.mod { inc = ["${cwd}",]; }),

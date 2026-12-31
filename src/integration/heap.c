@@ -36,7 +36,7 @@
 #include <stdbool.h>
 
 #ifdef HEAP_FAULT
-#include "platform/native/fault/heap_fault.h"
+#include "target/native/fault/heap_fault.h"
 #endif
 
 /* Defined by the linker script, both aligned to portBYTE_ALIGNMENT */

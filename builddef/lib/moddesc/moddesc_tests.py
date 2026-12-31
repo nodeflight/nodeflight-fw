@@ -1042,8 +1042,8 @@ class Peripherals(unittest.TestCase):
         self.assertIn("    .num_rscs = 0,\n", text)
 
     def test_include_name(self):
-        self.assertEqual(moddesc.include_name("src/platform/stm32/peripheral/uart.nfperiph", ["lib", "src"], "uart.h"),
-                         "platform/stm32/peripheral/uart.h")
+        self.assertEqual(moddesc.include_name("src/target/stm32f/peripheral/uart.nfperiph", ["lib", "src"], "uart.h"),
+                         "target/stm32f/peripheral/uart.h")
         self.assertEqual(moddesc.include_name("src/uart.nfperiph", ["src"], "uart.h"), "uart.h")
         with self.assertRaises(moddesc.ModdescError) as cm:
             moddesc.include_name("other/uart.nfperiph", ["src"], "uart.h")

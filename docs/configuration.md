@@ -93,7 +93,7 @@ The peripherals of each family:
 
 - A chip can have fewer peripherals than its family. The RP2350A has `gpio_00` to `gpio_29` and `pwm0_a` to `pwm7_b`.
 - The native target has `host_stdio` and `host_socket`, without slots.
-- The hardware description of the family lists the resources that each slot accepts (`src/platform/*/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
+- The hardware description of the family lists the resources that each slot accepts (`src/target/**/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
 - The RP2350 targets build and have not run on hardware.
 
 #### Serial ports

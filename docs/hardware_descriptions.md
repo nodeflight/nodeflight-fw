@@ -29,11 +29,11 @@ flowchart TB
 
 | Family      | Description                              | Chips                      |
 | ----------- | ---------------------------------------- | -------------------------- |
-| `stm32f4xx` | `src/platform/stm32f4xx/stm32f4xx.nfchip`   | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
-| `stm32f7xx` | `src/platform/stm32f7xx/stm32f7xx.nfchip`   | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
-| `nrf52`     | `src/platform/nrf52/nrf52.nfchip`           | `nrf52840` |
-| `rp2350`    | `src/platform/rp2350/rp2350.nfchip`         | `rp2350a_4m`, `rp2354b` |
-| `native`    | `src/platform/native/native.nfchip`         | `native` (targets `native` and `test`) |
+| `stm32f4xx` | `src/target/stm32f/f4/stm32f4xx.nfchip`  | `stm32f405xg`, `stm32f411xe`, `stm32f446xe` |
+| `stm32f7xx` | `src/target/stm32f/f7/stm32f7xx.nfchip`  | `stm32f722xe`, `stm32f745xg`, `stm32f746xg`, `stm32f765xi` |
+| `nrf52`     | `src/target/nrf52/nrf52.nfchip`          | `nrf52840` |
+| `rp2350`    | `src/target/rp2350/rp2350.nfchip`        | `rp2350a_4m`, `rp2354b` |
+| `native`    | `src/target/native/native.nfchip`        | `native` (targets `native` and `test`) |
 
 The [peripheral types](peripheral_descriptions.md) of the instances are described beside their drivers. The [catalog](catalog.md) of a deployment has a copy of the description of its family.
 
@@ -313,7 +313,7 @@ FLASH_L1CONF (rx) : ORIGIN = 0x08060000, LENGTH = 128K
 REGION_ALIAS("RAM_STACK", RAM)
 ```
 
-The script of the architecture places the sections into the regions: `src/platform/cortex_m/linker/cortex_m.ld`, or `src/platform/rp2350/linker/RP2350.ld`.
+The script of the architecture places the sections into the regions: `src/target/cortex_m/linker/cortex_m.ld`, or `src/target/rp2350/linker/RP2350.ld`.
 
 ### Resource table
 
@@ -348,8 +348,8 @@ A driver with a table per hardware unit takes its size from a macro:
 The value is the highest unit of the type in the family, minus `first`, plus one, so every chip of a family has the same. The [`unit` node](peripheral_descriptions.md#nodes) of the peripheral type names the storage argument that holds the unit. A declaration without it fails:
 
 ```
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:26: Missing unit of uart1, expected integer >= 0 as storage argument 2
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:44: Invalid unit 'ID' of uart1, expected integer >= 0 as storage argument 2
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:26: Missing unit of uart1, expected integer >= 0 as storage argument 2
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:44: Invalid unit 'ID' of uart1, expected integer >= 0 as storage argument 2
 ```
 
 ## Build
@@ -357,12 +357,12 @@ The value is the highest unit of the type in the family, minus `first`, plus one
 The generator checks the whole file, every chip, before it writes:
 
 ```
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:20: Invalid resource dma_1_0 for pin_tx, expected kind pin
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:21: Unknown resource pin_j06 of uart1 on chip stm32f722xe
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:505: Unknown instance uart9 of uart in family stm32f7xx
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:541: Missing variant of uart5, expected uart5=<one of a, b>
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:525: Invalid sectors, total 384K, expected size 512K
-[hwdesc error]: src/platform/stm32f7xx/stm32f7xx.nfchip:556: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:20: Invalid resource dma_1_0 for pin_tx, expected kind pin
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:21: Unknown resource pin_j06 of uart1 on chip stm32f722xe
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:505: Unknown instance uart9 of uart in family stm32f7xx
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:541: Missing variant of uart5, expected uart5=<one of a, b>
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:525: Invalid sectors, total 384K, expected size 512K
+[hwdesc error]: src/target/stm32f/f7/stm32f7xx.nfchip:556: Overlapping regions RAM 0x20010000-0x2004c000 and RAM2 0x2004b000-0x2004f000
 ```
 
 | Subject    | Checked                                                                                                   |
@@ -406,7 +406,7 @@ python3 -I tools/hwdesc_check.py [--data <dir>] [--chip <name>]... [<family.nfch
 
 | Option         | Effect                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------------------ |
-| none           | Checks every chip of `src/platform/stm32*/*.nfchip`                                                    |
+| none           | Checks every chip of `src/target/stm32f/*/*.nfchip`                                                    |
 | `--chip`       | Checks only the named chips                                                                            |
 | `--data <dir>` | Uses an existing checkout and fetches nothing. Without it, the tool updates a sparse checkout in `~/.cache/nodeflight/stm32-data-generated` on each run, with git and network |
 
@@ -461,7 +461,7 @@ The options are written as in the description, so a line can be copied into it. 
 
 ```
 data stm32-data-generated 51b3a9b (/home/user/.cache/nodeflight/stm32-data-generated)
-chip stm32f746xg (src/platform/stm32f7xx/stm32f7xx.nfchip): STM32F746BG STM32F746IG STM32F746NG STM32F746VG STM32F746ZG
+chip stm32f746xg (src/target/stm32f/f7/stm32f7xx.nfchip): STM32F746BG STM32F746IG STM32F746NG STM32F746VG STM32F746ZG
   ports
     ~ port k: pins 00-07 only
   gpio
