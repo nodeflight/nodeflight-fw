@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CAPTURE_TEST_CHANNELS 3
 /* Words of a sample: number, time, 3 values */
@@ -112,9 +113,9 @@ static bool capture_test_notified(
 }
 
 /**
- * Checks the next sample, with its number and the values of run n, and removes it
+ * Checks the next sample, with its number and the values of run n
  */
-static enum greatest_test_res capture_test_expect(
+static enum greatest_test_res capture_test_check(
     uint32_t number,
     int32_t n)
 {
@@ -128,6 +129,17 @@ static enum greatest_test_res capture_test_expect(
     ASSERT_EQ_FMT(word, sample->values[0], "0x%08x");
     ASSERT_EQ_FMT((uint32_t) (n & 1), sample->values[1], "%u");
     ASSERT_EQ_FMT((uint32_t) -n, sample->values[2], "0x%08x");
+    PASS();
+}
+
+/**
+ * Checks the next sample as capture_test_check(), and removes it
+ */
+static enum greatest_test_res capture_test_expect(
+    uint32_t number,
+    int32_t n)
+{
+    CHECK_CALL(capture_test_check(number, n));
     capture_release(&capture_test_run);
     PASS();
 }
@@ -338,12 +350,17 @@ TEST capture_test_channels_set(
     PASS();
 }
 
-#define CAPTURE_TEST_STRESS_TICKS 300
+/* Samples that the reader holds while the writer runs */
+#define CAPTURE_TEST_HELD 300
+/* For the whole test, which takes less than a second. Real time: it also ends the waits if the ticks stop */
+#define CAPTURE_TEST_LIMIT_SEC 30
 /* Above the reader, below the schedules */
 #define CAPTURE_TEST_WRITER_TASK "writer", 256, 3
 
 static volatile bool capture_test_writer_stop;
 static volatile bool capture_test_writer_done;
+/* Each one is complete when the reader sees it: the reader does not run during a round */
+static volatile uint32_t capture_test_writer_rounds;
 
 /* Interrupts the reader each tick, with runs that fill the ring in turns to a part and beyond its end */
 static void capture_test_writer(
@@ -354,20 +371,56 @@ static void capture_test_writer(
     while (!capture_test_writer_stop) {
         capture_test_trigger(capture_test_a, 1 + burst);
         burst = (burst + 1) % (CAPTURE_TEST_CAPACITY + 3);
+        capture_test_writer_rounds++;
         rtos_delay(1);
     }
     capture_test_writer_done = true;
     rtos_task_suspend_self();
 }
 
+static time_t capture_test_seconds(
+    void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec;
+}
+
+/**
+ * Checks the next sample again and again, until a round of the writer has interrupted this, and once after it
+ *
+ * @param end in capture_test_seconds()
+ */
+static enum greatest_test_res capture_test_hold(
+    uint32_t number,
+    time_t end)
+{
+    uint32_t round = capture_test_writer_rounds;
+
+    while (capture_test_writer_rounds == round) {
+        CHECK_CALL(capture_test_check(number, (int32_t) number));
+        ASSERTm("Writer does not run", capture_test_seconds() < end);
+    }
+    return capture_test_check(number, (int32_t) number);
+}
+
+/*
+ * Every word belongs to the sample of the number, also if runs interrupt the reads. The test counts samples and rounds,
+ * not ticks: a busy computer lets several ticks pass at once, with one round for all of them.
+ */
 TEST capture_test_preempted_reader(
     void)
 {
-    rtos_tick_t end = rtos_tick_count() + CAPTURE_TEST_STRESS_TICKS;
+    const time_t end = capture_test_seconds() + CAPTURE_TEST_LIMIT_SEC;
     const capture_sample_t *sample;
     uint32_t samples = 0;
     uint32_t next = 0;
     uint32_t number;
+    uint32_t round;
+    int held = 0;
+    /* Samples to read at once before the next one is held, in turns none up to all */
+    int fast = 0;
 
     capture_test_start(capture_test_a, 1, CAPTURE_TEST_CHANNELS, 2);
     static RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(CAPTURE_TEST_WRITER_TASK)) capture_test_writer_memory;
@@ -378,23 +431,39 @@ TEST capture_test_preempted_reader(
         capture_test_writer,
         NULL,
         CAPTURE_TEST_WRITER_TASK);
-    while ((int32_t) (end - rtos_tick_count()) > 0) {
+    while (held < CAPTURE_TEST_HELD) {
+        round = capture_test_writer_rounds;
         sample = capture_peek(&capture_test_run);
-        if (sample != NULL) {
-            number = sample->number;
-            ASSERT_GTE(number, next);
-            /* Every word belongs to the sample of the number, also if a run interrupts the reads */
-            CHECK_CALL(capture_test_expect(number, (int32_t) number));
-            next = number + 1;
-            samples++;
+        if (sample == NULL) {
+            while (capture_test_writer_rounds == round) {
+                ASSERTm("Writer does not run", capture_test_seconds() < end);
+            }
+            /* A round stores at least one sample in an empty ring */
+            sample = capture_peek(&capture_test_run);
+            ASSERT(sample != NULL);
         }
+        number = sample->number;
+        ASSERT_GTE(number, next);
+        if (fast > 0) {
+            fast--;
+        } else {
+            CHECK_CALL(capture_test_hold(number, end));
+            held++;
+            fast = held % (CAPTURE_TEST_CAPACITY + 1);
+        }
+        CHECK_CALL(capture_test_expect(number, (int32_t) number));
+        next = number + 1;
+        samples++;
     }
     capture_test_writer_stop = true;
+    /* The writer has the higher priority, so this needs no delay, which would not end without ticks */
     while (!capture_test_writer_done) {
-        rtos_delay(1);
+        ASSERTm("Writer does not end", capture_test_seconds() < end);
     }
+    /* Each run counts, and the ring was full in some of them */
+    ASSERT_EQ_FMT((uint32_t) capture_test_runs, capture_get_number(&capture_test_run), "%u");
+    ASSERT_GT(capture_get_number(&capture_test_run), samples + CAPTURE_TEST_CAPACITY);
     capture_stop(&capture_test_run);
-    ASSERT_GT(samples, CAPTURE_TEST_STRESS_TICKS);
     PASS();
 }
 
