@@ -46,6 +46,10 @@ per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_2_3 dma_2_0
 
 mod ext sdcard sdcard_spi sdcard_cs
 
+# The faults of each start in a file, /ext/fault/<number>.txt
+
+mod - fault_report ext
+
 # Disks over USB, LUN 0 int (read-only) and LUN 1 ext. Both stay with the
 # target until NFCP FILE EXPORT
 
