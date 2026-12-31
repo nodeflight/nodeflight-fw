@@ -34,3 +34,56 @@
 .wy-nav-content {
   max-width: 1100px;
 }
+
+/* A requirement or a decision of design/, see builddef/lib/reqs/docs_hook.py */
+.nfreq .item {
+  margin: 1em 0;
+  padding: 0.5em 0.9em;
+  border: 1px solid #d9dfe5;
+  border-left: 4px solid #b8962e;
+}
+
+.nfreq .design,
+.nfreq .analysis {
+  border-left-color: #4f81b8;
+}
+
+.nfreq .use-case,
+.nfreq .assumption {
+  border-left-color: #8a94a0;
+}
+
+.nfreq .item:target {
+  background: #fff8e1;
+}
+
+.nfreq .item p {
+  margin: 0 0 0.4em 0;
+}
+
+.nfreq .label,
+.nfreq b.none {
+  color: #5b6875;
+}
+
+.nfreq b {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.nfreq b.verified {
+  color: #2f6d3f;
+}
+
+.nfreq b.failed {
+  color: #a8321f;
+}
+
+.nfreq b.open,
+.nfreq b.outdated {
+  color: #8a5a00;
+}
+
+.nfreq summary {
+  cursor: pointer;
+}

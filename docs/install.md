@@ -58,6 +58,8 @@ ninja site
 
 Open `out/site/index.html`. A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu.
 
+The site also has the requirements and designs of `design/` and their report, see [Format of requirements and designs](../design/format.md#tools). A new file there needs a line in the menu.
+
 ### Deployments
 
 A deployment is a directory `deployments/<name>/` with the configuration of one board, `boot.nfnet` and the files it includes. `<name>.pbb` in it names the target of `builddef/targets.pbb` that the deployment runs and the files that go to its internal disk (`/int`); `deployments/deployments.pbb` lists the deployments. `kakute-f7-hdv`, for the flight controller Holybro Kakute F7 HDV, runs on that board: see [Holybro Kakute F7 HDV](kakute-f7-hdv.md). `openfc-lite`, for the flight controller OpenFC Lite, and `pico2`, for the Raspberry Pi Pico 2, build but have not run on hardware. A new file in the directory is on the disk only once it is listed in `<name>.pbb`. A deployment that sets `board = true;` in `<name>.pbb` has a `board.nfboard`, which the build compares with `boot.nfnet` and the target (`out/<name>/board.stamp`) and fails on a difference: see [Board metadata](board_metadata.md).
@@ -119,7 +121,7 @@ Each test file is a program of its own with a `main()`, compiled and linked with
 
 `ninja test` builds and runs the tests and writes the report to `test_report.log` in the root of the repository; the output of a failed test is in the report. The report is written also when tests fail, so `ninja` succeeds; `./build.sh` prints the report and exits with 1 when it holds a `FAIL`. The default build includes the report.
 
-The target `requirements` builds the test programs as well. It runs each program whose source names a requirement, for the [verification summary](../design/format.md#test-report). Such a program therefore runs twice in a full build.
+The target `requirements`, and with it `site`, builds the test programs as well. It runs each program whose source names a requirement, for the [verification summary](../design/format.md#test-report). Such a program therefore runs twice in a full build.
 
 The Python tests of the generators and tools (`builddef/lib/*/*_tests.py`, `tools/*_tests.py`) are programs of the report as well, listed in `builddef/tests.pbb` as `pytest { tests; pythonpath; deps; }` (`builddef/lib/pytest/`). `pytest.sh` wraps each file as an executable that runs it with `python3` and the given `PYTHONPATH`; it passes with exit code 0. The tests use `unittest`, no `pytest` package is needed. Python 3.11 or later is required (`tomllib`). A change to a `deps` file runs the test again.
 

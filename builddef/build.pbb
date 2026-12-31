@@ -190,7 +190,7 @@
         site = switch (properdocs == null || mermaid == null) {
             true => {};
             false => {
-                site = (include "${cwd}/site.pbb" { repo; }).site { properdocs; mermaid; docs; };
+                site = (include "${cwd}/site.pbb" { repo; }).site { properdocs; mermaid; docs; requirements; };
             };
         };
 

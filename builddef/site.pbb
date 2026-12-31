@@ -2,26 +2,38 @@
 # The documentation as a site in out/site/, built with ProperDocs from the
 # documentation set of out/docs/ as properdocs.yml says.
 #
-#   site { properdocs; mermaid; docs; }
+#   site { properdocs; mermaid; docs; requirements; }
 #
 # `properdocs` is the program and `mermaid` the script that draws the diagrams,
 # both installed by tools/docs/install.sh and found by configure.sh. `docs` is
-# the documentation set. Returns the stamp of the site.
+# the documentation set, and `requirements` the files of out/requirements/, which
+# the pages of design/ show. Returns the stamp of the site.
 let
     script = "${cwd}/site.sh";
     config = "${repo}/properdocs.yml";
+    design = repo / "design";
+    reqs = "${cwd}/lib/reqs";
+    hook = [
+        "${reqs}/docs_hook.py",
+        "${reqs}/blocks.py",
+        "${reqs}/collect.py",
+        "${reqs}/entries.py",
+        "${reqs}/view.py",
+        "${cwd}/lib/kdl.py",
+    ];
 
     rule_site = pb.rule (|{ input, output, properdocs, mermaid, site, ... }| {
-        command = [script, properdocs, mermaid, config, site, output,];
+        command = [script, properdocs, mermaid, config, design, site, output,];
         description = "SITE ${site}";
+        depfile = "${output}.d";
     });
 in
 {
-    site = |{ properdocs, mermaid, docs }| rule_site {
+    site = |{ properdocs, mermaid, docs, requirements }| rule_site {
         input = docs;
         output = pb.lock (repo / "out" / "site.stamp");
         site = pb.lock (repo / "out" / "site");
         properdocs; mermaid;
-        deps = [script, config, properdocs, mermaid,];
+        deps = [script, config, properdocs, mermaid,] ++ hook ++ requirements;
     };
 }

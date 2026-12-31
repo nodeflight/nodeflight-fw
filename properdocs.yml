@@ -1,5 +1,6 @@
 # The pages of docs/ as a site, built by the target `site`, see builddef/site.pbb.
-# The build reads out/docs/, the copy of docs/ with the generated module reference.
+# The build reads out/docs/, the copy of docs/ with the generated module reference, and
+# design/ with the states of its requirements from out/requirements/.
 site_name: NodeFlight
 site_description: Firmware platform for embedded control systems
 docs_dir: out/docs
@@ -58,6 +59,20 @@ nav:
       - Peripheral type descriptions: peripheral_descriptions.md
       - Hardware descriptions: hardware_descriptions.md
       - Board metadata: board_metadata.md
+  - Requirements:
+      - Management plan: design/system_management_plan.md
+      - Format: design/format.md
+      - Example, motors off: design/example_motors_off.md
+      - System, requirements: design/system/requirements.md
+      - System, design: design/system/design.md
+      - Platform, requirements: design/platform/requirements.md
+      - Fundamentals, requirements: design/fundamentals/requirements.md
+      - Common targets, requirements: design/common_targets/requirements.md
+      - Management, requirements: design/management/requirements.md
+      - Targets, requirements: design/targets/requirements.md
+      - Libraries, requirements: design/libraries/requirements.md
+      - Simulation, requirements: design/simulation/requirements.md
+      - Report: design/report.html
   - License: LICENSE.md
 
 # Boards, linked from Deployments
@@ -90,6 +105,10 @@ markdown_extensions:
 
 plugins:
   - search
+
+# Adds the files of design/, with their blocks as items
+hooks:
+  - builddef/lib/reqs/docs_hook.py
 
 extra_css:
   - css/nodeflight.css
