@@ -151,6 +151,34 @@ A lower cut-off frequency gives less noise and more delay. Calculated for noise 
 
 Skipped runs make the slope read too high: about 1.28 times with 22 % skipped runs.
 
+## Execution time
+
+Longest measured time of one run on the STM32F746 at 216 MHz, in processor cycles:
+
+| Modules | Code and data in the cache | Caches empty | Longest, µs |
+| ------- | -------------------------- | ------------ | ----------- |
+| `not_b`, `select_f`, `hold_f`, `hold_b`, `hold_i` | 46 to 69 | 33 to 54 | 0.3 |
+| `sub_f`, `mul_f`, `div_f`, `neg_f`, `min_f`, `max_f`, `map_f`, `threshold_f` | 44 to 99 | 32 to 87 | 0.5 |
+| `lowpass_f`, `highpass_f`, `lowpass2_f` and their `_apply` forms | 101 to 146 | 104 to 151 | 0.7 |
+| `add_f`, `and_b`, `or_b` with 2 to 8 inputs | 98 to 216 | 110 to 229 | 1.1 |
+| `clamp_f` | 214 | 249 | 1.2 |
+| `int_f`, `der_f`, `time_diff_f` | 135 to 200 | 181 to 264 | 1.2 |
+| All `_coef` forms of the filters | 145 to 181 | 206 to 254 | 1.2 |
+| `notch_f`, `bandpass_f` and their `_apply` forms | 170 to 187 | 193 to 279 | 1.3 |
+| `int_limit_f` | 355 | 493 | 2.3 |
+| `int_wrap_f`, input from -10 to 10 | 630 | Not measured | 2.9 |
+| `sin_f` | 420 | 738 | 3.4 |
+| `print_f`, for each line | 3861 | 3873, one run | 18 |
+
+**Method:** a test firmware calls each module with interrupts off and counts the cycles, without those of an empty call. The inputs are 0, denormal, ordinary and very large numbers, infinity, NaN and 200000 random bit patterns. `sin_f` gets 4 million more, `print_f` 300. A range covers the modules of a group.
+
+- **Other chips and clocks take other times.** The table holds for this chip and this clock only.
+- **No proof of an upper limit.** The measurement looks for long times. A longer one can exist.
+- **No interruptions.** Interrupts and tasks of a higher priority add their time to that of a run.
+- `int_wrap_f` takes longer for a larger step, up to the limit of 2^24 times the interval. That time is not measured.
+- Single runs of `print_f` took up to 199 µs. The log task and USB probably ran in between, since the critical sections of the RTOS enable the interrupts again. This is not confirmed.
+- [Filters](../filters.md#execution-time) has the usual times of the filters on two other chips. They come from another method and do not compare with this table.
+
 ## Modules
 
 <!-- moddoc: chapters math -->
