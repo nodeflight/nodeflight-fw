@@ -302,7 +302,11 @@ TEST sim_test_waits_for_load(
     PASS();
 }
 
-/* The runs at time 0, from the test before: by priority, then by line; slow waits for the tenth run of fast */
+/**
+ * The runs at time 0, from the test before: by priority, then by line; slow waits for the tenth run of fast
+ *
+ * @verifies nffwsim-time-2@1
+ */
 TEST sim_test_order(
     void)
 {
@@ -335,6 +339,7 @@ static enum greatest_test_res sim_test_check_run(
  * Every run of 10 s, its schedule and time, against a count of ticks of 1/21000 s
  *
  * @verifies nffwsim-time-1@1
+ * @verifies nffwsim-time-2@1
  */
 TEST sim_test_runs_exact(
     void)
@@ -633,6 +638,67 @@ TEST sim_test_bad_line(
     PASS();
 }
 
+#define SIM_TEST_PRIORITIES 3
+
+static char sim_test_order_runs[64];
+
+static void sim_test_order_tap(
+    model_time_t start,
+    void *storage)
+{
+    size_t len = strlen(sim_test_order_runs);
+
+    if (len + 1 < sizeof(sim_test_order_runs)) {
+        sim_test_order_runs[len] = *(const char *) storage;
+    }
+}
+
+/**
+ * Three schedules with common due times, their lines in the given order: they run by falling priority
+ *
+ * @param order the priorities in the order of the lines, as digits
+ *
+ * @verifies nffwsim-time-2@1
+ */
+TEST sim_test_line_order(
+    const char *order)
+{
+    static const char digits[] = "123";
+    static sc_tap_t taps[SIM_TEST_PRIORITIES];
+    char cfg[512];
+    char name[16];
+    int len = snprintf(cfg, sizeof(cfg), "begin order 0.1\n");
+    int i;
+
+    /* Each load has schedules of its own, as the schedules stay */
+    for (i = 0; i < SIM_TEST_PRIORITIES; i++) {
+        len += snprintf(&cfg[len], sizeof(cfg) - len, "sch o%s_%c %c\n", order, order[i], order[i]);
+    }
+    for (i = 0; i < SIM_TEST_PRIORITIES; i++) {
+        len += snprintf(&cfg[len], sizeof(cfg) - len, "mod - sch_sim o%s_%c 1\n", order, order[i]);
+    }
+    len += snprintf(&cfg[len], sizeof(cfg) - len, "end order\n");
+    ASSERT_EQ(0, test_disk_load(cfg, (size_t) len));
+    for (i = 0; i < SIM_TEST_PRIORITIES; i++) {
+        snprintf(name, sizeof(name), "o%s_%c", order, digits[i]);
+        taps[i].run = sim_test_order_tap;
+        taps[i].storage = (void *) &digits[i];
+        sc_add_tap(sc_get(name), &taps[i]);
+    }
+
+    memset(sim_test_order_runs, 0, sizeof(sim_test_order_runs));
+    CHECK_CALL(sim_test_run_until(sim_get_time_us() + 1000000));
+    for (i = 0; i < SIM_TEST_PRIORITIES; i++) {
+        snprintf(name, sizeof(name), "o%s_%c", order, digits[i]);
+        sc_remove_tap(sc_get(name), &taps[i]);
+    }
+    ASSERT_GTE(strlen(sim_test_order_runs), SIM_TEST_PRIORITIES);
+    for (i = 0; sim_test_order_runs[i] != '\0'; i++) {
+        ASSERT_EQ_FMT("321"[i % SIM_TEST_PRIORITIES], sim_test_order_runs[i], "%c");
+    }
+    PASS();
+}
+
 SUITE(sim_due)
 {
     greatest_set_test_suffix("3000");
@@ -677,8 +743,14 @@ SUITE(sim_run)
 /* Last: each load replaces the outputs and parameters of the one before */
 SUITE(sim_config)
 {
+    static const char *const orders[] = {"123", "132", "213", "231", "312", "321"};
     size_t i;
 
+    /* First: the schedules of a load with an error stay without a period, and stop each later load */
+    for (i = 0; i < sizeof(orders) / sizeof(orders[0]); i++) {
+        greatest_set_test_suffix(orders[i]);
+        RUN_TEST1(sim_test_line_order, orders[i]);
+    }
     for (i = 0; i < sizeof(sim_test_lines) / sizeof(sim_test_lines[0]); i++) {
         greatest_set_test_suffix(sim_test_lines[i].name);
         RUN_TEST1(sim_test_bad_line, &sim_test_lines[i]);
