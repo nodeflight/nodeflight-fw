@@ -113,13 +113,69 @@ static volatile float crsf_test_run_ch1;
 /* The runs with force_disarm */
 static volatile uint32_t crsf_test_disarm_runs;
 
+/* The outputs of a channel frame, as the last run saw them */
+typedef struct {
+    float ch[16];
+    bool failsafe;
+    bool loss;
+} crsf_test_sample_t;
+
+static crsf_test_sample_t crsf_test_run_sample;
+/* The runs without a loss */
+static volatile uint32_t crsf_test_signal_runs;
+
+/* The tick of the last run, and the longest time between two runs since crsf_test_gap_start() */
+static volatile rtos_tick_t crsf_test_run_tick;
+static volatile rtos_tick_t crsf_test_gap;
+
 static void crsf_test_tap_run(
     model_time_t start,
     void *storage)
 {
+    rtos_tick_t now = rtos_tick_count();
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        crsf_test_run_sample.ch[i] = *crsf_test_ch[i];
+    }
+    crsf_test_run_sample.failsafe = *crsf_test_failsafe;
+    crsf_test_run_sample.loss = *crsf_test_loss;
+    crsf_test_signal_runs += *crsf_test_loss ? 0 : 1;
+    if (now - crsf_test_run_tick > crsf_test_gap) {
+        crsf_test_gap = now - crsf_test_run_tick;
+    }
+    crsf_test_run_tick = now;
     crsf_test_run_ch1 = *crsf_test_ch[0];
     crsf_test_disarm_runs += *crsf_test_disarm ? 1 : 0;
     crsf_test_runs++;
+}
+
+/* The interval of the runs without a signal and the time to signal_loss, and what a busy host adds */
+#define CRSF_TEST_LOSS_MS  100
+#define CRSF_TEST_SLACK_MS 20
+
+static void crsf_test_gap_start(
+    void)
+{
+    rtos_critical_enter();
+    crsf_test_run_tick = rtos_tick_count();
+    crsf_test_gap = 0;
+    rtos_critical_exit();
+}
+
+/**
+ * Returns the longest time without a run since crsf_test_gap_start(), up to now
+ */
+static rtos_tick_t crsf_test_gap_end(
+    void)
+{
+    rtos_tick_t last;
+
+    rtos_critical_enter();
+    last = rtos_tick_count() - crsf_test_run_tick;
+    last = (last > crsf_test_gap) ? last : crsf_test_gap;
+    rtos_critical_exit();
+    return last;
 }
 
 static sc_tap_t crsf_test_tap = {.run = crsf_test_tap_run};
@@ -198,13 +254,59 @@ static enum greatest_test_res crsf_test_expect_channels(
     PASS();
 }
 
-/* First, before any channel frame: link statistics alone do not end the failsafe */
+/* A channel frame with a wrong checksum */
+static bool crsf_test_send_damaged(
+    void)
+{
+    return crsf_test_send_filled(0x16, 22, 0x55, 1);
+}
+
+/* Link statistics, which have no channels */
+static bool crsf_test_send_statistics(
+    void)
+{
+    return crsf_test_send_filled(0x14, 10, 50, 0);
+}
+
+/* Bytes that start no frame */
+static bool crsf_test_send_noise(
+    void)
+{
+    static const uint8_t noise[7] = {0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55};
+
+    return crsf_test_send(noise, sizeof(noise));
+}
+
+static bool crsf_test_send_nothing(
+    void)
+{
+    return true;
+}
+
+/**
+ * First, before any channel frame: other data does not end the failsafe, and the schedule runs
+ *
+ * @verifies nffwcom-rcv-3@1
+ * @verifies nffwcom-rcv-4@1
+ */
 TEST crsf_test_start(
     void)
 {
+    rtos_tick_t start = rtos_tick_count();
+
+    crsf_test_gap_start();
     ASSERT_EQ(0.0f, *crsf_test_quality);
     ASSERT_EQ(-255.0f, *crsf_test_rssi);
     ASSERT_EQ(-128.0f, *crsf_test_snr);
+    while (rtos_tick_count() - start < rtos_ms_to_ticks(5 * CRSF_TEST_LOSS_MS)) {
+        ASSERT(*crsf_test_failsafe);
+        ASSERT(*crsf_test_loss);
+        rtos_delay(1);
+    }
+    ASSERT_LTE(crsf_test_gap_end(), rtos_ms_to_ticks(CRSF_TEST_LOSS_MS + CRSF_TEST_SLACK_MS));
+
+    ASSERT(crsf_test_send_noise());
+    ASSERT(crsf_test_send_damaged());
     ASSERT(crsf_test_sync());
     ASSERT(*crsf_test_failsafe);
     ASSERT(*crsf_test_loss);
@@ -245,6 +347,193 @@ TEST crsf_test_trigger(
     PASS();
 }
 
+/**
+ * Each frame starts one run, which sees all of its outputs. The first frame ends a failsafe
+ *
+ * @verifies nffwcom-src-2@1
+ */
+TEST crsf_test_sample(
+    void)
+{
+    uint32_t random = 1;
+    uint8_t frame[26] = {0xc8, 24, 0x16};
+    uint32_t runs;
+    int round;
+    int i;
+
+    for (i = 0; i < 3000 && !*crsf_test_failsafe; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(*crsf_test_failsafe);
+    for (round = 0; round < 200; round++) {
+        runs = crsf_test_signal_runs;
+        /* Channel 1 is the number of the round, so each frame differs from the one before */
+        for (i = 3; i < 25; i++) {
+            random = random * 1664525 + 1013904223;
+            frame[i] = random >> 24;
+        }
+        frame[3] = 200 + round;
+        frame[4] = (frame[4] & 0xf8) | (200 + round) >> 8;
+        frame[25] = crc8(&frame[2], 23, 0, CRC8_POLY_DVB_S2);
+        ASSERT(crsf_test_send(frame, sizeof(frame)));
+        ASSERT(crsf_test_wait((const float *) &crsf_test_run_ch1, (200 + round - 992) / 819.0f));
+
+        for (i = 0; i < 16; i++) {
+            uint32_t raw = 0;
+            int bit;
+
+            for (bit = 0; bit < 11; bit++) {
+                raw |= (uint32_t) (frame[3 + (11 * i + bit) / 8] >> ((11 * i + bit) % 8) & 1) << bit;
+            }
+            ASSERT_EQ(fmaxf(-1.0f, fminf(1.0f, ((float) raw - 992) / 819)), crsf_test_run_sample.ch[i]);
+        }
+        ASSERT_EQ(runs + 1, crsf_test_signal_runs);
+        ASSERT_FALSE(crsf_test_run_sample.failsafe);
+        ASSERT_FALSE(crsf_test_run_sample.loss);
+    }
+    PASS();
+}
+
+/* What a frame does, for the test of its damage */
+typedef struct {
+    const uint8_t *frame;
+    size_t size;
+    /* Sets the outputs to other values than those of the frame */
+    bool (*prepare)(void);
+    /* Sends frames of another type until the module has handled everything before them */
+    bool (*flush)(void);
+    bool (*is_unchanged)(void);
+    bool (*is_taken)(void);
+} crsf_test_frame_t;
+
+/* A damaged length can cover the next bytes, so several frames follow until one shows */
+static bool crsf_test_flush_statistics(
+    void)
+{
+    uint8_t quality = (*crsf_test_quality == 40.0f) ? 41 : 40;
+    int i;
+
+    for (i = 0; i < 2000 && *crsf_test_quality != quality; i++) {
+        if (i % 10 == 0 && !crsf_test_send_filled(0x14, 10, quality, 0)) {
+            return false;
+        }
+        rtos_delay(1);
+    }
+    return *crsf_test_quality == quality;
+}
+
+static bool crsf_test_flush_channels(
+    void)
+{
+    bool high = *crsf_test_ch[1] < 0.0f;
+    float expected = high ? 1.0f : -1.0f;
+    int i;
+
+    for (i = 0; i < 2000 && *crsf_test_ch[1] != expected; i++) {
+        if (i % 10 == 0 && !crsf_test_send_filled(0x16, 22, high ? 0xff : 0, 0)) {
+            return false;
+        }
+        rtos_delay(1);
+    }
+    return *crsf_test_ch[1] == expected;
+}
+
+static bool crsf_test_channels_unchanged(
+    void)
+{
+    int i;
+
+    for (i = 0; i < 16 && *crsf_test_ch[i] == -1.0f; i++) {
+    }
+    return i == 16;
+}
+
+static bool crsf_test_channels_taken(
+    void)
+{
+    int i;
+
+    for (i = 0; i < 16 && *crsf_test_ch[i] == crsf_test_values[i]; i++) {
+    }
+    return i == 16;
+}
+
+static bool crsf_test_statistics_prepare(
+    void)
+{
+    return crsf_test_send_statistics() && crsf_test_wait(crsf_test_quality, 50.0f);
+}
+
+static bool crsf_test_statistics_unchanged(
+    void)
+{
+    return *crsf_test_quality == 50.0f && *crsf_test_rssi == -50.0f && *crsf_test_snr == 50.0f;
+}
+
+static bool crsf_test_statistics_taken(
+    void)
+{
+    return *crsf_test_quality == 99.0f && *crsf_test_rssi == -70.0f && *crsf_test_snr == -5.0f;
+}
+
+/* The runs with the command before the present round */
+static uint32_t crsf_test_disarm_before;
+
+static bool crsf_test_disarm_prepare(
+    void)
+{
+    crsf_test_disarm_before = crsf_test_disarm_runs;
+    return crsf_test_clear();
+}
+
+static bool crsf_test_disarm_unchanged(
+    void)
+{
+    return crsf_test_disarm_runs == crsf_test_disarm_before;
+}
+
+static bool crsf_test_disarm_taken(
+    void)
+{
+    int i;
+
+    for (i = 0; i < 2000 && crsf_test_disarm_unchanged(); i++) {
+        rtos_delay(1);
+    }
+    return crsf_test_disarm_runs == crsf_test_disarm_before + 1;
+}
+
+/**
+ * Inverts each bit of a frame in turn: the outputs keep their values, and a valid frame right after it is taken
+ *
+ * @verifies nffwcom-rcv-1@1
+ */
+TEST crsf_test_flips(
+    const crsf_test_frame_t *type)
+{
+    /* The damaged frame, and the valid one */
+    uint8_t bytes[2 * sizeof(crsf_test_channels)];
+    size_t bit;
+
+    for (bit = 0; bit < 8 * type->size; bit++) {
+        memcpy(bytes, type->frame, type->size);
+        memcpy(&bytes[type->size], type->frame, type->size);
+        bytes[bit / 8] ^= 1 << bit % 8;
+
+        ASSERT(type->prepare());
+        ASSERT(crsf_test_send(bytes, type->size));
+        ASSERT(type->flush());
+        ASSERT(type->is_unchanged());
+
+        ASSERT(type->prepare());
+        ASSERT(crsf_test_send(bytes, 2 * type->size));
+        ASSERT(type->flush());
+        ASSERT(type->is_taken());
+    }
+    PASS();
+}
+
+/* @verifies nffwcom-rcv-1@1 */
 TEST crsf_test_ignored(
     uint8_t type,
     uint8_t size,
@@ -387,7 +676,11 @@ TEST crsf_test_resync(
     PASS();
 }
 
-/* The link statistics go on while the channels stop, as ExpressLRS does without a link */
+/**
+ * The link statistics go on while the channels stop, as ExpressLRS does without a link
+ *
+ * @verifies nffwcom-rcv-3@1
+ */
 TEST crsf_test_timeout(
     void)
 {
@@ -432,6 +725,57 @@ TEST crsf_test_timeout(
     PASS();
 }
 
+/**
+ * Data without a valid channel frame does not delay the loss, and the schedule goes on
+ *
+ * @verifies nffwcom-rcv-3@1
+ * @verifies nffwcom-rcv-4@1
+ */
+TEST crsf_test_no_channels(
+    bool (*send)(void))
+{
+    rtos_tick_t start;
+    rtos_tick_t taken;
+    rtos_tick_t before;
+    int i;
+
+    ASSERT(crsf_test_clear());
+    start = rtos_tick_count();
+    ASSERT(crsf_test_send(crsf_test_channels, sizeof(crsf_test_channels)));
+    ASSERT(crsf_test_wait(crsf_test_ch[0], crsf_test_values[0]));
+    taken = rtos_tick_count();
+    crsf_test_gap_start();
+
+    /* The frame came between start and taken: a loss is not before the time from the one, nor long after it from the
+     * other */
+    for (i = 0;; i++) {
+        before = rtos_tick_count();
+        if (*crsf_test_loss) {
+            break;
+        }
+        ASSERT_LTE(before - taken, rtos_ms_to_ticks(CRSF_TEST_LOSS_MS + CRSF_TEST_SLACK_MS));
+        if (i % 5 == 0) {
+            ASSERT(send());
+        }
+        rtos_delay(1);
+    }
+    ASSERT_GTE(rtos_tick_count() - start, rtos_ms_to_ticks(CRSF_TEST_LOSS_MS));
+    ASSERT_FALSE(*crsf_test_failsafe);
+
+    start = rtos_tick_count();
+    while (rtos_tick_count() - start < rtos_ms_to_ticks(4 * CRSF_TEST_LOSS_MS)) {
+        ASSERT(send());
+        rtos_delay(5);
+        ASSERT(*crsf_test_loss);
+    }
+    ASSERT_LTE(crsf_test_gap_end(), rtos_ms_to_ticks(CRSF_TEST_LOSS_MS + CRSF_TEST_SLACK_MS));
+    CHECK_CALL(crsf_test_expect_channels());
+
+    ASSERT(crsf_test_clear());
+    ASSERT_FALSE(*crsf_test_loss);
+    PASS();
+}
+
 /* A port that refuses each configure; it has no other function */
 static int crsf_test_refuse(
     if_serial_t *iface,
@@ -453,7 +797,11 @@ static void crsf_test_log_handler(
     snprintf(crsf_test_log_line, sizeof(crsf_test_log_line), "%s", message);
 }
 
-/* The init fails with a config error, which stops a load: here the load is complete, and keeps its state */
+/**
+ * The init fails with a config error, which stops a load: here the load is complete, and keeps its state
+ *
+ * @verifies nffwcom-dev-5@2
+ */
 TEST crsf_test_configure_refused(
     void)
 {
@@ -469,6 +817,16 @@ TEST crsf_test_configure_refused(
     rtos_delay(20);
     ASSERT(strncmp(crsf_test_log_line, "[config error]: ", 16) == 0);
     ASSERT(strstr(crsf_test_log_line, ": Cannot configure serial port") != NULL);
+
+    /* The lowest rate passes, and the port refuses then */
+    args[CRSF_ARG_FREQUENCY].const_int = 0;
+    ASSERT_EQ(-1, crsf_init(NULL, NULL, args, test_alloc(crsf_storage_size)));
+    rtos_delay(20);
+    ASSERT(strstr(crsf_test_log_line, ": Frequency 0, need >=1") != NULL);
+    args[CRSF_ARG_FREQUENCY].const_int = 1;
+    ASSERT_EQ(-1, crsf_init(NULL, NULL, args, test_alloc(crsf_storage_size)));
+    rtos_delay(20);
+    ASSERT(strstr(crsf_test_log_line, ": Cannot configure serial port") != NULL);
     PASS();
 }
 
@@ -482,9 +840,42 @@ SUITE(crsf_suite)
     static const uint8_t length_0[] = {0xc8, 0};
     static const uint8_t other[] = {0x00, 0xee, 0x18, 0x16, 0xff};
 
+    static const crsf_test_frame_t channels = {
+        .frame = crsf_test_channels,
+        .size = sizeof(crsf_test_channels),
+        .prepare = crsf_test_clear,
+        .flush = crsf_test_flush_statistics,
+        .is_unchanged = crsf_test_channels_unchanged,
+        .is_taken = crsf_test_channels_taken,
+    };
+    static const crsf_test_frame_t statistics = {
+        .frame = crsf_test_statistics,
+        .size = sizeof(crsf_test_statistics),
+        .prepare = crsf_test_statistics_prepare,
+        .flush = crsf_test_flush_channels,
+        .is_unchanged = crsf_test_statistics_unchanged,
+        .is_taken = crsf_test_statistics_taken,
+    };
+    static const crsf_test_frame_t force_disarm = {
+        .frame = crsf_test_force_disarm,
+        .size = sizeof(crsf_test_force_disarm),
+        .prepare = crsf_test_disarm_prepare,
+        .flush = crsf_test_flush_statistics,
+        .is_unchanged = crsf_test_disarm_unchanged,
+        .is_taken = crsf_test_disarm_taken,
+    };
+
     RUN_TEST(crsf_test_start);
     RUN_TEST(crsf_test_known_frames);
     RUN_TEST(crsf_test_trigger);
+    RUN_TEST(crsf_test_sample);
+
+    greatest_set_test_suffix("channels");
+    RUN_TESTp(crsf_test_flips, &channels);
+    greatest_set_test_suffix("statistics");
+    RUN_TESTp(crsf_test_flips, &statistics);
+    greatest_set_test_suffix("force_disarm");
+    RUN_TESTp(crsf_test_flips, &force_disarm);
 
     greatest_set_test_suffix("crc_error");
     RUN_TESTp(crsf_test_ignored, 0x16, 22, 1);
@@ -529,6 +920,14 @@ SUITE(crsf_suite)
     RUN_TESTp(crsf_test_resync, other, sizeof(other));
 
     RUN_TEST(crsf_test_timeout);
+    greatest_set_test_suffix("silence");
+    RUN_TESTp(crsf_test_no_channels, crsf_test_send_nothing);
+    greatest_set_test_suffix("statistics");
+    RUN_TESTp(crsf_test_no_channels, crsf_test_send_statistics);
+    greatest_set_test_suffix("damaged");
+    RUN_TESTp(crsf_test_no_channels, crsf_test_send_damaged);
+    greatest_set_test_suffix("noise");
+    RUN_TESTp(crsf_test_no_channels, crsf_test_send_noise);
     RUN_TEST(crsf_test_configure_refused);
 }
 

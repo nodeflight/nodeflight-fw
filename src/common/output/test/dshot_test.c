@@ -69,6 +69,7 @@ typedef struct dshot_test_pwm_s {
     bool *armed;
     sc_t *sched;
     sc_t *permit_sched;
+    arming_permit_t *permit;
     uint32_t sent;
     uint32_t widths[DSHOT_TEST_BURST_MAX];
     /* What receive() gives: a count of widths, 0 or -1 */
@@ -163,6 +164,7 @@ static int dshot_test_create(
     char reason[IDENTITY_REASON_SIZE];
     md_arg_t args[6];
     bool bidir = pole_pairs != DSHOT_TEST_ONE_WAY;
+    lk_type_t type;
     const char *module = bidir ? "dshot_bidir" : "dshot";
     int i;
 
@@ -204,6 +206,7 @@ static int dshot_test_create(
     output->sched = sc_get(schedule);
     snprintf(name, sizeof(name), "%s_q", stage);
     output->permit_sched = sc_get(name);
+    output->permit = (arming_permit_t *) lk_find(arm, &type);
 
     args[DSHOT_ARG_PWM].iface = test_if_handle(&output->pwm.header, PP_PWM);
     args[DSHOT_ARG_SCHEDULE].sched = output->sched;
@@ -375,7 +378,10 @@ TEST dshot_test_start(
     PASS();
 }
 
-/* @verifies nffwcom-out-3@1 */
+/**
+ * @verifies nffwcom-out-1@1
+ * @verifies nffwcom-out-3@1
+ */
 TEST dshot_test_armed(
     dshot_test_pwm_t *output)
 {
@@ -404,6 +410,30 @@ TEST dshot_test_armed(
     ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run(output, 1.0f, true));
     output->busy = false;
     ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
+    PASS();
+}
+
+/**
+ * One wrong bit of a valid permit stops the motor, and the motor turns again with the right bit
+ *
+ * @verifies nffwcom-out-1@1
+ */
+TEST dshot_test_damaged(
+    dshot_test_pwm_t *output)
+{
+    int bit;
+
+    /* The time of the tests before is a pause of the schedule */
+    ASSERT_EQ(0, dshot_test_run(output, 1.0f, false));
+    ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
+    for (bit = 0; bit < 64; bit++) {
+        rtos_atomic_u32_t *word = &output->permit->words[bit / 32];
+
+        rtos_atomic_u32_store(word, rtos_atomic_u32_load(word) ^ UINT32_C(1) << bit % 32);
+        ASSERT_EQ(0, dshot_test_run_only(output));
+        rtos_atomic_u32_store(word, rtos_atomic_u32_load(word) ^ UINT32_C(1) << bit % 32);
+        ASSERT_EQ(2047, dshot_test_run_only(output));
+    }
     PASS();
 }
 
@@ -537,15 +567,28 @@ TEST dshot_test_fast(
     PASS();
 }
 
+/**
+ * The rates beside the two of the protocol are refused, and an output that refuses. The tests before use both rates
+ *
+ * @verifies nffwcom-dev-5@2
+ */
 TEST dshot_test_refuses(
-    void)
+    int32_t pole_pairs,
+    char stage)
 {
-    static dshot_test_pwm_t output = DSHOT_TEST_PWM;
-    static dshot_test_pwm_t refusing = DSHOT_TEST_PWM;
+    static const int32_t rates[] = {299, 301, 450, 599, 601, 0, -300, -600};
+    dshot_test_pwm_t *output = test_alloc(sizeof(*output));
+    char name[4] = {'r', stage, '0'};
+    unsigned int i;
 
-    ASSERT_EQ(-1, dshot_test_create(&output, "dr", 1000, false, 450, DSHOT_TEST_ONE_WAY));
-    refusing.refuse = true;
-    ASSERT_EQ(-1, dshot_test_create(&refusing, "dq", 1000, false, 600, DSHOT_TEST_ONE_WAY));
+    *output = (dshot_test_pwm_t) DSHOT_TEST_PWM;
+    for (i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
+        name[2] = '0' + i;
+        ASSERT_EQ(-1, dshot_test_create(output, name, 1000, false, rates[i], pole_pairs));
+    }
+    output->refuse = true;
+    name[2] = 'r';
+    ASSERT_EQ(-1, dshot_test_create(output, name, 1000, false, 600, pole_pairs));
     PASS();
 }
 
@@ -789,16 +832,18 @@ TEST dshot_test_bidir_fast(
     PASS();
 }
 
-TEST dshot_test_bidir_refuses(
+/**
+ * The lowest number of pole pairs, 1, is in the tests of the period
+ *
+ * @verifies nffwcom-dev-5@2
+ */
+TEST dshot_test_pole_pairs(
     void)
 {
     static dshot_test_pwm_t output = DSHOT_TEST_PWM;
-    static dshot_test_pwm_t refusing = DSHOT_TEST_PWM;
 
-    ASSERT_EQ(-1, dshot_test_create(&output, "de", 1000, false, 450, 7));
-    ASSERT_EQ(-1, dshot_test_create(&output, "dg", 1000, false, 600, 0));
-    refusing.refuse = true;
-    ASSERT_EQ(-1, dshot_test_create(&refusing, "dh", 1000, false, 600, 7));
+    ASSERT_EQ(-1, dshot_test_create(&output, "de", 1000, false, 600, 0));
+    ASSERT_EQ(-1, dshot_test_create(&output, "dg", 1000, false, 600, -2));
     PASS();
 }
 
@@ -816,6 +861,8 @@ SUITE(dshot_suite)
     RUN_TEST(dshot_test_bidir);
     RUN_TESTp(dshot_test_armed, &dshot_test_one_way);
     RUN_TESTp(dshot_test_armed, &dshot_test_two_way);
+    RUN_TESTp(dshot_test_damaged, &dshot_test_one_way);
+    RUN_TESTp(dshot_test_damaged, &dshot_test_two_way);
     RUN_TESTp(dshot_test_pause, &dshot_test_one_way);
     RUN_TESTp(dshot_test_pause, &dshot_test_two_way);
     /* 19 bits at 300 kbit/s take 63.3 us, at 600 kbit/s 31.7 us */
@@ -833,9 +880,12 @@ SUITE(dshot_suite)
     RUN_TESTp(dshot_test_period, "pa", 11000, 600, 1, 2);
     RUN_TESTp(dshot_test_fast, "f1", 32000, DSHOT_TEST_ONE_WAY);
     RUN_TESTp(dshot_test_fast, "f2", 13000, 1);
-    RUN_TEST(dshot_test_refuses);
+    greatest_set_test_suffix("one_way");
+    RUN_TESTp(dshot_test_refuses, DSHOT_TEST_ONE_WAY, 'a');
+    greatest_set_test_suffix("bidir");
+    RUN_TESTp(dshot_test_refuses, 7, 'b');
     RUN_TEST(dshot_test_bidir_fast);
-    RUN_TEST(dshot_test_bidir_refuses);
+    RUN_TEST(dshot_test_pole_pairs);
 }
 
 GREATEST_MAIN_DEFS();

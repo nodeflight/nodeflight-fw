@@ -21,11 +21,19 @@
  * name with the longest log text.
  */
 
+#include "core/config.h"
+#include "core/identity.h"
 #include "core/interface_types.h"
+#include "core/link.h"
 #include "core/log.h"
+#include "core/module.h"
+#include "core/param.h"
+#include "core/scheduler.h"
+#include "core/test/test_disk.h"
 #include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "common/stdout/stdout_md.h"
+#include "fundamentals/math/logic_md.h"
 
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
@@ -97,6 +105,8 @@ static int stdout_test_refuse(
     if_serial_t *iface,
     const if_serial_cf_t *config)
 {
+    /* As the driver of a UART */
+    cf_error("No rate %lu", (unsigned long) config->baudrate);
     return -1;
 }
 
@@ -151,12 +161,17 @@ TEST stdout_test_longest_line(
     PASS();
 }
 
-/* The load goes on, the error is on the other port, and the refused one gets no line */
+/**
+ * The load goes on, the error is on the other port, and the refused one gets no line
+ *
+ * @verifies nffwcom-log-2@1
+ */
 TEST stdout_test_configure_refused(
     void)
 {
     md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_refused.header, PP_SERIAL)}};
 
+    stdout_test_line[0] = '\0';
     ASSERT_EQ(0, stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)));
     rtos_delay(STDOUT_TEST_WAIT_TICKS);
     ASSERT(strstr(stdout_test_line, "[stdout error]: Cannot configure serial port\n") != NULL);
@@ -165,6 +180,48 @@ TEST stdout_test_configure_refused(
     rtos_delay(STDOUT_TEST_WAIT_TICKS);
     ASSERT(strstr(stdout_test_line, "next\n") != NULL);
     ASSERT_EQ(0, stdout_test_refused_writes);
+    PASS();
+}
+
+/**
+ * A stage with a schedule and a parameter, then a log output on a port that refuses, then a node on the schedule, each
+ * as its `mod` line initializes it: the node starts and runs
+ *
+ * @verifies nffwcom-log-2@1
+ */
+TEST stdout_test_refused_stage(
+    void)
+{
+    static const char cfg[] = "begin main 0.1\nsch s 0\nmod - sch_manual s 100\nvar v bool false\nend main\n";
+    char reason[IDENTITY_REASON_SIZE];
+    md_arg_t args[2] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_refused.header, PP_SERIAL)}};
+    const md_decl_t *decl = NULL;
+    const bool *out;
+    lk_type_t type;
+    int i;
+
+    for (i = 0; i < md_get_decl_count(); i++) {
+        if (strcmp(md_get_decl_by_id(i)->name, "not_b") == 0) {
+            decl = md_get_decl_by_id(i);
+        }
+    }
+    ASSERT(decl != NULL);
+    ASSERT_EQ(0, test_disk_load(cfg, sizeof(cfg) - 1));
+    ASSERT_EQ(0, stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)));
+
+    args[LOGIC_NOT_B_ARG_SCHEDULE].sched = sc_get("s");
+    args[LOGIC_NOT_B_ARG_IN].name = "@v";
+    ASSERT_EQ(0, decl->init(decl, "n", args, test_alloc(*decl->storage_size)));
+    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, sc_start(reason));
+    out = lk_find("n.out", &type);
+    ASSERT(out != NULL && type == LK_TYPE_BOOL);
+    ASSERT_FALSE(*out);
+    sc_trigger(sc_get("s"));
+    for (i = 0; i < STDOUT_TEST_LIMIT_TICKS && !*(volatile const bool *) out; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(*out);
     PASS();
 }
 
@@ -262,6 +319,8 @@ TEST stdout_test_origin(
 
 SUITE(stdout_suite)
 {
+    /* First, as cf_error() reads the location that a load leaves */
+    RUN_TEST(stdout_test_refused_stage);
     RUN_TEST(stdout_test_configure_refused);
     RUN_TEST(stdout_test_longest_line);
     RUN_TEST(stdout_test_origin);
@@ -274,8 +333,7 @@ static void stdout_test_task(
 {
     md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_serial.header, PP_SERIAL)}};
 
-    log_init();
-    if (stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)) != 0) {
+    if (!test_disk_start() || stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)) != 0) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }
@@ -291,6 +349,7 @@ int main(
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
+    sc_init();
     RTOS_TASK_SYSTEM(MAIN, NULL, stdout_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");

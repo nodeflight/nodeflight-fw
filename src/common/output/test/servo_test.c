@@ -52,6 +52,7 @@ typedef struct servo_test_pwm_s {
     /* First, so the interface is the output */
     if_pwm_t pwm;
     if_pwm_cf_t config;
+    bool refuse;
     uint32_t width;
     int set_count;
     int hold_low_count;
@@ -70,7 +71,7 @@ static int servo_test_configure(
 
     output->config = *config;
     output->width = 0;
-    return 0;
+    return output->refuse ? -1 : 0;
 }
 
 static uint32_t servo_test_get_period_ticks(
@@ -248,6 +249,23 @@ TEST servo_test_nan(
     PASS();
 }
 
+/**
+ * An output that does not reach the 50 Hz of the pulses
+ *
+ * @verifies nffwcom-dev-5@2
+ */
+TEST servo_test_refuses(
+    void)
+{
+    static servo_test_pwm_t output = SERVO_TEST_PWM;
+
+    output.refuse = true;
+    ASSERT_EQ(-1, servo_test_create(&output, "sr", 0.5f));
+    ASSERT_EQ(0, servo_test_run(&output));
+    ASSERT_EQ(0, output.set_count);
+    PASS();
+}
+
 /* A stage that fails after the `mod` line: at the links, or at the schedules */
 TEST servo_test_failed_stage(
     void)
@@ -285,6 +303,7 @@ SUITE(servo_suite)
 {
     RUN_TEST(servo_test_start);
     RUN_TEST(servo_test_nan);
+    RUN_TEST(servo_test_refuses);
     /* Last, as it leaves a schedule without a source */
     RUN_TEST(servo_test_failed_stage);
 }

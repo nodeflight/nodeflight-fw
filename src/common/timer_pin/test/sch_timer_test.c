@@ -41,6 +41,9 @@
 
 static int sch_test_configure_calls;
 static if_pwm_cf_t sch_test_configured;
+/* The rates that the timer reaches, as clkdiv_find() of the drivers decides */
+static uint32_t sch_test_rate_min = 1;
+static uint32_t sch_test_rate_max = UINT32_MAX;
 
 static int sch_test_configure(
     if_pwm_t *iface,
@@ -48,7 +51,8 @@ static int sch_test_configure(
 {
     sch_test_configure_calls++;
     sch_test_configured = *config;
-    return 0;
+    return (config->u.tick.frequency_hz >= sch_test_rate_min && config->u.tick.frequency_hz <= sch_test_rate_max) ? 0
+                                                                                                                  : -1;
 }
 
 /* The timer of the test does not reach 100 Hz exactly */
@@ -86,10 +90,49 @@ TEST sch_test_timer_refuses(
     PASS();
 }
 
+/**
+ * Rates at both ends of what the timer reaches, and beside them; 0 and a negative one
+ *
+ * @verifies nffwcom-dev-5@2
+ */
+TEST sch_test_timer_rates(
+    void)
+{
+    static const struct {
+        const char *sched;
+        int32_t frequency;
+        int result;
+    } cases[] = {
+        {"tr0", 0, -1},
+        {"tr1", -1, -1},
+        {"tr2", 15, -1},
+        {"tr3", 16, 0},
+        {"tr4", 32000, 0},
+        {"tr5", 32001, -1},
+        {"tr6", INT32_MAX, -1},
+        {"tr7", INT32_MIN, -1},
+    };
+    if_pwm_t pwm = {.configure = sch_test_configure, .get_period_sec = sch_test_get_period_sec};
+    md_arg_t args[3] = {0};
+    unsigned int i;
+
+    args[SCH_TIMER_ARG_TIMER].iface = test_if_handle(&pwm.header, PP_PWM);
+    sch_test_rate_min = 16;
+    sch_test_rate_max = 32000;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        args[SCH_TIMER_ARG_SCHEDULE].sched = sc_define(cases[i].sched, 2);
+        ASSERT(args[SCH_TIMER_ARG_SCHEDULE].sched != NULL);
+        args[SCH_TIMER_ARG_FREQUENCY].const_int = cases[i].frequency;
+        ASSERT_EQ_FMT(cases[i].result, sch_timer_init(NULL, NULL, args, NULL), "%d");
+    }
+    PASS();
+}
+
 SUITE(sch_source)
 {
     /* Before the loads that leave schedules without a source */
     RUN_TEST(sch_test_timer_refuses);
+    RUN_TEST(sch_test_timer_rates);
 }
 
 GREATEST_MAIN_DEFS();

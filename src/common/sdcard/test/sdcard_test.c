@@ -76,11 +76,31 @@ typedef struct sdcard_test_card_s {
     uint8_t fail_fill;
 
     bool fail_configure;
+
+    /* The number of data blocks since the last reset of it, in both directions. Of the blocks from bad_first to
+     * bad_last, the first one being 1, the line inverts the bit bad_bit, or the card rejects the block for its memory */
+    int block_count;
+    int bad_first;
+    int bad_last;
+    /* In the data and the checksum, or -1 for a rejected block */
+    int bad_bit;
 } sdcard_test_card_t;
+
+#define SDCARD_TEST_BAD_REJECT -1
 
 static sdcard_test_card_t sdcard_test_card;
 
 static disk_access_t *sdcard_test_disk;
+
+/**
+ * Counts a block, and tells if it is a bad one
+ */
+static bool sdcard_test_is_bad(
+    sdcard_test_card_t *card)
+{
+    card->block_count++;
+    return card->block_count >= card->bad_first && card->block_count <= card->bad_last;
+}
 
 static void sdcard_test_send(
     sdcard_test_card_t *card,
@@ -139,6 +159,10 @@ static void sdcard_test_run_command(
         break;
     case 17:
         sdcard_test_send_block(card, card->blocks[arg % SDCARD_TEST_BLOCKS], SDCARD_TEST_BLOCK);
+        if (sdcard_test_is_bad(card)) {
+            /* The data ends with the checksum */
+            card->out[card->out_count - (SDCARD_TEST_BLOCK + 2) + card->bad_bit / 8] ^= 0x80 >> card->bad_bit % 8;
+        }
         break;
     case 24:
     case 25:
@@ -155,16 +179,24 @@ static void sdcard_test_run_command(
 static void sdcard_test_end_block(
     sdcard_test_card_t *card)
 {
-    uint16_t crc = crc16(card->in, SDCARD_TEST_BLOCK, 0, CRC16_POLY_CCITT);
-    bool ok = card->in[SDCARD_TEST_BLOCK] == crc >> 8 && card->in[SDCARD_TEST_BLOCK + 1] == (crc & 0xff);
+    bool bad = sdcard_test_is_bad(card);
+    bool rejected = bad && card->bad_bit == SDCARD_TEST_BAD_REJECT;
+    uint16_t crc;
+    bool ok;
+
+    if (bad && !rejected) {
+        card->in[card->bad_bit / 8] ^= 0x80 >> card->bad_bit % 8;
+    }
+    crc = crc16(card->in, SDCARD_TEST_BLOCK, 0, CRC16_POLY_CCITT);
+    ok = card->in[SDCARD_TEST_BLOCK] == crc >> 8 && card->in[SDCARD_TEST_BLOCK + 1] == (crc & 0xff);
 
     card->out_count = 0;
     card->out_pos = 0;
-    if (ok) {
+    if (ok && !rejected) {
         memcpy(card->blocks[card->sector++ % SDCARD_TEST_BLOCKS], card->in, SDCARD_TEST_BLOCK);
     }
-    /* The data response, then two bytes of busy */
-    sdcard_test_send(card, (uint8_t[]) {ok ? 0xe5 : 0xeb, 0, 0}, 3);
+    /* The data response, accepted, CRC error or write error, then two bytes of busy */
+    sdcard_test_send(card, (uint8_t[]) {!ok ? 0xeb : rejected ? 0xed : 0xe5, 0, 0}, 3);
     card->state = card->multiple ? SDCARD_TEST_TOKEN : SDCARD_TEST_COMMAND;
 }
 
@@ -372,8 +404,82 @@ TEST sdcard_test_read(
     PASS();
 }
 
+static void sdcard_test_set_bad(
+    int first,
+    int last,
+    int bit)
+{
+    sdcard_test_card.block_count = 0;
+    sdcard_test_card.bad_first = first;
+    sdcard_test_card.bad_last = last;
+    sdcard_test_card.bad_bit = bit;
+}
+
+/**
+ * A block with one wrong bit on the line, or one that the card rejects, and no other fault: the write reports an error,
+ * and the same write succeeds then
+ *
+ * @param count blocks of the write
+ * @param bad the bad one of them, from 1
+ * @verifies nffwcom-card-2@1
+ */
+TEST sdcard_test_bad_write(
+    int count,
+    int bad,
+    int bit)
+{
+    /* Other data than the write before */
+    static uint8_t seed = 100;
+    uint8_t data[2 * SDCARD_TEST_BLOCK];
+    uint8_t before[SDCARD_TEST_BLOCK];
+
+    ASSERT(sdcard_test_ready());
+    sdcard_test_fill(data, sizeof(data), seed++);
+    memcpy(before, sdcard_test_card.blocks[2 + bad - 1], sizeof(before));
+    ASSERT(memcmp(before, &data[(bad - 1) * SDCARD_TEST_BLOCK], sizeof(before)) != 0);
+    sdcard_test_set_bad(bad, bad, bit);
+    ASSERT_EQ_FMT(RES_ERROR, sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count), "%d");
+    ASSERT_MEM_EQ(before, sdcard_test_card.blocks[2 + bad - 1], sizeof(before));
+
+    sdcard_test_set_bad(0, 0, 0);
+    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count), "%d");
+    ASSERT_MEM_EQ(data, sdcard_test_card.blocks[2], count * SDCARD_TEST_BLOCK);
+    PASS();
+}
+
+/**
+ * A block with one wrong bit on the line: a read that gets the right one in another try gives it, and a read that never
+ * gets it reports an error
+ *
+ * @verifies nffwcom-card-2@1
+ */
+TEST sdcard_test_bad_read(
+    int bit)
+{
+    uint8_t data[2 * SDCARD_TEST_BLOCK];
+
+    ASSERT(sdcard_test_ready());
+    sdcard_test_fill(sdcard_test_card.blocks[4], sizeof(data), (uint8_t) (bit + 5));
+    memset(data, 0, sizeof(data));
+    sdcard_test_set_bad(2, 2, bit);
+    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    ASSERT_MEM_EQ(sdcard_test_card.blocks[4], data, sizeof(data));
+    ASSERT_EQ(3, sdcard_test_card.block_count);
+
+    sdcard_test_set_bad(2, 1000, bit);
+    ASSERT_EQ_FMT(RES_ERROR, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    sdcard_test_set_bad(0, 0, 0);
+    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    ASSERT_MEM_EQ(sdcard_test_card.blocks[4], data, sizeof(data));
+    PASS();
+}
+
 SUITE(sdcard_suite)
 {
+    /* The first and the last bit of the data and of the checksum */
+    static const int bits[] = {0, 8 * SDCARD_TEST_BLOCK - 1, 8 * SDCARD_TEST_BLOCK, 8 * SDCARD_TEST_BLOCK + 15};
+    unsigned int i;
+
     RUN_TEST(sdcard_test_create);
     RUN_TESTp(sdcard_test_write, 1, 0x00);
     RUN_TESTp(sdcard_test_write, 1, 0xff);
@@ -381,6 +487,15 @@ SUITE(sdcard_suite)
     RUN_TESTp(sdcard_test_write, 2, 0xff);
     RUN_TESTp(sdcard_test_read, 0x00);
     RUN_TESTp(sdcard_test_read, 0xff);
+    for (i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {
+        RUN_TESTp(sdcard_test_bad_write, 1, 1, bits[i]);
+        RUN_TESTp(sdcard_test_bad_write, 2, 1, bits[i]);
+        RUN_TESTp(sdcard_test_bad_write, 2, 2, bits[i]);
+        RUN_TESTp(sdcard_test_bad_read, bits[i]);
+    }
+    RUN_TESTp(sdcard_test_bad_write, 1, 1, SDCARD_TEST_BAD_REJECT);
+    RUN_TESTp(sdcard_test_bad_write, 2, 1, SDCARD_TEST_BAD_REJECT);
+    RUN_TESTp(sdcard_test_bad_write, 2, 2, SDCARD_TEST_BAD_REJECT);
 }
 
 GREATEST_MAIN_DEFS();

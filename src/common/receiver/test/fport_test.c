@@ -35,6 +35,7 @@
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,21 +87,97 @@ static const float *fport_test_rssi;
 static const bool *fport_test_failsafe;
 static const bool *fport_test_loss;
 
+/* The outputs of a control frame, as the last run saw them */
+typedef struct {
+    float ch[16];
+    bool ch17;
+    bool ch18;
+    float rssi;
+    bool failsafe;
+    bool loss;
+} fport_test_sample_t;
+
+static fport_test_sample_t fport_test_run_sample;
+/* The runs without a loss */
+static volatile uint32_t fport_test_signal_runs;
+
+/* The runs with one of the digital channels */
+static volatile uint32_t fport_test_flag_runs;
+
+/* The tick of the last run, and the longest time between two runs since fport_test_gap_start() */
+static volatile rtos_tick_t fport_test_run_tick;
+static volatile rtos_tick_t fport_test_gap;
+
+static void fport_test_tap_run(
+    model_time_t start,
+    void *storage)
+{
+    rtos_tick_t now = rtos_tick_count();
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        fport_test_run_sample.ch[i] = *fport_test_ch[i];
+    }
+    fport_test_run_sample.ch17 = *fport_test_ch17;
+    fport_test_run_sample.ch18 = *fport_test_ch18;
+    fport_test_run_sample.rssi = *fport_test_rssi;
+    fport_test_run_sample.failsafe = *fport_test_failsafe;
+    fport_test_run_sample.loss = *fport_test_loss;
+    fport_test_flag_runs += (*fport_test_ch17 || *fport_test_ch18) ? 1 : 0;
+    fport_test_signal_runs += *fport_test_loss ? 0 : 1;
+    if (now - fport_test_run_tick > fport_test_gap) {
+        fport_test_gap = now - fport_test_run_tick;
+    }
+    fport_test_run_tick = now;
+}
+
+static sc_tap_t fport_test_tap = {.run = fport_test_tap_run};
+
+/* The interval of the runs without a signal and the time to the loss, and what a busy host adds */
+#define FPORT_TEST_LOSS_MS  50
+#define FPORT_TEST_SLACK_MS 20
+
+static void fport_test_gap_start(
+    void)
+{
+    rtos_critical_enter();
+    fport_test_run_tick = rtos_tick_count();
+    fport_test_gap = 0;
+    rtos_critical_exit();
+}
+
 /**
- * Writes a frame
+ * Returns the longest time without a run since fport_test_gap_start(), up to now
+ */
+static rtos_tick_t fport_test_gap_end(
+    void)
+{
+    rtos_tick_t last;
+
+    rtos_critical_enter();
+    last = rtos_tick_count() - fport_test_run_tick;
+    last = (last > fport_test_gap) ? last : fport_test_gap;
+    rtos_critical_exit();
+    return last;
+}
+
+/* Boundary, body and checksum of the longest frame, stuffed */
+#define FPORT_TEST_FRAME_MAX (1 + 2 * 27 + 1)
+
+/**
+ * Makes the bytes of a frame on the line
  *
  * @param body length, type and data, at most 26 bytes
  * @param sum_error value that is added to the checksum
+ * @return the number of bytes
  */
-static bool fport_test_send_frame(
+static int fport_test_make_frame(
+    uint8_t frame[FPORT_TEST_FRAME_MAX],
     const uint8_t *body,
     int size,
     uint8_t sum_error)
 {
-    /* Boundary, body and checksum, stuffed */
-    uint8_t frame[1 + 2 * 27 + 1];
     uint16_t sum = 0;
-    int len;
     int i;
 
     frame[0] = HDLC_FRAME_BOUNDARY;
@@ -110,8 +187,31 @@ static bool fport_test_send_frame(
         sum = (sum & 0xff) + (sum >> 8);
     }
     frame[1 + size] = 0xff - sum + sum_error;
-    len = hdlc_frame_stuff(&frame[1], size + 1);
-    return len > 0 && write(fport_test_fd, frame, 1 + len) == 1 + len;
+    return 1 + hdlc_frame_stuff(&frame[1], size + 1);
+}
+
+static bool fport_test_send_frame(
+    const uint8_t *body,
+    int size,
+    uint8_t sum_error)
+{
+    uint8_t frame[FPORT_TEST_FRAME_MAX];
+    int len = fport_test_make_frame(frame, body, size, sum_error);
+
+    return write(fport_test_fd, frame, len) == len;
+}
+
+/* Length, type, channels, flags and RSSI of a control frame */
+static void fport_test_make_control(
+    uint8_t body[26],
+    uint8_t flags,
+    uint8_t rssi)
+{
+    body[0] = 25;
+    body[1] = 0x00;
+    memcpy(&body[2], fport_test_channels, sizeof(fport_test_channels));
+    body[24] = flags;
+    body[25] = rssi;
 }
 
 /**
@@ -124,12 +224,9 @@ static bool fport_test_send(
     uint8_t rssi,
     uint8_t sum_error)
 {
-    /* Length, type, channels, flags and RSSI */
-    uint8_t body[26] = {25, 0x00};
+    uint8_t body[26];
 
-    memcpy(&body[2], fport_test_channels, sizeof(fport_test_channels));
-    body[24] = flags;
-    body[25] = rssi;
+    fport_test_make_control(body, flags, rssi);
     return fport_test_send_frame(body, sizeof(body), sum_error);
 }
 
@@ -158,6 +255,12 @@ static bool fport_test_send_noise(
     return write(fport_test_fd, noise, sizeof(noise)) == sizeof(noise);
 }
 
+static bool fport_test_send_nothing(
+    void)
+{
+    return true;
+}
+
 /**
  * Waits until the module has taken a frame with this RSSI, at most 2 s
  */
@@ -172,10 +275,29 @@ static bool fport_test_wait(
     return *fport_test_rssi == (float) rssi;
 }
 
-/* First, before any frame */
+/**
+ * First, before any control frame: other data does not end the loss, and the schedule runs
+ *
+ * @verifies nffwcom-rcv-3@1
+ * @verifies nffwcom-rcv-4@1
+ */
 TEST fport_test_start(
     void)
 {
+    rtos_tick_t start = rtos_tick_count();
+
+    fport_test_gap_start();
+    while (rtos_tick_count() - start < rtos_ms_to_ticks(5 * FPORT_TEST_LOSS_MS)) {
+        ASSERT(*fport_test_failsafe);
+        ASSERT(*fport_test_loss);
+        rtos_delay(1);
+    }
+    ASSERT(fport_test_send_noise());
+    ASSERT(fport_test_send_damaged());
+    ASSERT(fport_test_send_downlink());
+    rtos_delay(rtos_ms_to_ticks(3 * FPORT_TEST_LOSS_MS));
+    ASSERT_LTE(fport_test_gap_end(), rtos_ms_to_ticks(FPORT_TEST_LOSS_MS + FPORT_TEST_SLACK_MS));
+    ASSERT_EQ(0.0f, *fport_test_rssi);
     ASSERT(!*fport_test_ch17);
     ASSERT(!*fport_test_ch18);
     ASSERT(*fport_test_failsafe);
@@ -218,6 +340,132 @@ TEST fport_test_flags(
     PASS();
 }
 
+/**
+ * Each frame starts one run, which sees all of its outputs. The first frame ends a loss
+ *
+ * @verifies nffwcom-src-2@1
+ */
+TEST fport_test_sample(
+    void)
+{
+    uint32_t random = 1;
+    uint8_t body[26] = {25, 0x00};
+    uint32_t runs;
+    int round;
+    int i;
+
+    for (i = 0; i < 2000 && !*fport_test_loss; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(*fport_test_loss);
+    for (round = 0; round < 200; round++) {
+        runs = fport_test_signal_runs;
+        for (i = 2; i < 25; i++) {
+            random = random * 1664525 + 1013904223;
+            body[i] = random >> 24;
+        }
+        body[24] &= FPORT_TEST_CH17 | FPORT_TEST_CH18;
+        body[25] = round;
+        ASSERT(fport_test_send_frame(body, sizeof(body), 0));
+        for (i = 0; i < 2000 && (fport_test_run_sample.rssi != (float) round || fport_test_run_sample.loss); i++) {
+            rtos_delay(1);
+        }
+        ASSERT_EQ((float) round, fport_test_run_sample.rssi);
+
+        for (i = 0; i < 16; i++) {
+            uint32_t raw = 0;
+            int bit;
+
+            for (bit = 0; bit < 11; bit++) {
+                raw |= (uint32_t) (body[2 + (11 * i + bit) / 8] >> ((11 * i + bit) % 8) & 1) << bit;
+            }
+            ASSERT_EQ(fmaxf(-1.0f, fminf(1.0f, ((float) raw - 992) / 819)), fport_test_run_sample.ch[i]);
+        }
+        ASSERT_EQ((body[24] & FPORT_TEST_CH17) != 0, fport_test_run_sample.ch17);
+        ASSERT_EQ((body[24] & FPORT_TEST_CH18) != 0, fport_test_run_sample.ch18);
+        ASSERT_EQ(runs + 1, fport_test_signal_runs);
+        ASSERT_FALSE(fport_test_run_sample.failsafe);
+        ASSERT_FALSE(fport_test_run_sample.loss);
+    }
+    PASS();
+}
+
+/**
+ * Sends the bytes of a damaged frame with both digital channels, and right after it a valid frame without them: no run
+ * sees the damaged one, and the valid one is taken
+ */
+static enum greatest_test_res fport_test_expect_dropped(
+    const uint8_t *damaged,
+    int len,
+    uint8_t rssi)
+{
+    uint8_t bytes[2 * FPORT_TEST_FRAME_MAX];
+    uint8_t body[26];
+    uint32_t flag_runs;
+    int i;
+
+    ASSERT(!*fport_test_ch17 && !*fport_test_ch18);
+    flag_runs = fport_test_flag_runs;
+    fport_test_make_control(body, 0, rssi);
+    memcpy(bytes, damaged, len);
+    len += fport_test_make_frame(&bytes[len], body, sizeof(body), 0);
+    ASSERT_EQ(len, write(fport_test_fd, bytes, len));
+    ASSERT(fport_test_wait(rssi));
+    ASSERT_EQ(flag_runs, fport_test_flag_runs);
+    for (i = 0; i < 16; i++) {
+        ASSERT_EQ(fport_test_values[i], *fport_test_ch[i]);
+    }
+    PASS();
+}
+
+/**
+ * Inverts each bit of a frame on the line in turn, its boundaries included. The RSSI has an escape
+ *
+ * @verifies nffwcom-rcv-1@1
+ */
+TEST fport_test_flips(
+    void)
+{
+    uint8_t frame[FPORT_TEST_FRAME_MAX];
+    uint8_t body[26];
+    int len;
+    int bit;
+
+    ASSERT(fport_test_send(0, 2, 0));
+    ASSERT(fport_test_wait(2));
+    fport_test_make_control(body, FPORT_TEST_CH17 | FPORT_TEST_CH18, 0x7e);
+    len = fport_test_make_frame(frame, body, sizeof(body), 0);
+    for (bit = 0; bit < 8 * len; bit++) {
+        frame[bit / 8] ^= 1 << bit % 8;
+        CHECK_CALL(fport_test_expect_dropped(frame, len, bit % 2));
+        frame[bit / 8] ^= 1 << bit % 8;
+    }
+    PASS();
+}
+
+/**
+ * A length other than that of the frame, with the right checksum
+ *
+ * @verifies nffwcom-rcv-1@1
+ */
+TEST fport_test_length(
+    int length,
+    int size)
+{
+    uint8_t frame[FPORT_TEST_FRAME_MAX];
+    uint8_t body[26];
+    int len;
+
+    ASSERT(fport_test_send(0, 2, 0));
+    ASSERT(fport_test_wait(2));
+    fport_test_make_control(body, FPORT_TEST_CH17 | FPORT_TEST_CH18, 0x7e);
+    body[0] = length;
+    len = fport_test_make_frame(frame, body, size, 0);
+    CHECK_CALL(fport_test_expect_dropped(frame, len, 1));
+    PASS();
+}
+
+/* @verifies nffwcom-rcv-1@1 */
 TEST fport_test_checksum(
     void)
 {
@@ -231,7 +479,11 @@ TEST fport_test_checksum(
     PASS();
 }
 
-/* Without frames both flags are set; the channels hold */
+/**
+ * Without frames both flags are set; the channels hold
+ *
+ * @verifies nffwcom-rcv-3@1
+ */
 TEST fport_test_timeout(
     void)
 {
@@ -249,39 +501,51 @@ TEST fport_test_timeout(
     PASS();
 }
 
-/* Data without a valid control frame does not delay the loss, and the next control frame ends it */
+/**
+ * Data without a valid control frame does not delay the loss, and the next control frame ends it
+ *
+ * @verifies nffwcom-rcv-3@1
+ * @verifies nffwcom-rcv-4@1
+ */
 TEST fport_test_no_channels(
     bool (*send)(void))
 {
     rtos_tick_t start;
-    rtos_tick_t elapsed;
-    sc_timing_t before;
-    sc_timing_t after;
+    rtos_tick_t taken;
+    rtos_tick_t before;
+    int i;
 
-    /* From before the frame: the time below is a lower bound */
     start = rtos_tick_count();
     ASSERT(fport_test_send(FPORT_TEST_CH17, 30, 0));
     ASSERT(fport_test_wait(30));
     ASSERT(!*fport_test_failsafe);
     ASSERT(!*fport_test_loss);
-    do {
-        ASSERT(send());
-        rtos_delay(5);
-        elapsed = rtos_tick_count() - start;
-    } while (!*fport_test_loss && elapsed < rtos_ms_to_ticks(1000));
-    ASSERT(*fport_test_loss);
-    ASSERT(*fport_test_failsafe);
-    ASSERT(elapsed >= rtos_ms_to_ticks(50) && elapsed < rtos_ms_to_ticks(500));
+    taken = rtos_tick_count();
+    fport_test_gap_start();
 
-    /* The schedule goes on, a run per 50 ms */
-    sc_get_timing(fport_test_sched, &before);
+    /* The frame came between start and taken: a loss is not before the time from the one, nor long after it from the
+     * other */
+    for (i = 0;; i++) {
+        before = rtos_tick_count();
+        if (*fport_test_loss) {
+            break;
+        }
+        ASSERT_LTE(before - taken, rtos_ms_to_ticks(FPORT_TEST_LOSS_MS + FPORT_TEST_SLACK_MS));
+        if (i % 5 == 0) {
+            ASSERT(send());
+        }
+        rtos_delay(1);
+    }
+    ASSERT_GTE(rtos_tick_count() - start, rtos_ms_to_ticks(FPORT_TEST_LOSS_MS));
+    ASSERT(*fport_test_failsafe);
+
+    /* The schedule goes on */
     start = rtos_tick_count();
     while (rtos_tick_count() - start < rtos_ms_to_ticks(300)) {
         ASSERT(send());
         rtos_delay(5);
     }
-    sc_get_timing(fport_test_sched, &after);
-    ASSERT(after.runs - before.runs >= 3);
+    ASSERT_LTE(fport_test_gap_end(), rtos_ms_to_ticks(FPORT_TEST_LOSS_MS + FPORT_TEST_SLACK_MS));
     ASSERT(*fport_test_loss);
     ASSERT_EQ(30.0f, *fport_test_rssi);
     ASSERT(*fport_test_ch17);
@@ -315,7 +579,11 @@ static void fport_test_log_handler(
     snprintf(fport_test_log_line, sizeof(fport_test_log_line), "%s", message);
 }
 
-/* The init fails with a config error, which stops a load: here the load is complete, and keeps its state */
+/**
+ * The init fails with a config error, which stops a load: here the load is complete, and keeps its state
+ *
+ * @verifies nffwcom-dev-5@2
+ */
 TEST fport_test_configure_refused(
     void)
 {
@@ -338,10 +606,23 @@ SUITE(fport_suite)
     RUN_TEST(fport_test_start);
     RUN_TEST(fport_test_analog);
     RUN_TEST(fport_test_flags);
+    RUN_TEST(fport_test_sample);
     RUN_TEST(fport_test_checksum);
+    RUN_TEST(fport_test_flips);
+    greatest_set_test_suffix("low");
+    RUN_TESTp(fport_test_length, 24, 26);
+    greatest_set_test_suffix("high");
+    RUN_TESTp(fport_test_length, 26, 26);
+    greatest_set_test_suffix("short_frame");
+    RUN_TESTp(fport_test_length, 24, 25);
     RUN_TEST(fport_test_timeout);
+    greatest_set_test_suffix("silence");
+    RUN_TESTp(fport_test_no_channels, fport_test_send_nothing);
+    greatest_set_test_suffix("damaged");
     RUN_TESTp(fport_test_no_channels, fport_test_send_damaged);
+    greatest_set_test_suffix("downlink");
     RUN_TESTp(fport_test_no_channels, fport_test_send_downlink);
+    greatest_set_test_suffix("noise");
     RUN_TESTp(fport_test_no_channels, fport_test_send_noise);
     RUN_TEST(fport_test_configure_refused);
 }
@@ -389,6 +670,7 @@ static bool fport_test_setup(
     fport_test_rssi = lk_find("rx.rssi", &type);
     fport_test_failsafe = lk_find("rx.failsafe", &type);
     fport_test_loss = lk_find("rx.signal_loss", &type);
+    sc_add_tap(fport_test_sched, &fport_test_tap);
     return true;
 }
 

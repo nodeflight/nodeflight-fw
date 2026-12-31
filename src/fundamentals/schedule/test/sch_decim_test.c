@@ -55,7 +55,11 @@ TEST sch_test_decim_refuses(
     PASS();
 }
 
-/* A factor of the configuration must not reach the assert of sc_follow() */
+/**
+ * A factor of the configuration must not reach the assert of sc_follow(). A factor of 1 is in sch_test_decim_period()
+ *
+ * @verifies nffwcom-dev-5@2
+ */
 TEST sch_test_decim_factor(
     int factor)
 {

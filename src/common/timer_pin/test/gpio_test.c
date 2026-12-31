@@ -48,6 +48,7 @@ typedef struct gpio_test_pin_s {
     if_gpio_t gpio;
     if_gpio_cf_t config;
     int configured;
+    bool refuse;
     /* The level when the output was enabled */
     bool level_at_configure;
     bool level;
@@ -62,7 +63,7 @@ static int gpio_test_configure(
     pin->config = *config;
     pin->configured++;
     pin->level_at_configure = pin->level;
-    return 0;
+    return pin->refuse ? -1 : 0;
 }
 
 static void gpio_test_set_value(
@@ -258,19 +259,51 @@ TEST gpio_test_in_pulls(
     PASS();
 }
 
+/**
+ * Names beside those of the pulls, which gpio_test_in_pulls() uses, and a pin that refuses
+ *
+ * @verifies nffwcom-dev-5@2
+ */
 TEST gpio_test_in_refuses(
     void)
 {
+    static char *const pulls[] = {"", "u", "upp", "Up", "non", "downs"};
     static gpio_test_pin_t pin = GPIO_TEST_PIN(false);
     const md_decl_t *decl = gpio_test_decl("gpio_in");
     md_arg_t args[4];
+    unsigned int i;
 
     args[GPIO_IN_ARG_PIN].iface = test_if_handle(&pin.gpio.header, PP_GPIO);
     args[GPIO_IN_ARG_SCHEDULE].sched = gpio_test_load("ir");
-    args[GPIO_IN_ARG_PULL].name = "u";
     args[GPIO_IN_ARG_ACTIVE_LOW].const_bool = false;
-    ASSERT_EQ(-1, decl->init(decl, "ir", args, test_alloc(*decl->storage_size)));
+    for (i = 0; i < sizeof(pulls) / sizeof(pulls[0]); i++) {
+        args[GPIO_IN_ARG_PULL].name = pulls[i];
+        ASSERT_EQ(-1, decl->init(decl, "ir", args, test_alloc(*decl->storage_size)));
+    }
     ASSERT_EQ(0, pin.configured);
+
+    pin.refuse = true;
+    args[GPIO_IN_ARG_PULL].name = "up";
+    ASSERT_EQ(-1, decl->init(decl, "is", args, test_alloc(*decl->storage_size)));
+    ASSERT_EQ(1, pin.configured);
+    PASS();
+}
+
+/* @verifies nffwcom-dev-5@2 */
+TEST gpio_test_out_refuses(
+    void)
+{
+    static gpio_test_pin_t pin = GPIO_TEST_PIN(false);
+    const md_decl_t *decl = gpio_test_decl("gpio_out");
+    md_arg_t args[4];
+
+    args[GPIO_OUT_ARG_PIN].iface = test_if_handle(&pin.gpio.header, PP_GPIO);
+    args[GPIO_OUT_ARG_SCHEDULE].sched = gpio_test_load("or");
+    args[GPIO_OUT_ARG_IN].name = "@or_v";
+    args[GPIO_OUT_ARG_ACTIVE_LOW].const_bool = false;
+    pin.refuse = true;
+    ASSERT_EQ(-1, decl->init(decl, "-", args, test_alloc(*decl->storage_size)));
+    ASSERT_EQ(1, pin.configured);
     PASS();
 }
 
@@ -280,6 +313,7 @@ SUITE(gpio_suite)
     RUN_TEST(gpio_test_out_active_low);
     RUN_TEST(gpio_test_in_pulls);
     RUN_TEST(gpio_test_in_refuses);
+    RUN_TEST(gpio_test_out_refuses);
 }
 
 GREATEST_MAIN_DEFS();

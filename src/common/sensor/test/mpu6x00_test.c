@@ -83,6 +83,8 @@ typedef struct mpu6x00_test_sensor_s {
     /* Reads of a sample that gave its data */
     volatile uint32_t samples;
     volatile uint32_t resets;
+    /* Each value of a sample is the number of the sample, from 1 */
+    bool numbered;
     /* Samples without an interrupt */
     volatile bool silent;
     /* A sample waits to be read, and holds the interrupt pin low */
@@ -101,7 +103,7 @@ typedef struct mpu6x00_test_sensor_s {
 /* Longest wait for an event */
 #define MPU6X00_TEST_LIMIT_TICKS 10000
 
-#define MPU6X00_TEST_SENSORS 9
+#define MPU6X00_TEST_SENSORS 10
 
 /* Longer than the time that the task gives the supply before the first transfer */
 #define MPU6X00_TEST_EARLY_MS 150
@@ -206,6 +208,11 @@ static uint8_t mpu6x00_test_read(
         return sensor->who_am_i;
     }
     if (reg >= 59 && reg < 59 + (int) sizeof(data)) {
+        if (sensor->numbered) {
+            uint16_t number = sensor->samples + 1;
+
+            return (reg - 59) % 2 == 0 ? number >> 8 : number & 0xff;
+        }
         /* Without the setup other values than with it */
         return mpu6x00_test_is_set_up(sensor) ? data[reg - 59] : 0x22;
     }
@@ -658,6 +665,74 @@ TEST mpu6x00_test_no_interrupt(
     PASS();
 }
 
+typedef struct mpu6x00_test_compare_s {
+    const mpu6x00_test_sensor_t *sensor;
+    const float *accel[3];
+    const float *gyro[3];
+    volatile uint32_t runs;
+    /* Runs with an output of another sample than the last one */
+    volatile uint32_t mixed;
+} mpu6x00_test_compare_t;
+
+static void mpu6x00_test_compare_run(
+    model_time_t start,
+    void *storage)
+{
+    mpu6x00_test_compare_t *compare = storage;
+    bool mixed = false;
+    int16_t number;
+    int i;
+
+    /* No sample in between */
+    rtos_critical_enter();
+    number = (int16_t) compare->sensor->samples;
+    for (i = 0; i < 3; i++) {
+        mixed |= lrintf(*compare->accel[i] / 9.80665f * 4096) != number;
+        mixed |= lrintf(*compare->gyro[i] / 0.0174532925f * 16.384f) != number;
+    }
+    rtos_critical_exit();
+    compare->mixed += mixed;
+    compare->runs++;
+}
+
+/**
+ * Each run sees all outputs of the sample that started it
+ *
+ * @verifies nffwcom-src-2@1
+ */
+TEST mpu6x00_test_sample(
+    void)
+{
+    static const char *const axes[3] = {"x", "y", "z"};
+    mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[9];
+    mpu6x00_test_compare_t compare = {.sensor = sensor};
+    sc_tap_t tap = {.run = mpu6x00_test_compare_run, .storage = &compare};
+    char reason[IDENTITY_REASON_SIZE];
+    char link[16];
+    lk_type_t type;
+    int i;
+
+    sensor->numbered = true;
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "num", 0x70));
+    for (i = 0; i < 3; i++) {
+        snprintf(link, sizeof(link), "num.accel_%s", axes[i]);
+        compare.accel[i] = lk_find(link, &type);
+        snprintf(link, sizeof(link), "num.gyro_%s", axes[i]);
+        compare.gyro[i] = lk_find(link, &type);
+        ASSERT(compare.accel[i] != NULL && compare.gyro[i] != NULL);
+    }
+    /* From the first run on */
+    sc_add_tap(sc_get("num"), &tap);
+    ASSERT_EQ(0, sc_start(reason));
+    for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && compare.runs < 200; i++) {
+        rtos_delay(1);
+    }
+    sc_remove_tap(sc_get("num"), &tap);
+    ASSERT_GTE(compare.runs, 200);
+    ASSERT_EQ(0, compare.mixed);
+    PASS();
+}
+
 typedef struct mpu6x00_test_preempt_s {
     mpu6x00_test_sensor_t *sensor;
     volatile uint32_t runs;
@@ -767,6 +842,7 @@ SUITE(mpu6x00_suite)
     RUN_TEST(mpu6x00_test_failed_transfer);
     RUN_TEST(mpu6x00_test_reset_chip);
     RUN_TEST(mpu6x00_test_no_interrupt);
+    RUN_TEST(mpu6x00_test_sample);
     RUN_TEST(mpu6x00_test_preempt);
     RUN_TEST(mpu6x00_test_busy_line);
     /* Last, as it leaves no memory */
