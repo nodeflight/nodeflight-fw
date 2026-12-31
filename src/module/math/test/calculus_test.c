@@ -33,6 +33,7 @@
 
 #include "greatest.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -419,6 +420,13 @@ TEST calculus_test_small_skipped(
 {
     float start;
 
+    ASSERT_EQ(0, calculus_test_load_module("ki", "int_f", ""));
+    start = calculus_test_run(400.0f);
+    ASSERT_EQ(start, calculus_test_run(CALCULUS_TEST_SMALL));
+    ASSERT_EQ(start, calculus_test_run(NAN));
+    ASSERT_EQ(start, calculus_test_run(INFINITY));
+    ASSERT_GT(calculus_test_run(CALCULUS_TEST_SMALL), start);
+
     ASSERT_EQ(0, calculus_test_load("kw", "0 4"));
     start = calculus_test_run(400.0f);
     ASSERT_EQ(start, calculus_test_run(CALCULUS_TEST_SMALL));
@@ -488,15 +496,30 @@ TEST calculus_test_small_bound(
     PASS();
 }
 
-/* A NaN stays in the sum of int_f, and an infinity until the opposite one */
+/* int_f skips a step that is not finite or that makes the sum overflow, and the next one adds to the held sum */
 TEST calculus_test_int_not_finite(
     void)
 {
     ASSERT_EQ(0, calculus_test_load_module("ni", "int_f", ""));
-    ASSERT_EQ(INFINITY, calculus_test_run(INFINITY));
-    ASSERT_EQ(INFINITY, calculus_test_run(1.0f));
-    ASSERT(isnan(calculus_test_run(-INFINITY)) && calculus_test_ran());
-    ASSERT(isnan(calculus_test_run(1.0f)) && calculus_test_ran());
+    ASSERT_EQ(0.0f, calculus_test_run(NAN));
+    ASSERT_EQ(0.0f, calculus_test_run(INFINITY));
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(2000.0f), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(NAN), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(INFINITY), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(2.0f, calculus_test_run(-INFINITY), CALCULUS_TEST_TOL);
+    ASSERT_IN_RANGE(3.0f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+    PASS();
+}
+
+/* The step is finite and the sum is not. The sum starts at the largest float, since steps to there take 1000 runs */
+TEST calculus_test_int_overflow(
+    void)
+{
+    ASSERT_EQ(0, calculus_test_load_module("no", "int_f", ""));
+    *(float *) calculus_test_out = FLT_MAX;
+    ASSERT_EQ(FLT_MAX, calculus_test_run(FLT_MAX));
+    ASSERT_LT(calculus_test_run(-FLT_MAX), FLT_MAX);
+    ASSERT_GT(*calculus_test_out, 0.99f * FLT_MAX);
     PASS();
 }
 
@@ -542,6 +565,7 @@ SUITE(calculus_suite)
     RUN_TEST(calculus_test_small_wrap);
     RUN_TEST(calculus_test_small_bound);
     RUN_TEST(calculus_test_int_not_finite);
+    RUN_TEST(calculus_test_int_overflow);
     RUN_TEST(calculus_test_derivative);
 }
 

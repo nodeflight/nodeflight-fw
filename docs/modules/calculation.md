@@ -24,8 +24,7 @@ An invalid number (NaN) or an infinity comes from a division by zero or a faulty
 | `min_f`, `max_f`, `clamp_f`, `map_f` | NaN |
 | `select_f`, `hold_f` | NaN, if the module passes or keeps this value |
 | `threshold_f` | False |
-| `int_f` | NaN from then on |
-| `int_limit_f`, `int_wrap_f`, also for an infinity | Unchanged sum |
+| `int_f`, `int_limit_f`, `int_wrap_f`, also for an infinity | Unchanged sum |
 | `der_f`, also for an infinity | Unchanged. The next step counts as one period |
 | `dshot`, `dshot_bidir` | Motor stop |
 | `servo` | **Last pulse**, see [Servos](receivers_outputs.md#servos) |

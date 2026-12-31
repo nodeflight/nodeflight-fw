@@ -8,10 +8,10 @@ module int_f {
         doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
     }
     arg in kind=link type=float quantity="x" {
-        doc "Value to integrate."
+        doc "Value to integrate. A step in * period that makes the sum a NaN, an infinity or an overflow is skipped: the sum holds."
     }
     output out type=float quantity="x*time" {
-        doc "Sum of in * period over all runs, starting at 0. Never reset."
+        doc "Sum of in * period over all runs, starting at 0. Always finite. Never reset."
     }
 }
 

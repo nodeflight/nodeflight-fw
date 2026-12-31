@@ -79,11 +79,17 @@ static void integrate_sch_init(
     integrate_t *integrate = storage;
     integrate->period_sec = period_sec;
 }
+/* A sum that is not finite would stay so in all later runs: a step that leads to one is skipped */
 static void integrate_sch_run(
     void *storage)
 {
     integrate_t *integrate = storage;
-    integral_add(&integrate->integral, integrate->period_sec * *integrate->in);
+    integral_t next = integrate->integral;
+
+    integral_add(&next, integrate->period_sec * *integrate->in);
+    if (fabsf(next.sum) <= FLT_MAX) {
+        integrate->integral = next;
+    }
 }
 MD_STORAGE(calculus_int_f, integrate_t);
 
