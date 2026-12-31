@@ -121,6 +121,7 @@ gantt
 
 - **Rate order.** A faster schedule needs a higher priority. In the opposite order, the slow schedule delays the fast one by its complete execution time.
 - **Equal priorities.** Tasks with equal priority do not interrupt each other and share no time slices. Each runs until it waits or a task with a higher priority interrupts it. After that interruption, the other task can continue first.
+- **Cost.** An interruption costs two task switches, and the interrupted code has to come from the flash again. Two schedules with a timer each keep the same offset from start to start, so one can interrupt the other in every run: 3.6 percentage points of load in a test with two schedules of 8 kHz on an STM32F746. A schedule that follows the other one (`sch_decim`) starts after its run instead, and is not interrupted by it. It also stops with it, so an output that has to continue without the control loop keeps its own timer.
 - **Overload.** One trigger during a run is stored, and the next run follows at once. Further triggers during that run are lost, so an overloaded schedule skips runs instead of building up a queue. That is the [fault](observation.md#fault-monitoring) `sch.lost`.
 
 ## Priority bands
