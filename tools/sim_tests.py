@@ -27,6 +27,7 @@ Run from the root of the repository, after a build, with:
 
 import hashlib
 import io
+import itertools
 import math
 import os
 import re
@@ -382,6 +383,42 @@ class BatchTest(SimTest):
                 samples = nfrec.read(os.path.join(out, "watch.nfrec")).samples
                 self.assertEqual(value_changes([(s.time_us, *s.values) for s in samples]), changes)
 
+    # @verifies nffw-mon-1@1
+    # @verifies nffwsim-time-4@1
+    def test_pause_monitor(self):
+        """The monitor reports a stopped schedule within its limit, and the permit of that schedule expires."""
+        image = self.image("begin t 0.1\nsch ctrl 2\nsch watch 1\nmod - sch_sim ctrl 1000\nmod - sch_sim watch 100\n"
+                           "mod - sch_sim_pause ctrl 500000 900000\n"
+                           "mod beat heartbeat_source ctrl\nmod permit arming_always ctrl\n"
+                           "mod runs heartbeat_monitor watch beat.out 0.05\nmod armed arming_to_bool watch permit.out\n"
+                           "mod - sim_out_b watch runs runs.healthy\nmod - sim_out_b watch armed armed.out\nend t\n")
+        self.assert_done(self.batch(image, 1000000, SIM_OUT=self.path("out")))
+        samples = nfrec.read(self.path("out", "watch.nfrec")).samples
+        # The last run before the pause is at 499 ms: too old from 549 ms on, and no permit from 699 ms on
+        self.assertEqual(value_changes([(s.time_us, *s.values) for s in samples]),
+                         [(0, 0, 1, 1), (55, 550000, 0, 1), (70, 700000, 0, 0), (90, 900000, 1, 1)])
+
+    # @verifies nffw-safe-2@1
+    def test_arming_orders(self):
+        """Each order of three changes of the two switches, from each position at the start: only the switches off,
+        then the first one on, then the second one start a permit."""
+        image = self.image(arming_example()[0])
+        for start in itertools.product((0, 1), repeat=2):
+            for order in itertools.product((0, 1), repeat=3):
+                with self.subTest(start=start, order=order):
+                    states = [start]
+                    for switch in order:
+                        states.append(tuple(value ^ (i == switch) for i, value in enumerate(states[-1])))
+                    expected, armed = [], 0
+                    for i, (_, arm) in enumerate(states):
+                        armed = int(armed and arm or states[max(i - 2, 0):i + 1] == [(0, 0), (1, 0), (1, 1)])
+                        expected += [armed] * 5
+                    path = self.record("in.nfrec", [(name, "bool") for name in GATE_INPUTS],
+                                       [(50000 if i else 0, *state, 1, 1) for i, state in enumerate(states)])
+                    self.assert_done(self.batch(image, 50000 * len(states), SIM_IN=path, SIM_OUT=self.path("out")))
+                    samples = nfrec.read(self.path("out", "radio.nfrec")).samples
+                    self.assertEqual([sample.values[0] for sample in samples], expected)
+
     def test_mixed_types(self):
         """Channels of both types in one input and one output, and an input before its first run."""
         image = self.image("begin t 0.1\nsch a 1\nsch b 2\nmod - sch_sim a 1000\nmod - sch_sim b 1000\n"
@@ -452,6 +489,22 @@ class BatchTest(SimTest):
                 self.assertRegex(res.stderr, rf"\A\[load error\]: {error}[^\n]+\n\Z")
         self.assert_failed(self.batch(IMAGE_LOG_ONLY), "[config error]: Missing module sch_sim")
 
+    # @verifies nffw-exec-14@1
+    def test_version(self):
+        """A stage for an older minor version and for the same version starts, and one for a newer version does not."""
+        for version, starts in (("0.0", True), ("0.1", True), ("0.2", False), ("1.0", False), ("1.1", False)):
+            with self.subTest(version=version):
+                image = self.image(f"begin t {version}\nsch a 1\nmod - sch_sim a 100\nmod x sim_in_f a x\n"
+                                   "mod - sim_out_f a x x.out\nend t\n", version)
+                path = self.record("in.nfrec", [("x",)], [(0, 1.0)])
+                res = self.batch(image, 100000, SIM_IN=path, SIM_OUT=self.path("out" + version))
+                if starts:
+                    self.assert_done(res)
+                    self.assertEqual(len(nfrec.read(self.path("out" + version, "a.nfrec")).samples), 10)
+                else:
+                    self.assert_failed(
+                        res, f"[load error]: Stop at /int/boot.nfnet:1: Version {version}, need 0.1")
+
     def test_filter_limits(self):
         """The limits of the filters that depend on the period of the schedule, 1 ms, stop the load at the end of the
         stage; also where the source of the schedule comes after the filter. A vector connects to its own size only."""
@@ -485,6 +538,19 @@ class BatchTest(SimTest):
         for text in ("load: complete", "loaded stage: t", "NodeFlight loaded"):
             self.assertEqual(len(re.findall(rf"^  0:00:\d\d\.\d{{3}}  main +: {text}$", res.stdout, re.M)), 1, text)
         self.assertRegex(res.stdout, r"memory usage: [^\n]+\n[^\n]+: \n\Z")
+
+    # @verifies nffw-mon-2@1
+    def test_log_lost_lines(self):
+        """Each run writes more lines than the queue of the log holds: the log has each line, or counts it as lost."""
+        lines, runs = 30, 20
+        nodes = "".join(f"mod p{i} print_f a @x 1\n" for i in range(lines))
+        res = self.batch(self.image(f"begin t 0.1\nsch a 1\nmod - sch_sim a 100\nvar x float 1\n{nodes}end t\n"),
+                         runs * 10000)
+        self.assert_done(res)
+        written = len(re.findall(r": p\d+ 1\.000$", res.stdout, re.M))
+        lost = [int(count) for count in re.findall(r": \.\.\. dropped (\d+) messages$", res.stdout, re.M)]
+        self.assertGreater(sum(lost), 0)
+        self.assertEqual(written + sum(lost), lines * runs)
 
     def test_log_wrong_line(self):
         res = self.batch(self.image("begin t 0.1\nmod - no_such_type\nend t\n"))
