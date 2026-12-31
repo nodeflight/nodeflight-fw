@@ -2752,6 +2752,7 @@ TEST nfcp_test_reset_no_session(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-3@1 */
 TEST nfcp_test_reset_session(
     void)
 {
@@ -2780,7 +2781,11 @@ TEST nfcp_test_reset_session(
     PASS();
 }
 
-/* The results of BOOTLOADER in the order of the specification: no session, not supported, blocked, restart */
+/**
+ * The results of BOOTLOADER in the order of the specification: no session, not supported, blocked, restart
+ *
+ * @verifies nffwmgt-ctl-3@1
+ */
 TEST nfcp_test_bootloader_refused(
     void)
 {
@@ -2794,6 +2799,10 @@ TEST nfcp_test_bootloader_refused(
     nfcp_test_has_bootloader = true;
     CHECK_CALL(nfcp_test_handle_hex("02 05 1d", "03 05 1d 02"));
     nfcp_test_prohibit_write = false;
+    /* The input is not available yet */
+    nfcp_test_nfcp.prohibit_write = NULL;
+    CHECK_CALL(nfcp_test_handle_hex("02 05 1f", "03 05 1f 02"));
+    nfcp_test_nfcp.prohibit_write = &nfcp_test_prohibit_write;
     CHECK_CALL(nfcp_test_session(0));
     CHECK_CALL(nfcp_test_handle_hex("02 05 1e", "03 05 1e 01"));
     nfcp_test_has_bootloader = false;
@@ -2801,6 +2810,7 @@ TEST nfcp_test_bootloader_refused(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-3@1 */
 TEST nfcp_test_bootloader_session(
     void)
 {
@@ -3622,6 +3632,7 @@ static enum greatest_test_res nfcp_test_blocked(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-3@1 */
 TEST nfcp_test_prohibit_write_true(
     void)
 {
@@ -3631,7 +3642,11 @@ TEST nfcp_test_prohibit_write_true(
     PASS();
 }
 
-/* A link to a module output that has not resolved blocks as true does */
+/**
+ * A link to a module output that has not resolved blocks as true does
+ *
+ * @verifies nffwmgt-ctl-3@1
+ */
 TEST nfcp_test_prohibit_write_unresolved(
     void)
 {
@@ -3641,7 +3656,11 @@ TEST nfcp_test_prohibit_write_unresolved(
     PASS();
 }
 
-/* False again, after true: SET writes; RESET restarts, in nfcp_test_reset_session() */
+/**
+ * False again, after true: SET writes; RESET restarts, in nfcp_test_reset_session()
+ *
+ * @verifies nffwmgt-ctl-3@1
+ */
 TEST nfcp_test_prohibit_write_false(
     void)
 {
