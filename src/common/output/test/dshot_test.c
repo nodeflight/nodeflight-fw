@@ -29,6 +29,7 @@
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
+#include "core/test/test_fault.h"
 #include "core/test/test_disk.h"
 #include "core/test/test_interface.h"
 #include "integration/rtos.h"
@@ -219,7 +220,7 @@ static int dshot_test_create(
         if (strcmp(md_get_decl_by_id(i)->name, module) == 0) {
             const md_decl_t *md = md_get_decl_by_id(i);
 
-            if (md->init(md, bidir ? stage : "-", args, test_alloc(*md->storage_size)) < 0) {
+            if (md->init(md, stage, args, test_alloc(*md->storage_size)) < 0) {
                 return -1;
             }
             return (lk_connect(reason) < 0 || sc_start(reason) < 0) ? -2 : 0;
@@ -508,6 +509,7 @@ TEST dshot_test_period(
         ASSERT_EQ_FMT((i % frame_runs == 0) ? 0 : DSHOT_TEST_NO_FRAME, dshot_test_run(output, 0.5f, false), "%d");
     }
     ASSERT_EQ_FMT((unsigned) (frame_runs > 1), (unsigned) (dshot_test_log_count - logged), "%u");
+    ASSERT_EQ_FMT((unsigned) (frame_runs > 1), (unsigned) fault_monitor_test_count("dshot.rate", stage), "%u");
     if (frame_runs > 1) {
         snprintf(
             line, sizeof(line), "[dshot error]: Schedule faster than frames, sends 1 of %u", (unsigned) frame_runs);

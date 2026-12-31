@@ -66,7 +66,7 @@ mod - dshot motor_1 motor throttle.out gate.out 600
 | First 3 s of the schedule | Stop, also with a permit. The ESC arms itself on these frames |
 | No valid permit, or an invalid throttle | Stop |
 | Valid permit | Throttle: 0 gives the DShot value 48, 1 gives 2047 |
-| Schedule faster than the frames | A frame on every second, third and so on run, whichever is the first after the end of the one before. Its values are those of its own run. The log shows `Schedule faster than frames` with the ratio at the start |
+| Schedule faster than the frames | A frame on every second, third and so on run, whichever is the first after the end of the one before. Its values are those of its own run. This is the [fault](../configuration.md#faults) `dshot.rate`, and the log shows `Schedule faster than frames` with the ratio at the start |
 | Schedule stopped | No frames. The ESC stops the motor by its own [failsafe](#failsafe-of-the-esc) |
 | Schedule returns after 200 ms or more | Stop until the permit has been invalid once, see [Permits without a sequence](arming.md#permits-without-a-sequence). A pause that begins in the first 3 s does not count |
 

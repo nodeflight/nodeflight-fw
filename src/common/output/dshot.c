@@ -19,6 +19,7 @@
 #include "core/module.h"
 #include "core/peripheral.h"
 #include "core/config.h"
+#include "core/fault_monitor.h"
 #include "core/interface_types.h"
 #include "core/scheduler.h"
 #include "core/link.h"
@@ -70,6 +71,8 @@ struct dshot_s {
     uint32_t frame_runs;
     /* Runs to drop before the next frame */
     uint32_t drop_runs;
+    /* Once at the start in a schedule that is too fast, not for each dropped frame */
+    fault_monitor_t *fault_rate;
     dshot_state_t state;
     union {
         /* DSHOT_STATE_START */
@@ -122,6 +125,7 @@ static uint32_t dshot_get_bit_rate(
 
 static int dshot_setup(
     dshot_t *dshot,
+    const char *name,
     if_pwm_handle_t pwm,
     uint32_t bit_rate,
     const char *throttle,
@@ -138,7 +142,8 @@ static int dshot_setup(
         lk_request(armed, LK_TYPE_ARMING, (const void **) &dshot->armed) < 0) {
         return -1;
     }
-    return 0;
+    dshot->fault_rate = fault_monitor_register("dshot.rate", name);
+    return dshot->fault_rate != NULL ? 0 : -1;
 }
 
 MD_STORAGE(dshot, dshot_t);
@@ -170,7 +175,7 @@ int dshot_init(
         return -1;
     }
 
-    if (dshot_setup(dshot, pwm, bit_rate, args[DSHOT_ARG_THROTTLE].name, args[DSHOT_ARG_ARMED].name) < 0) {
+    if (dshot_setup(dshot, name, pwm, bit_rate, args[DSHOT_ARG_THROTTLE].name, args[DSHOT_ARG_ARMED].name) < 0) {
         return -1;
     }
 
@@ -223,6 +228,7 @@ int dshot_dshot_bidir_init(
     }
     if (dshot_setup(
             &bidir->dshot,
+            name,
             pwm,
             bit_rate,
             args[DSHOT_DSHOT_BIDIR_ARG_THROTTLE].name,
@@ -247,6 +253,7 @@ static void dshot_start(
 {
     if (period_sec < frame_sec) {
         dshot->frame_runs = (uint32_t) ceilf(frame_sec / period_sec);
+        fault_monitor_report(dshot->fault_rate);
         log_println("[dshot error]: Schedule faster than frames, sends 1 of %lu", (unsigned long) dshot->frame_runs);
     }
 }
