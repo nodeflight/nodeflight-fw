@@ -55,4 +55,10 @@ lib.merge [
         # the target, not of the file.
         (lib.lang.c.config { cflags = ["-Wno-unused-function",]; }),
     ])),
+    # The unit tests of src/management/usb call the functions that the stack
+    # calls. They need its headers alone, which have no family for the host.
+    (lib.gate (|self| self.config.variant == "test") (lib.lang.c.config {
+        cflags = ["-isystem", "${cwd}/tinyusb/src",];
+        defines = { CFG_TUSB_MCU = "OPT_MCU_STM32F4"; CFG_TUSB_OS = "OPT_OS_NONE"; };
+    })),
 ]

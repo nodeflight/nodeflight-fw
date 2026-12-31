@@ -1,12 +1,24 @@
 |{ cwd, include, ... } { lib, ... }|
 # The USB device: the functions (usb_vcp, usb_msc) on the device layer (usb_device), on
 # the stack TinyUSB. Built for every Arm chip: the platform of the chip provides
-# the port of the hardware, core/usb_port.h.
-lib.gate (|self| self.config.arch != "native") (lib.merge [
-    (lib.lang.c.mod {
-        src = ["${cwd}/usb_device.c", "${cwd}/usb_vcp.c", "${cwd}/usb_msc.c",];
-        # TinyUSB includes tusb_config.h
-        inc = ["${cwd}",];
-    }),
-    (lib.lang.moddesc.mod { dir = cwd; src = ["usb_msc.nfmod",]; peripherals = ["usb_vcp.nfperiph",]; }),
-])
+# the port of the hardware, core/usb_port.h. The target `test` has usb_msc
+# alone, on the device of test/test_usb_device.c: test/usb_msc_test.c checks
+# who can access its disk.
+lib.merge [
+    (lib.gate (|self| self.config.arch != "native") (lib.merge [
+        (lib.lang.c.mod {
+            src = ["${cwd}/usb_device.c", "${cwd}/usb_vcp.c", "${cwd}/usb_msc.c",];
+            # TinyUSB includes tusb_config.h
+            inc = ["${cwd}",];
+        }),
+        (lib.lang.moddesc.mod { dir = cwd; src = ["usb_msc.nfmod",]; peripherals = ["usb_vcp.nfperiph",]; }),
+    ])),
+    (lib.gate (|self| self.config.variant == "test") (lib.merge [
+        (lib.lang.c.mod {
+            src = ["${cwd}/usb_msc.c", "${cwd}/test/test_usb_device.c",];
+            inc = ["${cwd}",];
+            tests = ["${cwd}/test/usb_msc_test.c",];
+        }),
+        (lib.lang.moddesc.mod { dir = cwd; src = ["usb_msc.nfmod",]; }),
+    ])),
+]

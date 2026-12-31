@@ -8,7 +8,7 @@
 # The class SIM, on the simulation of src/simulation/, is on the native
 # target only: NFCP_SIM adds it to the table of the classes, and other
 # targets reject its number as an unknown class. test/nfcp_sim_test.c runs
-# its handlers.
+# its handlers, and test/nfcp_link_test.c two instances with their tasks.
 lib.merge [
     lib.lang.c.mod {
         src = [
@@ -43,7 +43,13 @@ lib.merge [
         ];
     },
     (lib.gate (|self| self.config.arch == "native") (lib.merge [
-        lib.lang.c.mod { src = ["${cwd}/nfcp_cls_sim.c",]; tests = ["${cwd}/test/nfcp_sim_test.c",]; },
+        lib.lang.c.mod {
+            src = ["${cwd}/nfcp_cls_sim.c",];
+            tests = [
+                "${cwd}/test/nfcp_link_test.c",
+                "${cwd}/test/nfcp_sim_test.c",
+            ];
+        },
         lib.lang.sp.mod { src = ["${cwd}/nfcp_cls_sim_pkt.toml",]; },
         lib.lang.c.config { defines = { NFCP_SIM = "1"; }; },
     ])),

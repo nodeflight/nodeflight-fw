@@ -29,7 +29,10 @@
 #include "pico.h"
 #endif
 
-#define CFG_TUSB_OS    OPT_OS_FREERTOS
+/* The unit tests set OPT_OS_NONE: TinyUSB does not compile with the 64 bit ticks of FreeRTOS on the host */
+#ifndef CFG_TUSB_OS
+#define CFG_TUSB_OS OPT_OS_FREERTOS
+#endif
 #define CFG_TUSB_DEBUG 0
 
 #define CFG_TUD_ENABLED        1
