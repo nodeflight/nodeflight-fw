@@ -45,6 +45,8 @@
 
 static uint8_t test_disk_data[TEST_DISK_SECTORS * FF_MAX_SS];
 
+/* The storage of a disk is its data, TEST_DISK_SECTORS sectors */
+
 static inline DSTATUS test_disk_status(
     void *storage)
 {
@@ -60,7 +62,7 @@ static inline DRESULT test_disk_read(
     if (sector + count > TEST_DISK_SECTORS) {
         return RES_PARERR;
     }
-    memcpy(buff, &test_disk_data[sector * FF_MAX_SS], count * FF_MAX_SS);
+    memcpy(buff, (const uint8_t *) storage + sector * FF_MAX_SS, count * FF_MAX_SS);
     return RES_OK;
 }
 
@@ -73,7 +75,7 @@ static inline DRESULT test_disk_write(
     if (sector + count > TEST_DISK_SECTORS) {
         return RES_PARERR;
     }
-    memcpy(&test_disk_data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
+    memcpy((uint8_t *) storage + sector * FF_MAX_SS, buff, count * FF_MAX_SS);
     return RES_OK;
 }
 
@@ -111,6 +113,7 @@ static inline bool test_disk_start(
         .read = test_disk_read,
         .write = test_disk_write,
         .ioctl = test_disk_ioctl,
+        .storage = test_disk_data,
     };
     static BYTE work[FF_MAX_SS];
     const MKFS_PARM parm = {.fmt = FM_FAT};

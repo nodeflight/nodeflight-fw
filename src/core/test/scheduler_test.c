@@ -273,6 +273,130 @@ TEST scheduler_test_follow(
     PASS();
 }
 
+/* Signals that a run gives its own schedule, in its first run only */
+typedef struct {
+    sc_t *sched;
+    int signals;
+    int runs;
+} scheduler_test_late_t;
+
+static void scheduler_test_late_run(
+    void *storage)
+{
+    scheduler_test_late_t *late = storage;
+    int i;
+
+    late->runs++;
+    for (i = 0; late->runs == 1 && i < late->signals; i++) {
+        sc_trigger(late->sched);
+    }
+}
+
+/**
+ * The source signals several times during a run: one more run, and none without a signal
+ *
+ * @verifies nffwplt-sch-3@1
+ */
+TEST scheduler_test_late(
+    void)
+{
+    static const int signals[] = {0, 1, 2, 10};
+    static scheduler_test_late_t late;
+    char reason[IDENTITY_REASON_SIZE];
+    size_t i;
+
+    late.sched = sc_define("late", 2);
+    ASSERT_EQ(0, sc_configure_source(late.sched, 0.001f));
+    ASSERT_EQ(0, sc_register_client(late.sched, scheduler_test_client_init, scheduler_test_late_run, &late));
+    ASSERT_EQ(0, sc_start(reason));
+    for (i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        late.signals = signals[i];
+        late.runs = 0;
+        sc_trigger(late.sched);
+        rtos_delay(20);
+        ASSERT_EQ(signals[i] == 0 ? 1 : 2, late.runs);
+    }
+    PASS();
+}
+
+/* The values of the first and the last node of a schedule, and the pairs that the following ones read */
+typedef struct {
+    int first;
+    int last;
+    /* By the divisor of the follower: its runs, and those with values of two runs or of the wrong run */
+    int runs[4];
+    int wrong[4];
+} scheduler_test_values_t;
+
+static scheduler_test_values_t scheduler_test_values;
+
+static void scheduler_test_first_run(
+    void *storage)
+{
+    scheduler_test_values.first++;
+}
+
+static void scheduler_test_last_run(
+    void *storage)
+{
+    /* Time for a following schedule of a higher priority to run between both */
+    rtos_delay(2);
+    scheduler_test_values.last++;
+}
+
+static void scheduler_test_reader_run(
+    void *storage)
+{
+    const int divisor = (int) (intptr_t) storage;
+    const int run = ++scheduler_test_values.runs[divisor];
+
+    if (scheduler_test_values.first != run * divisor || scheduler_test_values.last != run * divisor) {
+        scheduler_test_values.wrong[divisor]++;
+    }
+}
+
+/**
+ * Schedules of a higher priority follow each run, each second and each third one: they read the values that the first
+ * and the last node have written in that run
+ *
+ * @verifies nffwplt-sch-4@1
+ */
+TEST scheduler_test_follow_values(
+    void)
+{
+    static const char *const names[] = {"", "each", "second", "third_run"};
+    sc_t *source = sc_define("source", 0);
+    char reason[IDENTITY_REASON_SIZE];
+    int divisor;
+    int i;
+
+    ASSERT_EQ(0, sc_configure_source(source, 0.01f));
+    ASSERT_EQ(0, sc_register_client(source, scheduler_test_client_init, scheduler_test_first_run, NULL));
+    ASSERT_EQ(0, sc_register_client(source, scheduler_test_client_init, scheduler_test_last_run, NULL));
+    for (divisor = 1; divisor <= 3; divisor++) {
+        sc_t *follower = sc_define(names[divisor], 4 + divisor);
+
+        ASSERT_EQ(0, sc_follow(follower, source, divisor));
+        ASSERT_EQ(
+            0,
+            sc_register_client(
+                follower, scheduler_test_client_init, scheduler_test_reader_run, (void *) (intptr_t) divisor));
+    }
+    ASSERT_EQ(0, sc_start(reason));
+    for (i = 0; i < 12; i++) {
+        sc_trigger(source);
+        while (scheduler_test_values.last != i + 1) {
+            rtos_delay(1);
+        }
+    }
+    rtos_delay(5);
+    for (divisor = 1; divisor <= 3; divisor++) {
+        ASSERT_EQ(12 / divisor, scheduler_test_values.runs[divisor]);
+        ASSERT_EQ(0, scheduler_test_values.wrong[divisor]);
+    }
+    PASS();
+}
+
 SUITE(scheduler_test_taps)
 {
     RUN_TEST(scheduler_test_event);
@@ -284,6 +408,13 @@ SUITE(scheduler_test_taps)
     RUN_TEST(scheduler_test_follow);
     RUN_TEST(scheduler_test_period);
     RUN_TEST(scheduler_test_client_memory);
+}
+
+/* After the test of the table, which has a line for each schedule. A schedule without a source would end their start */
+SUITE(scheduler_test_signals)
+{
+    RUN_TEST(scheduler_test_late);
+    RUN_TEST(scheduler_test_follow_values);
 }
 
 /* Above the test task, so each runs until it waits */
@@ -462,7 +593,6 @@ TEST scheduler_test_start_full_log(
     PASS();
 }
 
-/* Last: a failure leaves the tasks of the test waiting */
 SUITE(scheduler_test_log)
 {
     RUN_TEST(scheduler_test_table_full_log);
@@ -491,6 +621,7 @@ static void scheduler_test_task(
 
     RUN_SUITE(scheduler_test_taps);
     RUN_SUITE(scheduler_test_log);
+    RUN_SUITE(scheduler_test_signals);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
 }

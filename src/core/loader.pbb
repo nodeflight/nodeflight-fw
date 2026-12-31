@@ -10,7 +10,7 @@ lib.merge [
             "${cwd}/str_dup.c",
         ];
         tests = [
-            "${cwd}/test/config_test.c",
+            "${cwd}/test/config_test.c", "${cwd}/test/load_test.c",
             "${cwd}/test/module_test.c",
         ];
     }),

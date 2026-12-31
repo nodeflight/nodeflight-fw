@@ -47,7 +47,11 @@ static void rtos_alloc_test_idle_task(
     rtos_task_suspend_self();
 }
 
-/* The requests that succeed before fail after it, with free memory left, and the free memory stays the same */
+/**
+ * The requests that succeed before fail after it, with free memory left, and the free memory stays the same
+ *
+ * @verifies nffwplt-mem-1@1
+ */
 TEST rtos_alloc_test_close(
     void)
 {

@@ -31,6 +31,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/version.h"
 #include "integration/stage.h"
 
 #include "greatest.h"
@@ -250,11 +251,95 @@ TEST config_test_reject(
     PASS();
 }
 
+/**
+ * Each number from 0 to one above that of the firmware, for both parts. A lower major version exists only from major
+ * version 1 of the firmware on
+ *
+ * @verifies nffwplt-load-7@1
+ */
 TEST config_test_versions(
     void)
 {
-    ASSERT_EQ(0, config_test_load("begin v0 0.0\nend v0\nbegin v1 0.1\nend v1\n"));
-    ASSERT_EQ(2, identity_get_stages_started());
+    char text[64];
+    char reason[IDENTITY_REASON_SIZE];
+    int major;
+    int minor;
+
+    for (major = 0; major <= VERSION_MAJOR + 1; major++) {
+        for (minor = 0; minor <= VERSION_MINOR + 1; minor++) {
+            snprintf(text, sizeof(text), "begin v %d.%d\nend v\n", major, minor);
+            if (major == VERSION_MAJOR && minor <= VERSION_MINOR) {
+                ASSERT_EQ(0, config_test_load(text));
+                ASSERT_EQ(1, identity_get_stages_started());
+            } else {
+                snprintf(
+                    reason, sizeof(reason), "Version %d.%d, need %d.%d", major, minor, VERSION_MAJOR, VERSION_MINOR);
+                ASSERT_EQ(-1, config_test_load(text));
+                CHECK_CALL(config_test_stop_at(1, reason));
+                ASSERT_EQ(0, identity_get_stages_started());
+            }
+        }
+    }
+    PASS();
+}
+
+/**
+ * An error in the first, a middle and the last line of the second of three stages: only the first one runs, and nothing
+ * of the third one is there
+ *
+ * @verifies nffwplt-load-4@1
+ */
+TEST config_test_three_stages(
+    char load,
+    uint32_t line,
+    const char *begin,
+    const char *middle,
+    const char *end)
+{
+    char text[512];
+    char first[8];
+    char second[8];
+    uint32_t stopped = 0;
+    const float *x;
+    const float *y;
+    lk_type_t type;
+
+    snprintf(first, sizeof(first), "t%c_a", load);
+    snprintf(second, sizeof(second), "t%c_b", load);
+    snprintf(
+        text,
+        sizeof(text),
+        "begin t1 0.1\nsch %s 0\nmod - sch_manual %s 1\nvar k float 1\nmod x add_f %s @k @k\nend t1\n"
+        "%s\nsch %s 0\nmod - sch_manual %s 1\nmod y add_f %s @k\n%s\nmod z add_f %s @k\n%s\n"
+        "begin t3 0.1\nsch t_third 0\nmod - sch_manual t_third 1\nmod w add_f t_third @k\nend t3\n",
+        first,
+        first,
+        first,
+        begin,
+        second,
+        second,
+        second,
+        middle,
+        second,
+        end);
+    ASSERT_EQ(-1, config_test_load(text));
+    ASSERT_EQ(IDENTITY_LOAD_STOP_CONFIG, identity_get_load_state());
+    identity_get_load_path(&stopped);
+    ASSERT_EQ_FMT(line, stopped, "%u");
+    ASSERT_EQ(1, identity_get_stages_started());
+
+    x = lk_find("x.out", &type);
+    ASSERT(x != NULL);
+    ASSERT_EQ(1, config_test_run(first));
+    ASSERT_EQ(2.0f, *x);
+    if (sc_get(second) != NULL) {
+        y = lk_find("y.out", &type);
+        ASSERT(y != NULL);
+        config_test_run(second);
+        ASSERT_EQ(0.0f, *y);
+    }
+    ASSERT_EQ(NULL, sc_get("t_third"));
+    ASSERT_EQ(NULL, lk_find("w.out", &type));
     PASS();
 }
 
@@ -793,6 +878,12 @@ SUITE(config_suite)
         RUN_TEST1(config_test_reject, &config_test_rejects[i]);
     }
     RUN_TEST(config_test_versions);
+    greatest_set_test_suffix("first");
+    RUN_TESTp(config_test_three_stages, 'f', 7, "begin t2 9.0", "", "end t2");
+    greatest_set_test_suffix("middle");
+    RUN_TESTp(config_test_three_stages, 'm', 11, "begin t2 0.1", "mod - nothing", "end t2");
+    greatest_set_test_suffix("last");
+    RUN_TESTp(config_test_three_stages, 'l', 13, "begin t2 0.1", "", "end other");
     RUN_TEST(config_test_name_31);
     RUN_TEST(config_test_link_later);
     RUN_TEST(config_test_follow);

@@ -231,6 +231,66 @@ TEST link_test_connect_valueless(
     PASS();
 }
 
+/**
+ * Each type of an output with each type of an input: they connect only if they are equal. A parameter with each type
+ *
+ * @verifies nffwplt-link-2@1
+ */
+TEST link_test_type_pairs(
+    void)
+{
+    static const struct {
+        const char *name;
+        lk_type_t type;
+    } outputs[] = {
+        {"a.out", LK_TYPE_FLOAT},
+        {"a.ok", LK_TYPE_BOOL},
+        {"a.count", LK_TYPE_INT},
+        {"a.coef", LK_TYPE_FLOAT_VECTOR(4)},
+        {"v.permit", LK_TYPE_ARMING},
+        {"v.beat", LK_TYPE_HEARTBEAT},
+        {"@kp", LK_TYPE_FLOAT},
+        {"@armed", LK_TYPE_BOOL},
+        {"@number", LK_TYPE_INT},
+    };
+    static const lk_type_t inputs[] = {
+        LK_TYPE_FLOAT,
+        LK_TYPE_BOOL,
+        LK_TYPE_INT,
+        LK_TYPE_FLOAT_VECTOR(2),
+        LK_TYPE_FLOAT_VECTOR(3),
+        LK_TYPE_FLOAT_VECTOR(4),
+        LK_TYPE_ARMING,
+        LK_TYPE_HEARTBEAT,
+    };
+    char reason[IDENTITY_REASON_SIZE];
+    char expected[IDENTITY_REASON_SIZE];
+    lk_type_t type;
+    size_t out;
+    size_t in;
+
+    for (out = 0; out < sizeof(outputs) / sizeof(outputs[0]); out++) {
+        for (in = 0; in < sizeof(inputs) / sizeof(inputs[0]); in++) {
+            const bool equal = outputs[out].type == inputs[in];
+            const void *value = NULL;
+            int status = lk_request(outputs[out].name, inputs[in], &value);
+
+            if (outputs[out].name[0] == '@') {
+                ASSERT_EQ(equal ? 0 : -1, status);
+            } else {
+                ASSERT_EQ(0, status);
+                ASSERT_EQ(equal ? 0 : -1, lk_connect(reason));
+                if (!equal) {
+                    snprintf(expected, sizeof(expected), "Bad type %s", outputs[out].name);
+                    ASSERT_STR_EQ(expected, reason);
+                }
+            }
+            ASSERT_EQ(equal ? lk_find(outputs[out].name, &type) : NULL, value);
+        }
+    }
+    PASS();
+}
+
 SUITE(link_test_suite)
 {
     RUN_TEST(link_test_find_output);
@@ -239,6 +299,7 @@ SUITE(link_test_suite)
     RUN_TEST(link_test_connect);
     RUN_TEST(link_test_connect_vector);
     RUN_TEST(link_test_connect_valueless);
+    RUN_TEST(link_test_type_pairs);
 }
 
 GREATEST_MAIN_DEFS();
@@ -248,11 +309,12 @@ static void link_test_task(
 {
     static char *kp[] = {"kp", "float", "1.5", NULL};
     static char *armed[] = {"armed", "bool", "true", NULL};
+    static char *number[] = {"number", "int", "5", NULL};
 
     log_init();
     lk_init();
     param_init();
-    if (param_define(3, kp) < 0 || param_define(3, armed) < 0 ||
+    if (param_define(3, kp) < 0 || param_define(3, armed) < 0 || param_define(3, number) < 0 ||
         lk_register(&link_test_md, "a", &link_test_a.out, &link_test_a.ok, &link_test_a.count, link_test_a.coef) < 0 ||
         lk_register(&link_test_md, "ab", &link_test_ab.out, &link_test_ab.ok, &link_test_ab.count, link_test_ab.coef) <
             0 ||
