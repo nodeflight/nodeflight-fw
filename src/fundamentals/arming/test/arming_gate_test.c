@@ -28,6 +28,7 @@
  */
 
 #include "core/link.h"
+#include "core/log.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
@@ -692,6 +693,89 @@ TEST arming_gate_test_from_bool(
     PASS();
 }
 
+static char arming_gate_test_warnings[256];
+/* Number of the last mark of arming_gate_test_log_wait() that came to the output */
+static volatile unsigned int arming_gate_test_log_mark;
+
+static void arming_gate_test_log(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    size_t len = strlen(arming_gate_test_warnings);
+    unsigned int mark;
+
+    if (sscanf(message, "mark %u", &mark) == 1) {
+        arming_gate_test_log_mark = mark;
+    } else if (strstr(message, "[arming warning]: ") == message) {
+        snprintf(&arming_gate_test_warnings[len], sizeof(arming_gate_test_warnings) - len, "%s\n", message);
+    }
+}
+
+/**
+ * Waits until the log task has written all lines so far. A full log drops a mark, so it goes out again
+ */
+static bool arming_gate_test_log_wait(
+    void)
+{
+    static unsigned int mark;
+    int i;
+
+    mark++;
+    for (i = 0; i < ARMING_GATE_TEST_WAIT_TICKS && arming_gate_test_log_mark != mark; i++) {
+        log_println("mark %u", mark);
+        rtos_delay(1);
+    }
+    return arming_gate_test_log_mark == mark;
+}
+
+/**
+ * Each load warns of each source of a permit without the sequence, by its name, and not of the gate
+ *
+ * @verifies nffwfun-arm-6@1
+ */
+TEST arming_gate_test_warning(
+    void)
+{
+    static log_output_t output;
+    char cfg[512];
+    int i;
+
+    log_register(&output, arming_gate_test_log, NULL);
+    for (i = 0; i < 2; i++) {
+        /* A schedule stays with its source, so each load has its own */
+        snprintf(
+            cfg,
+            sizeof(cfg),
+            "begin wa 0.1\n"
+            "sch wa%d 0\n"
+            "mod - sch_manual wa%d 100\n"
+            "var wa_in bool false\n"
+            "mod wa_gate arming_gate wa%d @wa_in @wa_in @wa_in @wa_in\n"
+            "mod wa_always arming_always wa%d\n"
+            "mod wa_bool arming_from_bool wa%d @wa_in\n"
+            "mod - arming_always wa%d\n"
+            "end wa\n",
+            i,
+            i,
+            i,
+            i,
+            i,
+            i);
+        ASSERT(arming_gate_test_log_wait());
+        arming_gate_test_warnings[0] = '\0';
+        ASSERT_EQ(0, arming_gate_test_load(cfg));
+        ASSERT(arming_gate_test_log_wait());
+        ASSERT_STR_EQ(
+            "[arming warning]: Permit at all times: wa_always\n"
+            "[arming warning]: Permit without sequence: wa_bool\n"
+            "[arming warning]: Permit at all times: -\n",
+            arming_gate_test_warnings);
+    }
+    PASS();
+}
+
 /*
  * The graph of docs/configuration.md, "Arming", with parameters in place of the receiver: ch5 arm, ch6 pre-arm, ch3
  * throttle
@@ -796,6 +880,7 @@ SUITE(arming_gate_suite)
     RUN_TEST(arming_gate_test_wrong_values);
     RUN_TEST(arming_gate_test_to_bool);
     RUN_TEST(arming_gate_test_from_bool);
+    RUN_TEST(arming_gate_test_warning);
     RUN_TEST(arming_gate_test_example);
 }
 
