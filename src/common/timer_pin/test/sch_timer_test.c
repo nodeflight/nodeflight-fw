@@ -82,8 +82,7 @@ TEST sch_test_timer_refuses(
     ASSERT_EQ(100, sch_test_configured.u.tick.frequency_hz);
     /* Not 1/frequency */
     ASSERT_EQ(SCH_TEST_PERIOD_SEC, sc_get_period(sched));
-    ASSERT_EQ(sc_get_trigger(sched).task, sch_test_configured.u.tick.event.task);
-    ASSERT_EQ(sc_get_trigger(sched).bits, sch_test_configured.u.tick.event.bits);
+    ASSERT_EQ(sc_get_trigger(sched).task, sch_test_configured.u.tick.trigger.task);
     ASSERT_EQ(-1, sch_timer_init(NULL, NULL, args, NULL));
     /* The timer is left alone when the schedule refuses */
     ASSERT_EQ(1, sch_test_configure_calls);

@@ -320,7 +320,7 @@ static int timer_configure_tick(
     /* The interrupt leaves the channel alone while its event changes */
     *tick = NULL;
     rtos_compiler_barrier();
-    if_pwm->u.tick = config->u.tick.event;
+    if_pwm->u.tick = config->u.tick.trigger;
     rtos_compiler_barrier();
     *tick = if_pwm;
 
@@ -740,7 +740,7 @@ static void timer_irqhandler(
         const timer_if_t *if_pwm = timer->u.output.ticks[i];
 
         if (if_pwm != NULL) {
-            rtos_event_notify_from_isr(&if_pwm->u.tick);
+            sc_trigger_from_isr(&if_pwm->u.tick);
         }
     }
 }

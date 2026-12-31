@@ -92,7 +92,7 @@ struct timer_if_s {
     if_pwm_mode_t mode;
     union {
         /* PWM_MODE_TICK */
-        rtos_event_t tick;
+        sc_trigger_t tick;
         timer_capture_t capture;
     } u;
 };

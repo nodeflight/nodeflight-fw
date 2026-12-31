@@ -25,6 +25,7 @@
 #include "core/scheduler.h"
 #include "core/identity.h"
 #include "core/log.h"
+#include "core/test/test_fault.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
 
@@ -103,16 +104,16 @@ static const char *scheduler_test_trigger(
     return scheduler_test_calls;
 }
 
-/* The event for a driver starts one run, as sc_trigger() */
+/* The trigger for a driver starts one run, as sc_trigger() */
 TEST scheduler_test_event(
     void)
 {
-    rtos_event_t event = sc_get_trigger(scheduler_test_a);
+    sc_trigger_t trigger = sc_get_trigger(scheduler_test_a);
     sc_timing_t before;
     sc_timing_t after;
 
     sc_get_timing(scheduler_test_a, &before);
-    rtos_task_notify(event.task, RTOS_NOTIFY_EVENT, event.bits);
+    rtos_task_notify_count(trigger.task, RTOS_NOTIFY_EVENT);
     sc_get_timing(scheduler_test_a, &after);
     ASSERT_EQ(before.runs + 1, after.runs);
     PASS();
@@ -397,6 +398,58 @@ TEST scheduler_test_follow_values(
     PASS();
 }
 
+/* Triggers its schedule as often as the storage says, in the next run only */
+static void scheduler_test_busy_run(
+    void *storage)
+{
+    int *triggers = storage;
+
+    scheduler_test_call('b');
+    for (; *triggers > 0; (*triggers)--) {
+        sc_trigger(sc_get("busy"));
+    }
+}
+
+/**
+ * One trigger waits for the end of a run. Each further one loses a run, which is one fault for all of them
+ *
+ * @verifies nffwplt-rep-4@1
+ */
+TEST scheduler_test_lost(
+    void)
+{
+    static int triggers;
+    char reason[IDENTITY_REASON_SIZE];
+    sc_t *sched = sc_define("busy", 3);
+    int i;
+
+    ASSERT(sched != NULL);
+    ASSERT_EQ(0, sc_configure_source(sched, 0.001f));
+    ASSERT_EQ(0, sc_register_client(sched, scheduler_test_client_init, scheduler_test_busy_run, &triggers));
+    /* Before the start, no run is lost. The task does not run in between */
+    vTaskSuspendAll();
+    for (i = 0; i < 3; i++) {
+        sc_trigger(sched);
+    }
+    xTaskResumeAll();
+    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_STR_EQ("b", scheduler_test_trigger(sched));
+    ASSERT_EQ(0, fault_monitor_test_count("sch.lost", "busy"));
+
+    triggers = 1;
+    ASSERT_STR_EQ("bb", scheduler_test_trigger(sched));
+    ASSERT_EQ(0, fault_monitor_test_count("sch.lost", "busy"));
+    triggers = 2;
+    ASSERT_STR_EQ("bb", scheduler_test_trigger(sched));
+    ASSERT_EQ(1, fault_monitor_test_count("sch.lost", "busy"));
+    triggers = 10;
+    ASSERT_STR_EQ("bb", scheduler_test_trigger(sched));
+    ASSERT_EQ(2, fault_monitor_test_count("sch.lost", "busy"));
+    ASSERT_STR_EQ("b", scheduler_test_trigger(sched));
+    ASSERT_EQ(2, fault_monitor_test_count("sch.lost", "busy"));
+    PASS();
+}
+
 SUITE(scheduler_test_taps)
 {
     RUN_TEST(scheduler_test_event);
@@ -406,6 +459,8 @@ SUITE(scheduler_test_taps)
     RUN_TEST(scheduler_test_tap_move);
     RUN_TEST(scheduler_test_tap_exec_time);
     RUN_TEST(scheduler_test_follow);
+    RUN_TEST(scheduler_test_lost);
+    /* Last: its schedule without a source ends every later start */
     RUN_TEST(scheduler_test_period);
     RUN_TEST(scheduler_test_client_memory);
 }
@@ -539,7 +594,7 @@ TEST scheduler_test_table_full_log(
     for (i = 0; i < 32; i++) {
         rtos_task_notify(scheduler_test_log_task, RTOS_NOTIFY_EVENT, 1);
     }
-    ASSERT_STR_EQ("....schedule none third half b a ", scheduler_test_table);
+    ASSERT_STR_EQ("....schedule none busy third half b a ", scheduler_test_table);
     PASS();
 }
 

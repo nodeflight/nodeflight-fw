@@ -52,7 +52,7 @@ int sch_timer_init(
                 {
                     .frequency_hz = args[SCH_TIMER_ARG_FREQUENCY].const_int,
                     .period_ticks_min = SCH_TIMER_PERIOD_TICKS_MIN,
-                    .event = sc_get_trigger(sched),
+                    .trigger = sc_get_trigger(sched),
                 },
         });
     if (status != 0) {

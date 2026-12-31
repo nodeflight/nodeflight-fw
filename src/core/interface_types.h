@@ -19,6 +19,7 @@
 #pragma once
 
 #include "core/interface.h"
+#include "core/scheduler.h"
 #include "integration/kernel_object.h"
 #include "integration/rtos.h"
 #include <stdbool.h>
@@ -293,7 +294,7 @@ struct if_pwm_cf_s {
             /**
              * The notifications start before configure() returns
              */
-            rtos_event_t event;
+            sc_trigger_t trigger;
         } tick;
 
         /* PWM_MODE_BURST: sends pulses once per send(), such as a DShot frame; the line is low in between. Needs DMA */

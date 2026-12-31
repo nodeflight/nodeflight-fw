@@ -206,13 +206,13 @@ static void pwm_start_unit(
 }
 
 /**
- * @param event of PWM_MODE_TICK, or NULL for PWM_MODE_CYCLIC
+ * @param trigger of PWM_MODE_TICK, or NULL for PWM_MODE_CYCLIC
  */
 static int pwm_configure_period(
     pwm_if_t *if_pwm,
     uint32_t frequency_hz,
     uint32_t period_ticks_min,
-    const rtos_event_t *event)
+    const sc_trigger_t *trigger)
 {
     const pwm_def_t *def = pwm_get_def(if_pwm);
     pwm_unit_t *unit = &pwm_units[def->unit];
@@ -247,9 +247,9 @@ static int pwm_configure_period(
 
     /* Against the interrupt of the unit, which another channel may have started */
     rtos_critical_enter();
-    if (event != NULL) {
+    if (trigger != NULL) {
         if_pwm->mode = PWM_MODE_TICK;
-        if_pwm->u.tick = *event;
+        if_pwm->u.tick = *trigger;
     } else {
         if_pwm->mode = PWM_MODE_CYCLIC;
         if_pwm->u.width = 0;
@@ -290,7 +290,7 @@ int pwm_configure(
 
     case PWM_MODE_TICK:
         return pwm_configure_period(
-            (pwm_if_t *) iface, config->u.tick.frequency_hz, config->u.tick.period_ticks_min, &config->u.tick.event);
+            (pwm_if_t *) iface, config->u.tick.frequency_hz, config->u.tick.period_ticks_min, &config->u.tick.trigger);
 
     case PWM_MODE_BURST:
     case PWM_MODE_BURST_CAPTURE:
@@ -369,7 +369,7 @@ static inline void pwm_update_channels(
             continue;
         }
         if (if_pwm->mode == PWM_MODE_TICK) {
-            rtos_event_notify_from_isr(&if_pwm->u.tick);
+            sc_trigger_from_isr(&if_pwm->u.tick);
         } else {
             unit->compare[i] = PWM_FALLING_EDGE | if_pwm->u.width;
         }

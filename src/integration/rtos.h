@@ -473,6 +473,28 @@ static inline void rtos_task_notify_from_isr(
 }
 
 /**
+ * Adds 1 to the value of the notification of a kind of a task, and makes it pending. The kind has no bits then
+ */
+static inline void rtos_task_notify_count(
+    rtos_task_t *task,
+    rtos_notify_t kind)
+{
+    xTaskNotifyIndexed(rtos_freertos_task(task), kind, 0, eIncrement);
+}
+
+/**
+ * As rtos_task_notify_count(), from an ISR. Switches to the task as rtos_task_notify_from_isr()
+ */
+static inline void rtos_task_notify_count_from_isr(
+    rtos_task_t *task,
+    rtos_notify_t kind)
+{
+    BaseType_t should_switch = pdFALSE;
+    xTaskNotifyIndexedFromISR(rtos_freertos_task(task), kind, 0, eIncrement, &should_switch);
+    portYIELD_FROM_ISR(should_switch);
+}
+
+/**
  * An event of a task: bits of its notification RTOS_NOTIFY_EVENT
  *
  * A module gives it to a driver, whose interrupt then runs no code of the

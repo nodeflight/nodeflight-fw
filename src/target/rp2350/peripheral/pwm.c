@@ -173,7 +173,7 @@ int pwm_configure(
 
     if (config->mode == PWM_MODE_TICK) {
         rtos_compiler_barrier();
-        pwm->tick = config->u.tick.event;
+        pwm->tick = config->u.tick.trigger;
         rtos_compiler_barrier();
         *tick = pwm;
 
@@ -258,7 +258,7 @@ static inline void pwm_notify_slice(
         const pwm_if_t *pwm = slice->ticks[i];
 
         if (pwm != NULL) {
-            rtos_event_notify_from_isr(&pwm->tick);
+            sc_trigger_from_isr(&pwm->tick);
         }
     }
 }

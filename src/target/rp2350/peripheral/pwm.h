@@ -45,5 +45,5 @@ struct pwm_if_s {
     pwm_def_t def; /* Keep a copy for quick access. Just a few bytes */
 
     /* PWM_MODE_TICK: read by the interrupt while the channel is in the table of its slice */
-    rtos_event_t tick;
+    sc_trigger_t tick;
 };

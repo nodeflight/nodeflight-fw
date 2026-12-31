@@ -118,7 +118,7 @@ load: complete
 
 The files stay on the card until a host removes them. A configuration has one `fault_report` at most.
 
-**The SPI of the card needs both DMA streams**, as for the [recorder](#buffer-size). Without DMA, a write can itself delay fast schedules.
+**The SPI of the card needs both DMA streams**, as for the [recorder](#buffer-size). Without DMA, a write can itself delay fast schedules, which then have the fault `sch.lost`.
 
 ## Modules
 

@@ -30,6 +30,12 @@ typedef struct sc_s sc_t;
 typedef struct sc_handle_s {
     uint16_t index;
 } sc_handle_t;
+
+/** What starts a run, for a driver whose interrupt triggers the schedule */
+typedef struct sc_trigger_s {
+    rtos_task_t *task;
+} sc_trigger_t;
+
 typedef struct sc_timing_s sc_timing_t;
 typedef struct sc_tap_s sc_tap_t;
 
@@ -244,9 +250,18 @@ void sc_remove_tap(
     sc_tap_t *tap);
 
 /**
- * Returns the event that starts a run, for a driver whose interrupt triggers the schedule
+ * Returns the trigger for sc_trigger_from_isr()
  */
-rtos_event_t sc_get_trigger(const sc_t *sched);
+sc_trigger_t sc_get_trigger(const sc_t *sched);
+
+/**
+ * As sc_trigger(), from an interrupt
+ */
+static inline void sc_trigger_from_isr(
+    const sc_trigger_t *trigger)
+{
+    rtos_task_notify_count_from_isr(trigger->task, RTOS_NOTIFY_EVENT);
+}
 
 void sc_trigger(sc_t *scheduler);
 

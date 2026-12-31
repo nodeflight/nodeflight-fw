@@ -53,6 +53,6 @@ struct pwm_if_s {
         /* PWM_MODE_CYCLIC: the width of the pulses, at most the period */
         volatile uint16_t width;
         /* PWM_MODE_TICK */
-        rtos_event_t tick;
+        sc_trigger_t tick;
     } u;
 };

@@ -29,12 +29,12 @@
 #include "integration/rtos.h"
 #include "integration/stage.h"
 
+#include "core/fault_monitor.h"
 #include "core/log.h"
 #include "core/model_time.h"
 #include "tinyprintf.h"
 
-#define SCHEDULER_NOTIFY_EXECUTE (1 << 0)
-#define SCHEDULER_TIMEOUT_MS     1000
+#define SCHEDULER_TIMEOUT_MS 1000
 
 typedef RTOS_TASK_STACK(SYS_ALLOCATION_SC_STACK_WORDS) sc_task_stack_t;
 
@@ -97,6 +97,8 @@ struct sc_s {
     sc_tap_t *volatile taps;
     rtos_task_t *task;
     sc_source_t source;
+    /* Reported by sc_task: once for a run that follows one or more lost ones */
+    fault_monitor_t *fault_lost;
     /* Set by sc_start(); before, the task runs no client and keeps no timing */
     volatile bool started;
     /* Written by sc_task only */
@@ -363,6 +365,10 @@ sc_t *sc_define(
         return NULL;
     }
     strcpy(sched->name, name);
+    sched->fault_lost = fault_monitor_register("sch.lost", sched->name);
+    if (sched->fault_lost == NULL) {
+        return NULL;
+    }
     sched->clients.end = &sched->clients.first;
     sched->observers.end = &sched->observers.first;
 
@@ -444,16 +450,16 @@ void sc_remove_tap(
     rtos_critical_exit();
 }
 
-rtos_event_t sc_get_trigger(
+sc_trigger_t sc_get_trigger(
     const sc_t *sched)
 {
-    return (rtos_event_t) {.task = sched->task, .bits = SCHEDULER_NOTIFY_EXECUTE};
+    return (sc_trigger_t) {.task = sched->task};
 }
 
 void sc_trigger(
     sc_t *sched)
 {
-    rtos_task_notify(sched->task, RTOS_NOTIFY_EVENT, SCHEDULER_NOTIFY_EXECUTE);
+    rtos_task_notify_count(sched->task, RTOS_NOTIFY_EVENT);
 }
 
 sc_handle_t sc_get_handle(
@@ -582,15 +588,20 @@ void sc_task(
 
     const sc_tap_t *tap;
 
-    uint32_t notify_value;
+    /* Since the last run started */
+    uint32_t triggers;
     model_time_t start;
     model_time_t last_start = {0};
     uint32_t exec_start;
     uint32_t exec;
 
     for (;;) {
-        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &notify_value, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
-        if (notify_value & SCHEDULER_NOTIFY_EXECUTE && sched->started) {
+        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &triggers, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
+        if (triggers > 0 && sched->started) {
+            /* One trigger can wait for the end of a run. The run of each further one is lost */
+            if (triggers > 1) {
+                fault_monitor_report(sched->fault_lost);
+            }
             start = model_time_now();
             exec_start = rtos_time_us();
             sc_run_clients(&sched->clients);

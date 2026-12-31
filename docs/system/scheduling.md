@@ -121,7 +121,7 @@ gantt
 
 - **Rate order.** A faster schedule needs a higher priority. In the opposite order, the slow schedule delays the fast one by its complete execution time.
 - **Equal priorities.** Tasks with equal priority do not interrupt each other and share no time slices. Each runs until it waits or a task with a higher priority interrupts it. After that interruption, the other task can continue first.
-- **Overload.** One trigger during a run is stored, and the next run follows at once. Further triggers during that run are lost, so an overloaded schedule skips runs instead of building up a queue.
+- **Overload.** One trigger during a run is stored, and the next run follows at once. Further triggers during that run are lost, so an overloaded schedule skips runs instead of building up a queue. That is the [fault](observation.md#fault-monitoring) `sch.lost`.
 
 ## Priority bands
 

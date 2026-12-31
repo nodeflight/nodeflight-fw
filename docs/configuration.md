@@ -435,6 +435,7 @@ A fault is information only. It changes no output and no permit. [`fault_report`
 | Fault | Of | Meaning | Counted |
 | ----- | -- | ------- | ------- |
 | `dshot.rate` | `dshot`, `dshot_bidir` | The schedule is faster than the frames, so some runs send none. The log has a line with the ratio | Once at the start |
+| `sch.lost` | Schedule | A trigger came while a run was already waiting: the schedule is [overloaded](system/scheduling.md#preemption) | Each time, also if several runs in a row are lost |
 | `sensor.spi` | Motion sensor | A transfer of a sample failed | Each sample |
 | `sensor.start` | Motion sensor | The chip does not start, or is another one. The log has a line with the reason | Each change of the reason, not each attempt |
 | `sensor.stopped` | Motion sensor | No interrupt for 2 ms: the module starts the chip again | Each restart |

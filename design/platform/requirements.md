@@ -369,6 +369,12 @@ requirement rep-3 rev=1 {
     }
     test "The storage refuses lines before the first one and in between." on=computer
 }
+requirement rep-4 rev=1 {
+    title "Lost run is reported"
+    text "The Platform shall report a fault of a schedule each time that the schedule loses one or more runs, since they were triggered while a further one was waiting already."
+    allocated "nffwd-des-31@1"
+    test "One trigger during a run gives no fault. Two and ten give one fault each." on=computer
+}
 ```
 
 ## Storage and parameters
