@@ -79,7 +79,12 @@ TEST sch_test_decim_factor(
     PASS();
 }
 
-/* Through two factors, across stages, and with each source on a later line than the schedules that follow it */
+/**
+ * Through two factors, across stages, and with each source on a later line than the schedules that follow it. A factor of
+ * 1 gives the period itself
+ *
+ * @verifies nffwfun-div-1@1
+ */
 TEST sch_test_decim_period(
     void)
 {
@@ -87,6 +92,8 @@ TEST sch_test_decim_period(
                               "sch p_c 0\n"
                               "sch p_b 1\n"
                               "sch p_a 2\n"
+                              "sch p_e 1\n"
+                              "mod - sch_decim p_a p_e 1\n"
                               "mod - sch_decim p_b p_c 5\n"
                               "mod - sch_decim p_a p_b 4\n"
                               "mod - sch_manual p_a 8000\n"
@@ -98,6 +105,7 @@ TEST sch_test_decim_period(
 
     ASSERT_EQ(0, test_disk_load(cfg, sizeof(cfg) - 1));
     ASSERT_IN_RANGE(1.0f / 8000, sc_get_period(sc_get("p_a")), 1e-9f);
+    ASSERT_EQ(sc_get_period(sc_get("p_a")), sc_get_period(sc_get("p_e")));
     ASSERT_IN_RANGE(4.0f / 8000, sc_get_period(sc_get("p_b")), 1e-9f);
     ASSERT_IN_RANGE(20.0f / 8000, sc_get_period(sc_get("p_c")), 1e-8f);
     ASSERT_IN_RANGE(60.0f / 8000, sc_get_period(sc_get("p_d")), 1e-8f);
