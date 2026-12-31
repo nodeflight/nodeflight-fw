@@ -127,7 +127,7 @@ mod - servo pwm_1 control position.out
 | --------- | ------ |
 | Before the first run | Low, no pulses, also after a failed stage |
 | Each run | Pulses of the value, from the next period of 20 ms on |
-| NaN | Pulses of the last value. No pulses before the first other value |
+| NaN | **Pulses of the last value.** No pulses before the first other value |
 | Schedule stopped | **Pulses of the last value** |
 | Fault halt | Low, no pulses until a reset. A running pulse ends early |
 

@@ -21,17 +21,16 @@ An invalid number (NaN) or an infinity comes from a division by zero or a faulty
 
 | Module | Output for NaN at the input |
 | ------ | --------------------------- |
-| `min_f`, `max_f`, `clamp_f` | NaN |
+| `min_f`, `max_f`, `clamp_f`, `map_f` | NaN |
 | `select_f`, `hold_f` | NaN, if the module passes or keeps this value |
-| `map_f` | **Lower end of the output range**, possibly a valid throttle |
 | `threshold_f` | False |
 | `int_f` | NaN from then on |
 | `int_limit_f`, `int_wrap_f`, also for an infinity | Unchanged sum |
 | `der_f`, also for an infinity | Unchanged. The next step counts as one period |
-| `dshot` | Motor stop |
+| `dshot`, `dshot_bidir` | Motor stop |
+| `servo` | **Last pulse**, see [Servos](receivers_outputs.md#servos) |
 
-- Place `map_f` before `min_f`, `max_f` and `clamp_f`, not after them.
-- `threshold_f` with a level below every valid value tests a number: `mod x_ok threshold_f loop x.out -1000000 0` is false for NaN and for an infinity below 0.
+- `threshold_f` with a level below every valid value tests a number: `mod x_ok threshold_f loop x.out -1000000 0` is false for NaN and for an infinity below 0. With `mod x_safe select_f loop x_ok.out x.out @x_default`, a `servo` gets a safe value in place of NaN.
 
 ## Limits and extremes
 

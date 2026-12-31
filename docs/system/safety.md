@@ -40,7 +40,8 @@ Some reactions are part of the firmware. Others exist only when the configuratio
 | Exhausted memory | Load | As configuration error. Not possible in operation | None |
 | Invalid memory access, failed internal check, stack overflow | Processor and kernel | [Fault halt](#fault-halt) | Select outputs with a suitable [halt state](#output-states) |
 | Stopped arming gate | Permit age | The permit expires after 200 ms | Use outputs with a permit input |
-| Invalid number at a motor output | Motor output | Stop command | None |
+| Invalid number at `dshot` or `dshot_bidir` | Motor output | Stop command | None |
+| Invalid number at `servo` | Servo output | **Pulses of the last value** | Select a safe value with [`threshold_f` and `select_f`](../modules/calculation.md#invalid-numbers) |
 | Unintended start | Arming gate | None without a gate | Use the [arming sequence](arming.md#arming-sequence) for the permit |
 | Radio signal loss | Receiver driver | **Report only** | Connect the health outputs |
 | Stopped control schedule | Heartbeat and schedule monitor | **None without a monitor.** Outputs keep their last values | Add a [heartbeat and a monitor](arming.md#criteria-from-another-schedule), and connect the monitor |

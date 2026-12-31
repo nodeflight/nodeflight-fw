@@ -161,7 +161,7 @@ TEST arithmetic_test_map_in_descending(
     PASS();
 }
 
-/* A NaN gives the lower bound of the output interval, the smaller of out_min and out_max */
+/* A NaN stays visible, also with an inverted output, and leaves no trace in the next run */
 TEST arithmetic_test_map_nan(
     void)
 {
@@ -172,7 +172,25 @@ TEST arithmetic_test_map_nan(
     *(float *) param_get_value_ptr(param_get("v")) = NAN;
     sc_trigger(sc_get("mn_s"));
     rtos_delay(ARITHMETIC_TEST_WAIT_TICKS);
-    ASSERT_EQ(2.0f, *arithmetic_test_out);
+    arithmetic_test_runs++;
+    ASSERT(isnan(*arithmetic_test_out));
+    ASSERT(arithmetic_test_run("mn", 0.5f));
+    ASSERT_IN_RANGE(3.5f, *arithmetic_test_out, 1e-6f);
+    PASS();
+}
+
+/* The limits are constants, and the loader reads no NaN: none of the four reaches the module */
+TEST arithmetic_test_map_nan_limit(
+    void)
+{
+    ASSERT_EQ(-1, arithmetic_test_load("n1", "map_f", "nan 1 5 2"));
+    ASSERT_STR_EQ("Bad float nan", identity_get_load_reason());
+    ASSERT_EQ(-1, arithmetic_test_load("n2", "map_f", "0 nan 5 2"));
+    ASSERT_STR_EQ("Bad float nan", identity_get_load_reason());
+    ASSERT_EQ(-1, arithmetic_test_load("n3", "map_f", "0 1 nan 2"));
+    ASSERT_STR_EQ("Bad float nan", identity_get_load_reason());
+    ASSERT_EQ(-1, arithmetic_test_load("n4", "map_f", "0 1 5 nan"));
+    ASSERT_STR_EQ("Bad float nan", identity_get_load_reason());
     PASS();
 }
 
@@ -191,6 +209,7 @@ SUITE(arithmetic_map)
     RUN_TEST(arithmetic_test_map_inverted);
     RUN_TEST(arithmetic_test_map_in_descending);
     RUN_TEST(arithmetic_test_map_nan);
+    RUN_TEST(arithmetic_test_map_nan_limit);
     RUN_TEST(arithmetic_test_map_empty_range);
 }
 

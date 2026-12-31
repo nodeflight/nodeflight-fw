@@ -301,15 +301,14 @@ int arithmetic_clamp_f_init(
 }
 
 /* Op: range map. The scale and the offset come from the arguments at init, so a run is one multiply-add and two
- * compares. The first compare is negated: a NaN fails it and gives lo, where a plain `y < lo` would pass the NaN on to
- * the output. */
+ * compares. A NaN fails both compares and stays visible at the output. */
 static void arith_sch_run_map(
     void *storage)
 {
     arith_map_t *m = storage;
     float y = *m->in * m->scale + m->offset;
 
-    if (!(y >= m->lo)) {
+    if (y < m->lo) {
         y = m->lo;
     } else if (y > m->hi) {
         y = m->hi;
