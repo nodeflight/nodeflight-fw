@@ -30,7 +30,7 @@
 The module types are those of every `--kdl`, validated by moddesc.py. A
 description given more than once is read once. `--root` is the repository,
 which the paths in messages and the categories are relative to: the category of a
-module is the directory of its description below `src/`, without `module/`.
+module is the last component of the directory of its description.
 Each category has its chapters on exactly one page.
 
 `docs` fails on a file of `--src` that `--files` does not name, other than
@@ -185,14 +185,12 @@ def line_text(module: Module) -> str:
 
 
 def category(path: str, root: str) -> str:
-    """Returns the directory of a description below src/ of root, without module/."""
+    """Returns the directory of a description below src/ of root: its last component."""
     rel = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.join(os.path.abspath(root), "src"))
     rel = rel.replace(os.sep, "/")
     if rel == "." or rel == ".." or rel.startswith("../"):
         _fail(path, f"Invalid location, expected a directory below {os.path.join(root, 'src')}")
-    if rel.startswith("module/"):
-        rel = rel[len("module/"):]
-    return rel
+    return rel.rsplit("/", 1)[-1]
 
 
 def class_text(module: Module) -> str:
