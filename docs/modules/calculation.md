@@ -13,7 +13,10 @@ Calculation modules form the control law. Each one does a single operation on ea
 | [Derivative](#derivatives) | `der_f` |
 | Measurement | `time_diff_f`, `print_f` |
 
-All outputs are 0 or false before the first run. `int_wrap_f` starts at `min` if its interval excludes 0.
+All outputs are 0 or false before the first run, with two exceptions:
+
+- `int_wrap_f` starts at `min` if its interval excludes 0.
+- `time_diff_f` starts at the nominal period of its schedule once its stage has started.
 
 ## Invalid numbers
 
