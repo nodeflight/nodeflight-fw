@@ -213,4 +213,4 @@ Each run of a schedule takes two task switches of the operating system, about 13
 
 ## Modules
 
-<!-- moddoc: chapters sim -->
+<!-- moddoc: chapters simulation -->

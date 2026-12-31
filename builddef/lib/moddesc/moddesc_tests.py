@@ -39,7 +39,7 @@ HEADER_1 = "nodeflight-modules version=1\n"
 
 UNITS_HEADER = "nodeflight-units version=1\n"
 
-UNITS_KDL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "module", "units.nfunits")
+UNITS_KDL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "core", "units.nfunits")
 
 UNITS = [moddesc.Unit("time", "s", "Time.", 1), moddesc.Unit("angle", "rad", "Angle.", 2)]
 
@@ -868,8 +868,8 @@ class Symbols(unittest.TestCase):
 class Install(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaises(moddesc.ModdescError) as cm:
-            moddesc.install("unused", ["src/module/units.nfunits", "src/a/units.nfunits"])
-        self.assertIn("[moddesc error]: src/a/units.nfunits: Duplicate file name units.nfunits, also src/module/units.nfunits",
+            moddesc.install("unused", ["src/core/units.nfunits", "src/a/units.nfunits"])
+        self.assertIn("[moddesc error]: src/a/units.nfunits: Duplicate file name units.nfunits, also src/core/units.nfunits",
                       str(cm.exception))
 
 

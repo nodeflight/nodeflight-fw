@@ -1,0 +1,9 @@
+|{ cwd, include, ... } { lib, ... }|
+# Receivers of radio control: CRSF and FPort. The unit tests feed them over host_socket, a serial port of the
+# native platform.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/crsf.c", "${cwd}/fport.c", "${cwd}/rc_channels.c",];
+        tests = ["${cwd}/test/crsf_test.c", "${cwd}/test/fport_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["crsf.nfmod", "fport.nfmod",]; },
+]

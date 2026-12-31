@@ -30,7 +30,7 @@
 
 #include "core/log.h"
 #include "integration/rtos.h"
-#include "module/sim/sim_batch.h"
+#include "simulation/sim_batch.h"
 
 #include "FreeRTOS.h"
 #include "task.h"

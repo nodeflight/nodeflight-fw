@@ -96,7 +96,7 @@ def describe(path: str, text: str) -> list:
 
 
 def modules() -> list:
-    return describe("/repo/src/module/math/every.nfmod", EVERY_KIND)
+    return describe("/repo/src/fundamentals/math/every.nfmod", EVERY_KIND)
 
 
 def section(name: str) -> str:
@@ -163,7 +163,7 @@ class Modules(unittest.TestCase):
 
     def test_class(self):
         def quote(head):
-            (module,) = describe("/repo/src/module/m.nfmod", "nodeflight-modules version=2\n"
+            (module,) = describe("/repo/src/fundamentals/m.nfmod", "nodeflight-modules version=2\n"
                                  'module m {\n doc "M. More."\n' + head + "}\n")
             return moddoc.class_text(module), moddoc.summary(module)
 
@@ -175,7 +175,7 @@ class Modules(unittest.TestCase):
 
     def test_list(self):
         for least, line in ((0, "[<in>...]"), (1, "<in>...")):
-            (module,) = describe("/repo/src/module/m.nfmod", "nodeflight-modules version=2\nmodule m {\n doc \"M.\"\n"
+            (module,) = describe("/repo/src/fundamentals/m.nfmod", "nodeflight-modules version=2\nmodule m {\n doc \"M.\"\n"
                                  f" arg in kind=link type=bool list={least} {{\n doc \"I.\"\n }}\n}}\n")
             text = "\n".join(moddoc.module_chapter(module, UNITS, "ref.md"))
             self.assertIn(f"\nmod <name> m {line}\n", text)
@@ -193,7 +193,7 @@ class Modules(unittest.TestCase):
             self.assertEqual(len(counts), 1, block)
 
     def test_list_of_modules(self):
-        usb = describe("/repo/src/usb/usb_msc.nfmod", "nodeflight-modules version=1\n"
+        usb = describe("/repo/src/management/usb/usb_msc.nfmod", "nodeflight-modules version=1\n"
                        'module usb_msc {\n doc "Exports a disk. More."\n}\n')
         out = "\n".join(moddoc.modules_section([("m/calc.md", "Calculation", modules()), ("usb.md", "USB", usb)]))
         self.assertEqual(out, "### Calculation\n\nUsage and chapters: [Calculation](m/calc.md)\n\n"
@@ -211,8 +211,8 @@ class Modules(unittest.TestCase):
         self.assertEqual(moddoc.first_sentence("No end"), "No end")
 
     def test_category(self):
-        self.assertEqual(moddoc.category("/repo/src/module/signal/print.nfmod", ROOT), "signal")
-        self.assertEqual(moddoc.category("/repo/src/usb/usb_msc.nfmod", ROOT), "usb")
+        self.assertEqual(moddoc.category("/repo/src/fundamentals/signal/print.nfmod", ROOT), "signal")
+        self.assertEqual(moddoc.category("/repo/src/management/usb/usb_msc.nfmod", ROOT), "usb")
         for path in ("/repo/other/m.nfmod", "/repo/src/m.nfmod"):
             with self.subTest(path=path):
                 with self.assertRaises(moddoc.ModdocError) as cm:
@@ -221,11 +221,11 @@ class Modules(unittest.TestCase):
                               str(cm.exception))
 
     def test_duplicate(self):
-        other = describe("/repo/src/module/b/other.nfmod", EVERY_KIND)
+        other = describe("/repo/src/fundamentals/b/other.nfmod", EVERY_KIND)
         with self.assertRaises(moddoc.ModdocError) as cm:
             moddoc.by_category(modules() + other, ROOT)
-        self.assertIn("[moddoc error]: /repo/src/module/b/other.nfmod:3: Duplicate module every_f, "
-                      "also /repo/src/module/math/every.nfmod", str(cm.exception))
+        self.assertIn("[moddoc error]: /repo/src/fundamentals/b/other.nfmod:3: Duplicate module every_f, "
+                      "also /repo/src/fundamentals/math/every.nfmod", str(cm.exception))
 
 
 TEMPLATE = "# Title\n\nText.\n\n<!-- moddoc: units -->\n\n## Modules\n\n<!-- moddoc: modules -->\n"
@@ -267,8 +267,8 @@ class Files(unittest.TestCase):
             "docs/ref.md": TEMPLATE,
             "docs/mod/calc.md": "# Calculation\n\n<!-- moddoc: chapters math -->\n",
             "docs/docs.pbb": "{}\n",
-            "src/module/units.nfunits": "nodeflight-units version=1\nunit time symbol=\"s\" {\n doc \"Time.\"\n}\n",
-            "src/module/math/every.nfmod": EVERY_KIND.replace("angle", "time"),
+            "src/core/units.nfunits": "nodeflight-units version=1\nunit time symbol=\"s\" {\n doc \"Time.\"\n}\n",
+            "src/fundamentals/math/every.nfmod": EVERY_KIND.replace("angle", "time"),
         }.items():
             path = os.path.join(self.root, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -280,16 +280,16 @@ class Files(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_docs(self, files, kdl=None):
-        kdl = kdl or [os.path.join(self.root, "src/module/math/every.nfmod")]
+        kdl = kdl or [os.path.join(self.root, "src/fundamentals/math/every.nfmod")]
         moddoc.cmd_docs(argparse.Namespace(
-            units=os.path.join(self.root, "src/module/units.nfunits"), root=self.root, src=os.path.join(self.root, "docs"),
+            units=os.path.join(self.root, "src/core/units.nfunits"), root=self.root, src=os.path.join(self.root, "docs"),
             dir=self.out, reference="ref.md", files=files, kdl=kdl))
 
     def test_docs(self):
         os.makedirs(self.out)
         with open(os.path.join(self.out, "stale.md"), "w") as f:
             f.write("old")
-        every = os.path.join(self.root, "src/module/math/every.nfmod")
+        every = os.path.join(self.root, "src/fundamentals/math/every.nfmod")
         # A description given twice, as by two targets, is read once
         self.run_docs(self.FILES, [every, every])
         self.assertEqual(sorted(os.listdir(self.out)), ["index.md", "mod", "ref.md"])

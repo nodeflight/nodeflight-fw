@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# Outputs to motors and servos: ESCs with DShot, and servo pulses.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/dshot.c", "${cwd}/dshot_frame.c", "${cwd}/servo.c",];
+        tests = ["${cwd}/test/dshot_test.c", "${cwd}/test/servo_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["dshot.nfmod", "servo.nfmod",]; },
+]

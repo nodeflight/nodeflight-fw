@@ -219,7 +219,7 @@ arg cutoff kind=const type=float quantity="angle/time" unit="Hz" {
 
 ### Units file
 
-`src/module/units.nfunits` defines the quantities:
+`src/core/units.nfunits` defines the quantities:
 
 ```kdl
 nodeflight-units version=1
@@ -296,8 +296,8 @@ Per target, `module_index.c` holds a pointer to every declaration, sorted by mod
 The generator validates every description of the target before it writes:
 
 ```
-[moddesc error]: src/module/math/arithmetic.nfmod:12: Invalid type integer, expected one of float, bool, int
-[moddesc error]: src/module/math/calculus.nfmod:4: Duplicate module add_f, also src/module/math/arithmetic.nfmod
+[moddesc error]: src/fundamentals/math/arithmetic.nfmod:12: Invalid type integer, expected one of float, bool, int
+[moddesc error]: src/fundamentals/math/calculus.nfmod:4: Duplicate module add_f, also src/fundamentals/math/arithmetic.nfmod
 ```
 
 | Fault in the C file                                       | Fails               |

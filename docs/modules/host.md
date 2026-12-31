@@ -99,7 +99,9 @@ Each additional USB line reconnects the device, 200 ms after the last one. The e
 
 ## Modules
 
-<!-- moddoc: chapters mgmt -->
+<!-- moddoc: chapters sdcard -->
+
+<!-- moddoc: chapters stdout -->
 
 <!-- moddoc: chapters nfcp -->
 

@@ -358,7 +358,7 @@ sequenceDiagram
 *Without the stored reply, the second `RENAME` would report `NOT_FOUND`.*
 
 | Protection                                 | Rule                                                                                                 | Covers                  |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------- |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------- |
 | The device stores its last reply           | A request equal to the previous one, byte for byte from the header to the end, gets the stored reply and is not executed | Every request |
 | A request names the result, not a change   | `FILE WRITE` names its offset, `PARAM SET` the value, `SIM RUN_UNTIL` the time. `FILE OPEN` first closes an open file, `MONITOR START` leaves a stream as it is. Executed twice, the state is as after once | All except `FILE RENAME`, `REMOVE` and `MKDIR` |
 
@@ -1613,7 +1613,7 @@ Minimal start on a serial port:
 
 Each example gives the packet, its CRC and the frame, in hexadecimal. They share the session ID `0x1234abcd`. The first reply (E2) has the build ID `10 11 ... 23`, a clean commit, load state 1, the config digest of the single line `per console host_stdio` (`6bb40bca...`), and the parameter digest of a configuration without parameters (`e3b0c442...`). E11 and E13 are replies of a NUCLEO-F722ZE.
 
-`tools/nfcp_examples.py` generates the examples from this text alone, without the firmware sources; `--c` prints them as C arrays for `src/module/nfcp/test/nfcp_test.c`.
+`tools/nfcp_examples.py` generates the examples from this text alone, without the firmware sources; `--c` prints them as C arrays for `src/management/nfcp/test/nfcp_test.c`.
 
 #### E1. MGMT SESSION_ID request, seq 1, session 0x1234abcd
 
@@ -2317,7 +2317,7 @@ Frame:
 
 ## 11. Status in the firmware
 
-The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of the specification:
+The NodeFlight firmware (`src/management/nfcp/`) implements, as of this version of the specification:
 
 | Part                         | Status                                                                 |
 | ---------------------------- | ---------------------------------------------------------------------- |
@@ -2337,11 +2337,11 @@ The NodeFlight firmware (`src/module/nfcp/`) implements, as of this version of t
 
 The device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
 
-| Test                                       | Checks                                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `src/module/nfcp/test/nfcp_test.c`         | Examples E1 to E61 against codecs and framing. Handlers of `STATE`, `FILE`, `PARAM`, `RESET` and `BOOTLOADER`, the prohibit-write input, and the stored reply |
-| `src/module/nfcp/test/nfcp_monitor_test.c` | `MONITOR` on two links: every status of section 7.4, values, times, gaps, the end of a stream |
-| `src/module/nfcp/test/nfcp_sim_test.c`     | `SIM`: every status of section 7.7, and a repeated `RUN_UNTIL`                             |
-| `tools/sim_tests.py`                       | A client on the socket of a process                                                        |
+| Test                                           | Checks                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `src/management/nfcp/test/nfcp_test.c`         | Examples E1 to E61 against codecs and framing. Handlers of `STATE`, `FILE`, `PARAM`, `RESET` and `BOOTLOADER`, the prohibit-write input, and the stored reply |
+| `src/management/nfcp/test/nfcp_monitor_test.c` | `MONITOR` on two links: every status of section 7.4, values, times, gaps, the end of a stream |
+| `src/management/nfcp/test/nfcp_sim_test.c`     | `SIM`: every status of section 7.7, and a repeated `RUN_UNTIL`                             |
+| `tools/sim_tests.py`                           | A client on the socket of a process                                                        |
 
 `structpack` (`builddef/lib/structpack/`) generates the codecs of the packets from TOML files. The docstring of `structpack.py` has the syntax.

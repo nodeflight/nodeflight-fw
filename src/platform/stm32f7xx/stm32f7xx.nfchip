@@ -265,8 +265,8 @@ family stm32f7xx memory=flash {
         dma_rx dma_1_6 channel=5
     }
 
-    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
-    // resources
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/management/usb, from 0.
+    // No resources
     usb_vcp usb_vcp 0
     usb_vcp usb_vcp2 1
 

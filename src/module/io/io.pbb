@@ -1,6 +1,0 @@
-|{ cwd, include, ... } { lib, ... }|
-# Pins as links.
-lib.merge [
-    lib.lang.c.mod { src = ["${cwd}/gpio_in.c", "${cwd}/gpio_out.c",]; tests = ["${cwd}/test/gpio_test.c",]; },
-    lib.lang.moddesc.mod { dir = cwd; src = ["gpio_in.nfmod", "gpio_out.nfmod",]; },
-]

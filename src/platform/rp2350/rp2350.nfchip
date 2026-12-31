@@ -311,8 +311,8 @@ family rp2350 memory=flash {
         pin pin_47 af=4
     }
 
-    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/usb, from 0. No
-    // resources
+    // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/management/usb, from 0.
+    // No resources
     usb_vcp usb_vcp 0
     usb_vcp usb_vcp2 1
 }

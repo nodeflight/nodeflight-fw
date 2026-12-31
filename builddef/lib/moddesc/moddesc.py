@@ -29,7 +29,7 @@ KDL files are parsed by ../kdl.py.
     moddesc.py stamp <file>
 
 `--units` gives the quantities that the quantity expressions of the module
-descriptions name, src/module/units.nfunits. `generate` validates one module
+descriptions name, src/core/units.nfunits. `generate` validates one module
 description and writes its declarations.
 `peripheral` does the same for a peripheral type description; `--inc` gives
 the directories that headers are included relative to, one of which holds

@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# The log on a serial interface. The unit test checks its longest line.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/stdout.c",];
+        tests = ["${cwd}/test/stdout_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["stdout.nfmod",]; },
+]

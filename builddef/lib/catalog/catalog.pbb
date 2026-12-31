@@ -17,7 +17,7 @@
 # `l1conf.cmd_readelf`.
 #
 # `kdl` is builddef/lib/kdl.py and `moddesc` builddef/lib/moddesc/moddesc.py,
-# which catalog.py imports. `units` is src/module/units.nfunits, `version`
+# which catalog.py imports. `units` is src/core/units.nfunits, `version`
 # src/core/version.h, and `commit` the text of the git commit, an argument of
 # pb (see commit/commit.pbb).
 #

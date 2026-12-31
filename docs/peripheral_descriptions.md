@@ -111,7 +111,7 @@ The storage type is the interface struct. `<file>.h` defines it and includes `<f
 
 ```
 [moddesc error]: src/platform/stm32/peripheral/uart.nfperiph:6: Invalid kind pins, expected one of pin, dma
-[moddesc error]: src/usb/usb_vcp.nfperiph:4: Missing property type of peripheral
+[moddesc error]: src/management/usb/usb_vcp.nfperiph:4: Missing property type of peripheral
 ```
 
 | Fault in the driver                                  | Fails                       |

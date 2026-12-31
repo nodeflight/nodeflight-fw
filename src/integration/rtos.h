@@ -226,7 +226,7 @@ void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
  * load, with or without an error. There is no way back until a restart
  *
  * heap_alloc() does not check this: the batch mode of the simulation, in the native program only, opens its recordings
- * after the load (module/sim/sim_batch.h).
+ * after the load (simulation/sim_batch.h).
  */
 void rtos_close_alloc(void);
 

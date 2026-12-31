@@ -163,7 +163,7 @@ lib.lang.moddesc.mod { dir = cwd; src = ["arithmetic.nfmod",]; symbols = ["arith
 ```
 
 ```
-[moddesc error]: src/module/math/arithmetic.nfmod:6: Unknown symbol sum, expected in src/module/math/arithmetic.nfsym
-[moddesc error]: src/module/math/arithmetic.nfsym:6: Unknown port a, no link argument of module add_f
-[moddesc error]: src/module/math/arithmetic.nfsym:4: Unused symbol sum
+[moddesc error]: src/fundamentals/math/arithmetic.nfmod:6: Unknown symbol sum, expected in src/fundamentals/math/arithmetic.nfsym
+[moddesc error]: src/fundamentals/math/arithmetic.nfsym:6: Unknown port a, no link argument of module add_f
+[moddesc error]: src/fundamentals/math/arithmetic.nfsym:4: Unused symbol sum
 ```

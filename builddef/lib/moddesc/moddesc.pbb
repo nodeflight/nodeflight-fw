@@ -15,13 +15,13 @@
 #                        catalog of a deployment.
 #   moddesc.inc          Directories of the sources whose generated headers
 #                        are included relative to them, as
-#                        `module/math/arithmetic_md.h`.
+#                        `fundamentals/math/arithmetic_md.h`.
 #   moddesc.out          The module descriptions, validated, and `units`,
 #                        copied to `<config.outdir>/modules/`.
 #   moddesc.dir          That directory, for the image of the internal disk.
 #
 # `kdl` is the KDL parser, builddef/lib/kdl.py, which moddesc.py imports.
-# `units` is src/module/units.nfunits, the quantities that the quantity
+# `units` is src/core/units.nfunits, the quantities that the quantity
 # expressions of the module descriptions name: an input of every rule that
 # reads a module description, so a change of it validates them again. Host
 # tooling reads the quantities beside the descriptions, so it is copied with

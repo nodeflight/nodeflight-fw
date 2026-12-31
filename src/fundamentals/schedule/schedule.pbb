@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# Division of a schedule.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/sch_decim.c",];
+        tests = ["${cwd}/test/sch_decim_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sch_decim.nfmod",]; },
+]

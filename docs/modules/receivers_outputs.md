@@ -139,4 +139,6 @@ mod - servo pwm_1 control position.out
 
 ## Modules
 
-<!-- moddoc: chapters rc_io -->
+<!-- moddoc: chapters receiver -->
+
+<!-- moddoc: chapters output -->

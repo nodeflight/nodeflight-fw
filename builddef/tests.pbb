@@ -28,7 +28,7 @@ in
     pytest {
         tests = ["${bl}/moddesc/moddesc_tests.py"];
         pythonpath = "${bl}/moddesc";
-        deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py", "${repo}/src/module/units.nfunits"];
+        deps = ["${bl}/moddesc/moddesc.py", "${bl}/kdl.py", "${repo}/src/core/units.nfunits"];
     },
     pytest {
         tests = ["${bl}/moddesc/moddoc_tests.py"];
@@ -130,9 +130,9 @@ in
             "${repo}/tools/nfcp_put.py",
             "${repo}/tools/sim_tests.py",
             # Searched for allocations; the other modules are in the program
-            "${repo}/src/usb/usb_device.c",
-            "${repo}/src/usb/usb_msc.c",
-            "${repo}/src/usb/usb_vcp.c",
+            "${repo}/src/management/usb/usb_device.c",
+            "${repo}/src/management/usb/usb_msc.c",
+            "${repo}/src/management/usb/usb_vcp.c",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim ++ fault;
     },

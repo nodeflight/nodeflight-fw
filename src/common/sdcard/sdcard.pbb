@@ -1,0 +1,8 @@
+|{ cwd, include, ... } { lib, ... }|
+# The SD card. The unit test runs it on a card in memory.
+lib.merge [
+    lib.lang.c.mod { src = ["${cwd}/sdcard.c",];
+        tests = ["${cwd}/test/sdcard_test.c",];
+    },
+    lib.lang.moddesc.mod { dir = cwd; src = ["sdcard.nfmod",]; },
+]

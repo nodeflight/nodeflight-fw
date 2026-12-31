@@ -58,6 +58,6 @@ The last word of both modules is `active_low`: `true` for a pin whose low level 
 
 ## Modules
 
-<!-- moddoc: chapters io -->
+<!-- moddoc: chapters timer_pin -->
 
-<!-- moddoc: chapters scheduler -->
+<!-- moddoc: chapters schedule -->

@@ -2,7 +2,7 @@
 # TinyUSB, the USB device stack, with the driver of the controller: the
 # Synopsys OTG core of the STM32F4 and STM32F7 chips, the USBD of the nRF52
 # chips, or the controller of the RP2350. Its configuration, tusb_config.h, is
-# in src/usb.
+# in src/management/usb.
 let
     # The stack for the family `mcu` of TinyUSB (OPT_MCU_*), with the sources
     # `driver` of its directory src/portable

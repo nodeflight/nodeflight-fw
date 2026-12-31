@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # The RP2350, on the headers of the Pico SDK: the startup with the vector
 # table, the clocks and the system time, the configuration of FreeRTOS, the
-# port of src/usb, the functions that TinyUSB calls in the SDK, the peripherals
+# port of src/management/usb, the functions that TinyUSB calls in the SDK, the peripherals
 # and resources with the descriptions of the peripheral types, the hardware
 # description, from which the build generates the peripheral instances and
 # resources of the target's chip, and the linker script linker/RP2350.ld, which

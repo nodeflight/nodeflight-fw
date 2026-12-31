@@ -1,0 +1,7 @@
+|{ cwd, include, ... } { lib, ... }|
+# Management: the exchange of data with a host.
+lib.merge [
+    (include "${cwd}/nfcp/nfcp.pbb" { lib; }),
+    (include "${cwd}/record/record.pbb" { lib; }),
+    (include "${cwd}/usb/usb.pbb" { lib; }),
+]

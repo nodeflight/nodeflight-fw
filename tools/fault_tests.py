@@ -310,7 +310,7 @@ class FaultTest(sim_tests.InteractiveTest):
     def test_module_sources(self):
         """The loader allocates for the modules: only those with sizes from the configuration do it themselves."""
         found = set()
-        for top in ("module", "usb"):
+        for top in ("fundamentals", "common", "management"):
             for path, dirs, names in os.walk(os.path.join(sim_tests.ROOT, "src", top)):
                 dirs[:] = [name for name in dirs if name not in ("sim", "test")]
                 for name in names:
