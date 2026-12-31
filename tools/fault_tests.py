@@ -162,6 +162,7 @@ MGMT_RESET = 4
 STATE_GET_HEALTH = 2
 
 
+# @program-verifies nffwplt-mem-2@1
 class FaultTest(sim_tests.InteractiveTest):
     # The tests of the base class run in sim_tests.py
     for name in dir(sim_tests.InteractiveTest):

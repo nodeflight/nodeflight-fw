@@ -21,6 +21,8 @@
  * peripheral host_pins of the native platform takes two pins; a second slot on the pin of the first fails. The
  * peripheral host_unusable takes two pins and its init fails. The pins pin_a00 .. pin_a15 of the native chip are
  * members 0 to 15 of unit 0, port a, with the numbers 0 to 15.
+ *
+ * @program-verifies nffwplt-per-2@1
  */
 
 #include "core/interface.h"

@@ -20,6 +20,9 @@
  * Checks heartbeat_source, heartbeat_source_gated and heartbeat_monitor through a configuration, in simulated model
  * time: the test sets the time and triggers each run. The test task is below the schedules, so a trigger returns after
  * the run.
+ *
+ * @program-verifies nffwfun-beat-1@1
+ * @program-verifies nffwfun-beat-2@1
  */
 
 #include "core/identity.h"

@@ -169,7 +169,11 @@ TEST capture_test_wrap(
     PASS();
 }
 
-/* A full ring keeps its samples and drops the new ones; the number after the gap counts them */
+/**
+ * A full ring keeps its samples and drops the new ones; the number after the gap counts them
+ *
+ * @verifies nffwmgt-val-2@1
+ */
 TEST capture_test_full(
     void)
 {

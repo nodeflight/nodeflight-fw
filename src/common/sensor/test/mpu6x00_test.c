@@ -19,6 +19,8 @@
 /*
  * Runs the modules motion_mpu6500 and motion_mpu6000 on a sensor in memory: a register file behind the SPI and GPIO
  * interfaces, with a sample and an interrupt at each tick once it has its setup.
+ *
+ * @program-verifies nffwcom-sen-3@1
  */
 
 #include "core/identity.h"

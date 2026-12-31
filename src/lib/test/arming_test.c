@@ -20,6 +20,8 @@
  * Checks lib/arming.c: the life of a permit, and that wrong data is never a permit. A second implementation of the
  * scrambling gives the time that any word stands for, which shows for a pair of words whether a time exists at which it
  * is valid, in all 2^42 ms before the words repeat.
+ *
+ * @program-verifies nffwlib-age-1@1
  */
 
 #include "lib/arming.h"

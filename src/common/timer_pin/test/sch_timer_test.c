@@ -60,6 +60,7 @@ static float sch_test_get_period_sec(
     return SCH_TEST_PERIOD_SEC;
 }
 
+/* @verifies nffwplt-sch-2@1 */
 TEST sch_test_timer_refuses(
     void)
 {

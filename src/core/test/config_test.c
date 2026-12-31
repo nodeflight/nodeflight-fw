@@ -266,7 +266,11 @@ TEST config_test_name_31(
     PASS();
 }
 
-/* A link resolves at the end of its stage: an output of a later stage is unknown there */
+/**
+ * A link resolves at the end of its stage: an output of a later stage is unknown there
+ *
+ * @verifies nffwplt-link-3@1
+ */
 TEST config_test_link_later(
     void)
 {
@@ -288,7 +292,11 @@ TEST config_test_link_later(
     PASS();
 }
 
-/* A schedule follows a running one of an earlier stage, and its modules link to outputs there; across files */
+/**
+ * A schedule follows a running one of an earlier stage, and its modules link to outputs there; across files
+ *
+ * @verifies nffwplt-link-1@1
+ */
 TEST config_test_follow(
     void)
 {
@@ -524,6 +532,7 @@ TEST config_test_long_name(
     PASS();
 }
 
+/* @verifies nffwplt-link-3@1 */
 TEST config_test_nested_unknown(
     void)
 {
@@ -588,9 +597,12 @@ static const config_test_fail_t config_test_fails[] = {
     {"period", "sch fs_c 0\nend f2\n", IDENTITY_LOAD_STOP_CLIENTS, "No period fs_c"},
 };
 
-/*
+/**
  * Stage 1 starts and keeps running when stage 2 fails: its links are connected, its clients initialized, its
  * schedule runs. The schedule of stage 2, which follows that of stage 1, never runs.
+ *
+ * @verifies nffwplt-link-3@1
+ * @verifies nffwplt-sch-2@1
  */
 TEST config_test_fail(
     const config_test_fail_t *test)
@@ -740,7 +752,11 @@ TEST config_test_log_line_length(
     PASS();
 }
 
-/* Two tags of one instance: only the second module is refused. Runs last: the log goes to stdout after */
+/**
+ * Two tags of one instance: only the second module is refused. Runs last: the log goes to stdout after
+ *
+ * @verifies nffwplt-per-2@1
+ */
 TEST config_test_peripheral_busy(
     void)
 {

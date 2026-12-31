@@ -336,7 +336,11 @@ TEST dshot_test_widths(
 static dshot_test_pwm_t dshot_test_one_way = DSHOT_TEST_PWM;
 static dshot_test_pwm_t dshot_test_two_way = DSHOT_TEST_PWM;
 
-/* Only stop for 3 s from the first run on, also with a valid permit; then the permit decides, without a disarm first */
+/**
+ * Only stop for 3 s from the first run on, also with a valid permit; then the permit decides, without a disarm first
+ *
+ * @verifies nffwcom-out-6@1
+ */
 TEST dshot_test_start(
     void)
 {
@@ -584,7 +588,11 @@ static int dshot_test_answer(
     return count;
 }
 
-/* 0xfff has the checksum 0: codes 0f 0f 0f 19, thus 1 01111 01111 01111 11001 with the start bit */
+/**
+ * 0xfff has the checksum 0: codes 0f 0f 0f 19, thus 1 01111 01111 01111 11001 with the start bit
+ *
+ * @verifies nffwcom-out-8@2
+ */
 TEST dshot_test_decode_rest(
     void)
 {
@@ -641,9 +649,11 @@ TEST dshot_test_decode_all(
     PASS();
 }
 
-/*
+/**
  * One bit on the wire inverted changes two neighbours in the code. The checksum shows it within a nibble. It can stay
  * hidden at the start bit and between two nibbles, bits 0, 5, 10 and 15, in 500 of the 86016 cases
+ *
+ * @verifies nffwcom-out-8@2
  */
 TEST dshot_test_decode_errors(
     void)
@@ -698,6 +708,7 @@ static int dshot_test_run_answer(
     return dshot_test_run(output, 0.0f, false);
 }
 
+/* @verifies nffwcom-out-8@2 */
 TEST dshot_test_bidir(
     void)
 {

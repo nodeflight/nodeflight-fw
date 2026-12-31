@@ -208,6 +208,7 @@ TEST crsf_test_start(
     PASS();
 }
 
+/* @verifies nffwcom-rcv-2@1 */
 TEST crsf_test_known_frames(
     void)
 {

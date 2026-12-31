@@ -18,6 +18,8 @@
 
 /*
  * Checks lib/crc32.c: CRC-32/ISO-HDLC, its check value, 0 bytes, and a stream fed in uneven pieces.
+ *
+ * @program-verifies nffwlib-std-1@1
  */
 
 #include "lib/crc32.h"

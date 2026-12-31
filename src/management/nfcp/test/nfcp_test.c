@@ -1105,6 +1105,7 @@ static const nfcp_test_example_t *nfcp_test_example(
     return NULL;
 }
 
+/* @verifies nffwlib-std-1@1 */
 TEST nfcp_test_crc_check_value(
     void)
 {
@@ -1139,6 +1140,7 @@ TEST nfcp_test_example_codec(
     PASS();
 }
 
+/* @verifies nffwlib-std-1@1 */
 TEST nfcp_test_example_frame(
     const nfcp_test_example_t *ex)
 {
@@ -1149,6 +1151,7 @@ TEST nfcp_test_example_frame(
     PASS();
 }
 
+/* @verifies nffwlib-std-1@1 */
 TEST nfcp_test_example_unframe(
     const nfcp_test_example_t *ex)
 {
@@ -1456,6 +1459,7 @@ static int nfcp_test_identity(
     return NFCP_PKT_HDR_CALL_LEN + 1 + NFCP_IDENTITY_LEN;
 }
 
+/* @verifies nffwmgt-ctl-5@1 */
 TEST nfcp_test_get_identity(
     void)
 {
@@ -1521,6 +1525,7 @@ TEST nfcp_test_commit(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-6@1 */
 TEST nfcp_test_get_load_e15(
     void)
 {
@@ -1537,6 +1542,7 @@ TEST nfcp_test_get_load_running(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-6@1 */
 TEST nfcp_test_get_load_complete(
     void)
 {
@@ -2226,7 +2232,11 @@ TEST nfcp_test_file_examples_int(
     PASS();
 }
 
-/* The deployment of section 7.3, with E22 to E24 */
+/**
+ * The deployment of section 7.3, with E22 to E24
+ *
+ * @verifies nffwmgt-file-1@1
+ */
 TEST nfcp_test_file_deploy(
     void)
 {
@@ -2392,6 +2402,7 @@ TEST nfcp_test_file_stat_entries(
     PASS();
 }
 
+/* @verifies nffwmgt-file-1@1 */
 TEST nfcp_test_file_errors(
     void)
 {
@@ -2483,6 +2494,10 @@ TEST nfcp_test_file_errors(
     PASS();
 }
 
+/**
+ * @verifies nffwplt-stor-1@1
+ * @verifies nffwmgt-file-1@1
+ */
 TEST nfcp_test_file_read_only(
     void)
 {
@@ -2501,6 +2516,7 @@ TEST nfcp_test_file_read_only(
     PASS();
 }
 
+/* @verifies nffwmgt-file-3@1 */
 TEST nfcp_test_file_busy(
     void)
 {
@@ -2709,7 +2725,11 @@ static enum greatest_test_res nfcp_test_file_open_elsewhere_run(
     PASS();
 }
 
-/* Ends both sessions after a failure too: the later tests take no open file */
+/**
+ * Ends both sessions after a failure too: the later tests take no open file
+ *
+ * @verifies nffwmgt-file-3@1
+ */
 TEST nfcp_test_file_open_elsewhere(
     void)
 {
@@ -3426,7 +3446,11 @@ TEST nfcp_test_param_identity(
     PASS();
 }
 
-/* LIST in `var` line order, then NOT_FOUND from the count on */
+/**
+ * LIST in `var` line order, then NOT_FOUND from the count on
+ *
+ * @verifies nffwmgt-ctl-4@1
+ */
 TEST nfcp_test_param_list(
     void)
 {
@@ -3455,6 +3479,7 @@ TEST nfcp_test_param_list(
     PASS();
 }
 
+/* @verifies nffwmgt-ctl-4@1 */
 TEST nfcp_test_param_get_all(
     void)
 {
@@ -3477,7 +3502,13 @@ TEST nfcp_test_param_get_all(
     PASS();
 }
 
-/* Each SET, accepted or not; only an accepted one counts, and the digest follows the values */
+/**
+ * Each SET, accepted or not; only an accepted one counts, and the digest follows the values
+ *
+ * @verifies nffwplt-par-1@1
+ * @verifies nffwplt-par-2@1
+ * @verifies nffwmgt-ctl-4@1
+ */
 TEST nfcp_test_param_set_all(
     void)
 {

@@ -34,7 +34,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Through a configuration: the second sch_decim writes to a schedule that has its source, and the load stops there */
+/**
+ * Through a configuration: the second sch_decim writes to a schedule that has its source, and the load stops there
+ *
+ * @verifies nffwplt-sch-2@1
+ */
 TEST sch_test_decim_refuses(
     void)
 {

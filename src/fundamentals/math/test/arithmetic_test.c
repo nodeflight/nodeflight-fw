@@ -230,6 +230,7 @@ static float arithmetic_test_eval(
     return *arithmetic_test_out;
 }
 
+/* @verifies nffwplt-par-1@1 */
 TEST arithmetic_test_min(
     void)
 {
@@ -337,7 +338,11 @@ SUITE(arithmetic_limits)
     ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 ARITHMETIC_TEST_V4 \
         ARITHMETIC_TEST_V4
 
-/* No input, one, two and as many as the line holds; a link to a later line, which resolves at the end of the stage */
+/**
+ * No input, one, two and as many as the line holds; a link to a later line, which resolves at the end of the stage
+ *
+ * @verifies nffwplt-link-1@1
+ */
 TEST arithmetic_test_add(
     void)
 {

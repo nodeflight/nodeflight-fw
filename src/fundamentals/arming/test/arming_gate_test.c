@@ -20,6 +20,11 @@
  * Checks the modules of src/fundamentals/arming through configurations: the inputs are parameters written between the
  * runs of a schedule, the permits are read from the links. The tests run in a task of the RTOS, as the schedules run in
  * tasks.
+ *
+ * @program-verifies nffwfun-arm-1@1
+ * @program-verifies nffwfun-arm-2@1
+ * @program-verifies nffwfun-arm-3@1
+ * @program-verifies nffwfun-arm-4@1
  */
 
 #include "core/link.h"
@@ -333,11 +338,7 @@ static enum greatest_test_res arming_gate_test_needs_sequence(
     PASS();
 }
 
-/**
- * An arming that a criterion refuses: the criterion turns true with the switches still on, and nothing starts
- *
- * @verifies nffwfun-arm-2@1
- */
+/* An arming that a criterion refuses: the criterion turns true with the switches still on, and nothing starts */
 TEST arming_gate_test_refused(
     const arming_gate_test_t *test)
 {

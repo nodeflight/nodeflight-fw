@@ -202,7 +202,11 @@ static enum greatest_test_res sim_test_align(
     PASS();
 }
 
-/* 3 kHz, 1 kHz, 7 Hz and 1 MHz step by step: the times against n / frequency */
+/**
+ * 3 kHz, 1 kHz, 7 Hz and 1 MHz step by step: the times against n / frequency
+ *
+ * @verifies nffwsim-time-1@1
+ */
 TEST sim_test_due_times(
     uint32_t frequency)
 {
@@ -220,7 +224,11 @@ TEST sim_test_due_times(
     PASS();
 }
 
-/* Every third run at 3 kHz meets one at 1 kHz, after a year as at the start; 7 Hz meets both once per second */
+/**
+ * Every third run at 3 kHz meets one at 1 kHz, after a year as at the start; 7 Hz meets both once per second
+ *
+ * @verifies nffwsim-time-1@1
+ */
 TEST sim_test_due_meets(
     uint64_t start_sec)
 {
@@ -323,7 +331,11 @@ static enum greatest_test_res sim_test_check_run(
     PASS();
 }
 
-/* Every run of 10 s, its schedule and time, against a count of ticks of 1/21000 s */
+/**
+ * Every run of 10 s, its schedule and time, against a count of ticks of 1/21000 s
+ *
+ * @verifies nffwsim-time-1@1
+ */
 TEST sim_test_runs_exact(
     void)
 {
@@ -376,9 +388,11 @@ TEST sim_test_time_diff(
     PASS();
 }
 
-/*
+/**
  * y[n] = y[n-1] + kp * T * (r - y[n-1]), from y = 0 and a step of r to 1, is 1 - (1 - kp * T)^(n+1): the loop reads the
  * integrator of the run before
+ *
+ * @verifies nffwplt-sch-1@1
  */
 TEST sim_test_step_response(
     void)
@@ -406,7 +420,11 @@ TEST sim_test_step_response(
     PASS();
 }
 
-/* An input reaches the module at the next run of its schedule, at 1/7 s, and holds until the next value */
+/**
+ * An input reaches the module at the next run of its schedule, at 1/7 s, and holds until the next value
+ *
+ * @verifies nffwsim-io-1@1
+ */
 TEST sim_test_input_holds(
     void)
 {

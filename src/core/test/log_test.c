@@ -21,6 +21,9 @@
  * number of dropped lines. An output holds the log task, as a USB port does that the host does not read.
  *
  * Checks also that a call that waits ends the program in a schedule and in any other task than that of log_init().
+ *
+ * @program-verifies nffwplt-log-1@1
+ * @program-verifies nffwplt-log-2@1
  */
 
 #include "core/log.h"

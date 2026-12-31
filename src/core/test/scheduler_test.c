@@ -134,6 +134,7 @@ TEST scheduler_test_handle(
     PASS();
 }
 
+/* @verifies nffwmgt-val-1@1 */
 TEST scheduler_test_tap_order(
     void)
 {

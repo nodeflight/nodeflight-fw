@@ -725,7 +725,11 @@ TEST nfcp_monitor_test_frames(
     PASS();
 }
 
-/* The values of each type as `value` fields, and one sample of 29 values, which fills a frame */
+/**
+ * The values of each type as `value` fields, and one sample of 29 values, which fills a frame
+ *
+ * @verifies nffwmgt-val-1@1
+ */
 TEST nfcp_monitor_test_values(
     void)
 {
@@ -786,7 +790,11 @@ TEST nfcp_monitor_test_two_monitors(
     PASS();
 }
 
-/* The ring of 32 samples holds 31: the samples of a frame are consecutive, and a gap starts a new frame */
+/**
+ * The ring of 32 samples holds 31: the samples of a frame are consecutive, and a gap starts a new frame
+ *
+ * @verifies nffwmgt-val-2@1
+ */
 TEST nfcp_monitor_test_gap(
     void)
 {
@@ -810,7 +818,11 @@ TEST nfcp_monitor_test_gap(
     PASS();
 }
 
-/* A START sent anew, with a new sequence number, leaves the stream as it is; OPEN and START begin a new one */
+/**
+ * A START sent anew, with a new sequence number, leaves the stream as it is; OPEN and START begin a new one
+ *
+ * @verifies nffwmgt-val-3@1
+ */
 TEST nfcp_monitor_test_repeated_start(
     void)
 {
@@ -891,9 +903,11 @@ TEST nfcp_monitor_test_stop_in_transmission(
     PASS();
 }
 
-/*
+/**
  * With more samples than the link carries, a frame always waits; the requests get through all the same. The samples come
  * with the packets, and the limit counts frames: neither depends on the time that a busy host takes
+ *
+ * @verifies nffwmgt-val-2@1
  */
 TEST nfcp_monitor_test_overload(
     void)

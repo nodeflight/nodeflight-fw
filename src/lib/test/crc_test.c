@@ -18,6 +18,8 @@
 
 /*
  * Checks lib/crc.c: CRC-16 with the CCITT polynomial, initial value 0 (CRC-16/XMODEM), and CRC-8/DVB-S2.
+ *
+ * @program-verifies nffwlib-std-1@1
  */
 
 #include "lib/crc.h"

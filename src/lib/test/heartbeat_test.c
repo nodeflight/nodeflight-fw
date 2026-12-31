@@ -19,6 +19,9 @@
 /*
  * Checks lib/heartbeat.c: the age of a heartbeat, and that wrong data and permits to arm are never one. arming_test.c
  * checks the scrambling, which both share, against a second implementation.
+ *
+ * @program-verifies nffwlib-age-3@1
+ * @program-verifies nffwlib-data-2@1
  */
 
 #include "lib/arming.h"

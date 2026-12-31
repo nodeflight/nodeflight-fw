@@ -362,7 +362,12 @@ TEST recorder_test_file(
     PASS();
 }
 
-/* Each edge gives a file with the next number, a run of true a file of one sample */
+/**
+ * Each edge gives a file with the next number, a run of true a file of one sample
+ *
+ * @verifies nffwmgt-rec-1@1
+ * @verifies nffwmgt-rec-2@1
+ */
 TEST recorder_test_two(
     void)
 {
@@ -445,7 +450,11 @@ static void recorder_test_one(
     recorder_test_trigger(1);
 }
 
-/* The number after the highest: gaps stay, other names do not count, and the last number ends it */
+/**
+ * The number after the highest: gaps stay, other names do not count, and the last number ends it
+ *
+ * @verifies nffwmgt-rec-2@1
+ */
 TEST recorder_test_numbers(
     void)
 {
@@ -469,7 +478,11 @@ TEST recorder_test_numbers(
     PASS();
 }
 
-/* The ring takes the samples while the disk blocks, also the opening of the file; those beyond its size are a gap */
+/**
+ * The ring takes the samples while the disk blocks, also the opening of the file; those beyond its size are a gap
+ *
+ * @verifies nffwmgt-val-2@1
+ */
 TEST recorder_test_overflow(
     void)
 {
@@ -653,7 +666,11 @@ TEST recorder_test_export(
     PASS();
 }
 
-/* The file of a recording cannot be removed, renamed or overwritten until its end */
+/**
+ * The file of a recording cannot be removed, renamed or overwritten until its end
+ *
+ * @verifies nffwmgt-file-3@1
+ */
 TEST recorder_test_protected(
     void)
 {
@@ -687,7 +704,11 @@ static enum greatest_test_res recorder_test_load(
     PASS();
 }
 
-/* `-` records from the end of the load on, in one file; a client of a running schedule waits for that end */
+/**
+ * `-` records from the end of the load on, in one file; a client of a running schedule waits for that end
+ *
+ * @verifies nffwmgt-rec-1@1
+ */
 TEST recorder_test_always(
     void)
 {

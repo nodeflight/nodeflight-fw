@@ -183,6 +183,7 @@ TEST fport_test_start(
     PASS();
 }
 
+/* @verifies nffwcom-rcv-2@1 */
 TEST fport_test_analog(
     void)
 {
@@ -197,7 +198,11 @@ TEST fport_test_analog(
     PASS();
 }
 
-/* The digital channels, each alone and together */
+/**
+ * The digital channels, each alone and together
+ *
+ * @verifies nffwcom-rcv-2@1
+ */
 TEST fport_test_flags(
     void)
 {

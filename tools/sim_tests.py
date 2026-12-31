@@ -132,6 +132,8 @@ class BatchTest(SimTest):
     def assert_failed(self, res, error):
         self.assertEqual((res.returncode, res.stderr), (1, error + "\n"))
 
+    # @verifies nffwsim-io-2@1
+    # @verifies nffw-exec-1@1
     def test_records(self):
         self.assert_done(self.batch(SIM_IN=self.step_input(), SIM_OUT=self.path("out")))
         self.assertEqual(sorted(os.listdir(self.path("out"))), ["control.nfrec", "slow.nfrec"])
@@ -162,6 +164,8 @@ class BatchTest(SimTest):
             setpoint, position = control.samples[20 * number].values
             self.assertEqual(sample.values[0], struct.unpack(">f", struct.pack(">f", setpoint - position))[0])
 
+    # @verifies nffwfun-calc-4@1
+    # @verifies nffwsim-time-3@1
     def test_deterministic(self):
         """The same bytes from every run, also on one CPU that other processes keep busy."""
         inputs = self.step_input()
@@ -268,6 +272,7 @@ class BatchTest(SimTest):
                 self.assert_failed(self.batch(SIM_IN=path, SIM_OUT=self.path("out")),
                                    f"[format error]: Invalid bool in sample {number} in {path}")
 
+    # @verifies nffwsim-ctl-2@1
     def test_input_channels(self):
         bad = self.record("bool.nfrec", [("setpoint", "bool")], [(0, 1)])
         self.assert_failed(self.batch(SIM_IN=bad, SIM_OUT=self.path("out")),
@@ -401,6 +406,7 @@ class BatchTest(SimTest):
                 self.assert_failed(self.batch(image, SIM_IN=path, SIM_OUT=self.path("out")),
                                    f"[config error]: Invalid type of channel arm in {path}, expected bool")
 
+    # @verifies nffwsim-ctl-2@1
     def test_files(self):
         missing = self.path("missing.nfrec")
         self.assert_failed(self.batch(SIM_IN=missing, SIM_OUT=self.path("out")),
@@ -423,6 +429,7 @@ class BatchTest(SimTest):
         with open(inputs, "rb") as file:
             self.assertEqual(file.read(), before)
 
+    # @verifies nffwsim-ctl-2@1
     def test_failed_load(self):
         """A load that stops ends the process, before the first sch_sim, after it, and in a later stage."""
         sim = "sch a 1\nmod - sch_sim a 100\n"
@@ -577,6 +584,8 @@ class InteractiveTest(SimTest):
         self.assertIn("ok: repeated SESSION_ID\n", res.stdout)
         self.assertIn("ok: SIM: 1000000 us, 1000 samples of control", res.stdout)
 
+    # @verifies nffwfun-calc-4@1
+    # @verifies nffwsim-ctl-1@1
     def test_equals_batch(self):
         """The frames of a stream have the values and times of the record of the batch mode."""
         self.start()
@@ -648,6 +657,8 @@ class InteractiveTest(SimTest):
             self.assertEqual((self.state(link), stream.samples), ((time_us, 0), samples))
         self.assertEqual((stream.gaps, stream.errors), ([], []))
 
+    # @verifies nffwfun-calc-4@1
+    # @verifies nffwsim-ctl-1@1
     def test_slow_host(self):
         """A host that stops reading makes the simulation wait: no frame is lost."""
         self.start()

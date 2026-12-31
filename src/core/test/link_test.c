@@ -98,6 +98,7 @@ TEST link_test_find_param(
     PASS();
 }
 
+/* @verifies nffwplt-link-3@1 */
 TEST link_test_find_unknown(
     void)
 {
@@ -129,6 +130,7 @@ TEST link_test_find_unknown(
     PASS();
 }
 
+/* @verifies nffwplt-link-1@1 */
 TEST link_test_connect(
     void)
 {

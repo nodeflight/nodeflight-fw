@@ -18,6 +18,8 @@
 
 /*
  * Checks lib/sha256.c against the test vectors of FIPS 180-4 (NIST CSRC examples) and FIPS 180-2 appendix B.3.
+ *
+ * @program-verifies nffwlib-std-1@1
  */
 
 #include "lib/sha256.h"

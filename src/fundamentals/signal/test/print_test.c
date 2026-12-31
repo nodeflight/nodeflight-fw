@@ -180,9 +180,11 @@ TEST print_test_format(
     PASS();
 }
 
-/*
+/**
  * With the log task held, the runs drop the lines beyond the queue and never wait: each run takes far less than the
  * stall
+ *
+ * @verifies nffwplt-log-1@1
  */
 TEST print_test_full_queue(
     void)
