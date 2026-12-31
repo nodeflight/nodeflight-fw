@@ -61,12 +61,13 @@ mod - stdout uart_st
 per sdcard_cs gpio_d02 pin_d02
 per sdcard_spi spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
 mod ext sdcard sdcard_spi sdcard_cs
+mod - fault_report ext
 end boot
 
 inc /ext/nf/main.nfnet
 ```
 
-The log and the SD card of the `boot` stage run also when the configuration on the SD card fails.
+The log, the SD card and the fault report of the `boot` stage run also when the configuration on the SD card fails.
 
 ### Resource slots
 
@@ -266,8 +267,9 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Buffer <n>, min <m>` | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
 | `Monitors >255` | `monitor`: 255 monitors defined before |
 | `No recorder name` | `recorder`: `-` as instance name |
+| `Dup fault_report` | `fault_report`: second one of the configuration |
 | `Dup recorder <name>` | `recorder`: recorder `<name>` defined before |
-| `Read-only disk <name>` | `recorder`: disk `<name>` cannot be written, such as `int` |
+| `Read-only disk <name>` | `recorder`, `fault_report`: disk `<name>` cannot be written, such as `int` |
 | `Sch name >64B` | `recorder`: schedule name longer than 64 bytes |
 | `Channels <n>, 1<=x<=255` | `recorder`: number of channels out of range |
 | `Decimation <n>, min 1` | `recorder`: decimation below 1; `sch_decim`: factor below 1 |
@@ -428,7 +430,7 @@ The firmware counts what is wrong in every configuration. The first occurrence o
 [fault]: serial.lost usart3 x412
 ```
 
-A fault is information only. It changes no output and no permit.
+A fault is information only. It changes no output and no permit. [`fault_report`](modules/recorder.md#fault-report) keeps the faults of each start in a file.
 
 | Fault | Of | Meaning | Counted |
 | ----- | -- | ------- | ------- |
@@ -486,6 +488,7 @@ per sdcard_cs gpio_a15 pin_a15
 per sdcard_spi spi1 pin_a05 pin_a07 pin_a06 dma_none dma_none
 
 mod ext sdcard sdcard_spi sdcard_cs
+mod - fault_report ext
 
 end boot
 

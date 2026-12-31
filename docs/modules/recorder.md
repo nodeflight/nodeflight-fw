@@ -85,6 +85,41 @@ An error ends the recording. A new recording starts at the next change of `run` 
 | `[recorder error]: Cannot write <file>, FR <n>` | FatFs error `<n>`: 1 for a failed write, 3 for a missing card |
 | `[recorder error]: No channels <name>` | No channel line. The recorder never records |
 
+## Fault report
+
+`fault_report` keeps the [faults](../configuration.md#faults) of each start in a text file. The supplied board configurations have its line directly after the `sdcard` line:
+
+```
+mod ext sdcard sdcard_spi sdcard_cs
+mod - fault_report ext
+```
+
+A report, `/ext/fault/00042.txt`:
+
+```
+reset: power-on
+build: 1f0c5a7be2d94c60 a5675f6
+config: 5b0f...
+load: complete
+0:00:10.112 start
+0:02:41.900 serial.lost usart3 x1
+0:02:51.904 serial.lost usart3 x412
+```
+
+| Property | Value |
+| -------- | ----- |
+| Number | 5 digits, one above the highest in the directory |
+| `start` | The first line, up to about 10 s after the load, also without faults |
+| Line | A new fault at once, then one every 10 s while it goes on, with the number of times since the last line |
+| Time | Of the line, since the start of the device. A fault from before the `start` line is later in the file than it occurred |
+| Loss of power | Misses only the occurrences since the last line |
+| Missing or full card, USB export | Nothing waits for the card. The lines come up to 10 s after it is available again, with all occurrences until then |
+| Hard fault of the firmware | Not in the file. The report of the next start shows the cause of the reset |
+
+The files stay on the card until a host removes them. A configuration has one `fault_report` at most.
+
+**The SPI of the card needs both DMA streams**, as for the [recorder](#buffer-size). Without DMA, a write can itself delay fast schedules.
+
 ## Modules
 
 <!-- moddoc: chapters record -->

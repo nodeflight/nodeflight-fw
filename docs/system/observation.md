@@ -54,6 +54,7 @@ The log needs an output module. Lines before its creation are lost, so it belong
 A log line for each failed transfer would fill the log and take time from the part that fails. That part therefore only adds 1 to a counter, in a single step that never waits. A task of its own looks at the counters every 100 ms and writes the lines, to the log and to a storage if a module offers one.
 
 - A new fault has its line at once. While it goes on, it has one line every 10 s with the number of times since the last line.
+- With the module [`fault_report`](../modules/recorder.md#fault-report), the storage is a file on a memory card for each start.
 - A line that the storage cannot take comes later, with all occurrences until then.
 
 A fault is what is wrong in every configuration, such as a failed transfer. A lost radio link is not one: the configuration can expect it.

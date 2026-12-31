@@ -64,7 +64,7 @@ flowchart LR
 
 The name and the range of a parameter are in the memory of the kernel, and its value in that of the stage.
 
-A privileged module has its storage in the memory of the kernel. The firmware calls functions through that storage, or tasks of several stages use it: the log output, NFCP and its monitors, the recorder and the SD card. The [module description](../module_description_format.md#nodes) marks them.
+A privileged module has its storage in the memory of the kernel. The firmware calls functions through that storage, or tasks of several stages use it: the log output, NFCP and its monitors, the recorder, the fault report and the SD card. The [module description](../module_description_format.md#nodes) marks them.
 
 - Only the loader takes memory. The firmware refuses each request after the load, also after a load that stopped, and logs `[memory error]: Request after load: <n> B`. The free memory then stays the same until a restart, and a task cannot run out of heap in operation.
 - One exception exists, in the native program only: the [batch mode](../simulation.md) of the simulation opens its recordings after the load, when it knows the channels of the configuration. Its memory comes from the same heap. No device has this mode, and the interactive simulation refuses as a device does.

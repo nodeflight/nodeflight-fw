@@ -92,6 +92,7 @@ mod limit int_limit_f ctrl add.out @on - neg.out @gain
 mod der der_f ctrl int.out 100
 mod sin sin_f ctrl int.out
 mod dt time_diff_f ctrl
+mod - fault_report ext
 end first
 begin second 0.1
 sch late 3
@@ -153,7 +154,7 @@ PROJECTS = {**{name: ALL.format(rc=line) for name, line in RADIOS.items()}, "log
 # The functions that take memory from the heap
 ALLOCATION = re.compile(
     r"\b(rtos_alloc|rtos_alloc_stage|heap_alloc|heap_alloc_stage|stage_begin|str_dup|str_dup_argv|"
-    r"capture_buffer_init|map_set|malloc|calloc)\(")
+    r"capture_buffer_init|disk_numbered_init|map_set|malloc|calloc)\(")
 
 LOAD_COMPLETE, LOAD_STOPPED_AT_LINE = nfcp_check.LOAD_COMPLETE, nfcp_check.LOAD_STOPPED_AT_LINE
 
@@ -318,7 +319,7 @@ class FaultTest(sim_tests.InteractiveTest):
                     with open(os.path.join(path, name), encoding="utf-8") as file:
                         if name.endswith((".c", ".h")) and ALLOCATION.search(file.read()):
                             found.add(name)
-        self.assertEqual(found, {"recorder.c", "nfcp_monitor.c"})
+        self.assertEqual(found, {"fault_report.c", "recorder.c", "nfcp_monitor.c"})
 
     def test_way_back(self):
         """A project larger than the memory, replaced over NFCP: it loads after the restart, in the same process."""

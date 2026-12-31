@@ -1,0 +1,9 @@
+// Module descriptions of fault_report.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module fault_report privileged=#true {
+    doc "Keeps the faults of this start in a text file: `/<disk>/fault/<number>.txt`, with the next number after the highest in the directory. The file begins with the cause of the reset, the identity of firmware and configuration and the result of the load. A line follows for each new fault, and one every 10 s while it goes on. The first line comes after the load, also without faults. A missing or full disk disturbs nothing: the lines come once it can take them."
+    arg disk kind=string {
+        doc "Name of a registered disk, such as ext. The disk int is read-only."
+    }
+}

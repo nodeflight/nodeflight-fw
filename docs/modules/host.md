@@ -9,6 +9,7 @@ These modules connect a device to a computer: NFCP for control and live values, 
 | [Log](#log-over-usb) | `stdout` | Serial port or USB port |
 | [USB disk](#disk-over-usb) | `usb_msc` | USB |
 | SD card | `sdcard` | SPI |
+| [Fault report](recorder.md#fault-report) | `fault_report` | File on an SD card |
 
 ## Monitors
 
