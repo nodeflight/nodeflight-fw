@@ -383,6 +383,18 @@ class BatchTest(SimTest):
                 samples = nfrec.read(os.path.join(out, "watch.nfrec")).samples
                 self.assertEqual(value_changes([(s.time_us, *s.values) for s in samples]), changes)
 
+    # @verifies nffw-exec-7@1
+    def test_pause_other_rate(self):
+        """Two schedules without a common rate, one of them with a pause: each keeps the times of its own rate."""
+        image = self.image("begin t 0.1\nsch a 2\nsch b 1\nmod - sch_sim a 700\nmod - sch_sim b 300\n"
+                           "mod - sch_sim_pause a 200000 600000\nvar x float 1\n"
+                           "mod - sim_out_f a xa @x\nmod - sim_out_f b xb @x\nend t\n")
+        self.assert_done(self.batch(image, 1000000, SIM_OUT=self.path("out")))
+        for name, due in (("a", [n * 1000000 // 700 for n in range(700) if not 140 <= n < 420]),
+                          ("b", [n * 1000000 // 300 for n in range(300)])):
+            samples = nfrec.read(self.path("out", name + ".nfrec")).samples
+            self.assertEqual(list(itertools.accumulate(sample.time_us for sample in samples)), due, name)
+
     # @verifies nffw-mon-1@1
     # @verifies nffwsim-time-4@1
     def test_pause_monitor(self):
@@ -538,6 +550,17 @@ class BatchTest(SimTest):
         for text in ("load: complete", "loaded stage: t", "NodeFlight loaded"):
             self.assertEqual(len(re.findall(rf"^  0:00:\d\d\.\d{{3}}  main +: {text}$", res.stdout, re.M)), 1, text)
         self.assertRegex(res.stdout, r"memory usage: [^\n]+\n[^\n]+: \n\Z")
+
+    # @verifies nffw-safe-3@1
+    def test_log_permit_sources(self):
+        """The log warns of each source of a permit without the sequence, and not of the gate."""
+        res = self.batch(self.image("begin t 0.1\nsch a 1\nmod - sch_sim a 100\nvar x bool false\n"
+                                    "mod gate arming_gate a @x @x @x @x\nmod bench arming_always a\n"
+                                    "mod switch arming_from_bool a @x\nend t\n"), 1000)
+        self.assert_done(res)
+        self.assertEqual(re.findall(r": (\[arming warning\]: .*)$", res.stdout, re.M),
+                         ["[arming warning]: Permit at all times: bench",
+                          "[arming warning]: Permit without sequence: switch"])
 
     # @verifies nffw-mon-2@1
     def test_log_lost_lines(self):
