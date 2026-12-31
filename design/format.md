@@ -277,8 +277,8 @@ A test report lists the cases of one or more programs. A case without `verifies`
 
 ```
 report format=1
-program "src/module/rc_io/test/dshot_test" on=computer {
-    case "dshot_test_armed" result=pass at="src/module/rc_io/test/dshot_test.c:120" {
+program "src/common/output/test/dshot_test" on=computer {
+    case "dshot_test_armed" result=pass at="src/common/output/test/dshot_test.c:120" {
         verifies "nffwdshot-safe-1@1"
     }
 }
@@ -289,9 +289,9 @@ program "src/module/rc_io/test/dshot_test" on=computer {
 A mark for the whole program is a link of the program, with its own place:
 
 ```
-program "src/module/arming/test/arming_gate_test" on=computer {
-    verifies "nffwfun-arm-1@1" at="src/module/arming/test/arming_gate_test.c:22"
-    case "arming_gate_test_table" result=pass at="src/module/arming/test/arming_gate_test.c:180"
+program "src/fundamentals/arming/test/arming_gate_test" on=computer {
+    verifies "nffwfun-arm-1@1" at="src/fundamentals/arming/test/arming_gate_test.c:22"
+    case "arming_gate_test_table" result=pass at="src/fundamentals/arming/test/arming_gate_test.c:180"
 }
 ```
 
