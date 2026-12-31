@@ -166,7 +166,11 @@ static uint32_t servo_test_run(
     return output->width;
 }
 
-/* The first pulse has the first value, not the middle of 1500 ticks */
+/**
+ * The first pulse has the first value, not the middle of 1500 ticks
+ *
+ * @verifies nffwcom-out-4@1
+ */
 TEST servo_test_start(
     void)
 {
@@ -203,6 +207,12 @@ TEST servo_test_start(
     ASSERT_EQ(2000, servo_test_run(&output));
     *output.value = -3.0f;
     ASSERT_EQ(1000, servo_test_run(&output));
+    *output.value = 1.0f;
+    ASSERT_EQ(2000, servo_test_run(&output));
+    *output.value = -INFINITY;
+    ASSERT_EQ(1000, servo_test_run(&output));
+    *output.value = INFINITY;
+    ASSERT_EQ(2000, servo_test_run(&output));
     PASS();
 }
 

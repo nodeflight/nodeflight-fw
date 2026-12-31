@@ -300,6 +300,7 @@ TEST dshot_test_encode(
     PASS();
 }
 
+/* @verifies nffwcom-out-4@1 */
 TEST dshot_test_throttle(
     void)
 {
@@ -367,6 +368,7 @@ TEST dshot_test_start(
     ASSERT_EQ(0, dshot_test_run(one, 0.5f, true));
     ASSERT_EQ(0, dshot_test_run(two, 0.5f, true));
     dshot_test_advance(1);
+    ASSERT_EQ(0, dshot_test_run(one, NAN, true));
     ASSERT_EQ(1048, dshot_test_run(one, 0.5f, true));
     ASSERT_EQ(1048, dshot_test_run(two, 0.5f, true));
     PASS();

@@ -36,6 +36,8 @@
 
 /* Time for the log task to write the lines that wait */
 #define STDOUT_TEST_WAIT_TICKS 20
+/* Longest wait for an event */
+#define STDOUT_TEST_LIMIT_TICKS 10000
 
 static char stdout_test_line[256];
 
@@ -58,6 +60,33 @@ static int stdout_test_tx_write(
     }
     memcpy(stdout_test_line, buf, (size_t) bytes);
     stdout_test_line[bytes] = '\0';
+    return 0;
+}
+
+static volatile bool stdout_test_hold;
+static volatile bool stdout_test_held;
+static char stdout_test_lines[3][64];
+static volatile int stdout_test_lines_count;
+
+/* Keeps the lines, and holds the log task in the first one, as a slow port does */
+static int stdout_test_slow_write(
+    if_serial_t *iface,
+    const void *buf,
+    int bytes)
+{
+    while (stdout_test_hold) {
+        stdout_test_held = true;
+        rtos_delay(1);
+    }
+    if (stdout_test_lines_count < 3) {
+        snprintf(
+            stdout_test_lines[stdout_test_lines_count],
+            sizeof(stdout_test_lines[0]),
+            "%.*s",
+            bytes,
+            (const char *) buf);
+        stdout_test_lines_count++;
+    }
     return 0;
 }
 
@@ -139,10 +168,103 @@ TEST stdout_test_configure_refused(
     PASS();
 }
 
+/* A call of the log between two reads of the tick, which can be several ticks apart on a busy computer */
+typedef struct {
+    rtos_tick_t before;
+    rtos_tick_t after;
+} stdout_test_call_t;
+
+static stdout_test_call_t stdout_test_second;
+static volatile bool stdout_test_second_done;
+
+static void stdout_test_second_writer(
+    void *storage)
+{
+    rtos_delay(STDOUT_TEST_WAIT_TICKS);
+    stdout_test_second.before = rtos_tick_count();
+    log_println("two");
+    stdout_test_second.after = rtos_tick_count();
+    stdout_test_second_done = true;
+    for (;;) {
+        rtos_delay(RTOS_WAIT_FOREVER);
+    }
+}
+
+/**
+ * Checks a line against its text, its task and its call
+ */
+static enum greatest_test_res stdout_test_expect(
+    const char *line,
+    const stdout_test_call_t *call,
+    const char *task,
+    const char *text)
+{
+    unsigned int minutes;
+    unsigned int seconds;
+    unsigned int ms;
+    unsigned int hours;
+    char expected[sizeof(stdout_test_lines[0])];
+    rtos_tick_t time;
+
+    ASSERT_EQ(4, sscanf(line, "%u:%2u:%2u.%3u", &hours, &minutes, &seconds, &ms));
+    time = ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms;
+    ASSERT_GTE(time, call->before);
+    ASSERT_LTE(time, call->after);
+    snprintf(expected, sizeof(expected), "  %-16s: %s\n", task, text);
+    ASSERT_STR_EQ(expected, &line[strlen("  0:00:00.000")]);
+    PASS();
+}
+
+/**
+ * Lines that wait for the port have the time and the task of their origin
+ *
+ * @verifies nffwcom-log-1@1
+ */
+TEST stdout_test_origin(
+    void)
+{
+    static if_serial_t slow = {.configure = stdout_test_configure, .tx_write = stdout_test_slow_write};
+    static RTOS_TASK_STACK_MODULE(NFCP) stack;
+    md_arg_t args[1] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&slow.header, PP_SERIAL)}};
+    rtos_task_t *writer;
+    stdout_test_call_t first;
+    int i;
+
+    stdout_test_hold = true;
+    ASSERT_EQ(0, stdout_init(NULL, NULL, args, test_alloc(stdout_storage_size)));
+    log_println("zero");
+    for (i = 0; i < STDOUT_TEST_LIMIT_TICKS && !stdout_test_held; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(stdout_test_held);
+    first.before = rtos_tick_count();
+    log_println("one");
+    first.after = rtos_tick_count();
+    ASSERT_EQ(0, RTOS_TASK_MODULE(NFCP, "second", &writer, &stack, stdout_test_second_writer, NULL));
+    for (i = 0; i < STDOUT_TEST_LIMIT_TICKS && !stdout_test_second_done; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(stdout_test_second_done);
+    ASSERT_GT(stdout_test_second.before, first.after);
+    ASSERT_EQ(0, stdout_test_lines_count);
+    /* The time of the output differs from both */
+    rtos_delay(STDOUT_TEST_WAIT_TICKS);
+    stdout_test_hold = false;
+    for (i = 0; i < STDOUT_TEST_LIMIT_TICKS && stdout_test_lines_count < 3; i++) {
+        rtos_delay(1);
+    }
+
+    ASSERT_EQ(3, stdout_test_lines_count);
+    CHECK_CALL(stdout_test_expect(stdout_test_lines[1], &first, rtos_task_name(rtos_task_current()), "one"));
+    CHECK_CALL(stdout_test_expect(stdout_test_lines[2], &stdout_test_second, rtos_task_name(writer), "two"));
+    PASS();
+}
+
 SUITE(stdout_suite)
 {
     RUN_TEST(stdout_test_configure_refused);
     RUN_TEST(stdout_test_longest_line);
+    RUN_TEST(stdout_test_origin);
 }
 
 GREATEST_MAIN_DEFS();

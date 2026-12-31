@@ -74,6 +74,10 @@ typedef struct mpu6x00_test_sensor_s {
     volatile bool bad_select;
     /* Each transfer fails, and leaves other bytes in the rx buffer */
     volatile bool fail;
+    /* The next read of a sample fails, once */
+    volatile bool fail_once;
+    /* Reads of a sample that gave its data */
+    volatile uint32_t samples;
     volatile uint32_t resets;
     /* Samples without an interrupt */
     volatile bool silent;
@@ -86,6 +90,9 @@ typedef struct mpu6x00_test_sensor_s {
     /* The interrupt has no task, or a transfer came before the end of the init */
     bool early;
 } mpu6x00_test_sensor_t;
+
+/* Longest wait for an event */
+#define MPU6X00_TEST_LIMIT_TICKS 10000
 
 #define MPU6X00_TEST_SENSORS 9
 
@@ -215,7 +222,8 @@ static int mpu6x00_test_spi_transfer(
     if (sensor->baud_rate > 1000000 && !(tx_buf[0] & 0x80 && reg >= 58 && reg + length - 2 <= 72)) {
         sensor->bad_transfer = true;
     }
-    if (sensor->fail) {
+    if (sensor->fail || (sensor->fail_once && reg >= 58 && length > 2)) {
+        sensor->fail_once = false;
         memset(rx_buf, 0x55, length);
         return -1;
     }
@@ -225,6 +233,7 @@ static int mpu6x00_test_spi_transfer(
             rx_buf[i] = mpu6x00_test_read(sensor, reg + i - 1);
         }
         sensor->pending = false;
+        sensor->samples += length > 2;
     } else if (reg == 107 && tx_buf[1] & 0x80) {
         mpu6x00_test_reset(sensor);
         sensor->resets++;
@@ -432,9 +441,26 @@ static void mpu6x00_test_count(
     mpu6x00_test_runs++;
 }
 
-/*
+/**
+ * Takes the good reads of a sample and the runs at one time: the driver and the schedule are above this task, so a read
+ * and its run both end before it goes on
+ */
+static void mpu6x00_test_count_pair(
+    const mpu6x00_test_sensor_t *sensor,
+    uint32_t *samples,
+    uint32_t *runs)
+{
+    do {
+        *samples = sensor->samples;
+        *runs = mpu6x00_test_runs;
+    } while (*samples != sensor->samples);
+}
+
+/**
  * A failed transfer is no sample: the schedule does not run, and the outputs keep the last good values. Both go on with
  * the next good transfer. During the startup, it starts the startup again.
+ *
+ * @verifies nffwcom-sen-1@1
  */
 TEST mpu6x00_test_failed_transfer(
     void)
@@ -442,7 +468,11 @@ TEST mpu6x00_test_failed_transfer(
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[2];
     char reason[IDENTITY_REASON_SIZE];
     sc_tap_t tap = {.run = mpu6x00_test_count};
+    uint32_t samples;
+    uint32_t samples_after;
     uint32_t runs;
+    uint32_t runs_after;
+    int i;
 
     sensor->fail = true;
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "c", 0x70));
@@ -468,6 +498,21 @@ TEST mpu6x00_test_failed_transfer(
     sensor->fail = false;
     rtos_delay(rtos_ms_to_ticks(50));
     ASSERT(mpu6x00_test_runs > runs);
+
+    /*
+     * One transfer fails between good ones: no run for it. The next read releases the interrupt pin, and the driver
+     * drops its sample, so there are fewer runs than good reads. A late tick of the host drops further samples.
+     */
+    mpu6x00_test_count_pair(sensor, &samples, &runs);
+    sensor->fail_once = true;
+    for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && (sensor->fail_once || mpu6x00_test_runs - runs <= 10); i++) {
+        rtos_delay(1);
+    }
+    ASSERT_FALSE(sensor->fail_once);
+    mpu6x00_test_count_pair(sensor, &samples_after, &runs_after);
+    ASSERT_GT(runs_after - runs, 10);
+    ASSERT_LT(runs_after - runs, samples_after - samples);
+    CHECK_CALL(mpu6x00_test_motion("c"));
     sc_remove_tap(sc_get("c"), &tap);
     PASS();
 }
