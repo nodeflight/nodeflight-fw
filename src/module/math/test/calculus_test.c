@@ -221,6 +221,30 @@ TEST calculus_test_big_step(
     PASS();
 }
 
+/* The sum holds on a step of more than 2^24 intervals, here 5.03e7, and continues from the held value */
+TEST calculus_test_step_limit(
+    void)
+{
+    static const float too_large[] = {5.1e10f, -5.1e10f, 1e20f, -1e20f, 1e37f, -1e37f};
+    float held;
+    float y;
+    size_t i;
+
+    ASSERT_EQ(0, calculus_test_load("cx", "0 3"));
+    held = calculus_test_run(1250.0f);
+    ASSERT_IN_RANGE(1.25f, held, CALCULUS_TEST_TOL);
+    for (i = 0; i < sizeof(too_large) / sizeof(too_large[0]); i++) {
+        ASSERT_EQ(held, calculus_test_run(too_large[i]));
+    }
+    ASSERT_IN_RANGE(2.25f, calculus_test_run(1000.0f), CALCULUS_TEST_TOL);
+
+    /* A step below the limit wraps. Its sum is a whole number, so it differs from the one before */
+    y = calculus_test_run(5.0e10f);
+    ASSERT(y >= 0.0f && y < 3.0f);
+    ASSERT_EQ(roundf(y), y);
+    PASS();
+}
+
 /* The sum holds on a NaN or an infinity, and continues from the held value */
 TEST calculus_test_hold(
     void)
@@ -549,6 +573,7 @@ SUITE(calculus_suite)
     RUN_TEST(calculus_test_bounds);
     RUN_TEST(calculus_test_wrap_down);
     RUN_TEST(calculus_test_big_step);
+    RUN_TEST(calculus_test_step_limit);
     RUN_TEST(calculus_test_hold);
     RUN_TEST(calculus_test_many_steps);
     RUN_TEST(calculus_test_bad_range);

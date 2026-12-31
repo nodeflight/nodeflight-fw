@@ -22,7 +22,7 @@ module int_wrap_f {
         doc "Schedule that runs the integration. Its nominal period, set by its source, is the time step."
     }
     arg in kind=link type=float quantity="x" {
-        doc "Value to integrate. A step in * period that makes the sum a NaN, an infinity or an overflow is skipped: the sum holds."
+        doc "Value to integrate. A step in * period that makes the sum a NaN, an infinity or an overflow is skipped, as is one of more than 2^24 times max - min: the sum holds."
     }
     arg min kind=const type=float quantity="x*time" {
         doc "Lower bound of the interval, inclusive. Finite and below max, and max - min finite, or the load stops."

@@ -121,6 +121,7 @@ Behaviour of `int_limit_f`:
 
 - The reset acts as long as `reset` is true. For a smooth change from manual operation, `start` holds the manual value until then.
 - The sum starts at 0, not at `start`. For another start value, `reset` is true in the first run.
+- `int_wrap_f` skips a step of more than 2^24 times its interval, and the sum stays unchanged. A `float` of that size has no digits left for the position in the interval.
 - The integrators keep the rounding error of the sum and add it in the next run. A slow loop on a fast schedule therefore integrates small errors as well. A reset and an active limit clear this error in `int_limit_f`.
 
 ## Derivatives

@@ -31,6 +31,9 @@
 #include <float.h>
 #include <math.h>
 
+/* The largest step of int_wrap_f in intervals, 2^24 */
+#define CALCULUS_WRAP_STEP_MAX 16777216.0f
+
 typedef struct integrate_s integrate_t;
 typedef struct integrate_wrap_s integrate_wrap_t;
 typedef struct integrate_limit_s integrate_limit_t;
@@ -114,7 +117,8 @@ int calculus_int_f_init(
 
 /* The sum stays in [min, max), so its rounding step is bounded by half an ulp of max: a phase from int_f grows without
  * bound, and its output rounds by up to half an ulp of the sum, about 0.001 rad near 22600 rad. A step that makes the
- * sum NaN, infinite or overflow holds the sum. */
+ * sum NaN, infinite or overflow holds the sum, and so does one of more than CALCULUS_WRAP_STEP_MAX intervals: a float
+ * of that size has no digits for the position in the interval, and the time of fmodf grows with the quotient. */
 static void integrate_wrap_sch_init(
     float period_sec,
     void *storage)
@@ -127,9 +131,10 @@ static void integrate_wrap_sch_run(
 {
     integrate_wrap_t *w = storage;
     integral_t next = w->integral;
+    float step = w->period_sec * *w->in;
     float y;
 
-    integral_add(&next, w->period_sec * *w->in);
+    integral_add(&next, step);
     y = next.sum;
     if (!(fabsf(y) <= FLT_MAX)) {
         return;
@@ -137,6 +142,9 @@ static void integrate_wrap_sch_run(
     if (y >= w->max || y < w->min) {
         float range = w->max - w->min;
 
+        if (fabsf(step) > CALCULUS_WRAP_STEP_MAX * range) {
+            return;
+        }
         /* fmodf is exact and keeps the sign of its first argument; the sum of min and a small negative remainder, or of
          * the remainder and range, can round up to max */
         y = w->min + fmodf(y - w->min, range);
