@@ -70,7 +70,6 @@ TEST serial_rx_test_order(
         out++;
     }
     ASSERT_EQ(0, serial_rx_get(&rx, dst, sizeof(dst)));
-    ASSERT_EQ(0, rx.dropped);
     PASS();
 }
 
@@ -82,10 +81,15 @@ TEST serial_rx_test_full(
     uint8_t dst[2 * SERIAL_RX_TEST_SIZE];
 
     serial_rx_init(&rx, &serial_rx_test_idle, serial_rx_test_buf, SERIAL_RX_TEST_SIZE);
-    serial_rx_test_put(&rx, "0123456789abcdefgh");
-    ASSERT_EQ(3, rx.dropped);
+    serial_rx_test_put(&rx, "0123456789abcd");
+    ASSERT_FALSE(serial_rx_is_full(&rx));
+    serial_rx_test_put(&rx, "e");
+    ASSERT(serial_rx_is_full(&rx));
+    serial_rx_test_put(&rx, "fgh");
+    ASSERT(serial_rx_is_full(&rx));
     ASSERT_EQ(15, serial_rx_get(&rx, dst, sizeof(dst)));
     ASSERT_MEM_EQ("0123456789abcde", dst, 15);
+    ASSERT_FALSE(serial_rx_is_full(&rx));
     serial_rx_test_put(&rx, "xy");
     ASSERT_EQ(2, serial_rx_get(&rx, dst, sizeof(dst)));
     ASSERT_MEM_EQ("xy", dst, 2);

@@ -113,8 +113,6 @@ static int uart_rx_read(
     int dst_size,
     rtos_tick_t timeout);
 
-static uint32_t uart_get_rx_lost(const if_serial_t *iface);
-
 static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {0};
 
 static inline const uart_def_t *uart_get_def(
@@ -133,7 +131,11 @@ int uart_init(
     if_uart->header.tx_write = uart_tx_write_null;
     if_uart->header.tx_wait_done = uart_tx_wait_done;
     if_uart->header.rx_read = uart_rx_read_null;
-    if_uart->header.get_rx_lost = uart_get_rx_lost;
+
+    if_uart->rx_lost = fault_monitor_register("serial.lost", iface->peripheral->tag);
+    if (if_uart->rx_lost == NULL) {
+        return -1;
+    }
 
     uart_ifs[id] = if_uart;
     return 0;
@@ -448,12 +450,6 @@ int uart_rx_read(
     return serial_rx_get(&if_uart->irq.rx, dst, dst_size);
 }
 
-uint32_t uart_get_rx_lost(
-    const if_serial_t *iface)
-{
-    return ((const uart_if_t *) iface)->irq.rx.dropped;
-}
-
 static inline void uart_irq_notify_rx(
     uart_if_t *if_uart)
 {
@@ -512,6 +508,9 @@ static inline void uart_irqhandler_irq(
     while (NRF_UART0->EVENTS_RXDRDY != 0) {
         NRF_UART0->EVENTS_RXDRDY = 0;
         (void) NRF_UART0->EVENTS_RXDRDY;
+        if (serial_rx_is_full(&if_uart->irq.rx)) {
+            fault_monitor_report(if_uart->rx_lost);
+        }
         wake |= serial_rx_put(&if_uart->irq.rx, (uint8_t) NRF_UART0->RXD);
         received = true;
     }
@@ -527,7 +526,7 @@ static inline void uart_irqhandler_irq(
         }
         /* One byte or more is lost */
         if (errors & UART_ERRORSRC_OVERRUN_Msk) {
-            if_uart->irq.rx.dropped++;
+            fault_monitor_report(if_uart->rx_lost);
         }
         if (errors & ~UART_ERRORSRC_OVERRUN_Msk) {
             if_uart->irq.rx_errors++;

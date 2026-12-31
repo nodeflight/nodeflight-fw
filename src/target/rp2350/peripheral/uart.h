@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 
+#include "core/fault_monitor.h"
 #include "core/interface_types.h"
 #include "target/rp2350/peripheral/uart_md.h"
 
@@ -74,6 +75,6 @@ struct uart_if_s {
     uint16_t rx_buf_size;
     volatile uint16_t rx_buf_head;
     volatile uint16_t rx_buf_tail;
-    /* Bytes dropped on a full ring, and overruns of the FIFO, each of one byte or more; wraps */
-    volatile uint32_t rx_lost;
+    /* Bytes dropped on a full ring, and overruns of the FIFO, each of one byte or more */
+    fault_monitor_t *rx_lost;
 };

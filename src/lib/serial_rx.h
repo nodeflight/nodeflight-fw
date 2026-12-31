@@ -51,8 +51,6 @@ typedef struct serial_rx_s {
     uint16_t size;
     volatile uint16_t head;
     volatile uint16_t tail;
-    /* Bytes dropped on a full ring; the driver adds the overruns of its receiver. Wraps */
-    volatile uint32_t dropped;
 } serial_rx_t;
 
 /**
@@ -79,6 +77,13 @@ static inline bool serial_rx_is_empty(
     const serial_rx_t *rx)
 {
     return rx->head == rx->tail;
+}
+
+/** Returns true if serial_rx_put() would drop the byte */
+static inline bool serial_rx_is_full(
+    const serial_rx_t *rx)
+{
+    return ((rx->head + 1 == rx->size) ? 0 : rx->head + 1) == rx->tail;
 }
 
 /**

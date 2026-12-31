@@ -21,6 +21,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/fault_monitor.h"
 #include "core/interface_types.h"
 #include "lib/serial_rx.h"
 #include "target/nrf52/peripheral/uart_md.h"
@@ -62,6 +63,8 @@ struct uart_def_s {
 struct uart_if_s {
     if_serial_t header;
     uart_mode_t mode;
+    /* Bytes dropped on a full ring, and overruns of the receiver, each of one byte or more */
+    fault_monitor_t *rx_lost;
 
     /*
      * The task that waits for the end of the transmission, NULL otherwise. Volatile, as tx_busy: the task sets it

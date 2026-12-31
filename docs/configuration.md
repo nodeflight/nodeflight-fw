@@ -419,20 +419,22 @@ fast                500     2124     2165        0        1
 - Durations are valid below 2^32 µs, about 71 minutes.
 - In a [simulation](simulation.md) the periods are in simulated time and the execution times are those of the build machine.
 
-## Lost bytes of a serial port
+## Faults
 
-The same printout ends with a line for each serial port that has lost received bytes since start:
+The firmware counts what is wrong in every configuration. The first occurrence of a fault has its line in the log within 0.1 s. While the fault goes on, one line every 10 s has the number of times since the last one:
 
 ```
-[serial warning]: Lost bytes on usart3: 12
+[fault]: serial.lost usart3 x1
+[fault]: serial.lost usart3 x412
 ```
 
-| Cause                                    | Counted as                             |
-| ---------------------------------------- | -------------------------------------- |
-| The module reads too slowly: full buffer | Each byte                              |
-| The interrupt comes too late: overrun    | One byte per overrun, can be more      |
+A fault is information only. It changes no output and no permit.
 
-A USB port loses none: the host waits.
+| Fault | Of | Meaning | Counted |
+| ----- | -- | ------- | ------- |
+| `serial.lost` | Serial port | The module reads too slowly, or the interrupt comes too late | Each byte of a full buffer. One per overrun, which can lose more bytes |
+
+A USB port loses no bytes: the host waits.
 
 ## Best practice
 

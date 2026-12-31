@@ -201,14 +201,6 @@ struct if_serial_s {
         uint8_t *dst,
         int dst_size,
         rtos_tick_t timeout);
-
-    /**
-     * Returns the number of received bytes that rx_read() never returns, since the last configure(); wraps
-     *
-     * Counts the bytes dropped on a full buffer, and the overruns of the receiver as one byte each: the hardware does
-     * not count the bytes of an overrun, so more can be lost. NULL for a port that loses none.
-     */
-    uint32_t (*get_rx_lost)(const if_serial_t *iface);
 };
 
 /** Converts the if_handle_t of an argument */

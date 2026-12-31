@@ -106,8 +106,6 @@ static void uart_tx_dma_end_irq(
 
 static void uart_irqhandler(uart_if_t *if_uart);
 
-static uint32_t uart_get_rx_lost(const if_serial_t *iface);
-
 static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {0};
 
 int uart_init(
@@ -119,11 +117,15 @@ int uart_init(
     if_uart->header.tx_write = uart_tx_write_null;
     if_uart->header.tx_wait_done = uart_tx_wait_done_null;
     if_uart->header.rx_read = uart_rx_read;
-    if_uart->header.get_rx_lost = uart_get_rx_lost;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
     if_uart->tx_buf = NULL;
     if_uart->rx_buf = NULL;
+
+    if_uart->rx_lost = fault_monitor_register("serial.lost", iface->peripheral->tag);
+    if (if_uart->rx_lost == NULL) {
+        return -1;
+    }
 
     uart_ifs[if_uart->def.id] = if_uart;
     return 0;
@@ -282,7 +284,6 @@ int uart_configure(
         if_uart->rx_dma = dma_get(&rscs[UART_ARG_DMA_RX]);
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
-        if_uart->rx_lost = 0;
 
         gpio_configure_alternative(&rscs[UART_ARG_PIN_RX], LL_GPIO_PULL_NO);
 
@@ -480,12 +481,6 @@ int uart_rx_read(
     return out_size;
 }
 
-uint32_t uart_get_rx_lost(
-    const if_serial_t *iface)
-{
-    return ((const uart_if_t *) iface)->rx_lost;
-}
-
 /*
  * Called at TCIF and TEIF. The hardware has cleared EN at both (RM0090 rev 23, page 333; RM0385 rev 9, page 253): a
  * disable here would stop a transfer that the writer started after it saw EN cleared
@@ -515,7 +510,7 @@ void uart_irqhandler(
 #endif
     /* One byte or more is lost. The byte in the data register, if RXNE is set, is an older one and valid */
     if (isr & UART_FLAG_ORE) {
-        if_uart->rx_lost++;
+        fault_monitor_report(if_uart->rx_lost);
 #if !defined(USART_ICR_ORECF)
         /*
          * A byte that completes while the handler reads the one before sets ORE without RXNE (RM0090 rev 23, 30.3.3,
@@ -539,7 +534,7 @@ void uart_irqhandler(
             rtos_compiler_barrier();
             if_uart->rx_buf_head = next;
         } else {
-            if_uart->rx_lost++;
+            fault_monitor_report(if_uart->rx_lost);
         }
 
         /* Wakeup process if necessary */

@@ -77,8 +77,6 @@ static int uart_rx_read(
     int dst_size,
     rtos_tick_t timeout);
 
-static uint32_t uart_get_rx_lost(const if_serial_t *iface);
-
 static uart_if_t *uart_ifs[PERIPHERAL_INDEX_UART_UNITS] = {0};
 
 int uart_init(
@@ -90,9 +88,13 @@ int uart_init(
     if_uart->header.tx_write = uart_tx_write_null;
     if_uart->header.tx_wait_done = uart_tx_wait_done_null;
     if_uart->header.rx_read = uart_rx_read;
-    if_uart->header.get_rx_lost = uart_get_rx_lost;
 
     if_uart->def = *((const uart_def_t *) if_uart->header.header.peripheral->storage);
+
+    if_uart->rx_lost = fault_monitor_register("serial.lost", iface->peripheral->tag);
+    if (if_uart->rx_lost == NULL) {
+        return -1;
+    }
 
     uart_ifs[if_uart->def.id] = if_uart;
     return 0;
@@ -186,7 +188,6 @@ int uart_configure(
     if (rx_en) {
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
-        if_uart->rx_lost = 0;
         cr |= UART_UARTCR_RXE_BITS;
         imsc |= UART_UARTIMSC_RXIM_BITS | UART_UARTIMSC_RTIM_BITS;
     }
@@ -359,12 +360,6 @@ int uart_rx_read(
     return out_size;
 }
 
-uint32_t uart_get_rx_lost(
-    const if_serial_t *iface)
-{
-    return ((const uart_if_t *) iface)->rx_lost;
-}
-
 /* Moves the bytes of the RX FIFO to the ring until the FIFO is empty; it stays empty while RX is not enabled */
 static inline void uart_irq_rx(
     uart_if_t *if_uart)
@@ -383,14 +378,14 @@ static inline void uart_irq_rx(
 
         /* The bytes before this one were lost in the FIFO */
         if (data & UART_UARTDR_OE_BITS) {
-            if_uart->rx_lost++;
+            fault_monitor_report(if_uart->rx_lost);
         }
         /* On a full ring keep the older bytes, which the reader has not consumed yet */
         if (next != tail) {
             if_uart->rx_buf[head] = rx_byte;
             head = next;
         } else {
-            if_uart->rx_lost++;
+            fault_monitor_report(if_uart->rx_lost);
         }
         any = true;
         delimiter = delimiter || rx_byte == if_uart->config.frame_delimiter;

@@ -32,7 +32,6 @@ void serial_rx_init(
     rx->size = size;
     rx->head = 0;
     rx->tail = 0;
-    rx->dropped = 0;
 }
 
 bool serial_rx_put(
@@ -49,8 +48,6 @@ bool serial_rx_put(
         SERIAL_RX_BARRIER();
         rx->head = next;
         head = next;
-    } else {
-        rx->dropped++;
     }
 
     used = (head >= tail) ? head - tail : head + rx->size - tail;

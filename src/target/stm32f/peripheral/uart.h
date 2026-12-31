@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "core/fault_monitor.h"
 #include "core/interface_types.h"
 #include "target/stm32f/peripheral/uart_md.h"
 #include "target/stm32f/resource/dma.h"
@@ -80,6 +81,6 @@ struct uart_if_s {
     /* RX IRQ mode; one slot stays free, so head == tail means empty only */
     volatile uint16_t rx_buf_head;
     volatile uint16_t rx_buf_tail; /* Volatile: the interrupt handler reads it for the free space */
-    /* Bytes dropped on a full ring, and overruns of the receiver, each of one byte or more; wraps */
-    volatile uint32_t rx_lost;
+    /* Bytes dropped on a full ring, and overruns of the receiver, each of one byte or more */
+    fault_monitor_t *rx_lost;
 };

@@ -185,42 +185,6 @@ TEST interface_test_pin_none(
     PASS();
 }
 
-static uint32_t interface_test_lost;
-
-static uint32_t interface_test_get_rx_lost(
-    const if_serial_t *iface)
-{
-    return interface_test_lost;
-}
-
-/* Logs the ports with lost bytes, and returns the last line, "" for none */
-static const char *interface_test_log_lost(
-    void)
-{
-    interface_test_log_line[0] = '\0';
-    if_log_rx_lost();
-    rtos_delay(rtos_ms_to_ticks(20));
-    return interface_test_log_line;
-}
-
-/* Only a serial port that counts and has lost bytes gets a line; host_pins and host_pins2 are none */
-TEST interface_test_rx_lost(
-    void)
-{
-    char *stdio[] = {"host_stdio"};
-    if_serial_t *serial;
-
-    ASSERT_STR_EQ("", interface_test_log_lost());
-    serial = (if_serial_t *) if_create(1, stdio, PP_SERIAL);
-    ASSERT(serial != NULL);
-    ASSERT_STR_EQ("", interface_test_log_lost());
-    serial->get_rx_lost = interface_test_get_rx_lost;
-    ASSERT_STR_EQ("", interface_test_log_lost());
-    interface_test_lost = 12;
-    ASSERT_STR_EQ("[serial warning]: Lost bytes on host_stdio: 12", interface_test_log_lost());
-    PASS();
-}
-
 SUITE(interface_suite)
 {
     RUN_TEST(interface_test_release_on_failed_init);
@@ -229,7 +193,6 @@ SUITE(interface_suite)
     RUN_TEST(interface_test_bad_resource);
     RUN_TEST(interface_test_names);
     RUN_TEST(interface_test_pin_none);
-    RUN_TEST(interface_test_rx_lost);
 }
 
 GREATEST_MAIN_DEFS();

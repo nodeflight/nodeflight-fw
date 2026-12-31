@@ -74,7 +74,7 @@ sequenceDiagram
 | Type          | Functions                                                                                         |
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `if_gpio_t`   | `configure`, `set_value`, `get_value`                                                             |
-| `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`, `get_rx_lost`                                 |
+| `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`                                                |
 | `if_pwm_t`    | `configure`: cyclic, tick of a task, bursts, or bursts with capture; `get_period_ticks`, `get_period_sec`, `set_width`, `send`, `receive`, `hold_low` |
 | `if_spi_t`    | `configure`, `transfer`, `release`                                                                |
 
