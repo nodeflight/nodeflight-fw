@@ -292,7 +292,7 @@ Each node becomes a region of the linker:
 
 `RAM_STACK` is a second name for the lowest region that adjoins `RAM` without a gap, or for `RAM` itself. `cortex_m.ld` places the main stack at its start: no RAM is below, and an MPU region there turns an overflow into a fault. On the F765 it is `RAM_TCM`. `RP2350.ld` places the main stack at the end of `RAM`, where a limit register of the core detects an overflow.
 
-`FAST_CODE` is a second name for the region of `ram ram_code`, or for `FLASH_APP` on a chip without this node. `cortex_m.ld` places the task switch and the functions of the sections `.text.fast.*` there. On the STM32F7, this is the ITCM RAM, which has no cache: the time of this code does not depend on its address. The firmware copies it from the flash before `main()`.
+`FAST_CODE` is a second name for the region of `ram ram_code`, or for `FLASH_APP` on a chip without this node. `cortex_m.ld` places the functions with the tag `FAST_CODE` (`src/integration/fast_code.h`) there, and the FreeRTOS functions of its list, such as the task switch. On the STM32F7, this is the ITCM RAM, which has no cache: the time of this code does not depend on its address. The firmware copies it from the flash before `main()`.
 
 ## Generated files
 

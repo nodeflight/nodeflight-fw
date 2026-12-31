@@ -37,7 +37,17 @@ SECTIONS
   {
     . = ALIGN(4);
     PROVIDE_HIDDEN (__fast_code_start = .);
-    *(.text.fast.*)   /* a function does not have the dot in its own name */
+    /* Our own functions, by FAST_CODE() of integration/fast_code.h. A function
+       does not have the dot in its own name */
+    *(.text.fast.*)
+
+    /* What FreeRTOS executes in each run of a schedule. By the names of the
+       functions, since vendor/ stays as it is: a new name drops out silently.
+       None of them may run before fast_code.c */
+    *(.text.vTaskSwitchContext .text.xTaskResumeAll .text.vTaskSuspendAll)
+    *(.text.xTaskGenericNotify .text.xTaskGenericNotifyFromISR .text.xTaskGenericNotifyWait)
+    *(.text.uxListRemove .text.vListInsert .text.vListInsertEnd)
+    *(.text.vPortEnterCritical .text.vPortExitCritical .text.vPortValidateInterruptPriority)
     *(.text.PendSV_Handler)
     . = ALIGN(4);
     PROVIDE_HIDDEN (__fast_code_end = .);

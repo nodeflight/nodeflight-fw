@@ -17,6 +17,8 @@
  */
 
 #include "lib/arming.h"
+
+#include "integration/fast_code.h"
 #include "lib/stamp.h"
 
 /* 12 days apart, so the null permit is not valid at any time */
@@ -29,13 +31,13 @@ void arming_issue_at(
     stamp_write(permit->words, &arming_keys, now);
 }
 
-void arming_issue(
+FAST_CODE void arming_issue(
     arming_permit_t *permit)
 {
     arming_issue_at(permit, model_time_now());
 }
 
-void arming_revoke(
+FAST_CODE void arming_revoke(
     arming_permit_t *permit)
 {
     stamp_clear(permit->words);
@@ -48,7 +50,7 @@ bool arming_is_valid_at(
     return stamp_is_younger_at(permit->words, &arming_keys, ARMING_LIFETIME_MS, now);
 }
 
-bool arming_is_valid(
+FAST_CODE bool arming_is_valid(
     const arming_permit_t *permit)
 {
     return stamp_is_younger(permit->words, &arming_keys, ARMING_LIFETIME_MS);

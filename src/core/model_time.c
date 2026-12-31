@@ -18,10 +18,12 @@
 
 #include "core/model_time.h"
 
+#include "integration/fast_code.h"
+
 #include "systime.h"
 
 /* On a board. src/target/native/model_time.c has the one of the native target, which a simulation sets. */
-model_time_t model_time_now(
+FAST_CODE model_time_t model_time_now(
     void)
 {
     return (model_time_t) {.us = systime_get_us()};

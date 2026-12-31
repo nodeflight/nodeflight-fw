@@ -29,6 +29,7 @@
 #include "peripheral_index.h"
 #include "systime.h"
 
+#include "integration/fast_code.h"
 #include "integration/rtos.h"
 
 #include <stddef.h>
@@ -612,7 +613,7 @@ static bool timer_is_sending(
     return LL_DMA_IsEnabledStream(if_pwm->dma->reg, if_pwm->dma->stream);
 }
 
-static int timer_send(
+FAST_CODE static int timer_send(
     if_pwm_t *iface,
     const uint32_t *widths)
 {
@@ -726,7 +727,7 @@ static void timer_burst_end_cb(
     }
 }
 
-static void timer_irqhandler(
+FAST_CODE static void timer_irqhandler(
     timer_t *timer)
 {
     int i;

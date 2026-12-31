@@ -19,6 +19,7 @@
 #include "stm32.h"
 #include "systime.h"
 
+#include "integration/fast_code.h"
 #include "lib/counter.h"
 
 #include <stdbool.h>
@@ -46,7 +47,7 @@ void systime_init(
     NVIC_EnableIRQ(TIM7_IRQn);
 }
 
-uint64_t systime_get_us(
+FAST_CODE uint64_t systime_get_us(
     void)
 {
     uint32_t overflows;

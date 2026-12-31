@@ -18,6 +18,8 @@
 
 #include "lib/stamp.h"
 
+#include "integration/fast_code.h"
+
 /* The second word counts blocks of 2^10 ms */
 #define STAMP_BLOCK_BITS 10
 #define STAMP_BLOCK_MS   (1U << STAMP_BLOCK_BITS)
@@ -89,7 +91,7 @@ static bool stamp_is_fresh(
                (age_ms + STAMP_BLOCK_MS - 1) / STAMP_BLOCK_MS;
 }
 
-void stamp_write(
+FAST_CODE void stamp_write(
     rtos_atomic_u32_t words[2],
     const stamp_keys_t *keys,
     model_time_t now)
@@ -101,14 +103,14 @@ void stamp_write(
         &words[1], stamp_scramble(&stamp_scrambles[1], keys->words[1], (uint32_t) (ms >> STAMP_BLOCK_BITS)));
 }
 
-void stamp_clear(
+FAST_CODE void stamp_clear(
     rtos_atomic_u32_t words[2])
 {
     rtos_atomic_u32_store(&words[0], 0);
     rtos_atomic_u32_store(&words[1], 0);
 }
 
-bool stamp_is_younger_at(
+FAST_CODE bool stamp_is_younger_at(
     const rtos_atomic_u32_t words[2],
     const stamp_keys_t *keys,
     uint32_t age_ms,
@@ -117,7 +119,7 @@ bool stamp_is_younger_at(
     return stamp_is_fresh(rtos_atomic_u32_load(&words[0]), rtos_atomic_u32_load(&words[1]), keys, age_ms, now);
 }
 
-bool stamp_is_younger(
+FAST_CODE bool stamp_is_younger(
     const rtos_atomic_u32_t words[2],
     const stamp_keys_t *keys,
     uint32_t age_ms)

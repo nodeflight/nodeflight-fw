@@ -18,6 +18,8 @@
 
 #include "core/interface_types.h"
 
+#include "integration/fast_code.h"
+
 /*
  * The functions that a module calls with a handle. Not inline: each would repeat the lookup
  */
@@ -112,7 +114,7 @@ float if_pwm_get_period_sec(
     return iface->get_period_sec(iface);
 }
 
-void if_pwm_set_width(
+FAST_CODE void if_pwm_set_width(
     if_pwm_handle_t handle,
     uint32_t width)
 {
@@ -121,7 +123,7 @@ void if_pwm_set_width(
     iface->set_width(iface, width);
 }
 
-int if_pwm_send(
+FAST_CODE int if_pwm_send(
     if_pwm_handle_t handle,
     const uint32_t *widths)
 {
@@ -130,7 +132,7 @@ int if_pwm_send(
     return iface->send(iface, widths);
 }
 
-int if_pwm_receive(
+FAST_CODE int if_pwm_receive(
     if_pwm_handle_t handle,
     uint32_t *widths)
 {

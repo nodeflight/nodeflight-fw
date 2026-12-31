@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "integration/fast_code.h"
 #include "integration/kernel_object.h"
 #include "integration/rtos.h"
 #include "integration/stage.h"
@@ -456,7 +457,7 @@ sc_trigger_t sc_get_trigger(
     return (sc_trigger_t) {.task = sched->task};
 }
 
-void sc_trigger(
+FAST_CODE void sc_trigger(
     sc_t *sched)
 {
     rtos_task_notify_count(sched->task, RTOS_NOTIFY_EVENT);
@@ -468,7 +469,7 @@ sc_handle_t sc_get_handle(
     return sched != NULL ? sched->handle : (sc_handle_t) {0};
 }
 
-void sc_trigger_handle(
+FAST_CODE void sc_trigger_handle(
     sc_handle_t handle)
 {
     sc_trigger(kernel_object_get(handle.index, KERNEL_OBJECT_SCHEDULE));
@@ -581,7 +582,7 @@ static inline void sc_trigger_followers(
     }
 }
 
-void sc_task(
+FAST_CODE void sc_task(
     void *storage)
 {
     sc_t *sched = (sc_t *) storage;

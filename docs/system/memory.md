@@ -57,7 +57,7 @@ On the STM32F722, F745 and F746, the first 64 KB of the RAM are fast memory (DTC
 
 A schedule in the fast memory runs in less time. A stage that loads later than the first 46 KB is slower, but works the same.
 
-On all STM32F7, the code of the task switch runs from a fast memory of its own (ITCM). It has no cache, so its time does not depend on the place of other code.
+On all STM32F7, the code of the kernel that runs in each run of a schedule is in a fast memory of its own (ITCM): task switch, notifications, time, permits and the start of a motor frame. It has no cache, so its time does not depend on the place of other code. A function of the firmware gets there by the tag `FAST_CODE` in its source, a FreeRTOS function by its name in `cortex_m.ld`.
 
 ## Heap
 

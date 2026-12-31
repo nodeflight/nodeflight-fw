@@ -18,9 +18,11 @@
 
 #include "integration/rtos_time.h"
 
+#include "integration/fast_code.h"
+
 #include "systime.h"
 
-uint32_t rtos_time_us(
+FAST_CODE uint32_t rtos_time_us(
     void)
 {
     return (uint32_t) systime_get_us();
