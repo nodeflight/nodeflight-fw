@@ -33,7 +33,7 @@
 void systime_init(void);
 
 /**
- * Get current runtime in microseconds since start, without a wrap in the life of a device
+ * Get current runtime in microseconds since start; wraps after 2^64 us, 584000 years
  *
  * Callable from tasks and from interrupts of any priority, also with masked interrupts, as long as those are masked for
  * less than half a period of the counter: 35 minutes

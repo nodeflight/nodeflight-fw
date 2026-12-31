@@ -30,6 +30,13 @@ flowchart LR
 
 The firmware keeps both clocks as separate types, so the compiler rejects a mix.
 
+Some times start again from 0 when a device runs long without a restart:
+
+| Time | Starts again after | Effect |
+| ---- | ------------------ | ------ |
+| Time in the log, `uptime_ms` of the host protocol | 49.7 days | Only the shown time. Compare lines by their order |
+| Model time, STM32 only | 8.9 years | Every permit ends, so motors stop, and the arming gate requires a new sequence. A monitor can report a running schedule as stopped until its next heartbeat. See also the [documented limits](safety.md#documented-limits) |
+
 ## Simulated time
 
 Real time makes test results depend on computer speed and load. Simulated time stands still during a run and then jumps to the next one:

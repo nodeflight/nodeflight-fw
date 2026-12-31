@@ -30,7 +30,8 @@
  */
 
 /**
- * A model time, in microseconds from the start; does not wrap in the life of a device
+ * A model time, in microseconds from the start; wraps to 0 after 8.9 years on the STM32, and after 584000 years on the
+ * other chips
  *
  * A struct, so that it does not convert to or from a number of ticks.
  */
@@ -66,7 +67,7 @@ static inline float model_time_elapsed_sec(
 }
 
 /**
- * Returns the whole milliseconds; does not wrap in the life of a device
+ * Returns the whole milliseconds; wraps with the model time
  */
 static inline uint64_t model_time_get_ms(
     model_time_t time)
