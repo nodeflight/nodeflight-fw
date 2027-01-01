@@ -21,6 +21,7 @@
 #include "integration/rtos.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define LOG_MAX_LEN 80
 
@@ -38,7 +39,7 @@ typedef void (*log_handler_t)(
 struct log_line_s {
     rtos_task_t *task;
     rtos_tick_t tick;
-    int len;
+    uint16_t len;
     char buffer[LOG_MAX_LEN + 1];
 };
 

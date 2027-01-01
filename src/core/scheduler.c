@@ -56,7 +56,7 @@ typedef struct sc_client_list_s {
     /* The end of the list */
     sc_client_t **end;
     /* From the first on: sc_task runs these */
-    volatile int initialized;
+    volatile uint32_t initialized;
 } sc_client_list_t;
 
 typedef enum {
@@ -483,7 +483,7 @@ static const char *sc_check_clients(
 {
     const sc_client_t *cli;
     const char *reason;
-    int cur_client = 0;
+    uint32_t cur_client = 0;
 
     for (cli = sched->clients.first; cli != NULL; cli = cli->next) {
         if (cur_client >= sched->clients.initialized && cli->check != NULL) {
@@ -505,7 +505,7 @@ static void sc_init_clients(
     float period_sec)
 {
     const sc_client_t *cli;
-    int cur_client = 0;
+    uint32_t cur_client = 0;
 
     for (cli = list->first; cli != NULL; cli = cli->next) {
         if (cur_client >= list->initialized) {
@@ -558,7 +558,7 @@ static inline void sc_run_clients(
     const sc_client_list_t *list)
 {
     const sc_client_t *cli = list->first;
-    int left;
+    uint32_t left;
 
     for (left = list->initialized; left > 0; left--) {
         cli->run(cli->storage);

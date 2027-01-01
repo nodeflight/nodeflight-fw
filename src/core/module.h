@@ -45,12 +45,13 @@ typedef enum md_arg_type_s {
 #include "core/link.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /**
  * The inputs of a list argument, as long lived as the storage of the instance
  */
 struct md_list_s {
-    int count;
+    uint16_t count;
     const void *in[]; /**< The value of each input, of the type of the argument; set before the first run */
 };
 

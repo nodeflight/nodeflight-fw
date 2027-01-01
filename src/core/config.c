@@ -72,7 +72,7 @@ typedef struct {
         struct {
             char name[CF_STAGE_NAME_SIZE];
             /* Of the begin line: the location of the error when the file ends inside the stage */
-            int line;
+            uint32_t line;
         } open;
     } u;
 } cf_stage_t;
@@ -83,7 +83,7 @@ static int cf_queue_tail;
 
 /* Location of the line being loaded, for cf_error() */
 static const char *cf_cur_path;
-static int cf_cur_line;
+static uint32_t cf_cur_line;
 
 /* With the newline and the terminator */
 static char cf_linebuf[LINEBUF_MAX + 2];
@@ -105,9 +105,9 @@ void cf_error(
     tfp_vsnprintf(reason, sizeof(reason), fmt, ap);
     va_end(ap);
 
-    log_synced_println("[config error]: %s:%d: %s", cf_cur_path, cf_cur_line, reason);
+    log_synced_println("[config error]: %s:%lu: %s", cf_cur_path, (unsigned long) cf_cur_line, reason);
     identity_load_stop_config(
-        cf_cur_path, (uint32_t) cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
+        cf_cur_path, cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
 }
 
 /**

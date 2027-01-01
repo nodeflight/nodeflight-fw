@@ -19,6 +19,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /**
  * Maps objects to tags
@@ -53,7 +54,7 @@ typedef struct map_iter_s map_iter_t;
 /* Not to be accessed directly */
 struct map_iter_s {
     const map_t *map;
-    int next_index;
+    uint16_t next_index;
 };
 
 /**

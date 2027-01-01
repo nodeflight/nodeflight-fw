@@ -127,7 +127,7 @@ struct nfcp_cls_s {
     uint8_t cls_id;
     nfcp_cls_init_t init;
     nfcp_cls_reset_t reset;
-    int num_ops;
+    uint16_t num_ops;
     const nfcp_operation_t *ops;
 };
 

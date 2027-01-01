@@ -69,7 +69,7 @@ struct pp_decl_s {
     pp_type_t type;
     uint16_t num_rscs;
     pp_init_t *init;
-    int storage_size;
+    uint32_t storage_size;
 };
 
 /**
