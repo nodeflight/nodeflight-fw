@@ -23,7 +23,7 @@
  * A client of the schedule stands before the first node and after each one, see test_steps_after(). A node whose run
  * does not end ends the program.
  *
- * The functions of the C library count as well. Those of a chip are others, with other counts.
+ * The functions of the C library count as well, except clock_gettime(). Those of a chip are others, with other counts.
  */
 
 #pragma once
@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 #include <x86intrin.h>
 
@@ -69,6 +70,20 @@ int pthread_sigmask(
         set = &left;
     }
     return syscall(SYS_rt_sigprocmask, how, set, old, _NSIG / 8) == 0 ? 0 : -1;
+}
+
+/* Not counted: the function of the C library starts over when the kernel updates its clock meanwhile */
+int clock_gettime(
+    clockid_t clock,
+    struct timespec *time)
+{
+    unsigned long long flags = __readeflags();
+    int result;
+
+    __writeeflags(flags & ~TEST_STEPS_FLAG);
+    result = syscall(SYS_clock_gettime, clock, time);
+    __writeeflags(flags);
+    return result;
 }
 
 static void test_steps_trap(
