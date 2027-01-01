@@ -417,6 +417,30 @@ static void sdcard_test_fill(
     }
 }
 
+/**
+ * Puts the first card back, with nothing due; after a removed one, waits for the time in which no
+ * initialization is tried
+ */
+static void sdcard_test_insert(
+    void)
+{
+    sdcard_test_card.line = SDCARD_TEST_LINE_CARD;
+    sdcard_test_card.event_in = 0;
+    sdcard_test_card.blocks = sdcard_test_first;
+    sdcard_test_card.serial = 0;
+    sdcard_test_card.spi_mode = false;
+    if (sdcard_test_card.event != SDCARD_TEST_CHANGE) {
+        xTaskCatchUpTicks(rtos_ms_to_ticks(4001));
+    }
+    /* A driver that still has the other card finds the change in an access that fails */
+    disk_access_read(sdcard_test_disk, sdcard_test_buffer, 0, 1);
+}
+
+/**
+ * A device that does not accept its configuration, then a card that comes after the load
+ *
+ * @verifies nffwcom-dev-4@1
+ */
 TEST sdcard_test_create(
     void)
 {
@@ -436,9 +460,12 @@ TEST sdcard_test_create(
     ASSERT_EQ(NULL, disk_access_get("ext"));
     sdcard_test_card.fail_configure = false;
 
+    sdcard_test_card.line = SDCARD_TEST_LINE_HIGH;
     ASSERT_EQ(0, decl->init(decl, "ext", args, test_alloc(*decl->storage_size)));
     sdcard_test_disk = disk_access_get("ext");
     ASSERT(sdcard_test_disk != NULL);
+    ASSERT_FALSE(sdcard_test_ready());
+    sdcard_test_insert();
     ASSERT(sdcard_test_ready());
     /* At least 74 clocks before CMD0; and the card is free after each job */
     ASSERT(sdcard_test_card.clocks_off >= 74);
@@ -610,25 +637,6 @@ TEST sdcard_test_include(
 }
 
 /**
- * Puts the first card back, with nothing due; after a removed one, waits for the time in which no
- * initialization is tried
- */
-static void sdcard_test_insert(
-    void)
-{
-    sdcard_test_card.line = SDCARD_TEST_LINE_CARD;
-    sdcard_test_card.event_in = 0;
-    sdcard_test_card.blocks = sdcard_test_first;
-    sdcard_test_card.serial = 0;
-    sdcard_test_card.spi_mode = false;
-    if (sdcard_test_card.event != SDCARD_TEST_CHANGE) {
-        xTaskCatchUpTicks(rtos_ms_to_ticks(4001));
-    }
-    /* A driver that still has the other card finds the change in an access that fails */
-    disk_access_read(sdcard_test_disk, sdcard_test_buffer, 0, 1);
-}
-
-/**
  * Returns the next byte of an event in an access to two blocks: each one of the commands, tokens and checksums, and some
  * of the data
  */
@@ -651,9 +659,9 @@ static int sdcard_test_next(
 #define SDCARD_TEST_SLACK_MS 100
 
 /*
- * The card stops in turn at each byte of a read and of a write of two blocks, and at some within the data, with each level of the line. The access ends with an
- * error within its limit, and so does each later one, also with no card from the start. The card works again once it
- * is back.
+ * The card stops in turn at each byte of a read and of a write of two blocks, and at some within the data, with each
+ * level of the line. The access ends with an error within its limit, and so does each later one, also with no card from
+ * the start. The card works again once it is back.
  *
  * @verifies nffwcom-card-3@1
  */
@@ -684,8 +692,8 @@ TEST sdcard_test_remove(
         }
         longest = elapsed > longest ? elapsed : longest;
         /*
-         * The data can be complete before the event, as the status after it. A line that stays low from the first byte of
-         * a block on gives zeros with the right checksum, which is 0
+         * The data can be complete before the event, as the status after it. A line that stays low from the first byte
+         * of a block on gives zeros with the right checksum, which is 0
          */
         ASSERT(result != 0 || i > 2 * SDCARD_TEST_BLOCK || (event == SDCARD_TEST_HANG && !write));
         ASSERT_FALSE(sdcard_test_card.selected);
@@ -706,7 +714,8 @@ TEST sdcard_test_remove(
 }
 
 /*
- * Another card takes the place of the first one at the same bytes. The access ends with an error, and the other card keeps its content
+ * Another card takes the place of the first one at the same bytes. The access ends with an error, and the other card
+ * keeps its content
  *
  * @verifies nffwcom-card-4@1
  */

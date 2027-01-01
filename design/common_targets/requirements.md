@@ -61,7 +61,7 @@ requirement dev-4 rev=1 {
     derived "nffwd-des-8@2" {
         reason "A device can get its power later than the chip. The rest of the stage can be needed to find the problem."
     }
-    test "Start without the device, which is connected afterwards." on=board
+    test "A sensor and a card that are missing at the load, and are connected afterwards." on=computer
 }
 requirement dev-5 rev=2 {
     title "Unsuitable setting is an error"
@@ -125,7 +125,7 @@ requirement sen-2 rev=1 {
     derived "nffwd-des-3@1" {
         reason "A disturbance of the supply can reset the sensor alone. Only its node knows the settings."
     }
-    test "Reset of the sensor during the operation." on=board
+    test "A sensor that loses its settings during the operation, and one that stops its samples." on=computer
 }
 requirement sen-3 rev=1 {
     title "Restart ends a permit"

@@ -426,6 +426,67 @@ TEST config_test_follow(
     PASS();
 }
 
+static void config_test_writer_init(
+    float period_sec,
+    void *storage)
+{
+}
+
+/* Within the run of the writer: the reader above it runs at once, then the writer stops for good */
+static void config_test_writer_run(
+    void *storage)
+{
+    sc_trigger(sc_get("lr_r"));
+    *(float *) storage = *config_test_output("r.out");
+    rtos_task_suspend_self();
+}
+
+/**
+ * A schedule reads an output of another one: before the first run of that, in the middle of a run that it interrupts,
+ * and while that run does not go on
+ *
+ * @verifies nffwplt-link-4@1
+ */
+TEST config_test_read_link(
+    void)
+{
+    static float within;
+    char reason[IDENTITY_REASON_SIZE];
+    const float *r;
+    float *k;
+    int i;
+
+    ASSERT_EQ(
+        0,
+        config_test_load(
+            "begin lr 0.1\n"
+            "sch lr_w 0\n"
+            "mod - sch_manual lr_w 1\n"
+            "sch lr_r 3\n"
+            "mod - sch_manual lr_r 1\n"
+            "var k float 2\n"
+            "mod w add_f lr_w @k @k\n"
+            "mod r add_f lr_r w.out @k\n"
+            "end lr\n"));
+    r = config_test_output("r.out");
+    k = (float *) param_get_value_ptr(param_get("k"));
+    ASSERT(r != NULL);
+    ASSERT_EQ(1, config_test_run("lr_r"));
+    ASSERT_EQ(2.0f, *r);
+
+    ASSERT_EQ(0, sc_register_client(sc_get("lr_w"), config_test_writer_init, config_test_writer_run, &within));
+    ASSERT_EQ(0, sc_start(reason));
+    /* The run of the writer never ends, so it does not count */
+    ASSERT_EQ(0, config_test_run("lr_w"));
+    ASSERT_EQ(6.0f, within);
+    for (i = 0; i < 10; i++) {
+        *k = (float) i;
+        ASSERT_EQ(3 + i, config_test_run("lr_r"));
+        ASSERT_EQ(4.0f + (float) i, *r);
+    }
+    PASS();
+}
+
 /**
  * A module joins no schedule of another stage, and is no source of one. The earlier stage runs on
  *
@@ -904,6 +965,7 @@ SUITE(config_suite)
     RUN_TEST(config_test_name_31);
     RUN_TEST(config_test_link_later);
     RUN_TEST(config_test_follow);
+    RUN_TEST(config_test_read_link);
     RUN_TEST(config_test_other_stage);
     RUN_TEST(config_test_stage_memory);
     RUN_TEST(config_test_stage_memory_stopped);

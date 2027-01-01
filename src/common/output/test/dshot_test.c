@@ -380,6 +380,9 @@ TEST dshot_test_start(
 }
 
 /**
+ * The motor turns with a permit, and stops when the permit is revoked, and when nobody renews it
+ *
+ * @verifies nffw-safe-1@2
  * @verifies nffwcom-out-1@1
  * @verifies nffwcom-out-3@1
  */

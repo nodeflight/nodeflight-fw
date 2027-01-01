@@ -206,7 +206,7 @@ requirement safe-1 rev=2 {
     title "Hazardous output needs a permit"
     text "A hazardous output shall be active only while its permit is valid."
     need "All hazardous drivers and outputs should be controlled by a validated permit to run." from="nodeflight-fw#4ezf"
-    test "The output runs with a permit. It stops when the permit is revoked, and when its source stops." on=board
+    test "A motor output runs with a permit. It sends the stop command when the permit is revoked, and when nobody renews it." on=computer
 }
 ```
 

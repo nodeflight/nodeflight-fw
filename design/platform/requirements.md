@@ -120,7 +120,7 @@ requirement link-4 rev=1 {
     title "Reading does not wait"
     text "A node shall read a link without waiting for the schedule that writes the value."
     allocated "nffwd-des-4@1"
-    test "The writing schedule stops, and in another run it is interrupted by the reader. The reader keeps its times." on=board
+    test "A schedule reads an output before the first run of the schedule that writes it, in the middle of a run that it interrupts, and while that run does not go on." on=computer
 }
 requirement link-5 rev=1 {
     title "Single value is complete"

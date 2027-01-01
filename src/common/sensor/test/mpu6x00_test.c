@@ -417,25 +417,31 @@ TEST mpu6x00_test_6500(
     PASS();
 }
 
-/*
- * The module of the MPU-6000 on a MPU-6500 does not configure it and gives no sample; then on its own chip. 340 LSB are
- * 1 °C above the 36.53 °C of the raw value 0
+/**
+ * No chip at the start, which reads as 0xff, then a MPU-6500: the module of the MPU-6000 does not configure it and
+ * gives no sample. Then its own chip. 340 LSB are 1 °C above the 36.53 °C of the raw value 0
+ *
+ * @verifies nffwcom-dev-4@1
  */
 TEST mpu6x00_test_6000(
     void)
 {
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[1];
 
-    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6000", "b", 0x70));
+    ASSERT(mpu6x00_test_create(sensor, "motion_mpu6000", "b", 0xff));
     rtos_delay(rtos_ms_to_ticks(600));
     ASSERT_EQ(1, sensor->resets);
+    ASSERT_FALSE(sensor->written[56]);
+    sensor->who_am_i = 0x70;
+    rtos_delay(rtos_ms_to_ticks(1200));
+    ASSERT_EQ(2, sensor->resets);
     ASSERT_FALSE(sensor->written[26]);
     ASSERT_FALSE(sensor->written[56]);
     ASSERT_EQ(0.0f, mpu6x00_test_output("b.accel_x"));
 
     sensor->who_am_i = 0x68;
     ASSERT(mpu6x00_test_wait("b.accel_x"));
-    ASSERT_EQ(2, sensor->resets);
+    ASSERT_EQ(3, sensor->resets);
     CHECK_CALL(mpu6x00_test_motion("b"));
     ASSERT_IN_RANGE(37.5324f, mpu6x00_test_output("b.temperature"), 1e-3f);
     ASSERT_EQ(0x01, sensor->regs[107]);
@@ -581,9 +587,11 @@ static bool mpu6x00_test_wait_restart(
     return mpu6x00_test_wait_runs(sensor) && sensor->resets == resets + 1;
 }
 
-/*
+/**
  * A chip that loses its setup: the module stops the schedule and starts the chip again. The gate in a schedule that
  * follows then needs the whole sequence, also with both switches still on
+ *
+ * @verifies nffwcom-sen-2@1
  */
 TEST mpu6x00_test_reset_chip(
     void)
@@ -649,6 +657,7 @@ TEST mpu6x00_test_reset_chip(
  * A chip that stops its interrupts with the pin high. The restart finds no interrupt either, until the chip gives them
  * again
  *
+ * @verifies nffwcom-sen-2@1
  * @verifies nffwcom-dev-7@1
  */
 TEST mpu6x00_test_no_interrupt(
