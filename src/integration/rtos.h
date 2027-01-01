@@ -514,6 +514,19 @@ static inline void rtos_event_notify_from_isr(
     rtos_task_notify_from_isr(event->task, RTOS_NOTIFY_EVENT, event->bits);
 }
 
+/** In the result of rtos_task_notify_take(), above the value */
+#define RTOS_NOTIFIED (UINT64_C(1) << 32)
+
+/**
+ * As rtos_task_notify_wait(), with the value in the result: the kernel does not write to the memory of the caller
+ *
+ * @return the value, with RTOS_NOTIFIED if notified
+ */
+uint64_t rtos_task_notify_take(
+    rtos_notify_t kind,
+    uint32_t clear_on_exit,
+    rtos_tick_t timeout);
+
 /**
  * Waits for the notification of a kind of the calling task to be pending
  *
@@ -529,7 +542,12 @@ static inline bool rtos_task_notify_wait(
     uint32_t *value,
     rtos_tick_t timeout)
 {
-    return pdTRUE == xTaskNotifyWaitIndexed(kind, 0, clear_on_exit, value, timeout);
+    const uint64_t result = rtos_task_notify_take(kind, clear_on_exit, timeout);
+
+    if (value != NULL) {
+        *value = (uint32_t) result;
+    }
+    return (result & RTOS_NOTIFIED) != 0;
 }
 
 /**
@@ -579,11 +597,7 @@ static inline uint32_t rtos_ticks_to_ms(
 /**
  * Blocks the calling task for a number of ticks
  */
-static inline void rtos_delay(
-    rtos_tick_t ticks)
-{
-    vTaskDelay(ticks);
-}
+void rtos_delay(rtos_tick_t ticks);
 
 /**
  * Lets the other ready tasks of the priority of the calling task run first

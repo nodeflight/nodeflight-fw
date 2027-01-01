@@ -276,6 +276,17 @@ sc_handle_t sc_get_handle(const sc_t *sched);
 void sc_trigger_handle(sc_handle_t handle);
 
 /**
+ * Waits for the first run of a schedule. Halts in a task other than that of the schedule
+ */
+void sc_wait_run(sc_handle_t handle);
+
+/**
+ * Ends a run, after the clients: runs the observers and the taps, notes the times, triggers the schedules that follow, and
+ * waits for the next run. Halts in a task other than that of the schedule
+ */
+void sc_next_run(sc_handle_t handle);
+
+/**
  * Starts the schedules defined since the last start, at the end of a configuration stage
  *
  * Fails, before any client initializes, if one of these schedules has no period source, or if the check of a new client

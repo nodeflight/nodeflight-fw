@@ -60,6 +60,11 @@ struct log_output_s {
 void log_init(void);
 
 /**
+ * Queues a line that is complete, as log_println() does
+ */
+void log_send_line(const log_line_t *log_line);
+
+/**
  * Adds an output, whose handler the log task calls for each line from then on
  *
  * @param output in memory that is never freed

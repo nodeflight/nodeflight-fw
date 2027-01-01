@@ -94,7 +94,7 @@ struct sc_s {
     sc_client_list_t observers;
     /* The first one that follows this schedule, linked by source.u.schedule.next */
     sc_t *followers;
-    /* Changed in a critical section, read by sc_task without one, see sc_remove_tap() */
+    /* Changed in a critical section, read by sc_next_run without one, see sc_remove_tap() */
     sc_tap_t *volatile taps;
     rtos_task_t *task;
     sc_source_t source;
@@ -102,8 +102,14 @@ struct sc_s {
     fault_monitor_t *fault_lost;
     /* Set by sc_start(); before, the task runs no client and keeps no timing */
     volatile bool started;
-    /* Written by sc_task only */
+    /* Written by the task of the schedule only, in the kernel, as the three below. Changes at the end of a run only */
     sc_timing_t timing;
+    /* Of the last complete run */
+    model_time_t last_start;
+    /* Of the present run */
+    model_time_t run_start;
+    /* The same by rtos_time_us(), which a simulation does not set */
+    uint32_t run_exec_start;
     sc_handle_t handle;
     char name[];
 };
@@ -582,56 +588,95 @@ static inline void sc_trigger_followers(
     }
 }
 
+/**
+ * Returns the schedule of the calling task. A run in the task of another one would run its observers a second time
+ */
+static inline sc_t *sc_get_of_task(
+    sc_handle_t handle)
+{
+    sc_t *sched = kernel_object_get(handle.index, KERNEL_OBJECT_SCHEDULE);
+
+    RTOS_ASSERT(sched->task == rtos_task_current());
+    return sched;
+}
+
+/**
+ * Waits for the next trigger of a schedule that has started, and notes the start of the run
+ */
+FAST_CODE static void sc_wait_trigger(
+    sc_t *sched)
+{
+    /* Since the last run started */
+    uint32_t triggers;
+
+    do {
+        triggers = (uint32_t) rtos_task_notify_take(
+            RTOS_NOTIFY_EVENT, UINT32_MAX, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
+    } while (triggers == 0 || !sched->started);
+    /* One trigger can wait for the end of a run. The run of each further one is lost */
+    if (triggers > 1) {
+        fault_monitor_report(sched->fault_lost);
+    }
+
+    sched->run_start = model_time_now();
+    sched->run_exec_start = rtos_time_us();
+}
+
+FAST_CODE void sc_wait_run(
+    sc_handle_t handle)
+{
+    sc_wait_trigger(sc_get_of_task(handle));
+}
+
+FAST_CODE void sc_next_run(
+    sc_handle_t handle)
+{
+    sc_t *sched = sc_get_of_task(handle);
+    const sc_tap_t *tap;
+    uint32_t exec;
+
+    sc_run_clients(&sched->observers);
+
+    /* Read after the clients: a client can block, and the taps can change meanwhile */
+    for (tap = sched->taps; tap != NULL; tap = tap->next) {
+        tap->run(sched->run_start, tap->storage);
+    }
+
+    /* Unsigned 32-bit differences stay correct across the wrap of the counter */
+    exec = rtos_time_us() - sched->run_exec_start;
+    sched->timing.exec_last_us = exec;
+    if (exec > sched->timing.exec_max_us) {
+        sched->timing.exec_max_us = exec;
+    }
+    if (sched->timing.runs > 0) {
+        sched->timing.period_last_us = (uint32_t) model_time_elapsed_us(sched->run_start, sched->last_start);
+        if (sched->timing.period_last_us > sched->timing.period_max_us) {
+            sched->timing.period_max_us = sched->timing.period_last_us;
+        }
+    }
+    sched->last_start = sched->run_start;
+    if (sched->timing.runs < UINT32_MAX) {
+        sched->timing.runs++;
+    }
+
+    /* Last: a target of higher priority runs at once, after the taps and outside of the execution time */
+    sc_trigger_followers(sched);
+
+    sc_wait_trigger(sched);
+}
+
+/*
+ * The task only reads the schedule. All that belongs to the kernel is in one call between two runs, since each call takes
+ * time.
+ */
 FAST_CODE void sc_task(
     void *storage)
 {
-    sc_t *sched = (sc_t *) storage;
+    const sc_t *sched = (const sc_t *) storage;
 
-    const sc_tap_t *tap;
-
-    /* Since the last run started */
-    uint32_t triggers;
-    model_time_t start;
-    model_time_t last_start = {0};
-    uint32_t exec_start;
-    uint32_t exec;
-
+    sc_wait_run(sched->handle);
     for (;;) {
-        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &triggers, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
-        if (triggers > 0 && sched->started) {
-            /* One trigger can wait for the end of a run. The run of each further one is lost */
-            if (triggers > 1) {
-                fault_monitor_report(sched->fault_lost);
-            }
-            start = model_time_now();
-            exec_start = rtos_time_us();
-            sc_run_clients(&sched->clients);
-            sc_run_clients(&sched->observers);
-
-            /* Read after the clients: a client can block, and the taps can change meanwhile */
-            for (tap = sched->taps; tap != NULL; tap = tap->next) {
-                tap->run(start, tap->storage);
-            }
-
-            /* Unsigned 32-bit differences stay correct across the wrap of the counter */
-            exec = rtos_time_us() - exec_start;
-            sched->timing.exec_last_us = exec;
-            if (exec > sched->timing.exec_max_us) {
-                sched->timing.exec_max_us = exec;
-            }
-            if (sched->timing.runs > 0) {
-                sched->timing.period_last_us = (uint32_t) model_time_elapsed_us(start, last_start);
-                if (sched->timing.period_last_us > sched->timing.period_max_us) {
-                    sched->timing.period_max_us = sched->timing.period_last_us;
-                }
-            }
-            last_start = start;
-            if (sched->timing.runs < UINT32_MAX) {
-                sched->timing.runs++;
-            }
-
-            /* Last: a target of higher priority runs at once, after the taps and outside of the execution time */
-            sc_trigger_followers(sched);
-        }
+        sc_run_clients(&sched->clients);
+        sc_next_run(sched->handle);
     }
 }

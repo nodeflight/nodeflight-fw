@@ -25,6 +25,7 @@
 
 #include "integration/rtos.h"
 
+#include "integration/fast_code.h"
 #include "integration/heap.h"
 #include "integration/stage.h"
 
@@ -37,8 +38,12 @@ _Static_assert(
     "priorities of FreeRTOSConfig.h");
 
 /* The shared code relies on both, on each target (docs/implementation/shared_code.md) */
-_Static_assert(sizeof(int) == sizeof(int32_t), "int must have 32 bits");
-_Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the target must be little-endian");
+_Static_assert(
+    sizeof(int) == sizeof(int32_t),
+    "int must have 32 bits");
+_Static_assert(
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+    "the target must be little-endian");
 
 static rtos_out_of_memory_t rtos_out_of_memory;
 /* The load has ended: no request is granted any more */
@@ -130,6 +135,23 @@ static void rtos_task_create(
         *handle = (rtos_task_t *) tcb;
     }
     xTaskCreateStatic(func, name, stack_words, storage, priority, stack, tcb);
+}
+
+void rtos_delay(
+    rtos_tick_t ticks)
+{
+    vTaskDelay(ticks);
+}
+
+FAST_CODE uint64_t rtos_task_notify_take(
+    rtos_notify_t kind,
+    uint32_t clear_on_exit,
+    rtos_tick_t timeout)
+{
+    uint32_t value;
+    const BaseType_t notified = xTaskNotifyWaitIndexed(kind, 0, clear_on_exit, &value, timeout);
+
+    return value | (notified == pdTRUE ? RTOS_NOTIFIED : 0);
 }
 
 /**

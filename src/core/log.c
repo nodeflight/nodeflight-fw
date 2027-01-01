@@ -93,40 +93,40 @@ static bool log_send(
     return rtos_core_queue_send(&log_queue, log_line, timeout);
 }
 
-static bool log_vsend(
-    rtos_tick_t timeout,
-    const char *fmt,
-    va_list ap)
+void log_send_line(
+    const log_line_t *log_line)
 {
-    log_line_t log_line;
-
-    log_begin_line(&log_line);
-    tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
-    return log_send(&log_line, timeout);
+    if (!log_send(log_line, 0)) {
+        rtos_atomic_u32_add(&logs_dropped, 1);
+    }
 }
 
 void log_println(
     const char *fmt,
     ...)
 {
+    log_line_t log_line;
     va_list ap;
 
+    log_begin_line(&log_line);
     va_start(ap, fmt);
-    if (!log_vsend(0, fmt, ap)) {
-        rtos_atomic_u32_add(&logs_dropped, 1);
-    }
+    tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
     va_end(ap);
+    log_send_line(&log_line);
 }
 
 void log_synced_println(
     const char *fmt,
     ...)
 {
+    log_line_t log_line;
     va_list ap;
 
+    log_begin_line(&log_line);
     va_start(ap, fmt);
-    log_vsend(RTOS_WAIT_FOREVER, fmt, ap);
+    tfp_vsnprintf(log_line.buffer, sizeof(log_line.buffer), fmt, ap);
     va_end(ap);
+    log_send(&log_line, RTOS_WAIT_FOREVER);
 }
 
 void log_begin_line(

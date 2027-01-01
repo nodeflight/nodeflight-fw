@@ -267,11 +267,11 @@ static mpu6x00_startup_t mpu6x00_startup(
 
     /* Bit 7, DEVICE_RESET */
     ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_PWR_MGMT_1, 0x80);
-    vTaskDelay(pdMS_TO_TICKS(100));
+    rtos_delay(rtos_ms_to_ticks(100));
 
     /* Gyroscope, accelerometer and temperature */
     ok &= mpu6x00_write_reg(mpu, MPU6X00_REG_SIGNAL_PATH_RESET, 0x07);
-    vTaskDelay(pdMS_TO_TICKS(100));
+    rtos_delay(rtos_ms_to_ticks(100));
 
     ok &= mpu6x00_transfer_reg(mpu, MPU6X00_REG_READ | MPU6X00_REG_WHO_AM_I, 0, who_am_i);
     if (!ok) {
@@ -338,7 +338,7 @@ static void mpu6x00_start(
             }
             reported = result;
         }
-        vTaskDelay(pdMS_TO_TICKS(MPU6X00_RETRY_MS));
+        rtos_delay(rtos_ms_to_ticks(MPU6X00_RETRY_MS));
     }
     mpu6x00_configure_running(mpu);
 }
@@ -410,7 +410,7 @@ void mpu6x00_task(
     } while (!(notify_value & MPU6X00_NOTIFY_START));
 
     /* If the board has different power rails, give the system some margin to power up */
-    vTaskDelay(pdMS_TO_TICKS(100));
+    rtos_delay(rtos_ms_to_ticks(100));
     mpu6x00_start(mpu);
 
     for (;;) {
