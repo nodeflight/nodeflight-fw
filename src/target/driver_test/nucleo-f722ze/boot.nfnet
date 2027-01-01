@@ -29,9 +29,10 @@ var line_wait int 0 0 10000
 mod line test_serial line_port line_sch @line_run @line_mode @line_rate @line_flags @line_bytes @line_wait
 mod line_mon monitor 10 2048
 
-# The loop: one wire from PD5 to PD6. Sends by interrupt
+# The loop: one wire from PG14 to PG9. Sends by interrupt. Not PD5 and PD6 as on
+# the F746: a broken pin is stuck in the socket of PD6
 
-per loop_port uart2 pin_d05 pin_d06 dma_none dma_none
+per loop_port uart6 pin_g14 pin_g09 dma_none dma_none
 sch loop_sch 1
 var loop_run int 0
 var loop_mode int 0 0 3

@@ -57,7 +57,7 @@ class Board:
 
 BOARDS = {
     "nucleo-f746zg": Board("uart3", "uart2", True),
-    "nucleo-f722ze": Board("uart3", "uart2", True),
+    "nucleo-f722ze": Board("uart3", "uart6", True),
     # Each port in an image of its own, nrf52840-dk and nrf52840-dk-loop
     "nrf52840-dk": Board("uart0", "uart0", False),
     "native": Board("host_tty_line", "host_tty_loop", False, hardware=False),
