@@ -71,6 +71,11 @@ PROBE_ERRORS = {
 # OpenOCD leaves C_DEBUGEN set in DHCSR and VC_CORERESET in DEMCR. With both set, the next software reset halts the
 # core at the reset vector (RM0431 34.10), and only a power-on reset clears them.
 #
+# The reset takes the USB port of the board itself off the bus, about 0.3 s later. Transfers of the ST-LINK on the same
+# hub were lost at that time, each for the 6 s of the USB timeout of OpenOCD, and an erase failed. The event is the
+# likely cause, not a proven one. The wait puts it before the erase, and the read after it shows that the debug port
+# works. `busy` keeps OpenOCD from polling the core meanwhile.
+#
 # FLASH_SR and FLASH_CR tell why a write failed, and the next reset clears them. Same addresses on the F4 and the F7.
 FLASH = """
 proc fail {message} { echo $message; shutdown error }
@@ -81,9 +86,9 @@ proc show {name address} {
 reset_config srst_only srst_nogate connect_assert_srst
 init
 if {[catch {reset halt}]} { fail {[debug error]: Cannot halt core} }
-if {[catch {read_memory 0xe0042000 32 1} idcode] || ($idcode & 0xfff) != $dev_id} {
-    fail {[chip error]: Invalid chip for target}
-}
+sleep 2000 busy
+if {[catch {read_memory 0xe0042000 32 1} idcode]} { fail {[debug error]: Cannot read chip ID, nothing erased} }
+if {($idcode & 0xfff) != $dev_id} { fail {[chip error]: Invalid chip for target} }
 if {[catch {flash write_image erase $image 0 ihex}]} {
     show FLASH_SR 0x40023c0c
     show FLASH_CR 0x40023c10

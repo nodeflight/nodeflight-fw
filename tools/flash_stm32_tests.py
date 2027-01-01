@@ -143,6 +143,12 @@ class FlashTest(unittest.TestCase):
         self.assertNotIn("mass_erase", fs.FLASH)
         self.assertLess(fs.FLASH.index("$dev_id"), fs.FLASH.index("write_image"))
 
+    def test_wait_before_erase(self):
+        """The chip ID is read after the wait, and a failed read ends the run."""
+        steps = ["reset halt", "sleep 2000 busy", "read_memory 0xe0042000", "nothing erased", "write_image"]
+        places = [fs.FLASH.index(step) for step in steps]
+        self.assertEqual(places, sorted(places))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -195,7 +195,7 @@ To build a deployment and flash it, the program and the internal disk in one wri
 ./tools/deploy.sh deployments/nucleo-f722ze
 ```
 
-An STM32 is flashed over an ST-LINK with OpenOCD, by `tools/flash_stm32.py`. `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected; without it, OpenOCD takes the first ST-LINK it finds. Other USB devices of ST, such as a board in the STM32 boot loader, are not opened. The script erases only the sectors that the image writes, and stops before the first write when the chip does not match the target of the deployment (`[chip error]: Invalid chip for target`).
+An STM32 is flashed over an ST-LINK with OpenOCD, by `tools/flash_stm32.py`. `ST_SERIAL=<serial of the ST-LINK>` selects the board when several are connected; without it, OpenOCD takes the first ST-LINK it finds. Other USB devices of ST, such as a board in the STM32 boot loader, are not opened. The script erases only the sectors that the image writes, and stops before the first write when the chip does not match the target of the deployment (`[chip error]: Invalid chip for target`). It waits 2 s between the reset and the erase, because the USB port of the board leaves the bus in that time.
 
 An nRF52840 is flashed over a J-Link with OpenOCD, by `tools/flash_nrf52.py`. `PROBE_SERIAL=<serial of the J-Link>` selects the board when several are connected:
 ```
