@@ -295,10 +295,12 @@ class LoadTest(unittest.TestCase):
                 self.assertGreater(timing.runs, seconds * 1000000 / period * 0.99)
                 self.assertLess(timing.period_max, period * 1.5)
 
+    # @verifies nffw-exec-8@3
     def test_alone(self):
         self.check_rates("alone", ALONE)
 
     # The log gets 4000 lines per second, more than a serial port at 115200 baud can send
+    # @verifies nffw-exec-8@3
     # @verifies nffw-exec-10@1
     def test_with_all(self):
         """Live values, a recording, a file transfer and a full log."""
