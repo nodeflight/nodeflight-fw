@@ -104,6 +104,12 @@ class SerialTest(unittest.TestCase):
               f"longest write {res['write_us']} us, longest read {res['read_us']} us", flush=True)
         return res
 
+    def check_longest_read(self, res):
+        """A read that does not wait returns in time. A write waits for room in the port, so it is not for a
+        schedule."""
+        if self.board.hardware:
+            self.assertLessEqual(res["read_us"], driver_test.LIMIT)
+
     def check_sent(self, res, count, rate):
         self.assertEqual(res["sent"], count)
         if self.board.hardware:

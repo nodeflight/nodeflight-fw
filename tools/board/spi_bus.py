@@ -38,8 +38,6 @@ RELEASE, KEEP, OFF, KEEP_RELEASE = 0, 1, 2, 3
 
 # Bytes of a transfer that shows the clock rate
 LONG = 4096
-# What a transfer may take longer than its clocks, in us: nffwtgt-drv-3
-LIMIT = 100
 
 # The fastest clock of the bus under test, in Hz. The terminal of the native program has no clock
 FASTEST = {"nucleo-f746zg": 27000000, "nucleo-f722ze": 54000000, "nrf52840-dk": 8000000, "native": None}
@@ -68,7 +66,7 @@ class SpiTest(unittest.TestCase):
         self.assertEqual((res["wrong"], res["beyond"]), (-1, 0), "(first wrong byte, bytes after the end)")
 
     def check_longest(self, bus, expect):
-        """No one of 1000 short transfers takes longer than its clocks and LIMIT."""
+        """No one of 1000 short transfers takes longer than its clocks and driver_test.LIMIT."""
         res = self.transfer(bus, count=1000, expect=expect)
         self.check(res)
         if self.fastest is None:
@@ -76,5 +74,5 @@ class SpiTest(unittest.TestCase):
         # The time of a byte, from a transfer in which all else is small
         byte_us = self.transfer(bus, bytes=LONG, source=FROM_NONE, expect=NOTHING)["time_us"] / LONG
         print(f"{self.id().rpartition('.')[2]}, {bus}: longest transfer {res['longest_us'] - 16 * byte_us:.0f} us more "
-              f"than its clocks, limit {LIMIT} us", flush=True)
-        self.assertLessEqual(res["longest_us"], 16 * byte_us + LIMIT)
+              f"than its clocks, limit {driver_test.LIMIT} us", flush=True)
+        self.assertLessEqual(res["longest_us"], 16 * byte_us + driver_test.LIMIT)

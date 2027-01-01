@@ -37,7 +37,7 @@ requirement drv-1 rev=2 {
     title "Same behaviour on each chip"
     text "On each supported chip, a driver shall behave as the interface in the Platform describes, for each function that the chip has."
     allocated "nffwd-des-23@1"
-    test "One test program for each type of peripheral, on a board of each supported chip." on=board
+    test "One test program for each type of peripheral, on a board of each supported chip. Not the answer of an ESC to a burst." on=board
 }
 requirement drv-2 rev=2 {
     title "Missing function is an error"
@@ -49,9 +49,9 @@ requirement drv-2 rev=2 {
 }
 requirement drv-3 rev=2 {
     title "Functions for schedules return in time"
-    text "A function of a driver that a node can call in a schedule shall have an upper limit of its execution time, also when the external device does not answer. For a transfer on an SPI bus, this is the time of its clocks and 100 us."
+    text "A function of a driver that a node can call in a schedule shall end within 100 us, also when the external device does not answer. A transfer on an SPI bus has the time of its clocks in addition. The time that interrupts and tasks of a higher priority take is not part of the limit."
     allocated "nffwd-des-18@1"
-    test "Longest time of each function, with the device and without it." on=board
+    test "Longest time of each function, with the device and without it. Not with the answer of an ESC to a burst." on=board
 }
 requirement drv-4 rev=1 {
     title "Interrupts are short"
@@ -78,7 +78,7 @@ requirement drv-6 rev=1 {
 
 The exception of `drv-2` for inverted levels is also one from `nffwcom-dev-5`.
 
-The 100 us in `drv-3` are for the start and the end of a transfer. They are less than the 125 us between two samples of a gyro at 8 kHz, the shortest period with an SPI transfer.
+The 100 us in `drv-3` are less than the 125 us between two samples of a gyro at 8 kHz, the shortest period of a schedule with a driver. One number for all functions is enough: the calls only start the hardware or copy data. Interrupts and tasks of a higher priority belong to `drv-4` and to the load of the application, not to the function.
 
 A driver waits without a timeout for the chip itself, as [assumption `asm-3`](../system/design.md#breakdown) permits.
 

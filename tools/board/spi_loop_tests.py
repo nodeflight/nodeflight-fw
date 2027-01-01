@@ -66,7 +66,7 @@ class LoopTest(spi_bus.SpiTest):
                 self.assertEqual(res["cs_level"], level)
 
     def test_rate(self):
-        """The clock is not above the permitted rate, and at least half of it or the fastest."""
+        """The clock is not above the permitted rate, and at least 45 % of it or of the fastest one."""
         if self.fastest is None:
             self.skipTest("Bus without a clock")
         for rate in (500000, 1000000, 4000000, 8000000, 20000000):
@@ -75,7 +75,8 @@ class LoopTest(spi_bus.SpiTest):
                 self.check(res)
                 measured = LONG * 8e6 / res["time_us"]
                 self.assertLessEqual(measured, rate)
-                # The time has the start and the end of the transfer too
+                # The dividers are powers of 2, so the clock can be just above half of the rate. The time has the
+                # start and the end of the transfer too
                 self.assertGreaterEqual(measured, 0.45 * min(rate, self.fastest))
 
     def test_rate_too_low(self):

@@ -45,6 +45,7 @@ class LoopTest(serial_port.SerialTest):
                 self.assertEqual(res["status"], 0)
                 self.check_received(res, count)
                 self.check_sent(res, count, rate)
+                self.check_longest_read(res)
 
     def test_inverted(self):
         """A port that inverts works with both levels inverted, and with one does not. Another one stays at normal

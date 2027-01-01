@@ -34,6 +34,10 @@ import nfcp_check  # noqa: E402
 
 # Seconds from a parameter to an output that shows it
 RESPONSE = 3
+# Of a function that a node can call in a schedule, in us: nffwtgt-drv-3. The modules measure by the clock, so their
+# times also have the interrupts and the tasks of a higher priority, which the limit excludes: a time above the limit
+# is a question about its cause before it is an error of the driver
+LIMIT = 100
 
 
 class Module:
