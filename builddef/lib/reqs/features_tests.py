@@ -87,15 +87,23 @@ class TestFeatures(unittest.TestCase):
 
 class TestOutput(unittest.TestCase):
     def test_results_and_log(self):
-        results, log = read_output(OUTPUT, read_features("a.feature", FEATURE).cases)
+        results, log = read_output("a.feature", OUTPUT, read_features("a.feature", FEATURE).cases)
         self.assertEqual(results, {"First": ["pass"], "Row (<a>, <b>)": ["pass", "fail"]})
         self.assertEqual(log.rest, "")
         self.assertEqual(log.cases["First"], "Scenario: First\n  passed    Given the test case\nResult: passed")
         self.assertIn("Scenario: in the log\nResult: failed\n  HOOK-ERROR", log.cases["Row (<a>, <b>)"])
 
+    def test_name_that_fits_two_scenarios(self):
+        """The result would go to the wrong one."""
+        cases = read_features("a.feature", "Scenario Outline: <x> ends\nScenario Outline: <x> never ends\n").cases
+        self.assertEqual(read_output("a.feature", "Scenario: a ends\nResult: passed\n", cases)[0], {"<x> ends": ["pass"]})
+        with self.assertRaises(FileError) as caught:
+            read_output("a.feature", "Scenario: a never ends\nResult: passed\n", cases)
+        self.assertIn("a.feature:2: Name of scenario fits that of line 1: `a never ends`", str(caught.exception))
+
     def test_other_output(self):
         """An error before the first scenario is the log of the program."""
-        results, log = read_output("Traceback\n", read_features("a.feature", FEATURE).cases)
+        results, log = read_output("a.feature", "Traceback\n", read_features("a.feature", FEATURE).cases)
         self.assertEqual((results, log.rest, log.cases), ({}, "Traceback", {}))
 
 

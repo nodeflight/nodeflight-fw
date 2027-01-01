@@ -94,6 +94,7 @@ class Case:
 class Scenario(Case):
     """A case whose source is a text for the reader, see features.py."""
 
+    on_boards: bool
     text: str
 
 

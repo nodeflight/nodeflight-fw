@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The devices that run a scenario. Each has the functions of Native, and a base file with the same names."""
+"""The devices that run a scenario: what they share, and the firmware on this computer."""
 
 import os
 import struct
@@ -32,6 +32,8 @@ LIMIT = 30
 LOG_DELAY = 0.5
 # Seconds of real time before a line of the log counts as missing
 LOG_LIMIT = 5
+# Seconds of real time after the time of a wait before its runs count as missing
+MARGIN = 1
 FLOAT, BOOL, INT = (nfcp_check.VTYPE[name] for name in ("float", "bool", "int"))
 # How a value of each type is sent, in 4 bytes
 FORMATS = {FLOAT: ">f", BOOL: ">3x?", INT: ">i"}
@@ -57,7 +59,82 @@ class Recording(nfcp_check.Stream):
         return [struct.unpack_from(layout, run, 4 * at)[0] for run in self.runs]
 
 
-class Native:
+class Device:
+    """The steps that are the same on each device. A derived class has load(), wait(), log() and close(), the path
+    `program` of its firmware and the path `BASE` of what it gives to each test case."""
+
+    link = schedule = None
+
+    def record(self, schedule, outputs):
+        monitors = nfcp_check.Monitors(self.link)
+        self.period = monitors.open(0, 1, schedule)
+        formats = [FORMATS[monitors.set_channel(0, i, output)] for i, output in enumerate(outputs)]
+        self.schedule = schedule
+        self.recording = monitors.start(0, len(outputs), Recording)
+        self.recording.outputs = dict(zip(outputs, enumerate(formats)))
+
+    def count_runs(self):
+        """Returns the runs of the recorded schedule since the load."""
+        return {name: runs for name, runs, _ in nfcp_check.schedules(self.link)}[self.schedule]
+
+    def expect_runs(self, time_ms):
+        """Returns the runs that the recorded schedule has at least in a time, and never none."""
+        # The period is a float of 32 bits
+        return max(1, int(time_ms / 1000 / self.period + 0.001))
+
+    def set(self, name, value):
+        """Changes a variable, and returns its value in the answer of the device."""
+        _, answer = self.link.call(nfcp_check.PARAM, 2, name.encode())
+        kind = answer[0]
+        assert (kind == BOOL) == isinstance(value, bool), "Invalid type of variable"
+        if kind == INT:
+            assert value == int(value), "Expected integer"
+            value = int(value)
+        request = bytes([kind]) + struct.pack(FORMATS[kind], value) + name.encode()
+        _, answer = self.link.call(nfcp_check.PARAM, 3, request)
+        return struct.unpack_from(FORMATS[kind], answer, 1)[0]
+
+    def values(self, output):
+        """Returns the value of a recorded output in each run until now."""
+        return self.recording.values(output)
+
+    def log_with(self, line):
+        """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
+        the line, returns the log after the limit."""
+        end = time.monotonic() + LOG_LIMIT
+        while line not in (lines := self.log()) and time.monotonic() < end:
+            self.link.receive(0.01)
+        return lines
+
+    def log_at_rest(self):
+        """Returns the log when all lines until now have arrived."""
+        self.link.receive(LOG_DELAY)
+        return self.log()
+
+
+class RealTime(Device):
+    """A device whose time never stands still."""
+
+    def record(self, schedule, outputs):
+        super().record(schedule, outputs)
+        # At or after the first recorded run
+        self.first = self.count_runs()
+
+    def wait(self, time_ms):
+        """Waits until the recorded schedule has had the runs of a time, by its own count. Returns this number, and the
+        expected one. A schedule that stops ends the wait later."""
+        start, expected = self.count_runs(), self.expect_runs(time_ms)
+        end = time.monotonic() + time_ms / 1000 + MARGIN
+        while (runs := self.count_runs()) < start + expected and time.monotonic() < end:
+            self.link.receive(0.01)
+        # The last frame arrives later than the run
+        while self.recording.next < runs - self.first:
+            assert time.monotonic() < end + MARGIN, "Missing recorded runs"
+            self.link.receive(0.01)
+        return runs - start, expected
+
+
+class Native(Device):
     """The firmware as a program of this computer, in simulated time."""
 
     BASE = "scenarios/base/native.nfnet"
@@ -66,7 +143,7 @@ class Native:
         """`program` is the path of the firmware in the repository."""
         self.program = program
         self.dir = tempfile.TemporaryDirectory()
-        self.process = self.link = self.schedule = None
+        self.process = None
         self.time_ms = self.runs = 0
 
     def path(self, name):
@@ -107,19 +184,6 @@ class Native:
         with open(self.path("log"), encoding="ascii") as log:
             return [line.split(": ", 1)[-1] for line in log.read().split("\n")[:-1]]
 
-    def log_with(self, line):
-        """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
-        the line, returns the log after the limit."""
-        end = time.monotonic() + LOG_LIMIT
-        while line not in (lines := self.log()) and time.monotonic() < end:
-            time.sleep(0.01)
-        return lines
-
-    def log_at_rest(self):
-        """Returns the log when all lines until now have arrived."""
-        time.sleep(LOG_DELAY)
-        return self.log()
-
     @staticmethod
     def until(condition):
         """Returns the first true value of `condition`."""
@@ -129,40 +193,20 @@ class Native:
             time.sleep(0.01)
         return value
 
-    def record(self, schedule, outputs):
-        monitors = nfcp_check.Monitors(self.link)
-        monitors.open(0, 1, schedule)
-        formats = [FORMATS[monitors.set_channel(0, i, output)] for i, output in enumerate(outputs)]
-        self.schedule = schedule
-        self.recording = monitors.start(0, len(outputs), Recording)
-        self.recording.outputs = dict(zip(outputs, enumerate(formats)))
-
     def wait(self, time_ms):
-        """Runs the simulation for a time. Returns the number of runs recorded in it, and the one that the last period
-        of the schedule gives."""
+        """Runs the simulation for a time. Returns the number of runs recorded in it, and the expected one."""
         self.time_ms += time_ms
         self.link.reached = None
         self.link.call(nfcp_check.SIM, nfcp_check.S_RUN_UNTIL, struct.pack(">Q", self.time_ms * 1000))
         self.until(lambda: self.link.receive(0.01) or self.link.reached is not None)
         # The last frame arrives later than the end
-        runs, period_us = {name: found for name, *found in nfcp_check.schedules(self.link)}[self.schedule]
+        runs = self.count_runs()
         self.until(lambda: self.link.receive(0.01) or self.recording.next >= runs)
         before, self.runs = self.runs, runs
-        # The period is 0 before the second run
-        return runs - before, max(1, time_ms * 1000 // period_us) if period_us else 1
+        return runs - before, self.expect_runs(time_ms)
 
-    def set(self, name, value):
-        """Changes a variable, and returns its value in the answer of the device."""
-        _, answer = self.link.call(nfcp_check.PARAM, 2, name.encode())
-        kind = answer[0]
-        assert (kind == BOOL) == isinstance(value, bool), "Invalid type of variable"
-        if kind == INT:
-            assert value == int(value), "Expected integer"
-            value = int(value)
-        request = bytes([kind]) + struct.pack(FORMATS[kind], value) + name.encode()
-        _, answer = self.link.call(nfcp_check.PARAM, 3, request)
-        return struct.unpack_from(FORMATS[kind], answer, 1)[0]
 
-    def values(self, output):
-        """Returns the value of a recorded output in each run until now."""
-        return self.recording.values(output)
+class NativeRealTime(RealTime, Native):
+    """The firmware as a program of this computer, in real time."""
+
+    BASE = "scenarios/base/native_real_time.nfnet"

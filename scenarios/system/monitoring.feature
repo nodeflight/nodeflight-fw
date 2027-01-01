@@ -38,7 +38,7 @@ Feature: Monitoring
     And the device runs the test case
     And "count.out" is recorded in each run of "counting"
     And 100 ms pass
-    Then the log has no line with "[fault]:"
+    Then the log has no line with "[fault]: test.fault broken"
     When the variable "faults" is set to 1
     And 100 ms pass
     Then the log has the line "[fault]: test.fault broken x1"

@@ -25,6 +25,7 @@ let
         deps = [
             dir / "${name}.feature",
             dir / "base" / "native.nfnet",
+            dir / "base" / "native_real_time.nfnet",
             dir / "device.py",
             dir / "environment.py",
             dir / "review_log.py",

@@ -16,14 +16,20 @@
 
 """What behave does around each scenario: a new device, and a log for the steps."""
 
-from device import Native
+from device import Native, NativeRealTime
 
 PROGRAM = "out/native/nodeflight"
 # A test build: it has the nodes of src/target/driver_test/ as well
 FIXTURE = "out/driver-tests/native/nodeflight"
 
 
+def new_device(scenario):
+    if "real_time" in scenario.tags:
+        return NativeRealTime(FIXTURE)
+    return Native(FIXTURE if "fixture" in scenario.tags else PROGRAM)
+
+
 def before_scenario(context, scenario):
     context.log = lambda *lines: context.attach("text/plain", "\n".join(lines))
-    context.device = Native(FIXTURE if "fixture" in scenario.tags else PROGRAM)
+    context.device = new_device(scenario)
     context.add_cleanup(context.device.close)

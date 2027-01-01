@@ -1,0 +1,20 @@
+# As native.nfnet, with timers in real time, for what measures in the time of the
+# RTOS, such as the loss of a receiver
+
+begin base 0.1
+
+per ser_nfcp host_socket
+var nfcp_lock bool false
+mod - nfcp ser_nfcp @nfcp_lock
+mod mon monitor 8 8192
+
+sch fast 5
+sch slow 4
+per fast_timer host_timer_1
+per slow_timer host_timer_2
+mod - sch_timer fast_timer fast 1000
+mod - sch_timer slow_timer slow 100
+
+end base
+
+inc /int/testcase.nfnet
