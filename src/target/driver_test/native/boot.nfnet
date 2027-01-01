@@ -81,3 +81,27 @@ mod spi_open test_spi spi_open_bus spi_open_cs spi_open_sch 1024 @spi_open_run @
 mod spi_open_mon monitor 10 2048
 
 end spi
+
+begin timer 0.1
+
+# The line from the output to the input
+
+per timer_out host_pwm
+per timer_in host_edge
+per timer_pin host_level_pin
+sch timer_sch 1
+var timer_run int 0
+var timer_action int 0 0 7
+var timer_mode int 0 0 3
+var timer_rate int 50 0 2000000000
+var timer_pulses int 0 0 1000
+var timer_width int 0 -1 2000
+var timer_width2 int 0 0 2000
+var timer_pattern int 0
+var timer_tolerance int 0 0 1000000000
+var timer_edge int 2 0 2
+var timer_time int 0 0 10000
+mod timer test_timer timer_out timer_in timer_pin timer_sch @timer_run @timer_action @timer_mode @timer_rate @timer_pulses @timer_width @timer_width2 @timer_pattern @timer_tolerance @timer_edge @timer_time
+mod timer_mon monitor 18 4096
+
+end timer

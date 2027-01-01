@@ -1,0 +1,105 @@
+// Module descriptions of test_timer.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_timer privileged=#true {
+    doc "Sends pulses from a timer output to an input pin and measures them, for tools/board/timer_*_tests.py. Only in the driver tests, a test build. A run starts when the parameter `run` gets another number than the output `done`."
+    arg pwm kind=peripheral type=pwm {
+        doc "Output under test. Set up in the first run that needs it, and kept until a restart."
+    }
+    arg input kind=peripheral type=gpio {
+        doc "Input at the other end of the wire."
+    }
+    arg pin kind=peripheral type=gpio {
+        doc "Output pin without a wire, whose level is read back."
+    }
+    arg schedule kind=scheduler dir=out rate=100.0 {
+        doc "Schedule for a monitor of the outputs. Triggered every 10 ms between the runs. The outputs do not change while it runs."
+    }
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the run. The other parameters are read when it changes."
+    }
+    arg action kind=link type=int quantity="1" {
+        doc "What the run does, test_timer_action_t of test_timer.c."
+    }
+    arg mode kind=link type=int quantity="1" {
+        doc "Mode of the output, if_pwm_mode_t of core/interface_types.h, for the first run that sets it up."
+    }
+    arg rate kind=link type=int quantity="1" {
+        doc "Pulses per second, as `mode`."
+    }
+    arg pulses kind=link type=int quantity="1" {
+        doc "Pulses of each burst, up to 32, as `mode`. Changes of the width in the action for them."
+    }
+    arg width kind=link type=int quantity="1" {
+        doc "First width, in 1/1000 of the period. -1 sets none."
+    }
+    arg width2 kind=link type=int quantity="1" {
+        doc "Second width, in 1/1000 of the period."
+    }
+    arg pattern kind=link type=int quantity="1" {
+        doc "Widths of a burst: bit 0 is the first pulse, 1 takes the second width."
+    }
+    arg tolerance kind=link type=int quantity="1" {
+        doc "Largest difference of a pulse from a width, in ns."
+    }
+    arg edge kind=link type=int quantity="1" {
+        doc "Edges that count, if_gpio_edge_t of core/interface_types.h."
+    }
+    arg time kind=link type=int quantity="1" {
+        doc "Milliseconds of the measurement."
+    }
+    output done type=int quantity="1" {
+        doc "Number of the last run, set at its end."
+    }
+    output status type=int quantity="1" {
+        doc "Result of the setup of the output or of the pins: 0, or -1 if a driver refused it, which ends the run."
+    }
+    output period_ticks type=int quantity="1" {
+        doc "Ticks of a period, as the driver returns them."
+    }
+    output period_ns type=int quantity="1" {
+        doc "Nanoseconds of a period, as the driver returns them."
+    }
+    output levels type=int quantity="1" {
+        doc "Levels that the action has read, from bit 0 on."
+    }
+    output edges type=int quantity="1" {
+        doc "Edges at the input."
+    }
+    output rises type=int quantity="1" {
+        doc "Edges after which the input was high."
+    }
+    output pulses type=int quantity="1" {
+        doc "Complete pulses at the input."
+    }
+    output first type=int quantity="1" {
+        doc "Pulses with the first width."
+    }
+    output second type=int quantity="1" {
+        doc "Pulses with the second width."
+    }
+    output other type=int quantity="1" {
+        doc "Pulses with another width, and lost edges."
+    }
+    output bits type=int quantity="1" {
+        doc "Widths of the first 32 pulses, as `pattern`."
+    }
+    output period_min type=int quantity="1" {
+        doc "Shortest time between the starts of two pulses, in ns."
+    }
+    output period_max type=int quantity="1" {
+        doc "Longest time between the starts of two pulses, in ns."
+    }
+    output period_mean type=int quantity="1" {
+        doc "Mean time between the starts of two pulses, in ns."
+    }
+    output refused type=int quantity="1" {
+        doc "Calls that the driver refused: bit 0 a burst, bit 1 a burst during another one, bit 2 a reception during a burst."
+    }
+    output received type=int quantity="1" {
+        doc "Widths that the driver received after a burst, or -1."
+    }
+    output longest_us type=int quantity="1" {
+        doc "Longest call of a function for schedules, in microseconds."
+    }
+}

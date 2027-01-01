@@ -1,0 +1,4 @@
+|{ cwd, ... } { lib, ... }|
+# The comparison of measured pulses, without hardware: a part of the driver tests,
+# and of the target test, which runs its unit test.
+lib.lang.c.mod { src = ["${cwd}/pulse_check.c",]; tests = ["${cwd}/test/pulse_check_test.c",]; }

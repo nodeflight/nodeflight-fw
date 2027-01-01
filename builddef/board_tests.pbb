@@ -36,6 +36,16 @@
         writes_card = false;
     },
     {
+        name = "tools/board/timer_pin_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/timer_burst_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze",];
+        writes_card = false;
+    },
+    {
         name = "tools/board/processor_load_tests";
         images = ["nucleo-f746zg-load",];
         writes_card = true;

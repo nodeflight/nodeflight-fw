@@ -12,8 +12,9 @@
 # types is part of each object directory.
 #
 # Returns `boards`, the outputs of all boards, `native`, those of the native
-# target, and `image name`, a function giving { image, target, board } of a
-# directory. A name that is not in the list is an error.
+# target, `tested`, the module with a unit test, and `image name`, a function
+# giving { image, target, board } of a directory. A name that is not in the list
+# is an error.
 let
     dir = repo / "src" / "target" / "driver_test";
     modules = lib.merge [
@@ -85,4 +86,5 @@ in
         [(image, target, board, _)] => { image = image; target = target; board = board; };
     };
     native = native.common.out ++ native.l1conf.img;
+    tested = include (dir / "pulse_check.pbb") { lib; };
 }

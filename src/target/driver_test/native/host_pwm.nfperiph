@@ -1,0 +1,6 @@
+// Peripheral type of host_pwm.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_pwm type=pwm {
+    doc "Output with cyclic pulses in steps of a tick, without hardware, whose line leads to `host_edge`. Only in the driver tests, a test build."
+}

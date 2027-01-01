@@ -32,6 +32,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import nfcp_check  # noqa: E402
 
 HAS_COMMIT, IS_DIRTY = 1, 2
+# Seconds until the log of a board that restarts is there
+RETURN = 20
 
 
 def board():
@@ -73,4 +75,14 @@ def connect():
     except BaseException:
         link.close()
         raise
+    return link
+
+
+def restart():
+    """Restarts the board over NFCP, and returns a link as connect() once the load has ended and the log is there."""
+    link, _ = nfcp_check.restart(connect())
+    log = os.environ.get("NODEFLIGHT_LOG_PORT")
+    if log and not nfcp_check.wait_port(log, False, RETURN):
+        link.close()
+        raise nfcp_check.CheckError(f"Log port missing {RETURN} s after restart")
     return link

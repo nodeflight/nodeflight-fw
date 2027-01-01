@@ -82,14 +82,16 @@ class Wires:
         self.fds += [master, slave]
         return master, os.ttyname(slave)
 
-    def connect(self, source, target, change=same):
-        """Copies from one end to another in a thread."""
+    def connect(self, source, target, change=same, lossy=False):
+        """Copies from one end to another in a thread. With `lossy`, drops what a full terminal does not take, such as
+        a log that the script does not read: a write would wait without an end."""
         def copy():
             count = 0
             while not self.ended.is_set():
                 if select.select([source], [], [], 0.05)[0]:
                     data = os.read(source, 4096)
-                    os.write(target, change(data, count))
+                    if not lossy or select.select([], [target], [], 0)[1]:
+                        os.write(target, change(data, count))
                     count += len(data)
         self.threads.append(threading.Thread(target=copy))
         self.threads[-1].start()
@@ -124,7 +126,7 @@ class NativeTest(unittest.TestCase):
             cables.connect(echo, echo, loop)
             log_device, log_device_path = cables.terminal()
             log, log_path = cables.terminal()
-            cables.connect(log_device, log)
+            cables.connect(log_device, log, lossy=True)
             env = {"PATH": os.environ.get("PATH", ""), "NODEFLIGHT_L1CONF": os.path.join(OUT, "l1conf.img"),
                    "NODEFLIGHT_NFCP": sock, "host_tty_line": device_path, "host_tty_loop": loop_path,
                    "host_tty_log": log_device_path, **settings}
@@ -136,7 +138,7 @@ class NativeTest(unittest.TestCase):
                     # Of the program, not of the work tree, which can have changed since the build
                     while not (commit := re.search(rb"build: \w+ (\S+)\n.*load: complete", self.read_log(), re.DOTALL)):
                         self.assertIsNone(process.poll(), "Program ended")
-                        self.assertLess(time.monotonic(), end, "Load not complete")
+                        self.assertLess(time.monotonic(), end, "Load not complete\n" + self.read_log().decode())
                         time.sleep(0.01)
                     res = subprocess.run(
                         [sys.executable, "-I", os.path.join(TOOLS, script), "-v"], timeout=TIMEOUT, check=False, text=True,
@@ -189,6 +191,16 @@ class NativeTest(unittest.TestCase):
         status, output = self.run_script("spi_loop_tests.py", host_spi_error="200")
         self.assertEqual(status, 1, output)
         self.assertEqual(self.failed(output), {"test_sequence", "test_from_flash", "test_one_direction"}, output)
+
+    def test_timer_pin(self):
+        # Rates above that of the simulated output
+        self.check_passed("timer_pin_tests.py", 11, 2)
+
+    def test_timer_pin_error(self):
+        """A call without an effect fails its case only."""
+        status, output = self.run_script("timer_pin_tests.py", host_pwm_error="1")
+        self.assertEqual(status, 1, output)
+        self.assertEqual(self.failed(output), {"test_hold_low"}, output)
 
     def test_fault_count(self):
         text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"

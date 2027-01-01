@@ -1,0 +1,6 @@
+// Peripheral type of host_edge.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_edge type=gpio {
+    doc "Input at the line of `host_pwm`, without hardware. Only in the driver tests, a test build."
+}

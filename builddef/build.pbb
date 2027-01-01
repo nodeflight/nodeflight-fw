@@ -166,7 +166,7 @@
         # (out/test/testcases/). The tests in Python of tests.pbb are programs as
         # well. The time limit makes a hang a failed test. The longest test takes
         # about 20 s; a busy computer has a margin
-        test_mods = [targets.test, vendor, src,] ++ py_tests;
+        test_mods = [targets.test, vendor, src, drivers.tested,] ++ py_tests;
         tests =
         let
             self = lib.combine (test_mods ++ (lib.combine test_mods).tests.test_mods);
