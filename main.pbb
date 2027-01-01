@@ -8,6 +8,8 @@
 #
 #   arm_clang  The directory of the Arm Toolchain for Embedded; native is
 #              built by gcc from PATH
+#   root_path, arm_clang_path  The absolute paths of the repository and of the
+#              toolchain, which the programs do not contain
 #   commit     The git commit of the work tree, written into the firmware
 #              (docs/identity.md)
 #   properdocs, mermaid  What builds the documentation site, the target `site`

@@ -74,5 +74,9 @@ if [[ -x assets/docs/venv/bin/properdocs && -f assets/docs/mermaid.min.js ]]; th
     docs_args=(-P properdocs=assets/docs/venv/bin/properdocs -P mermaid=assets/docs/mermaid.min.js)
 fi
 
-pb "${docs_args[@]}" -P arm_clang="$ATFE_DIR" -A commit="$commit" "$@"
+# Where this directory and the toolchain are, which the compilers leave out of
+# the debug information (docs/identity.md). clang finds its headers through the
+# path without symbolic links.
+pb "${docs_args[@]}" -P arm_clang="$ATFE_DIR" -A commit="$commit" \
+    -A root_path="$PWD" -A arm_clang_path="$(realpath "$ATFE_DIR")" "$@"
 ninja -t compdb > compile_commands.json

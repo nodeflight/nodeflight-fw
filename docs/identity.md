@@ -8,6 +8,12 @@ Beside the identity, the device reports its version, the git commit of its build
 
 The linker of every target writes a build ID note (`.note.gnu.build-id`): a SHA-1 hash over the linked program, so two builds give the same ID only for the same image. The linker scripts keep the note in flash (`src/target/cortex_m/linker/cortex_m.ld`, after the vector table; `src/target/rp2350/linker/RP2350.ld`, after the vector table and the image definition) and give its bounds as `__nf_build_id_start` and `__nf_build_id_end`; on the native target the default script of the host places the note, and `src/target/native/native.ld` gives the bounds. The firmware reads the ID from the note at run time.
 
+The ID also covers the debug information of the ELF file. The compilers write all paths in it relative to the root of the repository (`-ffile-prefix-map` in `builddef/targets.pbb`), also those of a toolchain that is outside of it, so the same commit built in two directories gives the same ID. `configure.sh` passes the absolute paths to pb. A debugger that runs in the root of the repository finds the sources. Elsewhere, it needs the root:
+
+```
+gdb -ex "directory <repository>" <repository>/out/native/nodeflight
+```
+
 The ID in the log equals the one in the ELF file:
 
 ```
