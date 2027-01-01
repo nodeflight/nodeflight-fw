@@ -22,8 +22,8 @@
 #
 # A summary.kdl of a build in place of a commit brings the results of its tests.
 #
-# The page is out/requirements/comparison.html, and comparison.kdl beside it has
-# the same as data. Commits are read by the tools of the working tree, and have no
+# The page is out/requirements/comparison.html, with comparison-tree.html for the
+# tree, and comparison.kdl beside it has the same as data. Commits are read by the tools of the working tree, and have no
 # results of tests.
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
@@ -70,5 +70,7 @@ else
 fi
 
 python3 "$tools/compare.py" --old "$work/old.kdl" --new "$work/new.kdl" --out "$out/comparison.kdl"
-python3 "$tools/report.py" --summary "$work/new.kdl" --comparison "$out/comparison.kdl" --out "$out/comparison.html"
+python3 "$tools/report.py" --summary "$work/new.kdl" --comparison "$out/comparison.kdl" \
+    --tree comparison-tree.html --out "$out/comparison.html"
+python3 "$tools/tree.py" --summary "$work/new.kdl" --report comparison.html --out "$out/comparison-tree.html"
 echo "$out/comparison.html"

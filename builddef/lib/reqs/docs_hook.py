@@ -20,8 +20,8 @@
 The Markdown files of design/ become pages below design/, and each block of
 requirements and designs becomes its items: title, state, text, and a breakdown
 that opens. The states come from the verification summary, which the build
-writes first. An identifier is a link to its item. The page of the report is a
-file of the site as well.
+writes first. An identifier is a link to its item. The report and its tree are
+files of the site as well.
 
 The files stay as they are for a viewer of the repository, where docs/ is a
 directory beside design/. In the site, docs/ is the root, and the hook changes
@@ -42,6 +42,7 @@ from blocks import find_blocks  # noqa: E402
 from collect import find_files  # noqa: E402
 from entries import read_nodes, split_link  # noqa: E402
 from kdl import Node  # noqa: E402
+from page import REPORT, TREE  # noqa: E402
 from view import Summary, code, count, esc, mark  # noqa: E402
 
 if TYPE_CHECKING:
@@ -113,7 +114,7 @@ class Pages:
             if entry is None or entry.rev != node.props["rev"]:
                 raise DocError(f"[requirement error]: Missing in summary: {name}@{node.props['rev']}")
             marks = self.summary.marks(entry)
-            notes = self._sources(entry, show) + self.summary.notes(entry, None, show)
+            notes = self._sources(entry, show) + self.summary.notes(entry, show)
             for design in entry.children("design"):
                 decision = split_link(str(design.args[0]))[0]
                 notes.append(f"Met by {show(decision)} {esc(design.props['title'])}")
@@ -160,7 +161,7 @@ _pages: Pages | None = None
 
 
 def on_files(files: Files, config) -> Files:
-    """Adds the files of design/ and the report, and finds the place of each item."""
+    """Adds the files of design/, the report and its tree, and finds the place of each item."""
     from properdocs.structure.files import File
 
     global _pages
@@ -171,8 +172,8 @@ def on_files(files: Files, config) -> Files:
         with open(path, encoding="utf-8") as f:
             _pages.add(uri, f.read())
         files.append(File(uri, root, config.site_dir, config.use_directory_urls))
-    report = File.generated(config, f"{DESIGN}/report.html", abs_src_path=os.path.join(root, OUTPUTS, "report.html"))
-    files.append(report)
+    for name in (REPORT, TREE):
+        files.append(File.generated(config, f"{DESIGN}/{name}", abs_src_path=os.path.join(root, OUTPUTS, name)))
     return files
 
 

@@ -175,33 +175,38 @@ class Summary:
         # Two methods on the same board wait for the same run
         return list(dict.fromkeys(out))
 
-    def notes(self, entry: Entry, source: Node | None, show: Callable[[str], str]) -> List[str]:
-        """Returns everything about an entry but its text. `source` is the link to the decision
-        that it is shown below, and `show` gives the HTML of an identifier."""
-        out: List[str] = []
-        note = out.append
+    def notes(self, entry: Entry, show: Callable[[str], str]) -> List[str]:
+        """Returns everything about an entry but its text and its links up and down. `show` gives
+        the HTML of an identifier."""
+        return [
+            *self.open_points(entry, show),
+            *self.origin(entry),
+            *[f"Owner: {esc(n.args[0])}" for n in entry.children("owner")],
+            *self.verification(entry),
+            *self.old_links(entry),
+        ]
 
-        for node in entry.children("open"):
-            note(f"Not defined: {esc(node.args[0])}")
-        others = [show(g) for g in gaps_of(entry) if g != entry.id]
+    def open_points(self, entry: Entry, show: Callable[[str], str]) -> List[str]:
+        """Returns what is not defined in an entry, and the items with a gap that it depends on."""
+        out = [f"Not defined: {esc(n.args[0])}" for n in entry.children("open")]
         if has_no_decision(entry):
-            note("Gap: no design decision")
-        if others:
-            note(f"Gap in: {', '.join(others)}")
-        for node in entry.children("need"):
-            note(f"Need: “{esc(node.args[0])}” {esc(node.props['from'])}")
-        for node in entry.children("proposal"):
-            note(f"Proposal, approved in {esc(node.props['from'])}: {esc(node.args[0])}")
-        for node in entry.children("problem"):
-            note(f"Problem: {esc(node.args[0])}")
-        for node in entry.children("owner"):
-            note(f"Owner: {esc(node.args[0])}")
-        for reason in source.children if source is not None else []:
-            note(f"Reason: {esc(reason.args[0])}")
-        out += self.verification(entry)
+            out.append("Gap: no design decision")
+        others = [show(g) for g in gaps_of(entry) if g != entry.id]
+        return out + ([f"Gap in: {', '.join(others)}"] if others else [])
+
+    def origin(self, entry: Entry) -> List[str]:
+        """Returns where an entry comes from: the words of the user, or a problem that they reported."""
+        return [
+            *[f"Need: “{esc(n.args[0])}” {esc(n.props['from'])}" for n in entry.children("need")],
+            *[f"Proposal, approved in {esc(n.props['from'])}: {esc(n.args[0])}" for n in entry.children("proposal")],
+            *[f"Problem: {esc(n.args[0])}" for n in entry.children("problem")],
+        ]
+
+    def old_links(self, entry: Entry) -> List[str]:
+        out = []
         for node in entry.children("outdated"):
             origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
-            note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
+            out.append(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
         return out
 
     def verification(self, entry: Entry) -> List[str]:

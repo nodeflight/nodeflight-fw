@@ -18,14 +18,14 @@
 """Lays out the verification summary as one HTML page.
 
     report.py --summary <summary.kdl> --out <report.html> [--comparison <comparison.kdl>]
+              [--tree <name of the tree>]
 
 The page starts with the state of each part in one line, and with what the
 requirements wait for. It has the requirements of each part with their tests,
-the coverage of each part, the gaps by name, and the tree from each requirement
-on the system over its decisions to the requirements below, and with a
-comparison what changed since another version. It needs no other file and no
-network. Every state and step comes from the summary: this program only counts
-and arranges them.
+the coverage of each part, and the gaps by name, and with a comparison what
+changed since another version. The tree of the requirements is a page beside it,
+see tree.py. It needs no network. Every state and step comes from the summary:
+this program only counts and arranges them.
 """
 
 from __future__ import annotations
@@ -33,13 +33,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import List, Set
+from typing import List
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, FileError, read_nodes, split_link, write_changed  # noqa: E402
 from kdl import KdlError, Node  # noqa: E402
+from page import TREE, document  # noqa: E402
 from view import STATES, Summary, code, count, esc, has_no_decision, is_by_inspection, mark, step  # noqa: E402
 
 # The steps of the coverage: name in the summary, title and condition
@@ -70,11 +71,10 @@ CHANGES = {
 
 
 class Report:
-    def __init__(self, nodes: List[Node], comparison: List[Node] | None = None):
+    def __init__(self, nodes: List[Node], comparison: List[Node] | None = None, tree: str = TREE):
+        self.tree = tree
         self.comparison = comparison
         self.summary = Summary(nodes)
-        # The first place of an item in the tree gets its anchor
-        self.anchored: Set[str] = set()
 
     def of_part(self, part: str) -> List[Entry]:
         return [r for r in self.summary.requirements if r.part == part]
@@ -82,49 +82,21 @@ class Report:
     # Parts of the page
 
     def page(self) -> str:
-        parts = len({r.part for r in self.summary.requirements})
-        # The tree comes first, since the links of the other parts lead to its anchors
-        tree = self.tree()
         changes_link = ' · <a href="#changes">Changes</a>' if self.comparison else ""
-        return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Requirements of NodeFlight</title>
-<style>{CSS}</style>
-</head>
-<body>
-<h1>Requirements of NodeFlight</h1>
-<p>Commit <code>{esc(self.summary.commit)}</code>. {count(len(self.summary.requirements), "requirement")}
-on {count(parts, "part")},
-{count(len(self.summary.decisions), "design decision")}.</p>
-<p><a href="#missing">What is missing</a> · <a href="#parts">Requirements</a> ·
-<a href="#coverage">Coverage</a> · <a href="#gaps">Gaps</a> · <a href="#tree">Tree</a>{changes_link}</p>
+        return document("Requirements of NodeFlight", self.summary, f"""<p><a href="{esc(self.tree)}">Tree of the requirements</a></p>
+<p><a href="#missing">What is missing</a> · <a href="#parts">Requirements</a> · <a href="#coverage">Coverage</a> ·
+<a href="#gaps">Gaps</a>{changes_link}</p>
 {self.overview()}
 <h2 id="missing">What is missing</h2>
 {self.missing()}
 <h2 id="parts">Requirements</h2>
 <p>Each requirement once, below its part, with the tests that name it. An identifier leads to its place in the tree.</p>
-<div id="lists">
-{self.parts()}</div>
-<h2 id="coverage">Coverage</h2>
+{self.parts()}<h2 id="coverage">Coverage</h2>
 <p>How many requirements have reached each step.</p>
 {self.coverage()}
 <h2 id="gaps">Gaps</h2>
 {self.gaps()}
-{self.changes() if self.comparison else ""}<h2 id="tree">Tree</h2>
-<p>From a requirement on the system, over the decisions that meet it, to the requirements below. A click opens an item.
-An item with several items above it appears below each of them.</p>
-<p class="key"><span class="top">Requirement on the system</span> <span class="des">Design decision</span>
-<span class="low">Requirement below</span></p>
-<p><button onclick="fold(true)">Open all</button> <button onclick="fold(false)">Close all</button></p>
-<div id="nodes">
-{tree}</div>
-<script>{SCRIPT}</script>
-</body>
-</html>
-"""
+{self.changes() if self.comparison else ""}""", script="reveal();")
 
     def overview(self) -> str:
         """Returns the table with the state of each part. The column of the failures is left out
@@ -173,7 +145,8 @@ An item with several items above it appears below each of them.</p>
                 lines += self.summary.verification(entry)
                 notes = "".join(f'<p class="note">{line}</p>\n' for line in lines)
                 out.append(
-                    f"<section><p>{self.reference(entry.id)} <strong>{esc(entry.value('title'))}</strong> "
+                    f'<section id="{esc(entry.id)}"><p>{self.in_tree(entry.id)} '
+                    f"<strong>{esc(entry.value('title'))}</strong> "
                     f"{self.summary.marks(entry)}</p>\n<p>{esc(entry.value('text'))}</p>\n{notes}</section>\n"
                 )
             out.append("</details>\n")
@@ -260,9 +233,15 @@ An item with several items above it appears below each of them.</p>
         return _folded(title, [f"<li>{self.reference(name)} {esc(text)}</li>" for name, text in items])
 
     def reference(self, name: str) -> str:
-        """Returns the identifier, with a link to its place in the tree if it has one."""
-        code = f"<code>{esc(name)}</code>"
-        return f'<a href="#{esc(name)}">{code}</a>' if name in self.anchored else code
+        """Returns the identifier, with a link to the requirement on this page, or to another item
+        in the tree. An item that only the other version of a comparison has gets none."""
+        entry = self.summary.entries.get(name)
+        if entry is not None and entry.kind == "requirement":
+            return f'<a href="#{esc(name)}">{code(name)}</a>'
+        return self.in_tree(name) if entry is not None or name in self.summary.decisions else code(name)
+
+    def in_tree(self, name: str) -> str:
+        return f'<a href="{esc(self.tree)}#{esc(name)}">{code(name)}</a>'
 
     # The comparison
 
@@ -326,65 +305,6 @@ An item with several items above it appears below each of them.</p>
             out.append(" " + mark("verified" if is_gain else "failed", text))
         return "".join(out) + "</li>"
 
-    # The tree
-
-    def tree(self) -> str:
-        out: List[str] = []
-        chapter = None
-        for entry in self.summary.requirements:
-            if entry.part not in self.summary.tops:
-                continue
-            if entry.chapter != chapter:
-                chapter = entry.chapter
-                out.append(f"<h3>{esc(chapter)}</h3>\n")
-            out.append(self.item(entry, "top"))
-        # A requirement whose source is in another subproject has no place below a decision
-        lost = [e for e in self.summary.requirements if e.id not in self.anchored]
-        if lost:
-            out.append("<h3>Without a requirement above</h3>\n")
-            for entry in lost:
-                if entry.id not in self.anchored:
-                    out.append(self.item(entry, "low"))
-        return "".join(out)
-
-    def anchor(self, name: str) -> str:
-        if name in self.anchored:
-            return ""
-        self.anchored.add(name)
-        return f' id="{esc(name)}"'
-
-    def item(self, entry: Entry, css: str, source: Node | None = None) -> str:
-        anchor = self.anchor(entry.id)
-        label = ""
-        if source is not None:
-            kind = "assumption, " if entry.kind == "assumption" else ""
-            label = f'<span class="label">{self.summary.part_title(entry.part)}, {kind}{source.name}</span> '
-        inner = "".join(self.decision(d, entry) for d in entry.children("design"))
-        lines = [*self.summary.notes(entry, source, code), esc(entry.place)]
-        notes = "".join(f'<p class="note">{line}</p>\n' for line in lines)
-        return (
-            f'<details class="{css}"{anchor}><summary><code>{esc(entry.id)}@{entry.rev}</code> '
-            f"{esc(entry.value('title'))} {label}{self.summary.marks(entry)}</summary>\n"
-            f"<p>{esc(entry.value('text'))}</p>\n{notes}{inner}</details>\n"
-        )
-
-    def decision(self, node: Node, above: Entry) -> str:
-        name, rev = split_link(str(node.args[0]))
-        others = [code(other) for other in self.summary.met[name] if other != above.id]
-        also = f' <span class="label">also for {", ".join(others)}</span>' if others else ""
-        marks = []
-        if node.props["meets"] != above.rev:
-            marks.append(mark("outdated", f"↻ checked for @{node.props['meets']}"))
-        opened = [str(c.args[0]) for c in node.children if c.name == "open"]
-        marks += [mark("open", "△ open point") for _ in opened]
-        inner = "".join(self.item(low, "low", source) for low, source in self.summary.below[name])
-        text = "".join(f"<p>{esc(c.args[0])}</p>\n" for c in node.children if c.name == "text")
-        text += "".join(f'<p class="note">Not defined: {esc(o)}</p>\n' for o in opened)
-        return (
-            f'<details class="des"{self.anchor(name)}><summary><code>{esc(name)}@{rev}</code> '
-            f'{esc(node.props["title"])} {" ".join(marks)}{also}</summary>\n'
-            f'{text}<p class="note">{esc(node.props["at"])}</p>\n{inner}</details>\n'
-        )
 
 def _is_used(node: Node) -> bool:
     """A part without parts below has no lower requirements, so a 0 there is no gap."""
@@ -407,53 +327,11 @@ def _folded(title: str, lines: List[str]) -> str:
     return f"<details><summary>{title}: {len(lines)}</summary>\n<ul>{''.join(lines)}</ul></details>\n"
 
 
-CSS = """
-:root{--bg:#fff;--ink:#1d2733;--soft:#5b6875;--line:#d9dfe5;--fill:#2a6fb5;--track:#e8edf2;
---top:#b8962e;--des:#4f81b8;--low:#5b9a6c;--bad:#a8321f;--warn:#8a5a00;--good:#2f6d3f}
-@media(prefers-color-scheme:dark){:root{--bg:#14181d;--ink:#e4e9ee;--soft:#9aa7b4;--line:#323b45;
---fill:#5b9bdc;--track:#29313a;--top:#d3b04a;--des:#7ba7d6;--low:#7dbb8d;--bad:#f0917f;
---warn:#e0b060;--good:#86c998}}
-body{margin:0 auto;max-width:60rem;padding:1.5rem 1rem 4rem;background:var(--bg);color:var(--ink);
-font:15px/1.5 system-ui,sans-serif}
-h1{font-size:1.6rem;margin:0 0 .3rem}
-h2{font-size:1.25rem;margin:2.4rem 0 .5rem;padding-top:.8rem;border-top:1px solid var(--line)}
-h3{font-size:1rem;margin:1.3rem 0 .4rem}
-p{margin:.4rem 0}small,.note,.label,.none{color:var(--soft)}.note,.label{font-size:.88rem}
-a{color:var(--fill)}code{font-size:.86rem}
-table{border-collapse:collapse;width:100%}
-th{text-align:left;color:var(--soft);font-weight:500}
-td,th{padding:.35rem .6rem .35rem 0;border-bottom:1px solid var(--line);vertical-align:top}
-.name{min-width:17rem}.name small{display:block}.wide{padding-top:.7rem;width:100%}
-.num{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
-.bar{height:10px;border-radius:4px;background:var(--track);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--fill)}
-details{margin:.15rem 0}details>*:not(summary){margin-left:1.2rem}
-summary{cursor:pointer;padding:.15rem 0}
-.top,.des,.low{border-left:3px solid var(--top);padding-left:.6rem}
-.des{border-color:var(--des)}.low{border-color:var(--low)}
-.key span{display:inline-block;margin-right:1.2rem}
-section{margin:.8rem 0;padding-top:.5rem;border-top:1px solid var(--line)}section p{margin:.2rem 0}
-summary b,li b,td b,section b{font-weight:600;font-size:.82rem;white-space:nowrap}.note b{white-space:normal}
-b.open,p.open,b.outdated{color:var(--warn)}b.failed,td.failed{color:var(--bad)}b.verified{color:var(--good)}
-details:target>summary{background:var(--track)}
-@media(max-width:40rem){.name{min-width:0}.wide{display:none}}
-"""
-
-# A link to an item opens the items around it
-SCRIPT = """
-function fold(open){for(const d of document.querySelectorAll('#nodes details'))d.open=open}
-function reveal(){const t=document.getElementById(decodeURIComponent(location.hash.slice(1)));
-if(!t||!t.closest('#nodes,#lists'))return;
-for(let d=t;d;d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;
-t.scrollIntoView()}
-addEventListener('hashchange',reveal);reveal();
-"""
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Writes the report of the requirements.")
     parser.add_argument("--summary", required=True)
     parser.add_argument("--comparison")
+    parser.add_argument("--tree", default=TREE, help="file name of the tree in the same directory")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     try:
@@ -462,7 +340,7 @@ def main() -> int:
     except (FileError, KdlError) as e:
         print(e, file=sys.stderr)
         return 1
-    write_changed(args.out, Report(nodes, comparison).page())
+    write_changed(args.out, Report(nodes, comparison, args.tree).page())
     return 0
 
 

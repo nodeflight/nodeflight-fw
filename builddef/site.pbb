@@ -18,6 +18,7 @@ let
         "${reqs}/blocks.py",
         "${reqs}/collect.py",
         "${reqs}/entries.py",
+        "${reqs}/page.py",
         "${reqs}/view.py",
         "${cwd}/lib/kdl.py",
     ];

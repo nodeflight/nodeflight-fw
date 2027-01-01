@@ -214,7 +214,8 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | Cases, `cases.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
 | Cases on a board, `board_cases.py` | Source of one test program, result of its run in `board_results/` | The same report, in `out/requirements/board/<board>/` |
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
-| Report, `report.py` | Verification summary | `out/requirements/report.html`, one page that needs no network |
+| Report, `report.py` | Verification summary | `out/requirements/report.html`, the state of the requirements |
+| Tree, `tree.py` | Verification summary | `out/requirements/tree.html`, how the requirements fit together |
 | Compare, `compare.py` | Two verification summaries | A comparison, which Report shows as a section |
 | Documents, `docs_hook.py` | `design/`, verification summary | Pages of the [documentation site](../docs/install.md#documentation-site). Each block shows its items with their state, and links to the items above and below |
 
@@ -281,7 +282,9 @@ The reason in `missing` follows from the evidence, and nobody writes it:
 
 The report starts with a table of the parts: how many requirements are verified, wait for a board or are open, and how many have failed or are outdated if there are any. Then it lists each requirement that is not verified with these reasons, and with the `open` points of the requirement and of its decisions. The table leads to a list for each part. It has each requirement of the part once, with its text, its state, its methods, and the tests that name it.
 
-The report uses one name for each state: verified, failed, outdated, open, and for `not-tested` "waits for a board".
+The tree leads from each requirement on the system over the decisions that meet it to the requirements below. Each item has its identifier, title, text and state, and its links up and down. The switch `Tests` shows the methods, the tests that name the item and what is missing. The switch `Need` shows `need`, `proposal` and `problem`. Both are off at the start. A requirement that comes from several decisions is complete below the first one, and a line with a link below the others. Without JavaScript, the page shows everything.
+
+Both pages link to each other, and need no server and no network. They use one name for each state: verified, failed, outdated, open, and for `not-tested` "waits for a board".
 
 | Step in `coverage` | True when |
 | ------------------ | --------- |

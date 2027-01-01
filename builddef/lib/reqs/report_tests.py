@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for report.py: the counts, the gaps, the tree and the marks of the page.
+Tests for report.py: the counts, the gaps, the lists and the marks of the page.
 
 Run with:
     python3 -I builddef/lib/reqs/report_tests.py
@@ -89,7 +89,7 @@ def case(checked, result="pass", on="computer", board="b1"):
 class Balance(HTMLParser):
     """Checks that each element is closed in the right order."""
 
-    VOID = ("meta", "br")
+    VOID = ("meta", "br", "input")
 
     def __init__(self):
         super().__init__()
@@ -105,8 +105,9 @@ class Balance(HTMLParser):
 
 
 class TestPage(unittest.TestCase):
-    def summary_of(self, text, name):
-        return next(s for s in re.findall(r"<summary>(.*?)</summary>", text) if f"<code>{name}@" in s)
+    def entry_of(self, text, name):
+        """Returns a requirement in the list of its part."""
+        return re.search(rf'<section id="{name}">(.*?)</section>', text, re.DOTALL)[1]
 
     def test_html(self):
         text = page(evidence={"nffwlib-low-1": [case(1)]})
@@ -119,7 +120,10 @@ class TestPage(unittest.TestCase):
             self.assertIn(target, ids)
 
     def test_page_needs_no_other_file(self):
-        self.assertEqual(re.findall(r'src=|href="[^#]|url\(', page()), [])
+        """The tree is a page beside it, and only a link leads there."""
+        text = page()
+        self.assertEqual(re.findall(r"src=|url\(|<link|@import|https?:", text), [])
+        self.assertEqual({t.partition("#")[0] for t in re.findall(r'href="([^"]*)"', text)}, {"", "tree.html"})
 
     def test_text_is_escaped(self):
         self.assertIn("A &lt;b&gt;", page())
@@ -142,11 +146,9 @@ class TestPage(unittest.TestCase):
         self.assertEqual(without.count(line), 1)
         self.assertNotIn("not finished", without)
         self.assertNotIn("Common library: requirements without a design decision", without)
-        self.assertNotIn("Gap: no design decision", without)
         # An open point is a gap of its own, and no missing decision
         opened = page(MASTER.replace(design, '    open "Limit"\n'), evidence)
-        self.assertIn("△ not finished: gap in the design", self.summary_of(opened, "nffwlib-low-1"))
-        self.assertNotIn("Gap: no design decision", opened)
+        self.assertIn("△ not finished: gap in the design", self.entry_of(opened, "nffwlib-low-1"))
 
         self.assertNotIn("no design document", page(evidence=evidence))
 
@@ -182,7 +184,7 @@ class TestPage(unittest.TestCase):
         master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
         evidence = [case(1, on="board"), case(1, "none", "board", "b2")]
         text = page(master, {"nffwlib-low-1": evidence})
-        self.assertIn("◌ waits for a board: b2</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("◌ waits for a board: b2</b>", self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("Waits for a board: 1<", text)
         self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not run, for @1", text)
         self.assertIn("Missing: test on board <code>b2</code>, not run for this commit", text)
@@ -192,22 +194,8 @@ class TestPage(unittest.TestCase):
         text = page(master, {"nffwlib-low-1": [case(1, EarlierRun("0123456789" * 4, "pass"), "board")]})
         line = "Test on board <code>b1</code>: not run for this commit, passed with <code>01234567</code>"
         self.assertIn(f'<p class="note">{line}</p>', text)
-        self.assertIn("◌ waits for a board: b1</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("◌ waits for a board: b1</b>", self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("<code>case_1</code>, not run, passed with <code>01234567</code>, for @1", text)
-
-    def test_tree(self):
-        text = page()
-        self.assertIn("<h3>Start</h3>", text)
-        self.assertIn("also for <code>nffw-sys-2</code>", text)
-        # Below both requirements that the decision meets
-        self.assertEqual(text.count("<code>nffwlib-low-1@1</code>"), 2)
-        self.assertIn("Common library, derived", self.summary_of(text, "nffwlib-low-1"))
-        self.assertIn("System, assumption, allocated", self.summary_of(text, "nffwd-asm-1"))
-        self.assertIn("Reason: Because", text)
-
-    def test_only_a_need_is_a_quote(self):
-        self.assertIn("“Words of the user”", page())
-        self.assertIn("Proposal, approved in x#2: Words of the author", page())
 
     def test_marks(self):
         for evidence, mark in (
@@ -217,13 +205,13 @@ class TestPage(unittest.TestCase):
         ):
             with self.subTest(mark=mark):
                 text = page(evidence={"nffwlib-low-1": evidence})
-                self.assertIn(mark, self.summary_of(text, "nffwlib-low-1"))
+                self.assertIn(mark, self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("↻ outdated", page(evidence={"nffw-sys-1": [case(1, on="board")]}))
 
     def test_inspection_is_no_forgotten_test(self):
         text = page()
-        self.assertIn("○ open, by inspection only", self.summary_of(text, "nffw-sys-2"))
-        self.assertNotIn("by inspection only", self.summary_of(text, "nffw-sys-1"))
+        self.assertIn("○ open, by inspection only", self.entry_of(text, "nffw-sys-2"))
+        self.assertNotIn("by inspection only", self.entry_of(text, "nffw-sys-1"))
         self.assertIn("Open requirements, by inspection only: 1", text)
 
     def test_open_requirement_has_the_reason(self):
@@ -248,8 +236,8 @@ class TestPage(unittest.TestCase):
     def test_each_requirement_is_in_the_list_of_its_part(self):
         text = page(evidence={"nffwlib-low-1": [case(1)]})
         product, library = self.part_of(text, "product"), self.part_of(text, "common-library")
-        self.assertEqual(re.findall(r"<section><p><a [^>]*><code>(.*?)</code>", product), ["nffw-sys-1", "nffw-sys-2"])
-        self.assertEqual(re.findall(r"<section><p><a [^>]*><code>(.*?)</code>", library), ["nffwlib-low-1"])
+        self.assertEqual(re.findall(r'<section id="(.*?)"><p><a href="tree.html#\1">', product), ["nffw-sys-1", "nffw-sys-2"])
+        self.assertEqual(re.findall(r'<section id="(.*?)"><p><a href="tree.html#\1">', library), ["nffwlib-low-1"])
         self.assertIn("<summary>System: 2 requirements</summary>", product)
         self.assertEqual(re.findall("<h3>(.*?)</h3>", product), ["Start", "Stop"])
         for line in ("<p>Text &amp; more</p>", '<b class="none">○ open</b>', "Intended test on board",
@@ -274,11 +262,7 @@ class TestPage(unittest.TestCase):
         # Both wait for the same run
         ran = page(two, {"nffw-sys-1": [case(2, "none", "board")]})
         self.assertEqual(self.part_of(ran, "product").count("Missing: test on board <code>b1</code>"), 1)
-        self.assertIn("◌ waits for a board: b1</b>", self.summary_of(ran, "nffw-sys-1"))
-
-    def test_decision_has_its_text(self):
-        text = page(MASTER.replace('title="Decision"', 'title="Decision" { text "One & all"; }'))
-        self.assertIn("<p>One &amp; all</p>", text)
+        self.assertIn("◌ waits for a board: b1</b>", self.entry_of(ran, "nffw-sys-1"))
 
     def test_states_have_one_name(self):
         """The table, the lists and the marks use the same words."""
@@ -286,29 +270,19 @@ class TestPage(unittest.TestCase):
         for state in ("Verified", "Open"):
             self.assertIn(state, self.rows(text)[0])
         self.assertIn(">Outdated: 1<", text)
-        self.assertIn("↻ outdated", self.summary_of(text, "nffw-sys-1"))
+        self.assertIn("↻ outdated", self.entry_of(text, "nffw-sys-1"))
         self.assertNotIn("not verified", text)
         self.assertNotIn("not tested", text)
 
     def test_verified_with_a_gap_is_not_finished(self):
         opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')
         text = page(opened, {"nffwlib-low-1": [case(1)]})
-        self.assertIn("✓ verified", self.summary_of(text, "nffwlib-low-1"))
-        self.assertIn("△ not finished: gap in the design", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("✓ verified", self.entry_of(text, "nffwlib-low-1"))
+        self.assertIn("△ not finished: gap in the design", self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("△ Not finished, gap in the design or below: 1 verified requirement<", text)
         self.assertIn("Verified requirements with a gap in the design or below: 1", text)
-        self.assertIn("△ gap below", self.summary_of(text, "nffw-sys-1"))
+        self.assertIn("△ gap below", self.entry_of(text, "nffw-sys-1"))
         self.assertNotIn("not finished", page(evidence={"nffwlib-low-1": [case(1)]}))
-
-    def test_decision_for_an_old_revision(self):
-        text = page(MASTER.replace("meets=2", "meets=1"))
-        self.assertIn("↻ checked for @1", self.summary_of(text, "nffwd-des-1"))
-        self.assertIn("System: requirements without a design decision: 1", text)
-        self.assertEqual(text.count("Gap: no design decision"), 1)
-
-    def test_requirement_without_one_above_is_shown(self):
-        other = MASTER.replace('derived "nffwd-des-1@3"', 'derived "x-a-1@3"')
-        self.assertIn("Without a requirement above", page(other))
 
     def test_link_to_another_subproject(self):
         line = 'unchecked "nftool-a-1@1" from=nffwd-des-1 link=meets at="d.md:9"\n'

@@ -21,7 +21,11 @@
 #                         and returns `<outdir>/summary.kdl`. `commit` is the
 #                         text of the git commit
 #   report { outdir; summary; }
-#                         Returns `<outdir>/report.html`, the page of a summary
+#                         Returns `<outdir>/report.html`, the page of a summary,
+#                         which links to that of `tree`
+#   tree { outdir; summary; }
+#                         Returns `<outdir>/tree.html`, the tree of the
+#                         requirements in a summary
 #
 # `kdl` is builddef/lib/kdl.py, which the tools import, and `testresult` is
 # builddef/lib/testresult.py, which cases.py and board_cases.py import.
@@ -66,7 +70,7 @@ let
         restat = "1";
     });
 
-    rule_report = pb.rule (|{ input, output, summary, ... }| {
+    rule_page = pb.rule (|{ input, output, summary, ... }| {
         command = ["python3", input, "--summary", summary, "--out", output,];
         description = "REQS ${output}";
         restat = "1";
@@ -104,10 +108,17 @@ in
         deps = [master, "${cwd}/cases.py", testresult,] ++ reports ++ lib;
     };
 
-    report = |{ outdir, summary }| rule_report {
+    report = |{ outdir, summary }| rule_page {
         input = "${cwd}/report.py";
         output = outdir / "report.html";
         summary;
-        deps = [summary, "${cwd}/view.py",] ++ lib;
+        deps = [summary, "${cwd}/page.py", "${cwd}/view.py",] ++ lib;
+    };
+
+    tree = |{ outdir, summary }| rule_page {
+        input = "${cwd}/tree.py";
+        output = outdir / "tree.html";
+        summary;
+        deps = [summary, "${cwd}/page.py", "${cwd}/view.py",] ++ lib;
     };
 }

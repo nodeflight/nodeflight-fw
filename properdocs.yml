@@ -83,6 +83,7 @@ nav:
       - Libraries, requirements: design/libraries/requirements.md
       - Simulation, requirements: design/simulation/requirements.md
       - Report: design/report.html
+      - Tree of the requirements: design/tree.html
   - License: LICENSE.md
 
 # Boards, linked from Deployments
