@@ -157,7 +157,7 @@ flowchart TB
 | Communication and storage | No deadline. This band slows down first under high load |
 | Load and diagnostics | Runs once at startup, then prints timing figures |
 
-A sensor driver interrupts a schedule of any level. [Task priorities](../implementation/task_priorities.md) lists the actual tasks and numbers.
+A sensor driver interrupts a schedule of any level. The task that feeds the [watchdog](safety.md#watchdog) is between the receiver drivers and communication. [Task priorities](../implementation/task_priorities.md) lists the actual tasks and numbers.
 
 ## Schedule start
 
@@ -195,7 +195,7 @@ A lock would let a slow task block a fast one. Schedules therefore exchange valu
 | Several values, such as three axes | None as a set: values from two runs can mix when the writer interrupts the reader |
 | Permit, heartbeat | Safe when mixed, since each half carries its own time stamp |
 
-A few operations must not be interrupted, such as an output update. They mask interrupts for some instructions. The system time interrupt continues, so time measurement stays correct.
+A few operations must not be interrupted, such as an output update. They mask interrupts for some instructions. The interrupts of the system time and of the watchdog continue, so time measurement stays correct.
 
 ## Fault protection
 
@@ -205,7 +205,7 @@ A stopped or late schedule raises no exception by itself: its outputs keep their
 | ----- | ------ | ---------- |
 | Source stops | The schedule stops. Outputs keep their last value, also one that reports good health | A permit, the right to drive a dangerous output, expires after 200 ms. A [heartbeat monitor](arming.md#criteria-from-another-schedule) in another schedule reports the stop, unless the stopped schedule triggers it |
 | Execution time above the period | Lost runs. Filters and integrators calculate with a wrong period | None. The log shows maximum period and execution time |
-| Endless loop in a module | The schedule and all tasks with equal or lower priority stop | No watchdog. In schedules with a higher priority, permits expire and heartbeat monitors report the stop |
+| Endless loop in a module | The schedule and all tasks with equal or lower priority stop | The [watchdog](safety.md#watchdog) stops all outputs after about 0.5 s. Before, in schedules with a higher priority, permits expire and heartbeat monitors report the stop |
 | Wrong priority order | A slow schedule delays a fast one | None. The log shows the measured periods |
 | Stack overflow | Damaged memory behind the stack | A check at each task switch finds most cases and stops the firmware |
 | Full log | Lost log lines, counted | Schedules never wait for the log: only the load and the timing output do. Tests and simulation stop at any other call that waits |

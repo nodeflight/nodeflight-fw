@@ -128,10 +128,12 @@ The line `reset:` of the log and the field `reset_cause` of NFCP `STATE GET_HEAL
 | `power-on`  | Power-on                              | Power-on or brown-out    | Power-on                        |
 | `brown-out` | Brown-out                             | Never                    | Brown-out                       |
 | `pin`       | NRST pin                              | Pin reset                | RUN pin                         |
-| `software`  | NFCP `MGMT RESET`, a debugger that resets the system | As on the STM32 | NFCP `MGMT RESET`      |
+| `software`  | NFCP `MGMT RESET`, a debugger that resets the system | As on the STM32 | NFCP `MGMT RESET`, the boot loader after an update |
 | `watchdog`  | Watchdog                              | Watchdog                 | Watchdog                        |
 | `unknown`   | Low-power reset                       | Lock-up of the CPU, wake-up from System OFF | Reset by a debugger, power glitch |
 
+- `watchdog` stays the cause over later software resets, such as the end of an update, until a power cycle or a reset by the pin. A register that a software reset keeps holds the mark: `RTC->BKP17R` on the STM32, `GPREGRET` on the nRF52840, `SCRATCH0` of the watchdog on the RP2350. With this cause, the device [starts no stage](system/safety.md#watchdog).
+- On an STM32, a reset by the pin into the boot loader in ROM does not end this state: the boot loader starts the firmware over a software reset, and the chip sets the flag of the pin at every reset. A further reset by the pin ends it.
 - An STM32 tells a brown-out from a power-on only if the brown-out level of its option bytes is on, and the supply stays above the level of the power-down reset. A deeper dip shows as `power-on`.
 - The boot loader of an STM32 is entered, and starts the firmware, over a software reset. The first start after an update over USB shows `software`.
 - The native build has no reset, and shows `unknown`.

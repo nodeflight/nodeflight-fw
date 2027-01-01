@@ -65,6 +65,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | ------- | ------- |
 | `Cannot open, error <n>` | File cannot be opened; `<n>` is a [file error](#file-errors). Reported as line 0 |
 | `Cannot read` | Read error in the file |
+| `Watchdog reset` | The [watchdog](system/safety.md#watchdog) has reset the device, which loads nothing until a power cycle or a reset by the pin. Reported as line 0 of `/int/boot.nfnet`, on a board visible to a debugger only, since no log port is open |
 | `Out of memory: <n> B, left <m> B` | The line needs a block of `<n>` bytes, `<m>` bytes are left |
 | `Kernel objects ><n>` | The line needs a lock or queue, and all `<n>` that the firmware can hold are in use |
 | `Line >509B` | Line longer than 509 bytes |

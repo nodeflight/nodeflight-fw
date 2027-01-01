@@ -11,6 +11,7 @@ Priority 16 is the highest. The level in a `sch` line, 0 to 7, adds to 8.
 | 16 | `md mpu6x00 <name>` | `motion_mpu6000`, `motion_mpu6500` |
 | 8 to 15 | `sc <name>` | `sch` line |
 | 7 | `md crsf <name>`, `md fport <name>` | `crsf`, `fport` |
+| 5 | `sys watchdog`: [feeds the watchdog](../module_structure.md#watchdog) every 20 ms | Startup |
 | 4 | `sys usb` | First USB peripheral or module |
 | 3 | `md recorder <name>` | `recorder` |
 | 2 | `md nfcp <name>`, `md monitor <name>`, `md sdcard <name>` | `nfcp`, `monitor`, `sdcard` |
@@ -25,6 +26,7 @@ Priority 0 is the highest. The drivers in `src/target` set these values.
 | Interrupt | STM32 | nRF52 | RP2350 |
 | --------- | ----- | ----- | ------ |
 | System time | 0 | 0 | None |
+| Watchdog | 0 | None | None |
 | SPI | 5 | 5 | 5 |
 | Pin edge | 7 | 3 | 7 |
 | Timer | 9 | 4 | 9 |
@@ -32,7 +34,7 @@ Priority 0 is the highest. The drivers in `src/target` set these values.
 | USB | 12 | 6 | 12 |
 | Kernel: tick and task switch | 15 | 7 | 15 |
 
-A masked section in a task blocks all interrupts except the system time.
+A masked section in a task blocks all interrupts except the system time and the watchdog.
 
 No interrupt runs code of a module. The interrupt of a timer or a pin edge [notifies a task](../module_structure.md#interfaces).
 

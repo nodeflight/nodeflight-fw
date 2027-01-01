@@ -255,10 +255,31 @@ The argument of a handler is an object in the memory of the kernel, such as the 
 | Overflow of the main stack, in an interrupt              | Yes. On STM32 and nRF52, also when the core cannot store the exception frame |
 | Interrupt without a handler, NMI                         | Yes                                                 |
 | Out of memory, or another error of the load              | No: the load stops, and the stages before run on    |
-| Endless loop in a task or an interrupt                   | No: nothing detects it                              |
+| Endless loop, STM32                                      | Yes, after 0.5 to 0.65 s. With the interrupts masked, or in an interrupt of priority 0: no, the chip resets after at most 50 ms |
+| Endless loop, nRF52840 and RP2350                        | No: the chip resets after 0.5 s, which releases the pins |
 | Native target                                            | No: a failed assert ends the process                |
 
 On the STM32F7, an access to the first 8 KiB of the address space, as through a null pointer, is a MemManage fault, and so is a write anywhere below the RAM. `fault_irq_first` holds the exception, its EXC_RETURN and the main stack pointer of the first fault for a debugger. An interrupt has the number 16 plus its number in the vector table.
+
+### Watchdog
+
+The task `sys watchdog` calls `platform_watchdog_feed()` (`src/core/platform.h`) every 20 ms, and so does the endless loop of the fault halt. No module or driver calls it. The task has priority 5, below the receivers, the schedules and the sensors, and above USB, recorder, log, NFCP and SD card:
+
+- An endless loop in a receiver, a schedule, a sensor task or an interrupt stops the feed.
+- An overload that leaves no time at priority 5 for 0.5 s counts as an endless loop.
+- An endless loop in USB, the recorder, the log, NFCP or the SD card is not noticed. It is safe, as these tasks run below all schedules, which go on.
+
+`platform_post_init()` starts the watchdog of the chip:
+
+| Chip | Watchdog | Without a feed |
+| ---- | -------- | -------------- |
+| STM32F4, STM32F7 | Window watchdog, 38 to 50 ms by the bus clock. Its early interrupt, priority 0, reloads it up to 12 times in a row | The 13th interrupt is a failed assert, after 0.50 s (F7), 0.56 s (F411), 0.60 s (F446) or 0.64 s (F405). The chip resets if the interrupt cannot run |
+| nRF52840 | Watchdog timer, 0.5 s, no interrupt | Reset of the chip |
+| RP2350 | Watchdog, 0.5 s, no interrupt | Reset of the chip |
+
+It pauses while a debugger halts the core. The native target has none.
+
+After a reset by the watchdog, the load stops with `Watchdog reset` before it opens a configuration. Only a power cycle or a reset by the pin ends this state, see [Reset cause](identity.md#reset-cause).
 
 ## Load
 

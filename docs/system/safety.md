@@ -39,6 +39,7 @@ Some reactions are part of the firmware. Others exist only when the configuratio
 | Configuration error | Load | The stage does not start, see [Load errors](startup.md#load-errors) | Order stages by importance |
 | Exhausted memory | Load | As configuration error. Not possible in operation | None |
 | Invalid memory access, failed internal check, stack overflow, unexpected interrupt | Processor and kernel | [Fault halt](#fault-halt) | Select outputs with a suitable [halt state](#output-states) |
+| Endless loop in a receiver, a schedule, a sensor task or an interrupt | [Watchdog](#watchdog) | STM32: [Fault halt](#fault-halt). nRF52840, RP2350: reset, and no stage starts | As for a fault halt |
 | Stopped arming gate | Permit age | The permit expires after 200 ms | Use outputs with a permit input |
 | Invalid number at `dshot` or `dshot_bidir` | Motor output | Stop command | None |
 | Invalid number at `servo` | Servo output | **Pulses of the last value** | Select a safe value with [`threshold_f` and `select_f`](../modules/receivers_outputs.md#servo-with-a-safe-value-for-nan) |
@@ -71,8 +72,27 @@ flowchart LR
 *Fault halt sequence*
 
 - Output modules that need an action for their safe state register a fault handler.
-- The device does not restart by itself, since a restart in motion is not a safe state either.
+- The device does not restart by itself, since a restart in motion is not a safe state either. A reset by the [watchdog](#watchdog) starts no stage.
 - With a debugger connected, a failed internal check stops the processor before the fault handlers run.
+
+## Watchdog
+
+The firmware detects an endless loop that keeps the processor from the tasks below the schedules for about 0.5 s:
+
+| Chip | Reaction | Time |
+| ---- | -------- | ---- |
+| STM32F4, STM32F7 | Fault halt | 0.5 to 0.65 s |
+| STM32F4, STM32F7, loop with all interrupts masked or in an interrupt of the highest priority | Reset of the chip | At most 50 ms |
+| nRF52840, RP2350 | Reset of the chip | 0.5 s |
+
+- A reset releases all pins. The next start loads no configuration, so no output starts, until a power cycle or a reset by the pin.
+- A device in this state is not reachable over USB, since USB belongs to the configuration. An update over USB needs the power cycle or the reset by the pin first.
+- Neither a fault halt nor this state shows in the log: after a fault halt the log task stops, and the ports of the log belong to the configuration. The power cycle or the reset by the pin then replaces the cause `watchdog`. Only a debugger shows it before.
+- The pins float in this state. A connected device that needs a level has its own pull resistor.
+- An overload without any time for the tasks below the schedules and receivers for 0.5 s counts as an endless loop.
+- An endless loop in USB, the recorder, the log, host access or the SD card is not noticed. It blocks no output: these tasks run below all schedules, which go on.
+
+The watchdog has no setting.
 
 ## Output states
 
@@ -82,12 +102,13 @@ flowchart LR
 | No valid permit | Stop command | No permit input | No permit input |
 | Schedule stopped | No signal | **Last pulse repeats** | **Last level stays** |
 | Fault halt | No signal | No signal | **Last level stays** |
+| Reset by the watchdog | No signal | No signal | Floating |
 
 *No signal* is safe only when the connected device has its own timeout. A motor controller for frames stops the motor after such a timeout, typically below one second. The integrator has to test this: the firmware cannot detect a controller without a timeout.
 
 ## Reset cause
 
-An unexpected restart in operation points to a supply or software problem. The device stores no history, but it reports the cause for its last start: power, supply dip, reset pin, software or watchdog. [Reset cause](../identity.md#reset-cause) lists the detection for each CPU family.
+An unexpected restart in operation points to a supply or software problem. The device stores no history, but it reports the cause for its last start: power, supply dip, reset pin, software or watchdog. A reset by the watchdog stays the cause until a power cycle or a reset by the pin. [Reset cause](../identity.md#reset-cause) lists the detection for each CPU family.
 
 ## Configuration evaluation
 
@@ -115,7 +136,7 @@ The firmware has no complete protection against the faults in this table. For ea
 
 | Limit | Effect |
 | ----- | ------ |
-| No watchdog | The firmware does not detect an endless loop. The loop blocks all functions with equal or lower priority. Monitors and permits work only in schedules with a higher priority |
+| Time until the [watchdog](#watchdog) reacts | An endless loop blocks all functions with equal or lower priority for up to 0.65 s, with the last output values. Monitors and permits in schedules with a higher priority react before. A loop in a task below the schedules is not noticed |
 | No memory protection between functions | A faulty module can damage any other data before the processor detects a fault |
 | No plausibility check | Wrong but valid sensor or receiver values reach the control loop. The configuration can add limits and comparisons |
 | No redundancy | One processor, one configuration, and no second channel |
