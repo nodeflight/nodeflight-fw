@@ -53,6 +53,8 @@ class Board:
     loop: str
     # The levels of the UART can be inverted
     inverts: bool
+    # Largest rate that the port keeps while it sends and receives at once. Above it, all bytes still arrive
+    both_rate: int = 1000000
     # The terminals of the native program have no levels and no rate, and lose nothing
     hardware: bool = True
 
@@ -61,7 +63,7 @@ BOARDS = {
     "nucleo-f746zg": Board("uart3", "uart2", True),
     "nucleo-f722ze": Board("uart3", "uart6", True),
     # Each port in an image of its own, nrf52840-dk and nrf52840-dk-loop
-    "nrf52840-dk": Board("uart0", "uart0", False),
+    "nrf52840-dk": Board("uart0", "uart0", False, both_rate=460800),
     "native": Board("host_tty_line", "host_tty_loop", False, hardware=False),
 }
 

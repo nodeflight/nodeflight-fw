@@ -43,6 +43,7 @@ The peripherals of each family:
 - A module that asks for inverted levels on a chip without them, such as `fport`, gets normal levels and a warning in the log: `[uart warning]: No inversion on F4, needs external inverter`.
 - On the nRF52840, `uart0` receives and transmits. `uart1` only transmits, with `pin_none` for `pin_rx`.
 - `uart0` with a reader takes an interrupt per byte and TIMER3: 15 % of the CPU for a continuous stream at 420000 baud, 2.5 % for `crsf` at 250 Hz.
+- `uart0` does not keep a rate of 1000000 baud while it sends and receives at once: it sends with pauses, 588 ms in place of 500 ms for 50000 bytes, measured on an nRF52840-DK. No byte is lost. It keeps 460800 baud.
 - The nRF52840 takes the closest divisor of 16 MHz, also for rates that its product specification does not list. 420000 baud runs at 421052, measured on an nRF52840-DK.
 
 A port refuses a rate out of range with `[uart error]: Baud rate <n> out of range`. The module decides what follows, also for other refusals:

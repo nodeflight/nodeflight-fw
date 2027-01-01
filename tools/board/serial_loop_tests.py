@@ -44,7 +44,9 @@ class LoopTest(serial_port.SerialTest):
                 res = self.run_module(SEND | RECEIVE, rate, count)
                 self.assertEqual(res["status"], 0)
                 self.check_received(res, count)
-                self.check_sent(res, count, rate)
+                self.assertEqual(res["sent"], count)
+                if rate <= self.board.both_rate:
+                    self.check_sent(res, count, rate)
 
     def test_full_read(self):
         self.check_full_read(self.run_module(SEND | RECEIVE | FULL, 115200, serial_port.FULL_BYTES))
