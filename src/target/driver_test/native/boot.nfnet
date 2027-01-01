@@ -119,3 +119,14 @@ mod interval test_interval timer_sch @interval_run @interval_count @interval_lim
 mod interval_mon monitor 6 2048
 
 end interval
+
+begin usb 0.1
+
+# Lines for the log
+
+var lines_run int 0
+var lines_count int 0 0 100000
+var lines_pause int 0 0 1000
+mod - test_log @lines_run @lines_count @lines_pause
+
+end usb

@@ -52,6 +52,7 @@ class LineTest(serial_port.SerialTest):
         self.assertIsNone(serial_port.first_difference(got, serial_port.pattern(count)))
         self.check_received(res, count)
 
+    # @verifies nffwtgt-drv-6@1
     def test_send(self):
         for rate in serial_port.RATES:
             with self.subTest(rate=rate):
@@ -60,6 +61,7 @@ class LineTest(serial_port.SerialTest):
                 self.assertIsNone(serial_port.first_difference(got, serial_port.pattern(serial_port.transfer_bytes(rate))))
                 self.check_sent(res, serial_port.transfer_bytes(rate), rate)
 
+    # @verifies nffwtgt-drv-6@1
     def test_receive(self):
         for rate in serial_port.RATES:
             with self.subTest(rate=rate):
@@ -67,12 +69,14 @@ class LineTest(serial_port.SerialTest):
                 self.assertEqual((res["status"], res["sent"], got), (0, 0, b""))
                 self.check_received(res, serial_port.transfer_bytes(rate))
 
+    # @verifies nffwtgt-drv-6@1
     def test_both_directions(self):
         for rate in serial_port.RATES:
             with self.subTest(rate=rate):
                 res, got = self.transfer(SEND | RECEIVE, rate)
                 self.check_both(res, got, serial_port.transfer_bytes(rate))
 
+    # @verifies nffwtgt-drv-6@1
     def test_slow_reader(self):
         if not self.board.hardware:
             self.skipTest("A terminal loses nothing")

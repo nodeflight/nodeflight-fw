@@ -1,0 +1,9 @@
+// Module descriptions of test_usb.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_usb privileged=#true {
+    doc "Disconnects the USB device and connects it again, for tools/board/usb_functions_tests.py. Only in the driver tests, a test build."
+    arg run kind=link type=int quantity="1" {
+        doc "A change starts it."
+    }
+}

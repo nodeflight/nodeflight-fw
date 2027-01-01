@@ -1,0 +1,31 @@
+# Driver test of a USB port on the NUCLEO-F722ZE, for tools/board/usb_port_tests.py:
+# NFCP, and the port under test. The log leaves it for the serial port of the
+# debugger.
+
+# Alone in their stage: a fault in a later stage leaves them running, so the
+# firmware can be updated over USB.
+
+begin boot 0.1
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+
+per uart_log uart3 pin_d08 pin_none dma_1_4 dma_none
+mod - stdout uart_log
+end boot
+
+begin usb 0.1
+
+per port_usb usb_vcp2
+sch port_sch 1
+var port_run int 0
+var port_mode int 0 0 3
+var port_rate int 115200 0 2000000000
+var port_flags int 0 0 15
+var port_bytes int 0 0 1000000
+var port_wait int 0 0 10000
+mod port test_serial port_usb port_sch @port_run @port_mode @port_rate @port_flags @port_bytes @port_wait
+mod port_mon monitor 10 2048
+
+end usb

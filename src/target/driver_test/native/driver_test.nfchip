@@ -2,7 +2,7 @@
 nodeflight-hardware version=1
 
 // The ports of the native target, and three terminals: the port to the computer, the loop, and the log. An SPI bus with a
-// loop and one without, and their chip selects. An output with pulses, the input at its line, and a pin
+// loop and one without, and their chip selects. An output with pulses, the input at its line, and a pin.
 family native memory=host {
     host_stdio host_stdio
     host_socket host_socket

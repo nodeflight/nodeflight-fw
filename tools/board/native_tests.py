@@ -114,8 +114,9 @@ class NativeTest(unittest.TestCase):
         with open(os.path.join(self.dir, "log"), "rb") as file:
             return file.read()
 
-    def run_script(self, script, to_device=same, loop=same, **settings):
-        """Runs a script against a new process, and returns its exit status and its output."""
+    def run_script(self, script, to_device=same, loop=same, log_is_line=False, **settings):
+        """Runs a script against a new process, and returns its exit status and its output. With `log_is_line`, the
+        port of the log is the serial port of the module `line`."""
         sock = os.path.join(self.dir, "nfcp.sock")
         with contextlib.closing(Wires()) as cables:
             device, device_path = cables.terminal()
@@ -143,7 +144,8 @@ class NativeTest(unittest.TestCase):
                     res = subprocess.run(
                         [sys.executable, "-I", os.path.join(TOOLS, script), "-v"], timeout=TIMEOUT, check=False, text=True,
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                        env={"NODEFLIGHT_BOARD": "native", "NODEFLIGHT_PORT": sock, "NODEFLIGHT_LOG_PORT": log_path,
+                        env={"NODEFLIGHT_BOARD": "native", "NODEFLIGHT_PORT": sock,
+                             "NODEFLIGHT_LOG_PORT": line_path if log_is_line else log_path,
                              "NODEFLIGHT_DEBUG_PORT": line_path, "NODEFLIGHT_COMMIT": commit[1].decode()})
                     self.assertIsNone(process.poll(), self.read_log().decode())
                 finally:
@@ -155,9 +157,9 @@ class NativeTest(unittest.TestCase):
         """Returns the names of the cases that failed."""
         return set(re.findall(r"^(?:FAIL|ERROR): (\w+)", output, re.MULTILINE))
 
-    def check_passed(self, script, cases, skipped):
+    def check_passed(self, script, cases, skipped, **settings):
         """All cases pass, except a number of them that need a board."""
-        status, output = self.run_script(script)
+        status, output = self.run_script(script, **settings)
         self.assertEqual(status, 0, output)
         self.assertIn(f"Ran {cases} tests", output)
         self.assertIn(f"OK (skipped={skipped})", output)
@@ -205,6 +207,20 @@ class NativeTest(unittest.TestCase):
     def test_interval(self):
         # The setup for the load
         self.check_passed("interval_host_tests.py", 3, 2)
+
+    def test_usb_functions(self):
+        # NFCP that is not read, and the reconnect
+        self.check_passed("usb_functions_tests.py", 4, 2)
+
+    def test_usb_port(self):
+        # Without a reader, and without a terminal
+        self.check_passed("usb_port_tests.py", 7, 2, log_is_line=True)
+
+    def test_usb_port_error(self):
+        """A lost byte fails its case only."""
+        status, output = self.run_script("usb_port_tests.py", to_device=drop_byte(100), log_is_line=True)
+        self.assertEqual(status, 1, output)
+        self.assertEqual(self.failed(output), {"test_both_directions"}, output)
 
     def test_fault_count(self):
         text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"

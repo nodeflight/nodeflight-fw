@@ -1,0 +1,15 @@
+// Module descriptions of test_log.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_log {
+    doc "Writes numbered lines to the log, for tools/board/usb_functions_tests.py. Only in the driver tests, a test build."
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the run, which is part of each line. A change starts it."
+    }
+    arg count kind=link type=int quantity="1" {
+        doc "Lines of the run."
+    }
+    arg pause kind=link type=int quantity="1" {
+        doc "Milliseconds after each line."
+    }
+}

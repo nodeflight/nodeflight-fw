@@ -105,3 +105,16 @@ mod timer test_timer timer_out timer_in timer_pin timer_sch @timer_run @timer_ac
 mod timer_mon monitor 18 4096
 
 end timer
+
+begin usb 0.1
+
+# Lines for the log, and a reconnect of the USB device
+
+var lines_run int 0
+var lines_count int 0 0 100000
+var lines_pause int 0 0 1000
+mod - test_log @lines_run @lines_count @lines_pause
+var usb_run int 0
+mod - test_usb @usb_run
+
+end usb

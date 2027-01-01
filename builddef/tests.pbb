@@ -207,6 +207,8 @@ in
             "${repo}/tools/board/timer_pin_tests.py",
             "${repo}/tools/board/interval.py",
             "${repo}/tools/board/interval_host_tests.py",
+            "${repo}/tools/board/usb_functions_tests.py",
+            "${repo}/tools/board/usb_port_tests.py",
             "${repo}/tools/board/device.py",
         ] ++ driver_tests;
     },

@@ -56,6 +56,16 @@
         writes_card = true;
     },
     {
+        name = "tools/board/usb_functions_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/usb_port_tests";
+        images = ["nucleo-f746zg-usb", "nucleo-f722ze-usb", "nrf52840-dk-usb",];
+        writes_card = false;
+    },
+    {
         name = "tools/board/processor_load_tests";
         images = ["nucleo-f746zg-load",];
         writes_card = true;
