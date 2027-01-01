@@ -113,6 +113,9 @@ static enum {
     RECORDER_TEST_WRITE_FAIL
 } volatile recorder_test_write_mode;
 
+/* The card is not in its slot: each access fails */
+static volatile bool recorder_test_removed;
+
 static volatile uint32_t recorder_test_syncs;
 
 /* The lines of the recorder in the log since the last clear */
@@ -149,6 +152,27 @@ static void recorder_test_log_handler(
     }
 }
 
+static int recorder_test_initialize(
+    void *storage)
+{
+    return recorder_test_removed ? -1 : test_disk_initialize(storage);
+}
+
+static bool recorder_test_is_ready(
+    void *storage)
+{
+    return !recorder_test_removed && test_disk_is_ready(storage);
+}
+
+static int recorder_test_read_sectors(
+    void *storage,
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
+{
+    return recorder_test_removed ? -1 : test_disk_read(storage, dst, sector, count);
+}
+
 static int recorder_test_write(
     void *storage,
     const uint8_t *src,
@@ -158,7 +182,7 @@ static int recorder_test_write(
     while (recorder_test_write_mode == RECORDER_TEST_WRITE_BLOCK) {
         rtos_delay(1);
     }
-    if (recorder_test_write_mode == RECORDER_TEST_WRITE_FAIL) {
+    if (recorder_test_removed || recorder_test_write_mode == RECORDER_TEST_WRITE_FAIL) {
         return -1;
     }
     return test_disk_write(storage, src, sector, count);
@@ -168,7 +192,7 @@ static int recorder_test_disk_sync(
     void *storage)
 {
     recorder_test_syncs++;
-    return 0;
+    return recorder_test_removed ? -1 : 0;
 }
 
 /**
@@ -326,6 +350,7 @@ static void recorder_test_teardown(
     void *storage)
 {
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
+    recorder_test_removed = false;
     *recorder_test_run = false;
     *recorder_test_run_wide = false;
     recorder_test_trigger(1);
@@ -687,6 +712,47 @@ TEST recorder_test_write_error(
     rtos_delay(5);
     ASSERT_EQ(1, recorder_test_log_lines);
     ASSERT(strstr(recorder_test_log, ": 1 samples, 0 dropped") != NULL);
+    PASS();
+}
+
+/* The card is removed during a recording and comes back: it has the samples until the last sync, and records again */
+TEST recorder_test_card_removed(
+    void)
+{
+    int32_t first = *recorder_test_n + 1;
+    int32_t second;
+
+    *recorder_test_run = true;
+    recorder_test_trigger(7);
+    /* Longer than the interval of the sync */
+    rtos_delay(1150);
+    recorder_test_removed = true;
+    recorder_test_trigger(1000);
+    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, error 11\n", 1));
+    CHECK_CALL(recorder_test_not_held());
+
+    /* A start without the card */
+    *recorder_test_run = false;
+    recorder_test_trigger(1);
+    *recorder_test_run = true;
+    recorder_test_trigger(10);
+    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec, error 10\n", 1));
+    CHECK_CALL(recorder_test_not_held());
+
+    /* The return of the card is no edge */
+    recorder_test_removed = false;
+    recorder_test_trigger(100);
+    CHECK_CALL(recorder_test_expect_log("", 0));
+    *recorder_test_run = false;
+    recorder_test_trigger(1);
+    second = *recorder_test_n + 1;
+    *recorder_test_run = true;
+    recorder_test_trigger(2000);
+    *recorder_test_run = false;
+    recorder_test_trigger(1);
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00002.nfrec: 2000 samples, 0 dropped\n", 1));
+    CHECK_CALL(recorder_test_samples("/int/rec/00002.nfrec", 2000, second));
+    CHECK_CALL(recorder_test_samples("/int/rec/00001.nfrec", 7, first));
     PASS();
 }
 
@@ -1078,6 +1144,7 @@ SUITE(recorder_test_suite)
     RUN_TEST(recorder_test_restart_decimation);
     RUN_TEST(recorder_test_sync);
     RUN_TEST(recorder_test_write_error);
+    RUN_TEST(recorder_test_card_removed);
     RUN_TEST(recorder_test_full);
     RUN_TEST(recorder_test_export);
     RUN_TEST(recorder_test_protected);
@@ -1100,9 +1167,9 @@ static bool recorder_test_start(
 {
     static const disk_driver_t driver = {
         .read_only = false,
-        .initialize = test_disk_initialize,
-        .is_ready = test_disk_is_ready,
-        .read = test_disk_read,
+        .initialize = recorder_test_initialize,
+        .is_ready = recorder_test_is_ready,
+        .read = recorder_test_read_sectors,
         .write = recorder_test_write,
         .sync = recorder_test_disk_sync,
         .get_sector_count = test_disk_get_sector_count,

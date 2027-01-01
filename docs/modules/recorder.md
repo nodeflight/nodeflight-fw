@@ -139,7 +139,7 @@ An error ends the recording. A new recording starts at the next change of `run` 
 | `[recorder error]: Disk exported <disk>` | The USB host has the disk at the start |
 | `[recorder error]: Disk full <file>` | No space, or a file of 4 GiB. The file keeps the samples that fit |
 | `[recorder error]: No number left <directory>` | `99999.nfrec` exists |
-| `[recorder error]: Cannot write <file>, error <n>` | [File error](../load_errors.md#file-errors) `<n>`: 12 for a failed write, 10 for a missing card |
+| `[recorder error]: Cannot write <file>, error <n>` | [File error](../load_errors.md#file-errors) `<n>`: 12 for a failed write, 10 for a missing card, 11 for a card removed between two writes |
 | `[recorder error]: No channels <name>` | No channel line. The recorder never records |
 
 ## Fault report
