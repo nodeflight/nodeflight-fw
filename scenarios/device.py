@@ -30,6 +30,8 @@ MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
 LIMIT = 30
 # Seconds of real time in which a line of the log arrives: a fault takes up to 0.2 s (nffwplt-rep-1)
 LOG_DELAY = 0.5
+# Seconds of real time before a line of the log counts as missing
+LOG_LIMIT = 5
 FLOAT, BOOL, INT = (nfcp_check.VTYPE[name] for name in ("float", "bool", "int"))
 # How a value of each type is sent, in 4 bytes
 FORMATS = {FLOAT: ">f", BOOL: ">3x?", INT: ">i"}
@@ -108,7 +110,7 @@ class Native:
     def log_with(self, line):
         """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
         the line, returns the log after the limit."""
-        end = time.monotonic() + LIMIT
+        end = time.monotonic() + LOG_LIMIT
         while line not in (lines := self.log()) and time.monotonic() < end:
             time.sleep(0.01)
         return lines
