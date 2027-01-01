@@ -109,6 +109,13 @@ int disk_access_register(
 disk_access_t *disk_access_get(const char *name);
 
 /**
+ * Finds the disk of a path `/<disk>` or `/<disk>/...`, its name without case, as FatFs does
+ *
+ * @return the disk, or NULL if no disk has that name or path does not start with /
+ */
+disk_access_t *disk_access_get_by_path(const char *path);
+
+/**
  * Returns the registered disk at index, from 0 in the order of registration, or NULL at or after the last one
  */
 disk_access_t *disk_access_get_by_index(uint16_t index);
@@ -133,7 +140,7 @@ void disk_access_allow_export(const disk_access_t *dacc);
 disk_access_owner_t disk_access_get_owner(const disk_access_t *dacc);
 
 /**
- * Holds a disk for the target, for an object of FatFs that lives across calls, such as an open file
+ * Holds a disk for the target, for an open file (core/file.h)
  *
  * A held disk is not exported. Each successful hold needs a disk_access_release().
  *

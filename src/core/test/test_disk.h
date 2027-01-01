@@ -27,6 +27,7 @@
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_file.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -124,6 +125,7 @@ static inline bool test_disk_start_driver(
     identity_init();
     disk_access_init();
     disk_file_init();
+    file_init();
     return disk_access_register(driver, "int", test_disk_data) == 0 &&
            f_mkfs("/int", &parm, work, sizeof(work)) == FR_OK;
 }

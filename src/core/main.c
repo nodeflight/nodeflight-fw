@@ -22,6 +22,7 @@
 #include "core/disk_access.h"
 #include "core/disk_file.h"
 #include "core/disk_int.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/resource.h"
 #include "core/peripheral.h"
@@ -98,6 +99,7 @@ void main_task(
 
     disk_access_init();
     disk_file_init();
+    file_init();
     status = disk_int_init();
 
     task_trace_init();

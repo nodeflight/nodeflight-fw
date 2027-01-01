@@ -113,17 +113,23 @@ static void disk_access_drive_id(
     id[2] = '\0';
 }
 
-/* ASCII case folding, as FatFs matches a volume name */
+/**
+ * Compares a name with the one at the start of text, which ends at a / or the end; with ASCII case folding, as FatFs
+ * matches a volume name
+ */
 static bool disk_access_name_equal(
-    const char *a,
-    const char *b)
+    const char *name,
+    const char *text)
 {
     char ca;
     char cb;
 
     do {
-        ca = *a++;
-        cb = *b++;
+        ca = *name++;
+        cb = *text++;
+        if (cb == '/') {
+            cb = '\0';
+        }
         if (ca >= 'a' && ca <= 'z') {
             ca -= 'a' - 'A';
         }
@@ -134,6 +140,21 @@ static bool disk_access_name_equal(
     return ca == cb;
 }
 
+/**
+ * Finds a disk by the name that text starts with
+ */
+static disk_access_t *disk_access_find(
+    const char *text)
+{
+    int i;
+    for (i = 0; i < disks_mounted; i++) {
+        if (disk_access_name_equal(disk_access_vols[i]->name, text)) {
+            return disk_access_vols[i];
+        }
+    }
+    return NULL;
+}
+
 int disk_access_register(
     const disk_driver_t *driver,
     const char *name,
@@ -141,12 +162,10 @@ int disk_access_register(
 {
     disk_access_t *dacc;
     char id[3];
-    int i;
-    for (i = 0; i < disks_mounted; i++) {
-        if (disk_access_name_equal(name, disk_access_vols[i]->name)) {
-            cf_error("Dup disk %s", name);
-            return -1;
-        }
+
+    if (disk_access_find(name) != NULL) {
+        cf_error("Dup disk %s", name);
+        return -1;
     }
     if (disks_mounted >= FF_VOLUMES) {
         cf_error("Disks >%d", FF_VOLUMES);
@@ -182,6 +201,12 @@ disk_access_t *disk_access_get(
         }
     }
     return NULL;
+}
+
+disk_access_t *disk_access_get_by_path(
+    const char *path)
+{
+    return (path[0] == '/') ? disk_access_find(&path[1]) : NULL;
 }
 
 disk_access_t *disk_access_get_by_index(
