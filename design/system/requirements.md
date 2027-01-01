@@ -400,6 +400,10 @@ requirement sim-1 rev=1 {
     text "For the same inputs, the control logic shall give the same outputs in the simulation as on the device."
     need "An application should give the same result on a computer as on the device, so faults can be found before a test on hardware." from="docs/system/time.md"
     test "Recorded inputs and outputs of a device are compared with a simulation of the same inputs." on=board
-    open "The permitted difference between the processors is not defined."
 }
 ```
+
+Two differences in the last digits are accepted, as they are most likely smaller than the error of the sensor data:
+
+- A sine and a tangent are approximations, and each C library has its own.
+- The STM32F7 joins a multiplication and an addition into one instruction, which rounds once instead of twice. The option `-ffp-contract=off` would prevent it, but costs processor time: about 0.3 points of load, measured on an STM32F746.

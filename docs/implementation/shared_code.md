@@ -1,6 +1,6 @@
 # Rules for shared code
 
-The chips and a computer run the same source: `src/core`, `src/lib`, `src/integration`, `src/fundamentals`, `src/common` and `src/management`. These rules keep its results the same on all of them.
+The chips and a computer run the same source: `src/core`, `src/lib`, `src/integration`, `src/fundamentals`, `src/common` and `src/management`. These rules keep its results the same on all of them, except for the [last digits of decimals](../system/time.md#simulated-time).
 
 | Rule | Checked by |
 | ---- | ---------- |

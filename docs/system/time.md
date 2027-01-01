@@ -65,6 +65,7 @@ sequenceDiagram
 
 - **Repeatable.** The same configuration with the same inputs gives identical results.
 - **Same code.** Modules, links, schedules and the loader are those of the device.
+- **Last digits.** A calculation with decimals can differ in the last digits between a device and a computer. The STM32F7 joins a multiplication and an addition into one instruction, which rounds once. The other chips and a computer round twice. A sine and a tangent differ because each C library approximates them in its own way: this applies to the node `sin_f`, and to the width of a notch and a band-pass filter.
 - **Replaced parts.** Simulation modules take the place of sensors, receivers and hardware timers. A host or a file supplies the inputs.
 
 A simulation does not show everything:
