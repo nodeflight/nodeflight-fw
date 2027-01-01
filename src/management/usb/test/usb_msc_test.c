@@ -40,6 +40,7 @@
 
 static const char usb_msc_test_cfg[] = "begin disk 0.1\n"
                                        "mod - usb_msc int\n"
+                                       "mod - usb_msc card\n"
                                        "end disk\n";
 
 /* Sense data, as sense key, additional sense code and qualifier */
@@ -48,6 +49,61 @@ static const char usb_msc_test_cfg[] = "begin disk 0.1\n"
 
 /* A sector behind the files of the test */
 #define USB_MSC_TEST_FREE_SECTOR (TEST_DISK_SECTORS - 1)
+
+#define USB_MSC_TEST_CARD_LUN 1
+
+/* A reader without a card, with one that is not initialized, or with one that is; with the data of the other disk */
+typedef enum usb_msc_test_card_e {
+    USB_MSC_TEST_CARD_NONE = 0,
+    USB_MSC_TEST_CARD_INSERTED,
+    USB_MSC_TEST_CARD_READY
+} usb_msc_test_card_t;
+
+static usb_msc_test_card_t usb_msc_test_card;
+
+static int usb_msc_test_card_initialize(
+    void *storage)
+{
+    if (usb_msc_test_card == USB_MSC_TEST_CARD_NONE) {
+        return -1;
+    }
+    usb_msc_test_card = USB_MSC_TEST_CARD_READY;
+    return 0;
+}
+
+static bool usb_msc_test_card_is_ready(
+    void *storage)
+{
+    return usb_msc_test_card == USB_MSC_TEST_CARD_READY;
+}
+
+static int usb_msc_test_card_read(
+    void *storage,
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
+{
+    return usb_msc_test_card_is_ready(storage) ? test_disk_read(storage, dst, sector, count) : -1;
+}
+
+static int usb_msc_test_card_write(
+    void *storage,
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
+{
+    return usb_msc_test_card_is_ready(storage) ? test_disk_write(storage, src, sector, count) : -1;
+}
+
+static const disk_driver_t usb_msc_test_card_driver = {
+    .read_only = false,
+    .initialize = usb_msc_test_card_initialize,
+    .is_ready = usb_msc_test_card_is_ready,
+    .read = usb_msc_test_card_read,
+    .write = usb_msc_test_card_write,
+    .sync = test_disk_sync,
+    .get_sector_count = test_disk_get_sector_count,
+};
 
 static disk_access_t *usb_msc_test_disk(
     void)
@@ -169,13 +225,56 @@ TEST usb_msc_test_owner(
     PASS();
 }
 
+/* A card that is inserted or replaced while the computer has the disk: the next export finds it, and the computer sees
+ * a change of the medium */
+TEST usb_msc_test_card_change(
+    void)
+{
+    const disk_access_t *disk = disk_access_get("card");
+    uint8_t block[FF_MAX_SS];
+    int i;
+
+    ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(disk));
+    ASSERT_FALSE(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+    ASSERT_EQ_FMT(USB_MSC_TEST_NO_MEDIUM, test_usb_device_get_sense(), "%06x");
+
+    usb_msc_test_card = USB_MSC_TEST_CARD_INSERTED;
+    ASSERT_FALSE(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+    ASSERT_EQ_FMT(USB_MSC_TEST_NO_MEDIUM, test_usb_device_get_sense(), "%06x");
+    ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(disk));
+    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(disk));
+    ASSERT_FALSE(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+    ASSERT_EQ_FMT(USB_MSC_TEST_CHANGED, test_usb_device_get_sense(), "%06x");
+    ASSERT(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+    ASSERT_EQ(FF_MAX_SS, tud_msc_read10_cb(USB_MSC_TEST_CARD_LUN, 0, 0, block, sizeof(block)));
+
+    /* An export with a card in use changes nothing */
+    ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(disk));
+    ASSERT(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+
+    /* Another card, found by a failed access. The computer does not ask for the medium before the export */
+    for (i = 0; i < 2; i++) {
+        usb_msc_test_card = USB_MSC_TEST_CARD_INSERTED;
+        ASSERT_EQ(
+            -1,
+            i > 0 ? tud_msc_write10_cb(USB_MSC_TEST_CARD_LUN, 0, 0, block, sizeof(block))
+                  : tud_msc_read10_cb(USB_MSC_TEST_CARD_LUN, 0, 0, block, sizeof(block)));
+        ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(disk));
+        ASSERT_FALSE(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+        ASSERT_EQ_FMT(USB_MSC_TEST_CHANGED, test_usb_device_get_sense(), "%06x");
+        ASSERT(tud_msc_test_unit_ready_cb(USB_MSC_TEST_CARD_LUN));
+    }
+    ASSERT(tud_msc_start_stop_cb(USB_MSC_TEST_CARD_LUN, 0, false, true));
+    PASS();
+}
+
 /* TinyUSB passes the LUN of the computer unchecked */
 TEST usb_msc_test_unknown_lun(
     void)
 {
-    ASSERT_EQ(1, tud_msc_get_maxlun_cb());
+    ASSERT_EQ(2, tud_msc_get_maxlun_cb());
     ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(usb_msc_test_disk()));
-    CHECK_CALL(usb_msc_test_host_refused(1));
+    CHECK_CALL(usb_msc_test_host_refused(2));
     CHECK_CALL(usb_msc_test_host_refused(UINT8_MAX));
     ASSERT(tud_msc_start_stop_cb(UINT8_MAX, 0, false, true));
     ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(usb_msc_test_disk()));
@@ -189,6 +288,7 @@ SUITE(usb_msc_test_suite)
     RUN_TEST1(usb_msc_test_owner, true);
     greatest_set_test_suffix("stopped");
     RUN_TEST1(usb_msc_test_owner, false);
+    RUN_TEST(usb_msc_test_card_change);
     RUN_TEST(usb_msc_test_unknown_lun);
 }
 
@@ -197,8 +297,8 @@ GREATEST_MAIN_DEFS();
 static void usb_msc_test_task(
     void *storage)
 {
-    if (!test_disk_start() || test_disk_load(usb_msc_test_cfg, strlen(usb_msc_test_cfg)) < 0 ||
-        test_usb_device_get_function() == NULL) {
+    if (!test_disk_start() || disk_access_register(&usb_msc_test_card_driver, "card", test_disk_data) < 0 ||
+        test_disk_load(usb_msc_test_cfg, strlen(usb_msc_test_cfg)) < 0 || test_usb_device_get_function() == NULL) {
         fprintf(stderr, "[test error]: Cannot set up\n");
         exit(EXIT_FAILURE);
     }

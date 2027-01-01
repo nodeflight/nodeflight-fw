@@ -950,9 +950,9 @@ stateDiagram-v2
 | Step       | Effect                                                                                                          |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
 | `EXPORT`   | The device flushes the volume and drops what it cached. The disk reports a medium change (SCSI UNIT ATTENTION), and the host reads the volume fresh |
-| Return     | On an eject (SCSI START STOP UNIT), when the host unconfigures or suspends the USB device, on an unplug, or on a restart of the device |
+| Return     | On an eject (SCSI START STOP UNIT), when the host unconfigures or suspends the USB device, on an unplug, or on a restart of the device. A host that had the disk mounted at a suspend gets I/O errors after it, until a new `EXPORT` |
 | After it   | The device reads the volume as the host left it. Only an eject guarantees that the host has written all its data |
-| Repeated `EXPORT` | `OK`, changes nothing                                                                                    |
+| Repeated `EXPORT` | `OK`. The device looks for a medium if the disk has none, such as for a card inserted after the first `EXPORT`; else it changes nothing |
 
 The device refuses `EXPORT` while any session has a file of the volume open, or a `recorder` module records on it.
 

@@ -30,8 +30,8 @@ typedef struct disk_access_s disk_access_t;
 /**
  * What the driver of a disk gives: one constant table per driver. storage is that of disk_access_register()
  *
- * The functions may wait for the disk, and run in any task but those of the schedules. Those that return int return 0,
- * or -1 for a failure.
+ * The functions may wait for the disk, and run in any task but those of the schedules, also at the same time. Those
+ * that return int return 0, or -1 for a failure.
  */
 typedef struct disk_driver_s {
     bool read_only;
@@ -158,7 +158,8 @@ void disk_access_release(const disk_access_t *dacc);
  *
  * Waits for a FatFs call on the disk to end, flushes the disk and unmounts its volume on the target, so that FatFs
  * keeps nothing of it; the volume mounts again at its first access after the disk returns. Exporting a disk that the
- * host owns does nothing and succeeds. Called from a task of the target, never from the USB task.
+ * host owns only initializes it if it is not ready, such as after a change of the card. Called from a task of the
+ * target, never from the USB task.
  */
 disk_access_export_t disk_access_export(const disk_access_t *dacc);
 

@@ -262,6 +262,16 @@ bool tud_msc_is_writable_cb(
  * READY, MEDIUM NOT PRESENT. A disk that the target owns is never accessed
  */
 
+/* The host has been told that the medium is gone. An export can initialize another card before the host asks again */
+static int32_t usb_msc_access_failed(
+    uint8_t lun)
+{
+    if (lun < USB_MSC_MAX_LUNS) {
+        usb_msc_luns[lun].medium = USB_MSC_MEDIUM_ABSENT;
+    }
+    return -1;
+}
+
 int32_t tud_msc_read10_cb(
     uint8_t lun,
     uint32_t lba,
@@ -272,7 +282,7 @@ int32_t tud_msc_read10_cb(
     disk_access_t *disk = usb_msc_get_host_disk(lun);
 
     if (disk == NULL || disk_access_read(disk, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE) < 0) {
-        return -1;
+        return usb_msc_access_failed(lun);
     }
     return (int32_t) bufsize;
 }
@@ -287,7 +297,7 @@ int32_t tud_msc_write10_cb(
     disk_access_t *disk = usb_msc_get_host_disk(lun);
 
     if (disk == NULL || disk_access_write(disk, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE) < 0) {
-        return -1;
+        return usb_msc_access_failed(lun);
     }
     return (int32_t) bufsize;
 }

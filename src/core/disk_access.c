@@ -330,10 +330,11 @@ disk_access_export_t disk_access_export(
         v->driver->sync(v->storage);
         disk_access_drive_id(id, vol);
         f_mount(&v->fs, id, 0);
-        /* The disk of a card inserted after its last access, which FatFs has not initialized, is found for the host */
-        if (!v->driver->is_ready(v->storage)) {
-            v->driver->initialize(v->storage);
-        }
+    }
+    /* Finds a card that was inserted after the last access, also when the host has the disk already. FatFs initializes
+     * no disk of the host. The driver orders this and an access of the host, which runs in the USB task */
+    if (res == DISK_ACCESS_EXPORT_OK && !v->driver->is_ready(v->storage)) {
+        v->driver->initialize(v->storage);
     }
     ff_mutex_give(vol);
     return res;
