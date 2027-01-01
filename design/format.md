@@ -254,7 +254,7 @@ The summary has everything of the master file, and the result for each requireme
 | `coverage` | The five steps of the coverage, each true or false |
 | `gap` | What leaves the design undefined: the requirement itself, a decision with an `open`, or a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
-| `missing` | A verification method without passed evidence. A test on boards has one line for each `board` that it has not passed on |
+| `missing` | A verification method without passed evidence, with the `reason`, see below. A test on boards has one line for each `board` that it has not passed on |
 | `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
 
 | State | Condition |
@@ -264,6 +264,19 @@ The summary has everything of the master file, and the result for each requireme
 | `verified` | Each method has passed evidence for the present revision. A test counts only for the environment in `on`. An analysis counts while all that it uses is verified |
 | `not-tested` | All that is missing are results of board tests that exist. The report shows the boards |
 | `open` | All others |
+
+The reason in `missing` follows from the evidence, and nobody writes it:
+
+| `reason` | Condition |
+| -------- | --------- |
+| `no-test`, `no-analysis` | No test in the environment of the method, or no analysis, names the requirement |
+| `old-revision` | All that name it name an old revision |
+| `not-run` | The test on this board exists, and has no result for the commit of the build |
+| `skipped`, `failed` | The worst result of the tests. On boards, of those on this one |
+| `unverified-basis` | The analysis uses something that is not verified, or an old revision of it |
+| `not-stored` | The method is an inspection |
+
+The report lists each open requirement with these reasons, and with the `open` points of the requirement and of its decisions.
 
 | Step in `coverage` | True when |
 | ------------------ | --------- |

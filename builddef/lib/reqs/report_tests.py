@@ -136,7 +136,7 @@ class TestPage(unittest.TestCase):
         self.assertIn("◌ not tested on b2</b>", self.summary_of(text, "nffwlib-low-1"))
         self.assertIn("Requirements with a board test that was not run for this commit", text)
         self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not tested, for @1", text)
-        self.assertIn("Without passed evidence: test on board <code>b2</code>", text)
+        self.assertIn("Without passed evidence: test on board <code>b2</code>, not run for this commit", text)
 
     def test_tree(self):
         text = page()
@@ -168,6 +168,21 @@ class TestPage(unittest.TestCase):
         self.assertIn("○ open, by inspection only", self.summary_of(text, "nffw-sys-2"))
         self.assertNotIn("by inspection only", self.summary_of(text, "nffw-sys-1"))
         self.assertIn("Open requirements, by inspection only: 1", text)
+
+    def test_open_requirement_has_the_reason(self):
+        def listed(text):
+            return text[text.index("Open requirements, with what is missing"):text.index("Open requirements, by insp")]
+
+        opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')
+        opened = opened.replace('title="Decision"', 'title="Decision" { open "Time"; }')
+        text = listed(page(opened))
+        self.assertIn("missing: 3<", text)
+        for line in ("Test on board: no test names it", "Inspection: no result is stored",
+                     "Test on computer: no test names it", "Not defined: Limit"):
+            self.assertEqual(text.count(f'<p class="note">{line}</p>'), 1, line)
+        self.assertEqual(len(re.findall("Not defined in <a [^>]*><code>nffwd-des-1</code></a>: Time", text)), 2)
+        # A verified requirement is not in the list, also with an open point
+        self.assertNotIn("Limit", listed(page(opened, {"nffwlib-low-1": [case(1)]})))
 
     def test_verified_with_a_gap_is_not_finished(self):
         opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')

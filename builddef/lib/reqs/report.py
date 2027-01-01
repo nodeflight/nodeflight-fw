@@ -143,6 +143,14 @@ An item with several items above it appears below each of them.</p>
         out.append(self.listed("Requirements with a board test that was not run for this commit", waiting))
         verified = [r for r in self.summary.requirements if r.value("state") == "verified" and r.children("gap")]
         out.append(self.listed("Verified requirements with a gap in the design or below", verified))
+        opened = [r for r in self.summary.requirements if r.value("state") == "open"]
+        lines = [
+            f"<li>{self.reference(r.id)} {esc(r.value('title'))}"
+            + "".join(f'<p class="note">{line}</p>' for line in self.summary.waits_for(r, self.reference))
+            + "</li>"
+            for r in opened
+        ]
+        out.append(_folded("Open requirements, with what is missing", lines))
         inspected = [r for r in self.summary.requirements if is_by_inspection(r)]
         out.append(self.listed("Open requirements, by inspection only", inspected))
         for part in self.summary.parts:

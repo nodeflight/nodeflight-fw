@@ -111,7 +111,8 @@ class TestState(unittest.TestCase):
         both = MASTER.replace("test on=board", "test on=board\n    test on=computer")
         entry = result("nffw-sys-1", both, {"nffw-sys-1": [case(2, on="board")]})
         self.assertEqual(entry.value("state"), "open")
-        self.assertEqual([n.props for n in entry.children("missing")], [{"on": "computer"}])
+        self.assertEqual([n.props for n in entry.children("missing")],
+                         [{"on": "computer", "reason": "no-test"}])
 
     def test_board_without_result(self):
         """The state "not tested" needs a test for each missing method, and no other reason."""
@@ -132,14 +133,33 @@ class TestState(unittest.TestCase):
             entry = result("nffw-sys-1", evidence={"nffw-sys-1": list(evidence)})
             return [n.props for n in entry.children("missing")]
 
-        self.assertEqual(missing(), [{"on": "board"}])
+        self.assertEqual(missing(), [{"on": "board", "reason": "no-test"}])
         self.assertEqual(missing(case(2, on="board"), case(2, on="board", board="b2")), [])
         self.assertEqual(
             missing(case(2, on="board"), case(2, "none", "board", "b3"), case(2, "fail", "board", "b2")),
-            [{"on": "board", "board": "b2"}, {"on": "board", "board": "b3"}],
+            [{"on": "board", "board": "b2", "reason": "failed"}, {"on": "board", "board": "b3", "reason": "not-run"}],
         )
         # A second test on the same board
-        self.assertEqual(missing(case(2, on="board"), case(2, "none", "board")), [{"on": "board", "board": "b1"}])
+        self.assertEqual(missing(case(2, on="board"), case(2, "none", "board")),
+                         [{"on": "board", "board": "b1", "reason": "not-run"}])
+
+    def test_reason(self):
+        def reasons(master, *evidence):
+            entry = result("nffwlib-low-1", master, {"nffwlib-low-1": list(evidence)})
+            return [n.props["reason"] for n in entry.children("missing")]
+
+        self.assertEqual(reasons(MASTER), ["no-test"])
+        # A test in another environment is none for this method
+        self.assertEqual(reasons(MASTER, case(1, on="board")), ["no-test"])
+        self.assertEqual(reasons(MASTER, case(1, "skip")), ["skipped"])
+        self.assertEqual(reasons(MASTER, case(1, "skip"), case(1, "fail")), ["failed"])
+        self.assertEqual(reasons(MASTER, case(1, "skip"), case(1)), [])
+        newer = MASTER.replace("requirement nffwlib-low-1 rev=1", "requirement nffwlib-low-1 rev=2")
+        self.assertEqual(reasons(newer, case(1)), ["old-revision"])
+        self.assertEqual(reasons(newer, case(1), case(2, "skip")), ["skipped"])
+        board = MASTER.replace("test on=computer\n    design", "test on=board\n    design")
+        self.assertEqual(reasons(board, case(1, "none", "board"), case(1, "skip", "board")), ["skipped"])
+        self.assertEqual(reasons(MASTER.replace("test on=computer\n    design", "inspection\n    design")), ["not-stored"])
 
     def test_inspection_stays_open(self):
         master = MASTER.replace("test on=board", "inspection")
@@ -169,6 +189,17 @@ class TestAnalysis(unittest.TestCase):
 
     def test_old_revision(self):
         self.assertEqual(self.state("nffwlib-low-1@1", 1, {"nffwlib-low-1": [case(1)]}), "outdated")
+
+    def test_reason(self):
+        def reasons(master, evidence=None):
+            entry = result("nffw-sys-1", master, evidence)
+            return [(n.args[0], n.props["reason"]) for n in entry.children("missing")]
+
+        uses = "nffwlib-low-1@1"
+        self.assertEqual(reasons(self.master(uses)), [("analysis", "unverified-basis")])
+        self.assertEqual(reasons(self.master(uses, 1)), [("analysis", "old-revision")])
+        self.assertEqual(reasons(MASTER.replace("test on=board", "analysis")), [("analysis", "no-analysis")])
+        self.assertEqual(reasons(self.master(uses), {"nffwlib-low-1": [case(1)]}), [])
 
     def test_used_requirement_not_tested(self):
         master = self.master("nffwlib-low-1@1").replace("test on=computer\n    design", "test on=board\n    design")

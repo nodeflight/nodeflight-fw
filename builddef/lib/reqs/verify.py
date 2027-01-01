@@ -48,6 +48,8 @@ from kdl import KdlError, Node, Value  # noqa: E402
 # From the best to the worst. A program has the worst result of its cases. A case for a board that
 # was not run has the result "none"
 RESULTS = ("pass", "none", "skip", "fail")
+# The reason in `missing` for each result that is no evidence
+UNPASSED = {"none": "not-run", "skip": "skipped", "fail": "failed"}
 ENVIRONMENTS = ("computer", "simulation", "board")
 
 
@@ -133,6 +135,14 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
     return found
 
 
+def _worst(evidence: List[Evidence]) -> str:
+    return max((e.result for e in evidence), key=RESULTS.index)
+
+
+def _missing(method: str, props: Dict[str, Value], reason: str) -> Node:
+    return Node("missing", [method], {**props, "reason": reason}, [], 0)
+
+
 def _environment(program: Node) -> Environment | None:
     on, board = program.props.get("on"), program.props.get("board")
     if on not in ENVIRONMENTS or (on == "board") != (board is not None):
@@ -203,26 +213,37 @@ class Verifier:
         return found
 
     def missing(self, entry: Entry, verified: Set[str]) -> List[Node]:
-        """Returns the methods of the entry without passed evidence for its present revision. A
-        test on boards is there once for each board that it has not passed on."""
-        present = [e for e in self.evidence.get(entry.id, []) if e.checked == entry.rev]
-        passed = {e.where.on for e in present if e.result == "pass"}
-        unpassed = sorted({e.where.board for e in present if isinstance(e.where, Board) and e.result != "pass"})
+        """Returns the methods of the entry without passed evidence for its present revision, each
+        with the reason. A test on boards is there once for each board that it has not passed on."""
         found = []
         for method in entry.children("test", "analysis", "inspection"):
-            if method.name == "test" and method.props["on"] == "board" and unpassed:
-                found += [Node("missing", ["test"], dict(Board(name).props()), [], 0) for name in unpassed]
-                continue
             if method.name == "test":
-                done = method.props["on"] in passed
+                found += self._missing_test(entry, str(method.props["on"]))
             elif method.name == "analysis":
-                done = any(self._holds(a, entry, verified) for a in entry.children("argument"))
+                arguments = entry.children("argument")
+                if not any(self._holds(a, entry, verified) for a in arguments):
+                    shown = [a for a in arguments if a.props["shows"] == entry.rev]
+                    reason = "unverified-basis" if shown else "old-revision" if arguments else "no-analysis"
+                    found.append(_missing("analysis", {}, reason))
             else:
-                # Nothing stores the result of an inspection
-                done = False
-            if not done:
-                found.append(Node("missing", [method.name], dict(method.props), [], 0))
+                found.append(_missing("inspection", {}, "not-stored"))
         return found
+
+    def _missing_test(self, entry: Entry, on: str) -> List[Node]:
+        tests = [e for e in self.evidence.get(entry.id, []) if e.where.on == on]
+        present = [e for e in tests if e.checked == entry.rev]
+        if not present:
+            return [_missing("test", {"on": on}, "old-revision" if tests else "no-test")]
+        if on != "board":
+            # One passed test is enough, as each of them runs in every build
+            if any(e.result == "pass" for e in present):
+                return []
+            return [_missing("test", {"on": on}, UNPASSED[_worst(present)])]
+        boards: Dict[str, List[Evidence]] = defaultdict(list)
+        for evidence in present:
+            if isinstance(evidence.where, Board) and evidence.result != "pass":
+                boards[evidence.where.board].append(evidence)
+        return [_missing("test", Board(name).props(), UNPASSED[_worst(boards[name])]) for name in sorted(boards)]
 
     def _holds(self, argument: Node, entry: Entry, verified: Set[str]) -> bool:
         """An analysis is valid while all that it uses is verified in the revision that it names."""
