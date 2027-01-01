@@ -120,9 +120,7 @@ int fport_init(
                 .baudrate = 115200,
                 .tx_buf_size = FPORT_TX_BUFFER_SIZE,
                 .rx_buf_size = FPORT_RX_BUFFER_SIZE,
-                .flags =
-                    (IF_SERIAL_HALF_DUPLEX | IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX |
-                     IF_SERIAL_HAS_FRAME_DELIMITER),
+                .flags = (IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX | IF_SERIAL_HAS_FRAME_DELIMITER),
                 .frame_delimiter = HDLC_FRAME_BOUNDARY,
                 .storage = fport_if,
             }) != 0) {

@@ -527,8 +527,8 @@ begin defaults 0.1
 # uart2 full duplex
 per uart2_full uart2 pin_d05 pin_d06 dma_1_6 dma_1_5
 
-# uart2 half duplex
-per uart2_half uart2 pin_none pin_d06 dma_1_6 dma_1_5
+# uart2 reception only, for a receiver with one wire
+per uart2_rx uart2 pin_none pin_d06 dma_none dma_none
 
 end defaults
 ```

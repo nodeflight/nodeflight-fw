@@ -558,11 +558,15 @@ TEST fport_test_no_channels(
     PASS();
 }
 
+/* The settings of the last configure of the port below */
+static if_serial_cf_t fport_test_config;
+
 /* A port that refuses each configure; it has no other function */
 static int fport_test_refuse(
     if_serial_t *iface,
     const if_serial_cf_t *config)
 {
+    fport_test_config = *config;
     return -1;
 }
 
@@ -598,6 +602,11 @@ TEST fport_test_configure_refused(
     rtos_delay(20);
     ASSERT(strncmp(fport_test_log_line, "[config error]: ", 16) == 0);
     ASSERT(strstr(fport_test_log_line, ": Cannot configure serial port") != NULL);
+
+    /* Nothing that a driver does not have: it would ignore an unknown flag */
+    ASSERT_EQ(115200, fport_test_config.baudrate);
+    ASSERT_EQ(IF_SERIAL_INVERTED_RX | IF_SERIAL_INVERTED_TX | IF_SERIAL_HAS_FRAME_DELIMITER, fport_test_config.flags);
+    ASSERT_EQ(HDLC_FRAME_BOUNDARY, fport_test_config.frame_delimiter);
     PASS();
 }
 

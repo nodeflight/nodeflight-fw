@@ -31,7 +31,7 @@ mod rx crsf rc radio 250
 | Property | `crsf` | `fport` |
 | -------- | ------ | ------- |
 | Protocol | CRSF, for ExpressLRS and Crossfire | FrSky F.Port |
-| Serial port | 420000 baud, normal levels, one wire per direction | 115200 baud, inverted levels, half duplex |
+| Serial port | 420000 baud, normal levels, one wire per direction | 115200 baud, inverted levels, [one wire](#wire-of-fport) |
 | Analog channels, -1 to 1 | `ch1` to `ch16` | `ch1` to `ch16` |
 | Digital channels, bool | None. Switches are analog, the ExpressLRS arming switch in `ch5` | `ch17`, `ch18` |
 | Signal strength | `rssi_dbm` in dBm, `link_quality`, `snr` | `rssi`, 0 to 255 |
@@ -39,7 +39,7 @@ mod rx crsf rc radio 250
 | `failsafe` | After 1 s without channels | As `signal_loss` |
 | Schedule without frames | Runs every 100 ms | Runs every 50 ms |
 | Tested | ExpressLRS at 250 Hz (2026-12-28). nRF52840: generated frames at 250 and 1000 Hz | No recorded test |
-| nRF52840 | `uart0` | No reception: no inverted levels, no half duplex |
+| nRF52840 | `uart0` | No reception: no inverted levels |
 
 Channels, `failsafe` and `signal_loss` have the same names and scale in both modules. Another receiver changes only its `per` and `mod` line. Full travel gives -1 to 1, and the module clamps extended travel.
 
@@ -47,6 +47,17 @@ Channels, `failsafe` and `signal_loss` have the same names and scale in both mod
 - The frequency of `crsf` is the packet rate of the transmitter, 25 to 1000 Hz for ExpressLRS. It sets the nominal period of the schedule. The receiver does not report it.
 - ExpressLRS sends link quality in `ch15` and signal strength in `ch16`, unless the link has 16 channels.
 - `force_disarm` of `crsf` is true for one run after the command Force Disarm. The configuration leads it through `not_b` to the run criteria of the gate, in the same schedule and after the `crsf` line. Transmitters with this command are not known, so it does not replace an arming switch.
+
+### Wire of fport
+
+F.Port has one wire for both directions. `fport` only receives, so the wire goes to the RX pin, and the port has no TX pin:
+
+```
+per rc uart2 pin_none pin_d06 dma_none dma_none
+mod rx fport rc radio
+```
+
+**Do not connect the wire to a TX pin.** A serial port drives its TX pin all the time, also while it sends nothing, and would work against the receiver.
 
 ## Motors with DShot
 

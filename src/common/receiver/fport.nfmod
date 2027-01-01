@@ -2,9 +2,9 @@
 nodeflight-modules version=2
 
 module fport {
-    doc "FrSky FPort receiver on an inverted half-duplex serial port at 115200 baud. Decodes control frames into 16 analog and 2 digital channels; no telemetry."
+    doc "FrSky FPort receiver on a serial port with inverted levels at 115200 baud. Decodes control frames into 16 analog and 2 digital channels; no telemetry."
     arg serial kind=peripheral type=serial {
-        doc "Serial port of the receiver."
+        doc "Serial port with the wire of the receiver on its RX pin, and `pin_none` for TX: a TX pin would drive the wire against the receiver."
     }
     arg schedule kind=scheduler dir=out optional=#true rate=111.1 {
         doc "Schedule triggered by each control frame, and every 50 ms without one. Nominal period 9 ms. `-` triggers nothing."

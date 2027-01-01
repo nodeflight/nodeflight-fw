@@ -134,11 +134,6 @@ typedef struct if_serial_cf_s if_serial_cf_t;
 #define IF_SERIAL_INVERTED_RX 0x00000002
 
 /**
- * RX is coupled to the TX line, and TX is in tri-state when not transmitting
- */
-#define IF_SERIAL_HALF_DUPLEX 0x00000004
-
-/**
  * The protocol has a frame delimiter character
  *
  * In case of having a frame delinmiter, two things may happen:
@@ -154,7 +149,7 @@ typedef struct if_serial_cf_s if_serial_cf_t;
  *
  * If set, also set the frame_delimiter parameter in the configuration struct.
  */
-#define IF_SERIAL_HAS_FRAME_DELIMITER 0x00000008
+#define IF_SERIAL_HAS_FRAME_DELIMITER 0x00000004
 
 /**
  * The protocol has frames without a delimiter character, sent without pauses
@@ -162,7 +157,7 @@ typedef struct if_serial_cf_s if_serial_cf_t;
  * The serial backend may wait for a pause on the line, or for a nearly full buffer, before it wakes up the reader,
  * instead of doing so per byte. rx_read may still return any part of a frame.
  */
-#define IF_SERIAL_WAKE_ON_IDLE 0x00000010
+#define IF_SERIAL_WAKE_ON_IDLE 0x00000008
 
 struct if_serial_cf_s {
     uint32_t baudrate;
