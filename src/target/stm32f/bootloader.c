@@ -22,33 +22,13 @@
  * peripherals are then in their reset state, as the ROM expects (AN2606 rev 71, 4.1, page 37).
  */
 
+#include "target/stm32f/backup.h"
+
 #include "stm32.h"
 
 #include "core/platform.h"
 
-/* The last backup register: other firmware uses the first ones, and its values survive a change of the firmware */
-#define BOOTLOADER_MARKER_REG RTC->BKP19R
-#define BOOTLOADER_MARKER     UINT32_C(0x5b0d9e36)
-
-/* The bus clocks that the backup registers need; the F72x and the F76x can turn that of the RTC off */
-#if defined(RCC_APB1ENR_RTCEN)
-#define BOOTLOADER_MARKER_CLOCKS (RCC_APB1ENR_PWREN | RCC_APB1ENR_RTCEN)
-#else
-#define BOOTLOADER_MARKER_CLOCKS RCC_APB1ENR_PWREN
-#endif
-
-static void bootloader_marker_write(
-    uint32_t value)
-{
-    LL_PWR_EnableBkUpAccess();
-    /* Until the read shows the bit, the write protection still holds */
-    while (!LL_PWR_IsEnabledBkUpAccess()) {
-    }
-    BOOTLOADER_MARKER_REG = value;
-    /* The read waits for the write, which is slower than the reset that follows */
-    (void) BOOTLOADER_MARKER_REG;
-    LL_PWR_DisableBkUpAccess();
-}
+#define BOOTLOADER_MARKER UINT32_C(0x5b0d9e36)
 
 /**
  * Returns true if the marker is set, and clears it: a power cycle or a reset leaves the boot loader
@@ -56,17 +36,11 @@ static void bootloader_marker_write(
 static bool bootloader_marker_take(
     void)
 {
-    uint32_t clocks = RCC->APB1ENR;
-    bool found;
+    bool found = backup_get(BACKUP_BOOTLOADER) == BOOTLOADER_MARKER;
 
-    RCC->APB1ENR = clocks | BOOTLOADER_MARKER_CLOCKS;
-    __DSB();
-    found = BOOTLOADER_MARKER_REG == BOOTLOADER_MARKER;
     if (found) {
-        bootloader_marker_write(0);
+        backup_set(BACKUP_BOOTLOADER, 0);
     }
-    RCC->APB1ENR = clocks;
-    __DSB();
     return found;
 }
 
@@ -110,9 +84,6 @@ bool platform_has_bootloader(
 void platform_reset_bootloader(
     void)
 {
-    /* Also called during the clock setup, before platform_init() enables all bus clocks */
-    RCC->APB1ENR |= BOOTLOADER_MARKER_CLOCKS;
-    __DSB();
-    bootloader_marker_write(BOOTLOADER_MARKER);
+    backup_set(BACKUP_BOOTLOADER, BOOTLOADER_MARKER);
     NVIC_SystemReset();
 }

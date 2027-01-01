@@ -5,6 +5,7 @@
 lib.merge [
     (lib.lang.c.mod {
         src = [
+            "${cwd}/backup.c",
             "${cwd}/bootloader.c",
             "${cwd}/reset_cause.c",
             "${cwd}/startup.S",
