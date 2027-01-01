@@ -37,6 +37,8 @@ Some times start again from 0 when a device runs long without a restart:
 | Time in the log, `uptime_ms` of the host protocol | 49.7 days | Only the shown time. Compare lines by their order |
 | Model time, STM32 only | 8.9 years | Every permit ends, so motors stop, and the arming gate requires a new sequence. A monitor can report a running schedule as stopped until its next heartbeat. See also the [documented limits](safety.md#documented-limits) |
 
+The number of runs of a schedule stops at its largest value, 2^32 − 1, and does not start again: after 6.2 days at 8 kHz. This applies to the table in the log and to `GET_SCHEDULE` of the host protocol. The schedule itself and its measured times continue.
+
 ## Simulated time
 
 Real time makes test results depend on computer speed and load. Simulated time stands still during a run and then jumps to the next one:

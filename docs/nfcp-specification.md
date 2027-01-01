@@ -1255,6 +1255,7 @@ Response:
 | 23     | tail | `str` | name           | Schedule name                                            |
 
 - The periods hold a value from 2 runs on, the execution times from 1 run on; before that they are 0. The maxima are never reset. Durations of 2^32 µs (about 71 minutes) or more wrap.
+- `runs` stops at 2^32 − 1 and does not wrap: after 6.2 days at 8 kHz, and after 49.7 days at 1 kHz. The times are still updated.
 - The order of the schedules is fixed once the load has ended (load state other than 0). While loading, a new schedule can move the others.
 - An index at or after `count` gets `NOT_FOUND`; with no schedules, index 0 does too.
 - The device cuts a name that does not fit the packet at its end.
