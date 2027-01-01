@@ -47,9 +47,9 @@ requirement drv-2 rev=2 {
     }
     test "Each such function on a chip without it." on=board
 }
-requirement drv-3 rev=1 {
+requirement drv-3 rev=2 {
     title "Functions for schedules return in time"
-    text "A function of a driver that a node can call in a schedule shall have an upper limit of its execution time, also when the external device does not answer."
+    text "A function of a driver that a node can call in a schedule shall have an upper limit of its execution time, also when the external device does not answer. For a transfer on an SPI bus, this is the time of its clocks and 100 us."
     allocated "nffwd-des-18@1"
     test "Longest time of each function, with the device and without it." on=board
 }
@@ -77,6 +77,8 @@ requirement drv-6 rev=1 {
 ```
 
 The exception of `drv-2` for inverted levels is also one from `nffwcom-dev-5`.
+
+The 100 us in `drv-3` are for the start and the end of a transfer. They are less than the 125 us between two samples of a gyro at 8 kHz, the shortest period with an SPI transfer.
 
 A driver waits without a timeout for the chip itself, as [assumption `asm-3`](../system/design.md#breakdown) permits.
 
