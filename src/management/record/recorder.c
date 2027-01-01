@@ -34,6 +34,7 @@
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_numbered.h"
+#include "core/fault_monitor.h"
 #include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
@@ -94,6 +95,7 @@ struct recorder_s {
     uint32_t decimation;
     /* NULL for `-`, always true */
     const bool *run;
+    fault_monitor_t *fault_lost;
     rtos_task_t *task;
     RTOS_TASK_STACK_MODULE(RECORDER) task_stack;
     capture_buffer_t capture;
@@ -247,6 +249,10 @@ int recorder_init(
     if (rec->file == NULL) {
         return -1;
     }
+    rec->fault_lost = fault_monitor_register("recorder.lost", name);
+    if (rec->fault_lost == NULL) {
+        return -1;
+    }
 
     /*
      * Here, since a card can take longer to create it than the ring lasts, which drops samples of the first recording.
@@ -379,6 +385,7 @@ static void recorder_start(
             .channel_count = count,
             .batch = (uint16_t) batch,
             .reader = rec->task,
+            .fault_lost = rec->fault_lost,
         });
     rec->state = RECORDER_RECORDING;
 }

@@ -86,6 +86,9 @@ static void capture_store(
     uint8_t i;
 
     if (next == tail) {
+        if (run->config.fault_lost != NULL) {
+            fault_monitor_report(run->config.fault_lost);
+        }
         return;
     }
     /* The reader has left the sample before it moved tail, and reads this one after head has moved */

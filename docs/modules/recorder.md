@@ -63,7 +63,13 @@ The buffer holds the samples while the disk is busy:
 | Every run | 48000 bytes |
 | Every 4th run | 12000 bytes |
 
-A sample that finds the buffer full is dropped. The file shows the gap in its sample numbers, and later times stay correct.
+A sample that finds the buffer full is dropped, and the recording goes on:
+
+| Where | What shows the loss |
+| ----- | ------------------- |
+| Log and [fault report](#fault-report), during the recording | The [fault](../configuration.md#faults) `recorder.lost` with the name of the recorder and the number of dropped samples |
+| File | A gap in the sample numbers. Later times stay correct |
+| Log, once the file is closed | The number of dropped samples. Missing after a loss of power or an error |
 
 **The SPI of the card needs both DMA streams.** Without DMA, an interrupt per byte delays every schedule: on the NUCLEO-F722ZE, a schedule at 8 kHz lost 7 % of its runs during a recording, and none with DMA. The sample times show lost runs, the sample numbers do not.
 

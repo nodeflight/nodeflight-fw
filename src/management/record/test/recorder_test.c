@@ -30,6 +30,7 @@
 #include "core/capture.h"
 #include "core/config.h"
 #include "core/disk_access.h"
+#include "core/fault_monitor.h"
 #include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
@@ -38,6 +39,7 @@
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_fault.h"
 #include "integration/rtos.h"
 
 #include "ff.h"
@@ -117,6 +119,9 @@ static volatile uint32_t recorder_test_syncs;
 static char recorder_test_log[1024];
 static volatile int recorder_test_log_lines;
 
+/* The log has a line of the fault of `rec` */
+static volatile bool recorder_test_log_lost;
+
 static void recorder_test_log_handler(
     rtos_task_t *task,
     rtos_tick_t tick,
@@ -127,6 +132,9 @@ static void recorder_test_log_handler(
         strcat(recorder_test_log, message);
         strcat(recorder_test_log, "\n");
         recorder_test_log_lines++;
+    }
+    if (strncmp(message, "[fault]: recorder.lost rec x", 28) == 0) {
+        recorder_test_log_lost = true;
     }
 }
 
@@ -488,10 +496,21 @@ TEST recorder_test_overflow(
 
     *recorder_test_run = true;
     recorder_test_write_mode = RECORDER_TEST_WRITE_BLOCK;
-    recorder_test_trigger(RECORDER_TEST_RING + 50);
+    recorder_test_trigger(RECORDER_TEST_RING);
+    ASSERT_EQ_FMT(0u, fault_monitor_test_count("recorder.lost", "rec"), "%u");
+    recorder_test_trigger(50);
+    /* While the disk is still busy: a loss of power leaves no other trace in the log */
+    ASSERT_EQ_FMT(50u, fault_monitor_test_count("recorder.lost", "rec"), "%u");
+    ASSERT_EQ_FMT(0u, fault_monitor_test_count("recorder.lost", "wide"), "%u");
+    for (i = 0; i < 2000 && !recorder_test_log_lost; i++) {
+        rtos_delay(1);
+    }
+    ASSERT(recorder_test_log_lost);
+    ASSERT_EQ(0, recorder_test_log_lines);
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
     rtos_delay(20);
     recorder_test_trigger(10);
+    ASSERT_EQ_FMT(50u, fault_monitor_test_count("recorder.lost", "rec"), "%u");
     *recorder_test_run = false;
     recorder_test_trigger(1);
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 213 samples, 50 dropped\n", 1));
@@ -1058,6 +1077,7 @@ int main(
 
     rtos_init();
     sc_init();
+    fault_monitor_init();
     RTOS_TASK_SYSTEM(MAIN, NULL, recorder_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");

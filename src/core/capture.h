@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include "core/fault_monitor.h"
 #include "core/link.h"
 #include "core/model_time.h"
 #include "core/scheduler.h"
@@ -66,6 +67,8 @@ struct capture_config_s {
     /* Waiting samples at which the reader gets a notification RTOS_NOTIFY_EVENT; below the samples the ring holds */
     uint16_t batch;
     rtos_task_t *reader;
+    /* Reported for each dropped sample; NULL: the reader alone tells of the gap */
+    fault_monitor_t *fault_lost;
 };
 
 /* Not to be accessed directly; the address stays the same from capture_start() to capture_stop() */
