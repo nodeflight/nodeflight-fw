@@ -39,6 +39,11 @@ def run(context):
     assert result == "complete", "Expected complete load"
 
 
+@given('"{output}" is recorded in each run of "{schedule}"')
+def record_one(context, output, schedule):
+    context.device.record(schedule, [output])
+
+
 @given('"{first}" and "{second}" are recorded in each run of "{schedule}"')
 def record(context, first, second, schedule):
     context.device.record(schedule, [first, second])
@@ -61,8 +66,18 @@ def set_variable(context, name, value):
 
 def last_value(context, output):
     value = context.device.last_value(output)
-    context.log(f"Measured: {value:.6g}")
+    context.log(f"Measured: {str(value).lower() if isinstance(value, bool) else format(value, '.6g')}")
     return value
+
+
+@then('"{output}" is true')
+def is_true(context, output):
+    assert last_value(context, output) is True, "Expected true"
+
+
+@then('"{output}" is false')
+def is_false(context, output):
+    assert last_value(context, output) is False, "Expected false"
 
 
 @then('"{output}" is not a number')

@@ -31,19 +31,22 @@ MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
 # Seconds of real time before a device that hangs fails its step
 LIMIT = 30
 FLOAT = nfcp_check.VTYPE["float"]
+# How a value of each type is sent, in 4 bytes
+FORMATS = {FLOAT: ">f", nfcp_check.VTYPE["bool"]: ">3x?", nfcp_check.VTYPE["int"]: ">i"}
 
 
 class Recording(nfcp_check.Stream):
-    """The last run of a recorded schedule, as a float for each output."""
+    """The last run of a recorded schedule, with a value for each output."""
 
     def __init__(self, index, channels):
         super().__init__(index, channels)
+        # {output: (place in the run, format)}
         self.outputs = {}
 
     def last_value(self, output):
         assert not self.errors and not self.gaps, f"Lost runs: {self.errors} {self.gaps}"
-        at = self.outputs[output]
-        return struct.unpack(">f", self.last[4 * at:4 * at + 4])[0]
+        at, layout = self.outputs[output]
+        return struct.unpack_from(layout, self.last, 4 * at)[0]
 
 
 class Native:
@@ -103,11 +106,10 @@ class Native:
     def record(self, schedule, outputs):
         monitors = nfcp_check.Monitors(self.link)
         monitors.open(0, 1, schedule)
-        types = [monitors.set_channel(0, i, output) for i, output in enumerate(outputs)]
-        assert types == [FLOAT] * len(outputs), "Expected float outputs"
+        formats = [FORMATS[monitors.set_channel(0, i, output)] for i, output in enumerate(outputs)]
         self.schedule = schedule
         self.recording = monitors.start(0, len(outputs), Recording)
-        self.recording.outputs = {output: i for i, output in enumerate(outputs)}
+        self.recording.outputs = dict(zip(outputs, enumerate(formats)))
 
     def wait(self, time_ms):
         """Runs the simulation for a time. Returns the number of runs recorded in it, and the one that the last period
