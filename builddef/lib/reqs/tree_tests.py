@@ -35,7 +35,7 @@ from kdl import format_nodes, parse_kdl  # noqa: E402
 from report import Report  # noqa: E402
 from report_tests import MASTER, Balance, case  # noqa: E402
 from tree import Tree  # noqa: E402
-from verify import Verifier  # noqa: E402
+from verify import Environment, Evidence, Verifier  # noqa: E402
 
 # The second decision also leads to the lower requirement
 TWO_SOURCES = MASTER.replace(
@@ -88,18 +88,23 @@ class TestPage(unittest.TestCase):
     def test_switches(self):
         """Each has its lines, and no other line of an item belongs to one."""
         text = page(evidence={"nffwlib-low-1": [case(1)]})
-        need = re.findall(r'<p class="note need">(.*?)</p>', text)
+        need = re.findall(r'<div class="note need">(.*?)</div>', text)
         self.assertEqual(need, ["Need: “Words of the user” x#1", "Proposal, approved in x#2: Words of the author",
                                 "Problem: x#3"])
-        tests = re.findall(r'<p class="note tests">(.*?)</p>', text)
+        tests = re.findall(r'<div class="note tests">(.*?)</div>', text)
         self.assertEqual(tests, [
             "Intended test on board", '<b class="open">Missing: no test names it</b>',
-            "Intended test on computer: Try", "Test case on computer <code>case_1</code>, passed, for @1: t.c:1",
+            "Intended test on computer: Try", "Test case on computer <code>case_1</code>, passed, for @1: t.c:1, no log",
             "Intended inspection: Look", '<b class="open">Missing: no result is stored</b>',
         ])
-        others = " ".join(re.findall(r'<p class="note">(.*?)</p>', text))
+        others = " ".join(re.findall(r'<div class="note">(.*?)</div>', text))
         self.assertIsNone(re.search("[Tt]est|Need|inspection", others))
         self.assertIn("✓ verified", self.line_of(text, "nffwlib-low-1"))
+
+    def test_log_opens_only_with_a_click(self):
+        text = page(evidence={"nffwlib-low-1": [Evidence("case_1", "pass", Environment("computer"), 1, "t.c:1", log="x")]})
+        self.assertIn('<div class="note tests"><details class="log"><summary>Test case', text)
+        self.assertIn("'details:not(.log)'", text)
 
     def test_tree(self):
         text = page()

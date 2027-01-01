@@ -74,6 +74,18 @@ class Board(Environment):
 
 
 @dataclass(frozen=True)
+class ProgramLog:
+    """What a program printed that belongs to none of its cases."""
+
+    program: str
+    where: Environment
+    text: str
+
+    def node(self) -> Node:
+        return Node("program-log", [self.program], self.where.props(), _log_nodes(self.text), 0)
+
+
+@dataclass(frozen=True)
 class Evidence:
     """A test case, its environment, and the revision of the requirement that it names. Its outcome
     is the result, or a run with another commit, which is no evidence for this one."""
@@ -83,6 +95,8 @@ class Evidence:
     where: Environment
     checked: int
     place: str
+    log: str = field(default="", kw_only=True)
+    program_log: ProgramLog | None = field(default=None, kw_only=True)
 
     @property
     def result(self) -> str:
@@ -91,7 +105,7 @@ class Evidence:
     def node(self) -> Node:
         earlier = [self.outcome.node()] if isinstance(self.outcome, EarlierRun) else []
         props: Dict[str, Value] = {"result": self.result, **self.where.props(), "checked": self.checked, "at": self.place}
-        return Node("evidence", [self.case], props, earlier, 0)
+        return Node("evidence", [self.case], props, earlier + _log_nodes(self.log), 0)
 
 
 @dataclass(frozen=True)
@@ -123,7 +137,10 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
         if program.name != "program" or len(program.args) != 1 or where is None:
             raise FileError(path, program.line, "Invalid program, expected name, `on`, and `board` for a board")
         links = [n for n in program.children if n.name == "verifies"]
-        cases = [n for n in program.children if n.name != "verifies"]
+        cases = [n for n in program.children if n.name not in ("verifies", "log")]
+        name = str(program.args[0])
+        rest = _log_of(path, program)
+        program_log = ProgramLog(name, where, rest) if rest else None
         outcomes: List[str | EarlierRun] = []
         for case in cases:
             result = case.props.get("result")
@@ -131,17 +148,33 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
                 raise FileError(path, case.line, "Invalid case, expected name, `result` and `at`")
             place = str(case.props["at"])
             outcomes.append(_outcome(path, case))
+            log = _log_of(path, case)
             for link in case.children:
-                if link.name != "earlier":
+                if link.name not in ("earlier", "log"):
                     evidence, rev = linked(link, place)
-                    evidence.append(Evidence(str(case.args[0]), outcomes[-1], where, rev, place))
+                    evidence.append(Evidence(str(case.args[0]), outcomes[-1], where, rev, place,
+                                             log=log, program_log=program_log))
         for link in links:
             if not cases or "at" not in link.props:
                 raise FileError(path, link.line, "Invalid link of program, expected cases and `at`")
             place = str(link.props["at"])
             evidence, rev = linked(link, place)
-            evidence.append(ProgramEvidence(str(program.args[0]), _of_all(outcomes), where, rev, place, count=len(cases)))
+            log = "\n".join(text for text in (_log_of(path, case) for case in cases) if text)
+            evidence.append(ProgramEvidence(name, _of_all(outcomes), where, rev, place, count=len(cases),
+                                            log=log, program_log=program_log))
     return found
+
+
+def _log_of(path: str, node: Node) -> str:
+    """Returns the log of a program or a case in a test report, empty without one."""
+    logs = [n for n in node.children if n.name == "log"]
+    if len(logs) > 1 or any(len(n.args) != 1 for n in logs):
+        raise FileError(path, node.line, "Invalid log, expected one text")
+    return str(logs[0].args[0]) if logs else ""
+
+
+def _log_nodes(text: str) -> List[Node]:
+    return [Node("log", [text], {}, [], 0)] if text else []
 
 
 def _outcome(path: str, case: Node) -> str | EarlierRun:
@@ -386,6 +419,7 @@ class Verifier:
             *self.outdated(entry),
             *self.missing(entry, self.verified),
             *[e.node() for e in evidence],
+            *[log.node() for log in dict.fromkeys(e.program_log for e in evidence) if log],
         ]
 
 

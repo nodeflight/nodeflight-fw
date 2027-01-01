@@ -112,6 +112,30 @@ program "tools/board/a_tests" on=board board=b1 {{
         self.write_result(0, OUTPUT.splitlines()[0] + b"\n", commit=other)
         self.check("none", "none", earlier=(line("pass"), ""))
 
+    def test_log_only_of_this_commit(self):
+        output = OUTPUT.replace(b") ... ok", b") ... volts 3.3\nok", 1)
+        self.write_result(output=output)
+        self.assertEqual(self.run_program().returncode, 0)
+        with open(self.out, encoding="utf-8") as f:
+            self.assertIn('        log "test_one (__main__.A.test_one) ... volts 3.3\\nok"\n', f.read())
+        self.write_result(output=output, commit="f" * 40)
+        self.assertEqual(self.run_program().returncode, 0)
+        with open(self.out, encoding="utf-8") as f:
+            self.assertNotIn("log", f.read())
+
+    def test_log_without_the_place_of_the_run(self):
+        """The run can come from another checkout than the build."""
+        details = (b"\n" + b"=" * 70 + b"\nFAIL: test_one (__main__.A.test_one)\n"
+                   b'  File "/x/other/tools/board/a_tests.py", line 4\n  File "/x/other/tools/b.py", line 9\n'
+                   b'  File "/usr/lib/c.py", line 1\n')
+        self.write_result(output=OUTPUT.replace(b"ok", b"FAIL") + details)
+        self.assertEqual(self.run_program().returncode, 0)
+        with open(self.out, encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("/x/other/", text)
+        for name in ("tools/board/a_tests.py", "tools/b.py", "/usr/lib/c.py"):
+            self.assertIn(f'File \\"{name}\\"', text)
+
     def test_uncommitted_changes(self):
         for run, build in ((COMMIT + "-dirty", COMMIT), (COMMIT + "-dirty",) * 2, ("unknown",) * 2):
             with self.subTest(run=run, build=build):

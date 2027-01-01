@@ -139,6 +139,10 @@ class TestPages(unittest.TestCase):
         self.assertIn("△ not finished: gap in the design", text)
         self.assertIn("Test case on computer <code>case_1</code>", text)
 
+    def test_log_with_empty_lines_stays_in_its_row(self):
+        evidence = {"nffwl-b-1": [Evidence("case_1", "pass", Environment("computer"), 1, "t.c:1", log="one\n\n# <two>")]}
+        self.assertIn("<pre>one\n\n# &lt;two&gt;</pre></details></li>", show("design/low.md", evidence))
+
     def test_program_has_its_number_of_cases(self):
         evidence = {"nffwl-b-1": [ProgramEvidence("a_test", "pass", Environment("computer"), 1, "t.c:1", count=7)]}
         self.assertIn("All 7 cases on computer of <code>a_test</code>", show("design/low.md", evidence))

@@ -359,6 +359,23 @@ class TestReport(unittest.TestCase):
                 self.assertEqual(format_nodes([e.node() for e in evidence]),
                                  f'evidence p result={worst} on=computer checked=1 at="p.c:3" cases=2\n')
 
+    def test_log(self):
+        """The log of a case is in its evidence, and that of the program once in the requirement."""
+        text = REPORT.replace('on=computer {\n', 'on=computer {\n    log "all"\n').replace(
+            '        verifies "nffw-sys-1@2"\n', '        verifies "nffw-sys-1@2"\n        log "a\\n\\"b\\""\n')
+        found = read_report(self.write("r.kdl", text), {"nffw-sys-1": 2, "nffwlib-low-1": 1})["nffw-sys-1"]
+        self.assertEqual((found[0].log, found[0].program_log.text), ('a\n"b"', "all"))
+        other = Evidence("x", "pass", Environment("computer"), 2, "a.c:2", program_log=found[0].program_log)
+        entry = result("nffw-sys-1", evidence={"nffw-sys-1": [*found, other]})
+        self.assertEqual(format_nodes(entry.children("program-log")), """\
+program-log "a_test" on=computer {
+    log "all"
+}
+""".replace('"a_test"', "a_test"))
+        marked = text.replace('    log "all"\n', '    verifies "nffw-sys-1@2" at="a.c:3"\n')
+        both = read_report(self.write("r.kdl", marked), {"nffw-sys-1": 2, "nffwlib-low-1": 1})["nffw-sys-1"]
+        self.assertEqual([e.log for e in both], ['a\n"b"'] * 2)
+
     def test_earlier_run(self):
         def read(*earlier):
             cases = "".join(

@@ -94,6 +94,14 @@ def earlier(node: Node) -> str:
     return "".join(f", {RESULTS[str(n.props['result'])]} with {code(str(n.args[0])[:SHORT])}" for n in runs)
 
 
+def with_log(line: str, node: Node) -> str:
+    """Returns the line for a node, which opens the log of the node if it has one."""
+    logs = [n for n in node.children if n.name == "log"]
+    if not logs:
+        return line
+    return f'<details class="log"><summary>{line}</summary><pre>{esc(logs[0].args[0])}</pre></details>'
+
+
 def is_by_inspection(entry: Entry) -> bool:
     """Returns whether only an inspection can verify the entry. It stays open, as no result is stored."""
     return bool(entry.children("inspection")) and not entry.children("test", "analysis")
@@ -230,10 +238,13 @@ class Summary:
         for node in entry.children("evidence"):
             cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
             of = " of" if "cases" in node.props else ""
-            note(
+            # Without this word, a test that says nothing about its run would look like one of another kind
+            silent = node.props["result"] != "none" and not any(n.name == "log" for n in node.children)
+            note(with_log(
                 f"{cases}{where(node)}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}{earlier(node)}, "
-                f"for @{node.props['checked']}: {esc(node.props['at'])}"
-            )
+                f"for @{node.props['checked']}: {esc(node.props['at'])}{', no log' if silent else ''}", node))
+        for node in entry.children("program-log"):
+            note(with_log(f"Log of {code(str(node.args[0]))}{where(node)} outside of its test cases", node))
         for node in entry.children("argument"):
             note(f"Analysis <code>{esc(node.args[0])}</code> {esc(node.props['title'])}: {esc(node.props['at'])}")
         runs = [f"Missing: {esc(n.args[0])}{where(n)}, {REASONS[str(n.props['reason'])]}{earlier(n)}"

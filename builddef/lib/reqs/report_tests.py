@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from cases import EarlierRun  # noqa: E402
 from kdl import format_nodes, parse_kdl  # noqa: E402
 from report import Report  # noqa: E402
-from verify import Board, Environment, Evidence, Verifier  # noqa: E402
+from verify import Board, Environment, Evidence, ProgramLog, Verifier  # noqa: E402
 
 MASTER = """\
 master format=1
@@ -224,6 +224,23 @@ class TestPage(unittest.TestCase):
         text = page(evidence={"nffw-sys-1": [case(1, "fail", "board", "b1"), case(2, "fail", "board", "b2")]})
         self.assertIn("✗ failed: b2</b>", self.entry_of(text, "nffw-sys-1"))
 
+    def test_log_is_folded(self):
+        computer = Environment("computer")
+        rest = ProgramLog("a_test", computer, "one run")
+        evidence = [Evidence("case_1", "fail", computer, 1, "t.c:1", log="a < b\n\nc", program_log=rest),
+                    Evidence("case_2", "pass", computer, 1, "t.c:9", program_log=rest)]
+        text = page(evidence={"nffwlib-low-1": evidence})
+        self.assertIn('<details class="log"><summary>Test case on computer <code>case_1</code>, failed, for @1: t.c:1</summary>'
+                      "<pre>a &lt; b\n\nc</pre></details>", text)
+        self.assertIn('<div class="note">Test case on computer <code>case_2</code>, passed, for @1: t.c:9, no log</div>', text)
+        # Once for the program, and not for each of its cases
+        self.assertEqual(text.count("<pre>one run</pre>"), 1)
+        self.assertIn("Log of <code>a_test</code> on computer outside of its test cases</summary>", text)
+
+    def test_case_without_a_run_has_no_word_about_a_log(self):
+        text = page(evidence={"nffwlib-low-1": [case(1, "none", "board")]})
+        self.assertNotIn("no log", text)
+
     def test_inspection_is_no_forgotten_test(self):
         text = page()
         self.assertIn("○ open, by inspection only", self.entry_of(text, "nffw-sys-2"))
@@ -260,7 +277,7 @@ class TestPage(unittest.TestCase):
                      '<b class="open">Missing: no test names it</b>'):
             self.assertIn(line, product)
         self.assertIn("✓ verified", library)
-        self.assertIn("Test case on computer <code>case_1</code>, passed, for @1: t.c:1", library)
+        self.assertIn("Test case on computer <code>case_1</code>, passed, for @1: t.c:1, no log", library)
         self.assertNotIn("Missing", library)
         # The table leads to the lists
         self.assertIn('<a href="#part-common-library">Common library</a>', text)
@@ -272,7 +289,7 @@ class TestPage(unittest.TestCase):
         waiting = text[text.index(">Open: "):text.index('id="parts"')]
         for name in ("One", "Two"):
             self.assertIn(f"Test on board: no test names it. Intended: {name}<", waiting)
-        lines = re.findall(r'class="note">(.*?)</p>', self.part_of(text, "product"))
+        lines = re.findall(r'class="note">(.*?)</div>', self.part_of(text, "product"))
         missing = '<b class="open">Missing: no test names it</b>'
         self.assertEqual(lines[:4], ["Intended test on board: One", missing, "Intended test on board: Two", missing])
         # Both wait for the same run

@@ -259,7 +259,8 @@ The summary has everything of the master file, and the result for each requireme
 | `gap` | What leaves the design undefined, with the `reason`: `no-decision` for the requirement itself, `open-point` for the requirement or a decision with an `open`, `lower` for a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
 | `missing` | A verification method without passed evidence, with its text and the `reason`, see below. A test on boards has, in place of the text, one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
-| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
+| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names. Its `log` is that of the test report |
+| `program-log` | The `log` of a program outside of its test cases, once for each program and environment with evidence |
 
 | State | Condition |
 | ----- | --------- |
@@ -339,6 +340,20 @@ program "src/fundamentals/arming/test/arming_gate_test" on=computer {
     case "arming_gate_test_table" result=pass at="src/fundamentals/arming/test/arming_gate_test.c:180"
 }
 ```
+
+`log` has what a marked case printed, or what the program printed outside of its cases:
+
+```
+program "tools/board/clock_tests" on=board board=nucleo-f746zg {
+    log "one run of 60 s for all cases"
+    case "ClockTest.test_load" result=fail at="tools/board/clock_tests.py:90" {
+        verifies "nffwtgt-drv-1@1"
+        log "test_load (__main__.ClockTest.test_load) ... FAIL\nAssertionError: 71 % of the time"
+    }
+}
+```
+
+The details of a failure, which `unittest` prints behind all cases, are in the log of their case. A case that printed only its name and its result has no log, and the pages say "no log" for it. The log of a run with another commit is left out. The pages keep each log folded.
 
 A failed test does not stop the target `requirements`, so that the report can show it. `build.sh` fails by the report of the unit tests.
 

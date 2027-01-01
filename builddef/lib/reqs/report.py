@@ -143,7 +143,7 @@ class Report:
                     out.append(f"<h3>{esc(chapter)}</h3>\n")
                 lines = [f"Not defined: {esc(n.args[0])}" for n in entry.children("open")]
                 lines += self.summary.verification(entry)
-                notes = "".join(f'<p class="note">{line}</p>\n' for line in lines)
+                notes = "".join(f'<div class="note">{line}</div>\n' for line in lines)
                 out.append(
                     f'<section id="{esc(entry.id)}"><p>{self.in_tree(entry.id)} '
                     f"<strong>{esc(entry.value('title'))}</strong> "

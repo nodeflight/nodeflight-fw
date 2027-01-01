@@ -36,13 +36,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
-from cases import EarlierRun, Source, case_results, read_source, report_nodes  # noqa: E402
+from cases import EarlierRun, Log, Source, case_results, program_log, read_source, report_nodes  # noqa: E402
 from entries import FileError, write_depfile, write_nodes  # noqa: E402
 from kdl import Node  # noqa: E402
 from testresult import read_board_result  # noqa: E402
@@ -55,11 +56,12 @@ def is_commit(text: str) -> bool:
     return not text.endswith(DIRTY) and text != NO_COMMIT
 
 
-def run_results(path: str, source: Source, file: str, board: str, commit: str) -> Dict[str, str | EarlierRun]:
-    """Returns the results of the cases in the file of a run: those of this commit, or what a run of
-    another one had."""
+def run_results(path: str, source: Source, file: str, board: str,
+                commit: str) -> Tuple[Dict[str, str | EarlierRun], Log]:
+    """Returns the results of the cases in the file of a run and its log: those of this commit, or
+    what a run of another one had, without the log."""
     if not os.path.isfile(file):
-        return {}
+        return {}, Log()
     try:
         result = read_board_result(file)
     except (ValueError, KeyError, TypeError):
@@ -67,11 +69,16 @@ def run_results(path: str, source: Source, file: str, board: str, commit: str) -
     if result.board != board:
         raise FileError(file, 1, f"Result of other board: `{result.board}`")
     if not is_commit(result.commit):
-        return {}
-    results = case_results(path, source, result.status, result.output.decode("utf-8", "replace"))
+        return {}, Log()
+    output = result.output.decode("utf-8", "replace")
+    # The place of the checkout of the run, which can be another one, says nothing about the test
+    place = re.search(rf'"(/[^"\n]*/){re.escape(path)}"', output)
+    if place:
+        output = output.replace(place[1], "")
+    results = case_results(path, source, result.status, output)
     if result.commit == commit:
-        return dict(results)
-    return {name: EarlierRun(result.commit, found) for name, found in results.items()}
+        return dict(results), program_log(path, source, output)
+    return {name: EarlierRun(result.commit, found) for name, found in results.items()}, Log()
 
 
 def watched(file: str) -> List[str]:
@@ -101,8 +108,9 @@ def main() -> int:
     try:
         with open(source, encoding="utf-8") as f:
             cases = read_source(path, f.read())
-        results = {c.name: "none" for c in cases.cases} | run_results(path, cases, file, args.board, args.commit)
-        nodes: List[Node] = report_nodes(path, cases, {"on": "board", "board": args.board}, results)
+        found, log = run_results(path, cases, file, args.board, args.commit)
+        results = {c.name: "none" for c in cases.cases} | found
+        nodes: List[Node] = report_nodes(path, cases, {"on": "board", "board": args.board}, results, log)
     except FileError as e:
         print(e, file=sys.stderr)
         return 1

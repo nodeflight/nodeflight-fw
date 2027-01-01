@@ -139,7 +139,7 @@ def _link(name: str, shown: str | None = None) -> str:
 
 def _notes(lines: List[str], group: str = "") -> str:
     """Returns the notes of an item. `group` is the switch that shows them, if they have one."""
-    return "".join(f'<p class="{f"note {group}" if group else "note"}">{line}</p>\n' for line in lines)
+    return "".join(f'<div class="{f"note {group}" if group else "note"}">{line}</div>\n' for line in lines)
 
 
 CSS = """.top,.des,.low{border-left:3px solid var(--top);padding-left:.6rem}
@@ -151,10 +151,10 @@ CSS = """.top,.des,.low{border-left:3px solid var(--top);padding-left:.6rem}
 .switched.tests-on .tests,.switched.need-on .need{display:block}
 """
 
-# Only the script hides and folds something, so that nothing is lost without it
+# Only the script hides something, so that nothing is lost without it. A log stays folded until a click
 SCRIPT = """
 const nodes=document.getElementById('nodes');
-function fold(open){for(const d of nodes.querySelectorAll('details'))d.open=open}
+function fold(open){for(const d of nodes.querySelectorAll(open?'details:not(.log)':'details'))d.open=open}
 for(const name of ['tests','need']){const box=document.getElementById(name);
 const set=()=>nodes.classList.toggle(name+'-on',box.checked);box.onchange=set;set()}
 document.getElementById('open').onclick=()=>fold(true);

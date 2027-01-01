@@ -54,12 +54,15 @@ td,th{padding:.35rem .6rem .35rem 0;border-bottom:1px solid var(--line);vertical
 .num{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .bar{height:10px;border-radius:4px;background:var(--track);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--fill)}
-details{margin:.15rem 0}details>*:not(summary){margin-left:1.2rem}
+.note{margin-top:.4rem;margin-bottom:.4rem}details{margin:.15rem 0}details>*:not(summary){margin-left:1.2rem}
 summary{cursor:pointer;padding:.15rem 0}
-section{margin:.8rem 0;padding-top:.5rem;border-top:1px solid var(--line)}section p{margin:.2rem 0}
+section{margin:.8rem 0;padding-top:.5rem;border-top:1px solid var(--line)}section p{margin:.2rem 0}section .note{margin-top:.2rem;margin-bottom:.2rem}
 summary b,li b,td b,section b{font-weight:600;font-size:.82rem;white-space:nowrap}.note b{white-space:normal}
 b.open,p.open,b.outdated{color:var(--warn)}b.failed,td.failed{color:var(--bad)}b.verified{color:var(--good)}
 details:target>summary{background:var(--track)}
+details.log{margin:0}details.log>summary{padding:0}
+details.log>pre{max-height:24rem;margin:.3rem 0 .6rem 1.2rem;padding:.5rem .7rem;overflow:auto;background:var(--track);
+color:var(--ink);font-size:.8rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:40rem){.name{min-width:0}.wide{display:none}}
 """
 

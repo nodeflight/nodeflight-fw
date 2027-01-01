@@ -24,6 +24,7 @@ Run with:
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ import unittest
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
-from cases import read_source, report  # noqa: E402
+from cases import Case, Log, c_log, py_log, read_source, report  # noqa: E402
 from entries import FileError  # noqa: E402
 from kdl import format_nodes  # noqa: E402
 from testresult import Result, write_result  # noqa: E402
@@ -201,6 +202,82 @@ program t on=computer {
         self.assertEqual((source.program_links, len(source.cases)), ((("nffw-a-1@1", 1),), 3))
 
 
+def cases(*names):
+    return [Case(name, 1, ()) for name in names]
+
+
+class TestLog(unittest.TestCase):
+    def test_c(self):
+        """Greatest prints the result behind what the case prints, and its message in the same line."""
+        output = """
+* Suite a_suite:
+load 3 %
+PASS t_one: 
+PASS t_two: 
+before
+FAIL t_bad: wrong value (t.c:9)
+
+3 tests - 2 passed, 1 failed, 0 skipped
+
+Total: 3 tests, 7 assertions
+Pass: 2, fail: 1, skip: 0.
+closed
+"""
+        log = c_log(output, cases("t_one", "t_two", "t_bad"))
+        self.assertEqual(log.cases, {"t_one": "load 3 %\nPASS t_one: ", "t_bad": "before\nFAIL t_bad: wrong value (t.c:9)"})
+        self.assertEqual(log.rest, "closed")
+
+    def test_c_crash(self):
+        self.assertEqual(c_log("PASS t_one: \nSegmentation fault\n", cases("t_one")), Log({}, "Segmentation fault"))
+
+    def test_python(self):
+        """The details of a failure stand behind all cases, and belong to the case in their first line."""
+        output = f"""\
+one long run
+test_bad (__main__.A.test_bad) ... FAIL
+test_good (__main__.A.test_good) ... ok
+test_says (__main__.A.test_says)
+Text of the test. ... volts 3.3
+ok
+closing A
+setUpClass (__main__.B) ... ERROR
+
+{"=" * 70}
+ERROR: setUpClass (__main__.B)
+{"-" * 70}
+no device
+
+{"=" * 70}
+FAIL: test_bad (__main__.A.test_bad)
+{"-" * 70}
+AssertionError: x
+
+{"-" * 70}
+Ran 3 tests in 0.1s
+
+FAILED (failures=1, errors=1)
+late
+"""
+        log = py_log(output, cases("A.test_bad", "A.test_good", "A.test_says"))
+        self.assertEqual(set(log.cases), {"A.test_bad", "A.test_says"})
+        self.assertIn("... FAIL\nFAIL: test_bad", log.cases["A.test_bad"])
+        self.assertTrue(log.cases["A.test_bad"].endswith("AssertionError: x"))
+        self.assertEqual(log.cases["A.test_says"],
+                         "test_says (__main__.A.test_says)\nText of the test. ... volts 3.3\nok")
+        for text in ("one long run", "closing A", "no device", "late"):
+            self.assertIn(text, log.rest)
+        for text in ("Ran 3", "AssertionError", "volts"):
+            self.assertNotIn(text, log.rest)
+
+    def test_silent_program(self):
+        self.assertEqual(py_log(f"test_a (__main__.A.test_a) ... ok\n\n{'-' * 70}\nRan 1 test in 0.1s\n\nOK\n",
+                                cases("A.test_a")), Log())
+
+    def test_control_characters(self):
+        log = c_log("a\x1b[1mb\r\n\x00\nPASS t: \n", cases("t"))
+        self.assertEqual(log.cases["t"], "a\ufffd[1mb\n\ufffd\nPASS t: ")
+
+
 class TestProgram(unittest.TestCase):
     def test_unittest(self):
         """The real output of unittest, with a passed, a failed and a skipped case and a failed subtest."""
@@ -241,6 +318,9 @@ unittest.main()
         self.assertIn('program "a_tests" on=simulation {', text.replace("program a_tests", 'program "a_tests"'))
         for name, result in (("good", "pass"), ("bad", "fail"), ("skip", "skip"), ("sub", "fail")):
             self.assertRegex(text, rf'case "?A\.test_{name}"? result={result} ')
+        # Only the marked case has its log
+        self.assertEqual(len(re.findall(r"^        log ", text, re.MULTILINE)), 1)
+        self.assertRegex(text, r'log "test_good .*printed\\nok"')
 
 
 if __name__ == "__main__":
