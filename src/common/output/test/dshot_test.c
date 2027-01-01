@@ -33,6 +33,7 @@
 #include "core/test/test_disk.h"
 #include "core/test/test_interface.h"
 #include "integration/rtos.h"
+#include "integration/task_memory.h"
 #include "lib/arming.h"
 #include "common/output/dshot_frame.h"
 #include "common/output/dshot_md.h"
@@ -119,14 +120,15 @@ static bool dshot_test_is_answering(
 
 static int dshot_test_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     dshot_test_pwm_t *output = (dshot_test_pwm_t *) iface;
 
-    if (output->busy) {
+    if (output->busy || count != dshot_test_get_burst(output)->pulses_count) {
         return -1;
     }
-    memcpy(output->widths, widths, sizeof(uint32_t) * dshot_test_get_burst(output)->pulses_count);
+    task_memory_read(output->widths, widths, sizeof(uint32_t) * count);
     output->collisions += dshot_test_is_answering(output);
     output->sent_at = model_time_now();
     output->sent++;
@@ -137,20 +139,21 @@ static int dshot_test_send(
 
 static int dshot_test_receive(
     if_pwm_t *iface,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     dshot_test_pwm_t *output = (dshot_test_pwm_t *) iface;
-    int count = output->answer_count;
+    int answer_count = output->answer_count < count ? output->answer_count : count;
 
     if (dshot_test_is_answering(output)) {
         /* The edges so far */
-        count /= 2;
+        answer_count /= 2;
     }
-    if (count > 0) {
-        memcpy(widths, output->answer, sizeof(uint32_t) * count);
+    if (answer_count > 0) {
+        task_memory_write(widths, output->answer, sizeof(uint32_t) * answer_count);
         output->answer_count = 0;
     }
-    return count;
+    return answer_count;
 }
 
 #define DSHOT_TEST_PWM                                           \

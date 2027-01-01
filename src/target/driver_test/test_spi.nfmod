@@ -1,7 +1,7 @@
 // Module descriptions of test_spi.c, see docs/module_description_format.md
 nodeflight-modules version=2
 
-module test_spi {
+module test_spi privileged=#true {
     doc "Transfers a known sequence on an SPI bus, for tools/board/spi_*_tests.py. Only in the driver tests, a test build. A run starts when the parameter `run` gets another number than the output `done`."
     arg spi kind=peripheral type=spi {
         doc "Bus under test."

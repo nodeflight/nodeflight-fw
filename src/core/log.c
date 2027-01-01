@@ -20,6 +20,8 @@
 
 #include "core/log.h"
 
+#include "integration/task_memory.h"
+
 #include "tinyprintf.h"
 
 #ifdef LOG_WAIT_CHECK
@@ -93,11 +95,34 @@ static bool log_send(
     return rtos_core_queue_send(&log_queue, log_line, timeout);
 }
 
-void log_send_line(
+static void log_send_counted(
     const log_line_t *log_line)
 {
     if (!log_send(log_line, 0)) {
         rtos_atomic_u32_add(&logs_dropped, 1);
+    }
+}
+
+/* Not inline: the copy would take the stack of every task that logs */
+static __attribute__((noinline)) void log_send_copy(
+    const log_line_t *log_line)
+{
+    log_line_t copy;
+
+    task_memory_read(&copy, log_line, sizeof(copy));
+    /* The log task follows the pointer to the task, and reads the text up to its end */
+    copy.task = rtos_task_current();
+    copy.buffer[LOG_MAX_LEN] = '\0';
+    log_send_counted(&copy);
+}
+
+void log_send_line(
+    const log_line_t *log_line)
+{
+    if (task_memory_is_trusted()) {
+        log_send_counted(log_line);
+    } else {
+        log_send_copy(log_line);
     }
 }
 

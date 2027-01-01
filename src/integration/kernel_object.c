@@ -18,10 +18,11 @@
 
 #include "integration/kernel_object.h"
 
+#include "integration/fast_code.h"
 #include "integration/rtos.h"
 #include "integration/stage.h"
 
-kernel_object_t *kernel_object_blocks[KERNEL_OBJECT_BLOCKS];
+static kernel_object_t *kernel_object_blocks[KERNEL_OBJECT_BLOCKS];
 /* The last index in use; the entry at 0 stays empty */
 static uint16_t kernel_object_count;
 
@@ -85,7 +86,7 @@ void *kernel_object_add(
     return object;
 }
 
-bool kernel_object_is_valid(
+FAST_CODE bool kernel_object_is_valid(
     uint16_t index,
     kernel_object_kind_t kind,
     uint16_t stage)
@@ -99,12 +100,10 @@ bool kernel_object_is_valid(
     return entry->kind == kind && (stage == 0 || stage == entry->stage);
 }
 
-#ifdef KERNEL_OBJECT_CHECK
-void *kernel_object_get(
+FAST_CODE void *kernel_object_get(
     uint16_t index,
     kernel_object_kind_t kind)
 {
     RTOS_ASSERT(kernel_object_is_valid(index, kind, rtos_task_stage(rtos_task_current())));
     return kernel_object_entry(index)->object;
 }
-#endif

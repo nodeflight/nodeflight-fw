@@ -19,9 +19,15 @@
 #include "core/interface_types.h"
 
 #include "integration/fast_code.h"
+#include "integration/task_memory.h"
 
 /*
- * The functions that a module calls with a handle. Not inline: each would repeat the lookup
+ * The functions that a module calls with a handle. Not inline: each would repeat the lookup. A task of a stage gets here
+ * through a gate (integration/gate.h)
+ *
+ * A driver of a serial port or an SPI, and the DMA that it starts, gets no address of a stage, but that of a buffer on the
+ * stack of the gate. The functions with such a buffer are not inline: it would take the stack of the tasks of the firmware
+ * too. A PWM driver has a buffer of its own, and copies the widths itself by integration/task_memory.h.
  */
 
 int if_gpio_configure(
@@ -33,7 +39,7 @@ int if_gpio_configure(
     return iface->configure(iface, config);
 }
 
-void if_gpio_set_value(
+FAST_CODE void if_gpio_set_value(
     if_gpio_handle_t handle,
     bool value)
 {
@@ -42,7 +48,7 @@ void if_gpio_set_value(
     iface->set_value(iface, value);
 }
 
-bool if_gpio_get_value(
+FAST_CODE bool if_gpio_get_value(
     if_gpio_handle_t handle)
 {
     if_gpio_t *iface = if_gpio_get(handle);
@@ -78,6 +84,23 @@ void if_serial_tx_wait_done(
     iface->tx_wait_done(iface, timeout);
 }
 
+static __attribute__((noinline)) int if_serial_rx_read_staged(
+    if_serial_t *iface,
+    uint8_t *dst,
+    int dst_size,
+    rtos_tick_t timeout)
+{
+    uint8_t buffer[IF_SERIAL_STAGE_READ_MAX];
+    int count;
+
+    RTOS_ASSERT(dst_size >= 0);
+    count = iface->rx_read(iface, buffer, dst_size < (int) sizeof(buffer) ? dst_size : (int) sizeof(buffer), timeout);
+    if (count > 0) {
+        task_memory_write(dst, buffer, count);
+    }
+    return count;
+}
+
 int if_serial_rx_read(
     if_serial_handle_t handle,
     uint8_t *dst,
@@ -86,7 +109,8 @@ int if_serial_rx_read(
 {
     if_serial_t *iface = if_serial_get(handle);
 
-    return iface->rx_read(iface, dst, dst_size, timeout);
+    return task_memory_is_trusted() ? iface->rx_read(iface, dst, dst_size, timeout)
+                                    : if_serial_rx_read_staged(iface, dst, dst_size, timeout);
 }
 
 int if_pwm_configure(
@@ -125,20 +149,22 @@ FAST_CODE void if_pwm_set_width(
 
 FAST_CODE int if_pwm_send(
     if_pwm_handle_t handle,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     if_pwm_t *iface = if_pwm_get(handle);
 
-    return iface->send(iface, widths);
+    return iface->send(iface, widths, count);
 }
 
 FAST_CODE int if_pwm_receive(
     if_pwm_handle_t handle,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     if_pwm_t *iface = if_pwm_get(handle);
 
-    return iface->receive(iface, widths);
+    return iface->receive(iface, widths, count);
 }
 
 uint32_t if_spi_get_min_baud_rate(
@@ -154,20 +180,43 @@ int if_spi_configure(
     const if_spi_cf_t *config)
 {
     if_spi_t *iface = if_spi_get(handle);
+    if_spi_cf_t copy;
 
-    return iface->configure(iface, config);
+    task_memory_read(&copy, config, sizeof(copy));
+    return iface->configure(iface, &copy);
 }
 
-int if_spi_transfer(
+FAST_CODE static __attribute__((noinline)) int if_spi_transfer_staged(
+    if_spi_t *iface,
+    const if_spi_transfer_args_t *args)
+{
+    if_spi_transfer_args_t copy;
+    uint8_t tx[IF_SPI_STAGE_TRANSFER_MAX];
+    uint8_t rx[IF_SPI_STAGE_TRANSFER_MAX];
+    int status;
+
+    /* Another task of the stage can change the arguments meanwhile */
+    task_memory_read(&copy, args, sizeof(copy));
+    RTOS_ASSERT(copy.length >= 0 && copy.length <= IF_SPI_STAGE_TRANSFER_MAX);
+    if (copy.tx_buf != NULL) {
+        task_memory_read(tx, copy.tx_buf, copy.length);
+    }
+    status = iface->transfer(
+        iface, copy.tx_buf != NULL ? tx : NULL, copy.rx_buf != NULL ? rx : NULL, copy.length, copy.cs);
+    if (status == 0 && copy.rx_buf != NULL) {
+        task_memory_write(copy.rx_buf, rx, copy.length);
+    }
+    return status;
+}
+
+FAST_CODE int if_spi_transfer_args(
     if_spi_handle_t handle,
-    const uint8_t *tx_buf,
-    uint8_t *rx_buf,
-    int length,
-    if_spi_cs_t cs)
+    const if_spi_transfer_args_t *args)
 {
     if_spi_t *iface = if_spi_get(handle);
 
-    return iface->transfer(iface, tx_buf, rx_buf, length, cs);
+    return task_memory_is_trusted() ? iface->transfer(iface, args->tx_buf, args->rx_buf, args->length, args->cs)
+                                    : if_spi_transfer_staged(iface, args);
 }
 
 void if_spi_release(

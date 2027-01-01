@@ -113,7 +113,8 @@ static void node_calls_test_pwm_width(
 
 static int node_calls_test_pwm_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     node_calls_test_driver_calls++;
     return -1;
@@ -121,7 +122,8 @@ static int node_calls_test_pwm_send(
 
 static int node_calls_test_pwm_receive(
     if_pwm_t *iface,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     node_calls_test_driver_calls++;
     return -1;
@@ -201,7 +203,7 @@ static void node_calls_test_send(
 {
     const uint32_t widths[1] = {0};
 
-    if_pwm_send(node_calls_test_pwm, widths);
+    if_pwm_send(node_calls_test_pwm, widths, 1);
 }
 
 static void node_calls_test_receive(
@@ -209,7 +211,7 @@ static void node_calls_test_receive(
 {
     uint32_t widths[1];
 
-    if_pwm_receive(node_calls_test_pwm, widths);
+    if_pwm_receive(node_calls_test_pwm, widths, 1);
 }
 
 static const node_calls_test_call_t node_calls_test_calls[] = {

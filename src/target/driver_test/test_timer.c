@@ -458,7 +458,7 @@ static void test_timer_hold(
 static void test_timer_send(
     test_timer_t *test)
 {
-    if (if_pwm_send(test->pwm, test->widths) != 0) {
+    if (if_pwm_send(test->pwm, test->widths, (uint16_t) *test->pulses) != 0) {
         test->refused |= TEST_TIMER_REFUSED_SEND;
     }
 }
@@ -469,10 +469,10 @@ static void test_timer_send_during_burst(
 {
     uint32_t received[TEST_TIMER_PULSES_MAX];
 
-    if (if_pwm_send(test->pwm, test->widths) != 0) {
+    if (if_pwm_send(test->pwm, test->widths, (uint16_t) *test->pulses) != 0) {
         test->refused |= TEST_TIMER_REFUSED_SECOND_SEND;
     }
-    if (*test->mode == PWM_MODE_BURST_CAPTURE && if_pwm_receive(test->pwm, received) < 0) {
+    if (*test->mode == PWM_MODE_BURST_CAPTURE && if_pwm_receive(test->pwm, received, TEST_TIMER_PULSES_MAX) < 0) {
         test->refused |= TEST_TIMER_REFUSED_RECEIVE;
     }
 }
@@ -540,7 +540,7 @@ static void test_timer_burst(
     test_timer_wait_periods(test, *test->pulses);
     test_timer_add_level(test, 0);
     if (*test->mode == PWM_MODE_BURST_CAPTURE) {
-        test->received = if_pwm_receive(test->pwm, received);
+        test->received = if_pwm_receive(test->pwm, received, TEST_TIMER_PULSES_MAX);
     }
 }
 
@@ -555,14 +555,14 @@ static void test_timer_calls(
         call = call_time_start();
         if (*test->mode == PWM_MODE_CYCLIC) {
             if_pwm_set_width(test->pwm, test->widths[i % 2]);
-        } else if (if_pwm_send(test->pwm, test->widths) != 0) {
+        } else if (if_pwm_send(test->pwm, test->widths, (uint16_t) *test->pulses) != 0) {
             test->refused |= TEST_TIMER_REFUSED_SEND;
         }
         test_timer_longest(test, &call);
         test_timer_wait_periods(test, *test->pulses);
         if (*test->mode == PWM_MODE_BURST_CAPTURE) {
             call = call_time_start();
-            (void) if_pwm_receive(test->pwm, received);
+            (void) if_pwm_receive(test->pwm, received, TEST_TIMER_PULSES_MAX);
             test_timer_longest(test, &call);
         }
     }

@@ -167,7 +167,7 @@ The loader refuses it, except for an argument with [`any_stage`](module_descript
 | `RTOS_TASK_MODULE`   | Of a module instance, `md <type> <instance>` | In the storage of the module | Allocated by the macro |
 | `RTOS_TASK_SCHEDULE` | Of a schedule, `sc <name>`                   | An allocation of its own    | Allocated by the macro |
 
-For a mutex or a queue, the storage holds a handle, such as `rtos_mutex_t`, as for an interface and a schedule. `rtos_mutex_init()` or `rtos_queue_init()` allocates the object in the memory of the kernel, and can fail. On the computer, each use checks that the handle is initialized, is of the right kind, and belongs to the stage of the task. A task of a [privileged module](system/memory.md#heap) or of the firmware can use the objects of every stage. A chip does not check.
+For a mutex or a queue, the storage holds a handle, such as `rtos_mutex_t`, as for an interface and a schedule. `rtos_mutex_init()` or `rtos_queue_init()` allocates the object in the memory of the kernel, and can fail. Each use checks that the handle is initialized, is of the right kind, and belongs to the stage of the task. A task of a [privileged module](system/memory.md#heap) or of the firmware can use the objects of every stage.
 
 Modules call the functions of `rtos.h`, not FreeRTOS.
 

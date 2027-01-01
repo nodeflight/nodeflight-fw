@@ -10,7 +10,7 @@ The chips and a computer run the same source: `src/core`, `src/lib`, `src/integr
 | No `double` | Script |
 | From the mathematical functions of the C library, only `sqrtf`, `fabsf`, `fmodf` and `ceilf`, which are exact. `sinf` only in `trigonometry.c`, `tanf` only in `filter_coef.c` | Script |
 | A decimal becomes an integer only after a check of its range and for NaN | [Run with checks](#undefined-behaviour) |
-| Only `rtos.h`, `kernel_object.h` and `src/management/usb` depend on the processor | Script |
+| Only `rtos.h` and `src/management/usb` depend on the processor | Script |
 | A test compares the result of a calculation with a tolerance, unless the value is exact by design | Reading |
 
 The script is `tools/structure_tests.py`. It runs with the other tests of the build.

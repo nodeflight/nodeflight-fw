@@ -342,7 +342,7 @@ static void dshot_sched_run(
     }
 
     /* Two runs closer than a frame, by jitter of the schedule: the later one sends nothing, the next one follows */
-    if_pwm_send(dshot->pwm, widths);
+    if_pwm_send(dshot->pwm, widths, DSHOT_BURST_BITS);
 }
 
 /**
@@ -389,7 +389,7 @@ static void dshot_bidir_sched_run(
             model_time_elapsed_us(model_time_now(), bidir->sent) < dshot_bidir_get_frame_us(dshot);
 
     /* The answer to the previous frame; the next burst drops it */
-    count = if_pwm_receive(pwm, received);
+    count = if_pwm_receive(pwm, received, DSHOT_FRAME_ANSWER_BITS);
     answered = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer);
     valid = answered && dshot_frame_get_speed(answer, &speed);
     /* One store for each output: a schedule of higher priority may read them at any time, and must not see the
@@ -406,7 +406,7 @@ static void dshot_bidir_sched_run(
     }
 
     dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, dshot->period_ticks);
-    if (if_pwm_send(pwm, widths) == 0) {
+    if (if_pwm_send(pwm, widths, DSHOT_FRAME_BITS) == 0) {
         /* After the call: a preemption before it would make the next interval look longer than it is */
         bidir->sent = model_time_now();
     }

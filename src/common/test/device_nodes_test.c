@@ -122,7 +122,8 @@ static void device_nodes_test_pwm_width(
 
 static int device_nodes_test_pwm_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     ((device_nodes_test_pwm_t *) iface)->sent++;
     return 0;
@@ -130,7 +131,8 @@ static int device_nodes_test_pwm_send(
 
 static int device_nodes_test_pwm_receive(
     if_pwm_t *iface,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     device_nodes_test_pwm_t *output = (device_nodes_test_pwm_t *) iface;
 

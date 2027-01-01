@@ -64,6 +64,9 @@
 
 /* The byte received with the address, acceleration, temperature and gyro */
 #define MPU6X00_SAMPLE_SIZE 15
+_Static_assert(
+    MPU6X00_SAMPLE_SIZE <= IF_SPI_STAGE_TRANSFER_MAX,
+    "length of a transfer of a stage");
 
 /* From a failed startup to the next one */
 #define MPU6X00_RETRY_MS 1000

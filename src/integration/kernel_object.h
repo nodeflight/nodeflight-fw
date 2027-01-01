@@ -39,11 +39,6 @@
 /** The highest index, which is the number of objects that fit */
 #define KERNEL_OBJECT_MAX (KERNEL_OBJECT_BLOCKS * KERNEL_OBJECT_BLOCK_ENTRIES - 1)
 
-/* On the host, so that the simulation and the tests find a wrong index, which a chip does not notice */
-#if !defined(__arm__)
-#define KERNEL_OBJECT_CHECK 1
-#endif
-
 typedef enum kernel_object_kind_e {
     KERNEL_OBJECT_NONE,
     KERNEL_OBJECT_MUTEX,
@@ -63,9 +58,6 @@ typedef struct kernel_object_s {
     /** kernel_object_kind_t */
     uint8_t kind;
 } kernel_object_t;
-
-/* Read by kernel_object_get() only */
-extern kernel_object_t *kernel_object_blocks[KERNEL_OBJECT_BLOCKS];
 
 /**
  * Adds an entry for an object in kernel memory, owned by the stage that loads
@@ -99,22 +91,10 @@ bool kernel_object_is_valid(
     kernel_object_kind_t kind,
     uint16_t stage);
 
-#ifdef KERNEL_OBJECT_CHECK
 /**
- * Returns the object at index. Halts when the calling task may not use it, see kernel_object_is_valid()
+ * Returns the object at index. Halts when the calling task may not use it, see kernel_object_is_valid(). Not in an
+ * interrupt, whose task is another one
  */
 void *kernel_object_get(
     uint16_t index,
     kernel_object_kind_t kind);
-#else
-/**
- * Returns the object at index, unchecked: without memory protection, a faulty module can change the object as well
- */
-static inline void *kernel_object_get(
-    uint16_t index,
-    kernel_object_kind_t kind)
-{
-    (void) kind;
-    return kernel_object_blocks[index / KERNEL_OBJECT_BLOCK_ENTRIES][index % KERNEL_OBJECT_BLOCK_ENTRIES].object;
-}
-#endif

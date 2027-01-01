@@ -63,7 +63,8 @@ static void pwm_set_width(
 
 static int pwm_send(
     if_pwm_t *iface,
-    const uint32_t *widths);
+    const uint32_t *widths,
+    uint16_t count);
 
 static void pwm_hold_low(if_pwm_t *iface);
 
@@ -229,10 +230,12 @@ static void pwm_set_width(
 /* configure() takes neither PWM_MODE_BURST nor PWM_MODE_BURST_CAPTURE, so there is no burst to send */
 static int pwm_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     (void) iface;
     (void) widths;
+    (void) count;
     return -1;
 }
 

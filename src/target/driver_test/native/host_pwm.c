@@ -131,14 +131,16 @@ static void host_pwm_set_width(
 
 static int host_pwm_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     return -1;
 }
 
 static int host_pwm_receive(
     if_pwm_t *iface,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     return -1;
 }

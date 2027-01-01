@@ -222,6 +222,9 @@ void if_serial_tx_wait_done(
     if_serial_handle_t handle,
     rtos_tick_t timeout);
 
+/** The most bytes that one read gives a task of a stage. More wait for the next read */
+#define IF_SERIAL_STAGE_READ_MAX 64
+
 int if_serial_rx_read(
     if_serial_handle_t handle,
     uint8_t *dst,
@@ -350,12 +353,18 @@ struct if_pwm_s {
      * A burst that follows without a pause joins the previous one: pulses of width 0 at its end keep the line idle. In
      * PWM_MODE_BURST_CAPTURE, it ends the capture and drops what receive() has not taken.
      *
-     * @param widths the widths of the pulses in ticks, as many as configured, copied
-     * @return 0, or -1 while a burst is running
+     * The driver reads the widths by task_memory_read() only, for every caller: the memory can be that of a stage, whose
+     * rights only that function knows (integration/task_memory.h). Before, it checks count against the room that it
+     * copies to. Not with interrupts masked: a fault in the copy is that of the calling task.
+     *
+     * @param widths the widths of the pulses in ticks, in the memory of the calling task, copied
+     * @param count as many as configured
+     * @return 0, or -1 while a burst is running or for another count
      */
     int (*send)(
         if_pwm_t *iface,
-        const uint32_t *widths);
+        const uint32_t *widths,
+        uint16_t count);
 
     /**
      * Takes what the line received since the last burst, in PWM_MODE_BURST_CAPTURE, without waiting
@@ -363,12 +372,16 @@ struct if_pwm_s {
      * The widths are the times between the edges, low and high in turn, and start with a low one. The level after the
      * last edge has no width. A width of up to 3 periods of a pulse is exact; a longer one may be wrong.
      *
-     * @param widths receives up to widths_count widths, in the ticks of get_period_ticks(); later ones are dropped
+     * The driver writes the widths by task_memory_write() only, as send() reads them.
+     *
+     * @param widths receives the widths, in the ticks of get_period_ticks(), in the memory of the calling task
+     * @param count room of widths; later ones are dropped, as those after widths_count
      * @return the number of widths, 0 if there is none or they were taken, or -1 while the burst is running
      */
     int (*receive)(
         if_pwm_t *iface,
-        uint32_t *widths);
+        uint32_t *widths,
+        uint16_t count);
 
     /**
      * Takes the pin from the timer and holds it low until a reset, in any mode; valid after configure()
@@ -403,11 +416,13 @@ void if_pwm_set_width(
 
 int if_pwm_send(
     if_pwm_handle_t handle,
-    const uint32_t *widths);
+    const uint32_t *widths,
+    uint16_t count);
 
 int if_pwm_receive(
     if_pwm_handle_t handle,
-    uint32_t *widths);
+    uint32_t *widths,
+    uint16_t count);
 
 typedef struct if_spi_s if_spi_t;
 
@@ -522,11 +537,33 @@ int if_spi_configure(
     if_spi_handle_t handle,
     const if_spi_cf_t *config);
 
-__attribute__((warn_unused_result)) int if_spi_transfer(
+/**
+ * The longest transfer of a task of a stage, in bytes; the call halts for a longer one. The longest in use is a sample of
+ * mpu6x00, 15 bytes. A task of the firmware has no limit
+ */
+#define IF_SPI_STAGE_TRANSFER_MAX 32
+
+/** The arguments of a transfer, see if_spi_s: a gate takes four words at most */
+typedef struct if_spi_transfer_args_s {
+    const uint8_t *tx_buf;
+    uint8_t *rx_buf;
+    int32_t length;
+    if_spi_cs_t cs;
+} if_spi_transfer_args_t;
+
+__attribute__((warn_unused_result)) int if_spi_transfer_args(
+    if_spi_handle_t handle,
+    const if_spi_transfer_args_t *args);
+
+__attribute__((warn_unused_result)) static inline int if_spi_transfer(
     if_spi_handle_t handle,
     const uint8_t *tx_buf,
     uint8_t *rx_buf,
     int length,
-    if_spi_cs_t cs);
+    if_spi_cs_t cs)
+{
+    return if_spi_transfer_args(
+        handle, &(const if_spi_transfer_args_t) {.tx_buf = tx_buf, .rx_buf = rx_buf, .length = length, .cs = cs});
+}
 
 void if_spi_release(if_spi_handle_t handle);

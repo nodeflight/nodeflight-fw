@@ -31,6 +31,7 @@
 
 #include "integration/fast_code.h"
 #include "integration/rtos.h"
+#include "integration/task_memory.h"
 
 #include <stddef.h>
 
@@ -96,11 +97,13 @@ static void timer_set_width(
 
 static int timer_send(
     if_pwm_t *iface,
-    const uint32_t *widths);
+    const uint32_t *widths,
+    uint16_t count);
 
 static int timer_receive(
     if_pwm_t *iface,
-    uint32_t *widths);
+    uint32_t *widths,
+    uint16_t count);
 
 static void timer_hold_low(if_pwm_t *iface);
 
@@ -615,31 +618,26 @@ static bool timer_is_sending(
 
 FAST_CODE static int timer_send(
     if_pwm_t *iface,
-    const uint32_t *widths)
+    const uint32_t *widths,
+    uint16_t count)
 {
     timer_if_t *if_pwm = (timer_if_t *) iface;
     const dma_stream_def_t *dma = if_pwm->dma;
     uint32_t request = timer_dma_request_bit(if_pwm);
     uint32_t *pulses = if_pwm->pulses;
-    int count;
+    int end = if_pwm->mode == PWM_MODE_BURST_CAPTURE ? TIMER_BURST_CAPTURE_END : TIMER_BURST_END;
     int i;
 
-    if (pulses == NULL || timer_is_sending(if_pwm)) {
+    if (pulses == NULL || count != if_pwm->pulses_count - end || timer_is_sending(if_pwm)) {
         return -1;
     }
     if (if_pwm->mode == PWM_MODE_BURST_CAPTURE) {
         timer_prepare_burst_capture(if_pwm);
-        count = if_pwm->pulses_count - TIMER_BURST_CAPTURE_END;
-    } else {
-        count = if_pwm->pulses_count - TIMER_BURST_END;
     }
 
-    /* Copied by words: memcpy() of the C library copies bytes */
-    for (i = 0; i < count; i++) {
-        pulses[i] = widths[i];
-    }
+    task_memory_read(pulses, widths, count * sizeof(*widths));
     /* The line stays idle after the burst */
-    for (; i < if_pwm->pulses_count; i++) {
+    for (i = count; i < if_pwm->pulses_count; i++) {
         pulses[i] = 0;
     }
 
@@ -664,12 +662,13 @@ FAST_CODE static int timer_send(
 
 static int timer_receive(
     if_pwm_t *iface,
-    uint32_t *widths)
+    uint32_t *widths,
+    uint16_t count)
 {
     timer_if_t *if_pwm = (timer_if_t *) iface;
-    const uint32_t *edges = if_pwm->pulses;
+    uint32_t *edges = if_pwm->pulses;
     uint32_t period_ticks;
-    int count;
+    int widths_count;
     int i;
 
     if (edges == NULL || if_pwm->mode != PWM_MODE_BURST_CAPTURE || timer_is_sending(if_pwm)) {
@@ -677,17 +676,25 @@ static int timer_receive(
     }
 
     rtos_critical_enter();
-    count = timer_stop_capture(if_pwm);
+    widths_count = timer_stop_capture(if_pwm) - 1;
     rtos_critical_exit();
+    if (widths_count > count) {
+        widths_count = count;
+    }
+    if (widths_count <= 0) {
+        return 0;
+    }
     /* The count is read before the edges */
     __DMB();
 
     period_ticks = if_pwm->timer->clkdiv.period_ticks * TIMER_CAPTURE_PULSES;
-    for (i = 0; i < count - 1; i++) {
+    /* In place: the capture has ended, and its edges are taken. Each width replaces the edge before it */
+    for (i = 0; i < widths_count; i++) {
         /* The counter wraps once at most between two edges that are closer than its period */
-        widths[i] = edges[i + 1] - edges[i] + (edges[i + 1] < edges[i] ? period_ticks : 0);
+        edges[i] = edges[i + 1] - edges[i] + (edges[i + 1] < edges[i] ? period_ticks : 0);
     }
-    return i;
+    task_memory_write(widths, edges, widths_count * sizeof(*widths));
+    return widths_count;
 }
 
 /* The pin leaves the timer at once: the preload register does not delay it, and neither the DMA nor the other channels

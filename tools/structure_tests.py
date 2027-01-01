@@ -184,7 +184,7 @@ def built_sources(text):
 NOT_ON_A_COMPUTER = ("src/core/model_time.c", "src/management/usb/")
 SHARED = ("src/core/", "src/lib/", "src/integration/", "src/fundamentals/", "src/common/", "src/management/")
 # Files that differ in the use of the processor only, for the atomic types and for the addresses of memory
-PROCESSOR = ("src/integration/rtos.h", "src/integration/kernel_object.h", "src/management/usb/")
+PROCESSOR = ("src/integration/rtos.h", "src/management/usb/")
 
 
 def native_findings(sources, files):

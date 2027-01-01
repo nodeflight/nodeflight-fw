@@ -139,7 +139,7 @@ int test_spi_init(
         return -1;
     }
     test->size = args[TEST_SPI_ARG_SIZE].const_int;
-    if (rtos_alloc_stage((void **) &test->buf, (size_t) test->size) < 0) {
+    if (rtos_alloc((void **) &test->buf, (size_t) test->size) < 0) {
         return -1;
     }
     if (lk_register(
