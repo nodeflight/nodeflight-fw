@@ -73,8 +73,15 @@ jobs:
           path: assets/*.tar.xz
           key: atfe-${{ hashFiles('tools/atfe.sh') }}
 
+      # Before the build, whose configure.sh looks for it. Each package is
+      # checked against the checksum in tools/scenarios/requirements.txt
+      - name: Install behave for the test scenarios
+        run: tools/scenarios/install.sh
+
+      # The computers of GitHub are shared, so a scenario in real time can fail
+      # there without an error in the firmware
       - name: Build and test
-        run: ./build.sh
+        run: ./build.sh -A no_real_time=1
 
       - name: Keep the test report
         if: failure()

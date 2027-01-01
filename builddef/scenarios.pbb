@@ -1,9 +1,11 @@
-|{ pb, ... } { repo, lib, behave }|
+|{ pb, ... } { repo, lib, behave, no_real_time }|
 # The test scenarios of scenarios/, one test program for each file `*.feature`.
 # A new file needs an entry in `boards` if it has the tag `@board`, else in
 # `computer`.
 #
 #   behave  The program that runs them, found by configure.sh, or null
+#   no_real_time  Not null: leaves out the scenarios with the tag `@real_time`.
+#           Their result is "skipped"
 #
 # Returns `tests`, a function of the builds that they run: the program of the
 # target native, and for a scenario with the tag `@fixture` that of the driver
@@ -40,8 +42,13 @@ let
 
     dir = repo / "scenarios";
 
+    options = switch (no_real_time == null) {
+        true => [];
+        false => ["-Dreal_time=no"];
+    };
+
     rule_program = pb.rule (|{ input, output, feature, ... }| {
-        command = [input, "-o", output, behave, dir, repo / "tools", feature,];
+        command = [input, "-o", output, behave, dir, repo / "tools", feature,] ++ options;
         description = "SCENARIOS ${feature}";
     });
 

@@ -22,6 +22,9 @@
 #              page of their changes compares with it (tools/docs/site.sh)
 #   driver_tests  Any text, by hand or from build.sh: adds `driver_tests`, the
 #              firmware that tests the drivers on a board
+#   no_real_time  Any text, by hand or from the build on GitHub: leaves out the
+#              test scenarios that run in real time, which a slow computer can
+#              fail. The report shows them as skipped
 #
 # See builddef/ for how it is put together.
 (include "${cwd}/builddef/build.pbb" { repo = cwd; }).main args

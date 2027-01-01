@@ -17,7 +17,7 @@
 {
     main = |{
         arm_clang, arm_clang_path, root_path, commit, commit_time, properdocs ? null, mermaid ? null, behave ? null,
-        driver_tests ? null, older ? null
+        driver_tests ? null, no_real_time ? null, older ? null
     }|
     let
         # lead-lib, with the languages of lib/lib.pbb. `commit` and
@@ -118,7 +118,7 @@
         };
 
         # The test scenarios. Without behave they have no result
-        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; };
+        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; no_real_time; };
 
         # The firmware that tests the drivers on a board
         drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; board_check; testcases = scenarios.testcases; };

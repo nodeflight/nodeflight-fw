@@ -120,7 +120,9 @@ The [scenarios](implementation/tests.md#scenarios) need `tools/scenarios/install
 
 ## Build on GitHub
 
-The workflow `.github/workflows/ci.yml` runs `./build.sh` on `ubuntu-24.04` for every push to `main` and every pull request.
+The workflow `.github/workflows/ci.yml` runs `./build.sh -A no_real_time=1` on `ubuntu-24.04` for every push to `main` and every pull request.
+
+It installs behave and runs the [scenarios](implementation/tests.md#scenarios), except those in real time. A shared computer can delay these so long that they fail without an error in the firmware. The report shows them as "skipped", and the log of each names the reason.
 
 | Change | Needs |
 | ------ | ----- |

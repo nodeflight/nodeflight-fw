@@ -47,6 +47,9 @@ def before_scenario(context, scenario):
     if "NODEFLIGHT_BOARD" in os.environ and "NODEFLIGHT_LOG_PORT" not in os.environ:
         scenario.skip("Missing log port")
         return
+    if "real_time" in scenario.tags and not context.config.userdata.getbool("real_time", True):
+        scenario.skip("Left out by the argument no_real_time of the build")
+        return
     context.device = new_device(scenario)
     context.add_cleanup(context.device.close)
     if isinstance(context.device, Native) and context.device.program == FIXTURE:
