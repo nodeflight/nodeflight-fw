@@ -218,28 +218,18 @@ static bool test_serial_send(
 }
 
 /**
- * Reads once, and compares the bytes with the pattern
+ * Compares the bytes of a read with the pattern, and counts them
  *
- * @param size of the read
- * @param read_us receives the time of the read, if not NULL
- * @return true for a read with data
+ * @param count result of the read
  */
-static bool test_serial_receive(
+static void test_serial_take(
     test_serial_t *test,
     bool delimiter,
-    int size,
-    rtos_tick_t timeout,
-    int32_t *read_us)
+    int count)
 {
-    call_time_t call = call_time_start();
-    int count = if_serial_rx_read(test->port, test->buf, size, timeout);
-    int32_t time = call_time_end(&call);
     bool bad_read = false;
     int i;
 
-    if (read_us != NULL) {
-        *read_us = time;
-    }
     for (i = 0; i < count; i++) {
         if (test->wrong < 0 && test->buf[i] != test_serial_pattern((uint32_t) (test->received + i))) {
             test->wrong = test->received + i;
@@ -248,12 +238,43 @@ static bool test_serial_receive(
             bad_read = true;
         }
     }
-    if (count <= 0) {
-        return false;
+    if (count > 0) {
+        test->received += count;
+        test->bad_reads += bad_read;
     }
-    test->received += count;
-    test->bad_reads += bad_read;
-    return true;
+}
+
+/**
+ * Reads once, and compares the bytes with the pattern
+ *
+ * Not measured: call_time_start() and call_time_end() take about as long as a byte at 460800 baud on the nRF52840. A
+ * loop of measured reads then finds a new byte each time, and ends only when the line pauses.
+ *
+ * @return true for a read with data
+ */
+static bool test_serial_receive(
+    test_serial_t *test,
+    bool delimiter,
+    rtos_tick_t timeout)
+{
+    int count = if_serial_rx_read(test->port, test->buf, TEST_SERIAL_CHUNK_SIZE, timeout);
+
+    test_serial_take(test, delimiter, count);
+    return count > 0;
+}
+
+/**
+ * Reads a full buffer, and measures the read
+ */
+static void test_serial_receive_full(
+    test_serial_t *test,
+    bool delimiter)
+{
+    call_time_t call = call_time_start();
+    int count = if_serial_rx_read(test->port, test->buf, TEST_SERIAL_RX_BUF_SIZE, 0);
+
+    test->read_us = call_time_end(&call);
+    test_serial_take(test, delimiter, count);
 }
 
 /**
@@ -270,7 +291,7 @@ static void test_serial_receive_rest(
     rtos_tick_t limit;
 
     for (;;) {
-        if (test_serial_receive(test, delimiter, TEST_SERIAL_CHUNK_SIZE, rtos_ms_to_ticks(TEST_SERIAL_READ_MS), NULL)) {
+        if (test_serial_receive(test, delimiter, rtos_ms_to_ticks(TEST_SERIAL_READ_MS))) {
             last = rtos_tick_count();
             if (test->time_us == 0 && test->sent == 0) {
                 start = rtos_time_us();
@@ -318,7 +339,7 @@ static void test_serial_transfer(
     start = rtos_time_us();
     if (send) {
         while (test->sent < bytes && test_serial_send(test, bytes)) {
-            while (receive && !full && test_serial_receive(test, delimiter, TEST_SERIAL_CHUNK_SIZE, 0, NULL)) {
+            while (receive && !full && test_serial_receive(test, delimiter, 0)) {
             }
         }
         if_serial_tx_wait_done(test->port, rtos_ms_to_ticks(TEST_SERIAL_DRAIN_MS));
@@ -326,7 +347,7 @@ static void test_serial_transfer(
     }
     if (full) {
         rtos_delay(rtos_ms_to_ticks(TEST_SERIAL_QUIET_MS));
-        (void) test_serial_receive(test, delimiter, TEST_SERIAL_RX_BUF_SIZE, 0, &test->read_us);
+        test_serial_receive_full(test, delimiter);
     }
     if (receive) {
         test_serial_receive_rest(test, delimiter, start);
