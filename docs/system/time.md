@@ -36,6 +36,7 @@ Some times start again from 0 when a device runs long without a restart:
 | ---- | ------------------ | ------ |
 | Time in the log and in the [fault report](../modules/recorder.md#fault-report), `uptime_ms` of the host protocol | 49.7 days | Only the shown time. Compare lines by their order |
 | Time since the last line of a [fault](../configuration.md#faults) | 49.7 days | For 10 s, a fault that occurs again waits for its line in the log and in the fault report, up to 10 s. The same applies 49.7 days after the load, to a fault without a line so far |
+| Time since the storage of the [fault report](../modules/recorder.md#fault-report) last refused a line, or since the load if it has refused none | 49.7 days | For 10 s, every line waits for the fault report, up to 10 s. The log is not affected |
 | Time since a failed start of an SD card | 49.7 days | For 4 s, an access to the card fails at once, without a new start. Only if nothing has used the card since the failure |
 | Model time, STM32 only | 8.9 years | Every permit ends, so motors stop, and the arming gate requires a new sequence. A monitor can report a running schedule as stopped until its next heartbeat. See also the [documented limits](safety.md#documented-limits) |
 
