@@ -193,7 +193,7 @@ use-case uc-5 rev=1 {
     actor "Operator"
     goal "A fault leaves each output in a known state, and the parts without the fault continue."
     serves "nffw-safe-4@3"
-    serves "nffw-safe-6@2"
+    serves "nffw-safe-6@3"
     serves "nffw-safe-7@1"
     serves "nffw-safe-8@1"
 }
@@ -212,7 +212,7 @@ use-case uc-6 rev=1 {
 flowchart LR
   f["Fault"] --> q{"Where?"}
   q -->|"in a stage"| s["This stage stops"] --> so["Its outputs<br/>in the safe state"]
-  q -->|"in the kernel<br/>or a driver"| a["Firmware stops"] --> ao["All outputs<br/>in the safe state"]
+  q -->|"in the kernel or a driver,<br/>or a run that never ends"| a["Firmware stops"] --> ao["All outputs<br/>in the safe state"]
   s -.->|"no more heartbeat"| m["Monitor in<br/>another stage"] -.-> p["Permit withdrawn"] -.-> po["Outputs with<br/>this permit stop"]
   classDef bad fill:#fbe3e3,stroke:#c06060
   classDef fw fill:#eaf1fa,stroke:#7a9cc6
@@ -251,8 +251,8 @@ design des-13 rev=2 {
 design des-14 rev=1 {
     title "Memory area for each stage"
     text "The tasks of a stage run without privilege. The memory protection of the processor lets them write to the memory of their own stage only, and they reach the kernel and the drivers through checked calls. The kernel stops a stage that violates this."
-    meets "nffw-safe-6@2"
-    open "A calculation that never ends needs a time limit for each run, checked by the kernel. The start value is 2 ms, and the final one is not defined. Host access, recorder and SD card run with privilege in the first version, so a fault in them stops the firmware."
+    meets "nffw-safe-6@3"
+    open "Host access, recorder and SD card run with privilege in the first version, so a fault in them stops the firmware."
 }
 design des-15 rev=1 {
     title "Halt after a fault with privilege"
@@ -263,6 +263,11 @@ design des-16 rev=2 {
     title "No restart by itself"
     text "The firmware restarts neither a stage nor the device after a fault, except by the watchdog, since a restart in motion is not a safe state. After a reset by the watchdog, the device starts no stage."
     meets "nffw-safe-8@1"
+}
+design des-32 rev=1 {
+    title "Watchdog ends a run without an end"
+    text "The watchdog finds a run that keeps the processor for about 0.5 s, and stops the whole firmware. The STM32 enters the fault halt. The nRF52840 and the RP2350 reset, and no stage starts. No limit applies to each run, since its check would add load to all runs."
+    meets "nffw-safe-6@3"
 }
 design des-17 rev=1 {
     title "Heartbeat and monitor"
@@ -345,7 +350,7 @@ assumption asm-2 rev=1 {
 
 | Subsystem | Contribution | Decision |
 | --------- | ------------ | -------- |
-| Platform | Links only between equal types. Memory areas, checked calls, stop of a stage, halt | `des-10`, `des-13` to `des-16` |
+| Platform | Links only between equal types. Memory areas, checked calls, stop of a stage, halt | `des-10`, `des-13` to `des-16`, `des-32` |
 | Libraries | Permit and heartbeat that expire and reject damaged memory. No memory shared by stages | `des-10`, `des-14`, `des-17` |
 | Fundamentals | Arming gate, other permit sources, heartbeat source, monitor | `des-11`, `des-12`, `des-17` |
 | Common targets | Permit input and safe state of each output, stop of the schedule when a sensor fails | `des-10`, `des-11`, `des-13`, `des-17` |
@@ -633,7 +638,7 @@ assumption asm-4 rev=2 {
 
 | Item | Code today |
 | ---- | ---------- |
-| `des-13`, `des-14`, `nffwplt-mem-3`, `nffwplt-mem-4`, `nffwplt-flt-1`, `nffwplt-flt-2`, `nffwplt-flt-4` | Every fault stops the whole firmware, a stage can write to all memory, and a run has no time limit. In work: nodeflight-fw#kfgm |
+| `des-13`, `des-14`, `nffwplt-mem-3`, `nffwplt-mem-4`, `nffwplt-flt-1`, `nffwplt-flt-4` | Every fault stops the whole firmware, and a stage can write to all memory. In work: nodeflight-fw#kfgm |
 | `nffwplt-load-6` | An error that is found at the end of a stage, such as an unknown link or a schedule without a source, is reported with the reason, but without the file and the line |
 | `nffwplt-flt-3` | Except on the RP2350, the kernel checks the stack only at a task switch, after other data can have changed. Planned: nodeflight-fw#p3tp |
 | `nffwfun-calc-3` | The time of `sin_f` depends on its input, and that of `print_f` on the text that it writes. The [measured times](../../docs/modules/calculation.md#execution-time) are no proven limit |

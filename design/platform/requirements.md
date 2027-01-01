@@ -276,7 +276,7 @@ Host access, the recorder and the SD card have access to all memory in the first
 
 ## Faults
 
-A fault in a stage stops this stage. A fault in the kernel, a driver or an interrupt stops the firmware, since it could have changed any data.
+A fault in a stage stops this stage. A fault in the kernel, a driver or an interrupt stops the firmware, since it could have changed any data. A run that never ends stops the firmware too.
 
 ```kdl {nfreq}
 requirement flt-1 rev=1 {
@@ -285,12 +285,11 @@ requirement flt-1 rev=1 {
     allocated "nffwd-des-14@1"
     test "A fault in one of two schedules of a stage. Both stop, and the other stages keep their times." on=board
 }
-requirement flt-2 rev=1 {
-    title "Run without an end is a fault"
-    text "A run of a schedule that uses the processor for longer than the time limit shall be a fault of its stage."
-    allocated "nffwd-des-14@1"
-    test "A node never returns. Its stage stops, and schedules of lower priority run again." on=board
-    open "The time limit is not final. It starts at 2 ms."
+requirement flt-2 rev=2 {
+    title "Run without an end stops the firmware"
+    text "When a run of a schedule never ends, the Platform shall stop all schedules and the signals of all motor and servo outputs within 1 s."
+    allocated "nffwd-des-32@1"
+    test "A node never returns. After 1 s, the pulses of a servo output have ended, and no schedule runs." on=board
 }
 requirement flt-3 rev=1 {
     title "Stack overflow is a fault"
@@ -326,6 +325,8 @@ requirement flt-7 rev=1 {
     test "After a reset by the watchdog, no stage starts, also after a software reset. After a power cycle and after a reset by the pin, each stage starts." on=board
 }
 ```
+
+The stop of `flt-2` depends on the chip: the STM32 halts as after a fault with privilege. The nRF52840 and the RP2350 reset, and `flt-7` then keeps every stage from starting.
 
 ## Log and identity
 

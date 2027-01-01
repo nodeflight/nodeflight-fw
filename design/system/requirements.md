@@ -252,15 +252,17 @@ The safe state can be the last value, such as for the servo of a rudder. The des
 
 ### Reaction to a software fault
 
-The place of the fault decides how much of the firmware stops.
+The place of the fault decides how much of the firmware stops. A run that never ends stops all of it.
 
 ```kdl {nfreq}
-requirement safe-6 rev=2 {
+requirement safe-6 rev=3 {
     title "Fault stays inside its stage"
-    text "After a fault in a stage, only this stage shall stop, and the data of the other stages shall stay unchanged."
+    text "After a fault in a stage, only this stage shall stop, and the data of the other stages shall stay unchanged. After a run that never ends, the whole firmware shall stop instead, with the motors off."
     need "I'm leaning toward keeping each stage independent." from="nodeflight-fw#kfgm"
     need "Separation is to isolate the stages from each other, not build dependence." from="nodeflight-fw#kfgm"
-    test "A stage writes outside its memory, and in another run it never ends its calculation. The other stages keep their rates and values." on=board
+    proposal "A run without an end stops the firmware, motors off." from="nodeflight-fw#0x3m"
+    test "A stage writes outside its memory. The other stages keep their rates and values." on=board
+    test "A stage never ends its calculation. No schedule runs afterwards, and the motor outputs have no signal." on=board
 }
 requirement safe-7 rev=1 {
     title "Fault in the kernel stops all"
