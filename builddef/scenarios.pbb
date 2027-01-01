@@ -26,9 +26,13 @@ let
         "fundamentals/schedule",
         "fundamentals/start_values",
         "libraries/permit",
+        "management/fault_report",
+        "management/nfcp",
+        "management/recorder",
         "platform/schedules",
         "simulation/input",
         "simulation/time",
+        "system/host_access",
     ];
 
     dir = repo / "scenarios";
