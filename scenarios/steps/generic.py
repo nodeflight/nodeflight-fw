@@ -99,6 +99,22 @@ def set_bool(context, name, value):
     assert found is value, f"Expected {str(value).lower()}"
 
 
+@step('the input "{name}" is set to {value:g}')
+def set_input(context, name, value):
+    context.device.set_input(name, value)
+    context.log("Accepted by the device")
+
+
+@step('the input "{name}" is set to true')
+def set_input_true(context, name):
+    set_input(context, name, True)
+
+
+@step('the input "{name}" is set to false')
+def set_input_false(context, name):
+    set_input(context, name, False)
+
+
 def last_value(context, output):
     value = context.device.values(output)[-1]
     context.log(f"Measured: {str(value).lower() if isinstance(value, bool) else format(value, '.6g')}")

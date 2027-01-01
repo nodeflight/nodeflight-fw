@@ -175,6 +175,14 @@ class Native(Device):
         self.link.open_session()
         return result
 
+    def set_input(self, name, value):
+        """Sets an input of the simulation. The device answers with an error for another name or type."""
+        if isinstance(value, bool):
+            operation, data = nfcp_check.S_SET_INPUT_BOOL, struct.pack(">I", value)
+        else:
+            operation, data = nfcp_check.S_SET_INPUT, struct.pack(">f", value)
+        self.link.call(nfcp_check.SIM, operation, data + name.encode())
+
     def load_result(self):
         assert self.process.poll() is None, "Program ended"
         return next((line.removeprefix("load: ") for line in self.log() if line.startswith("load: ")), None)
