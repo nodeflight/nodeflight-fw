@@ -254,6 +254,16 @@ static const config_test_reject_t config_test_rejects[] = {
     /* Pins that the chip lacks: as a peripheral, and as the pin of one. The chip of this test has pin_a00 to pin_a15 */
     {"pin peripheral", "begin pa 0.1\nper p gpio_i12\nend pa\n", 2, "Unknown peripheral gpio_i12"},
     {"pin resource", "begin pb 0.1\nper p host_pins pin_i12 pin_none\nend pb\n", 2, "Bad resource pin_i12"},
+    {"unknown var", "begin la 0.1\nsch la 0\nmod - sch_manual la 1\nmod - add_f la @k\nend la\n", 4, "Unknown @k"},
+    {"type of var",
+     "begin lb 0.1\nsch lb 0\nmod - sch_manual lb 1\nvar k bool true\nmod - sin_f lb @k\nend lb\n",
+     5,
+     "Bad type @k"},
+    {"link name", "begin lc 0.1\nsch lc 0\nmod - sch_manual lc 1\nmod - sin_f lc x\nend lc\n", 4, "Bad name x"},
+    {"source",
+     "begin ld 0.1\nsch ld 0\nmod - sch_manual ld 1\nvar k float 1\nmod x sin_f ld @k\nmod x sin_f ld @k\nend ld\n",
+     6,
+     "Dup source x"},
 };
 
 TEST config_test_reject(
@@ -731,7 +741,7 @@ static const config_test_fail_t config_test_fails[] = {
      "mod b threshold_f fs_a @k 0 0\nmod - add_f fs_a @k x.out b.out\nend f2\n",
      IDENTITY_LOAD_STOP_LINK,
      "Bad type b.out"},
-    {"list var", "mod - or_b fs_a @k\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Cannot init or_b"},
+    {"list var", "mod - or_b fs_a @k\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Bad type @k"},
     {"list and", "mod - and_b fs_a\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 3, need 4"},
     {"list or", "mod - or_b fs_a\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 3, need 4"},
     {"list alone", "mod - add_f\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 2, need 3"},

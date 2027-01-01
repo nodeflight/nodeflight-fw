@@ -17,6 +17,7 @@
  */
 
 #include "core/link.h"
+#include "core/config.h"
 #include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
@@ -190,7 +191,7 @@ int lk_register(
         return 0;
     }
     if (map_get(&lk_sources, name) != NULL) {
-        log_synced_println("[link error]: Dup source %s", name);
+        cf_error("Dup source %s", name);
         return -1;
     }
 
@@ -223,11 +224,11 @@ int lk_request(
         /* A var line comes before its first use, so a parameter resolves at once */
         value = lk_find(name, &found);
         if (value == NULL) {
-            log_synced_println("[link error]: Unknown %s", name);
+            cf_error("Unknown %s", name);
             return -1;
         }
         if (found != type) {
-            log_synced_println("[link error]: Bad type %s", name);
+            cf_error("Bad type %s", name);
             return -1;
         }
         *target = value;
@@ -235,7 +236,7 @@ int lk_request(
     }
 
     if (lk_module_len(name) == 0) {
-        log_synced_println("[link error]: Bad name %s", name);
+        cf_error("Bad name %s", name);
         return -1;
     }
 

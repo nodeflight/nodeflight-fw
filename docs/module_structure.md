@@ -130,7 +130,7 @@ flowchart LR
 
 *Usual order of an init function. A fault handler is for hardware that runs on without the firmware.*
 
-- It returns 0, or a negative value on an error, also when one of the calls fails. The loader then reports `Cannot init <type>` with the file and the line. A module logs its own details before it returns.
+- It returns 0, or a negative value on an error, also when one of the calls fails. The loader then reports `Cannot init <type>` with the file and the line. The load status has the first report of the line, so a call of `cf_error()` before, by the module or by a failed call such as `lk_request()`, gives the cause.
 - The inputs are set at the `end` of the stage, before the first run.
 
 ### Source of a schedule

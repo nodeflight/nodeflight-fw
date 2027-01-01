@@ -51,7 +51,16 @@ memory usage: ...
 
 ## Lines in the log
 
-Other lines before the `[config error]` line can give the cause, such as `[link error]: Dup source rx` before `Cannot init fport`.
+A rejected `mod` line can log a second `[config error]` line, `Cannot init <type>`, after the one with the cause. The load status has the first one:
+
+```
+[config error]: /int/boot.nfnet:7: Dup source rx
+[config error]: /int/boot.nfnet:7: Cannot init fport
+...
+load: stop /int/boot.nfnet:7: Dup source rx
+```
+
+Lines of a driver or a module before the `[config error]` line can give details.
 
 **The log shows lines only after a `stdout` module has loaded**, so this module belongs at the start of the first stage. The [native target](install.md#native-target) shows all lines on its standard output.
 
@@ -186,7 +195,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 
 | Moment | Checked | Load status |
 | ------ | ------- | ----------- |
-| `mod` line | Link names and sources | As the `mod` line |
+| `mod` line | Link names, parameters and sources | `load: stop <file>:<line>: <reason>`, with the `mod` line |
 | `end` of the stage | All links of the stage. The log names each failed one | `load: stop link: <reason>`, with the first reason |
 | `end` of the stage, after the links | A source for each schedule, frequencies of [filters](filters.md#limits) | `load: stop sch: No period <name>`, `load: stop sch: Cutoff too high, sch <name>` |
 

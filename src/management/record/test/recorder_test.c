@@ -1049,7 +1049,7 @@ TEST recorder_test_errors(
     CHECK_CALL(recorder_test_reject("mod e1 recorder s int 1 383 1 -\n", "Buffer 383, min 384"));
     CHECK_CALL(recorder_test_reject("mod e1 recorder s int 255 32895 1 -\n", "Buffer 32895, min 32896"));
     CHECK_CALL(recorder_test_reject("mod e1 recorder s int 1 384 0 -\n", "Decimation 0, min 1"));
-    CHECK_CALL(recorder_test_reject("mod e1 recorder s int 1 384 1 @n\n", "Cannot init recorder"));
+    CHECK_CALL(recorder_test_reject("mod e1 recorder s int 1 384 1 @n\n", "Bad type @n"));
     CHECK_CALL(recorder_test_reject("mod - rec_i none @n\n", "Unknown recorder none"));
     CHECK_CALL(recorder_test_reject("mod - rec_i rec @n\n", "Recorder rec started"));
     /* Without channels, it is started all the same */
@@ -1058,7 +1058,7 @@ TEST recorder_test_errors(
         recorder_test_reject("mod e2 recorder s int 1 384 1 -\nmod - rec_i e2 @n\nmod - rec_f e2 @f\n", "Channels >1"));
     CHECK_CALL(recorder_test_reject(
         "mod e3 recorder s int 2 512 1 -\nmod - rec_i e3 @n\nmod - rec_i e3 @n\n", "Dup channel @n"));
-    CHECK_CALL(recorder_test_reject("mod e4 recorder s int 2 512 1 -\nmod - rec_f e4 @n\n", "Cannot init rec_f"));
+    CHECK_CALL(recorder_test_reject("mod e4 recorder s int 2 512 1 -\nmod - rec_f e4 @n\n", "Bad type @n"));
     len = snprintf(
         lines, sizeof(lines), "mod e5 recorder s int 1 384 1 -\nmod - rec_f e5 %sx\n", RECORDER_TEST_NAME_64);
     ASSERT(len < (int) sizeof(lines));

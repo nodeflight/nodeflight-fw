@@ -153,7 +153,6 @@ static int md_init_mod(
 
     for (i = 0; list != NULL && i < list->count; i++) {
         if (lk_request(argv[num_words + i], md->args[num_words].subtype, (const void **) &list->in[i]) < 0) {
-            cf_error("Cannot init %s", md->name);
             return -1;
         }
     }

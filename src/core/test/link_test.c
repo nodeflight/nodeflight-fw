@@ -22,6 +22,8 @@
  */
 
 #include "core/link.h"
+#include "core/config.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/log.h"
 #include "core/module.h"
@@ -312,9 +314,11 @@ static void link_test_task(
     static char *number[] = {"number", "int", "5", NULL};
 
     log_init();
+    file_init();
     lk_init();
     param_init();
-    if (param_define(3, kp) < 0 || param_define(3, armed) < 0 || param_define(3, number) < 0 ||
+    if (cf_begin("link_test") < 0 || param_define(3, kp) < 0 || param_define(3, armed) < 0 ||
+        param_define(3, number) < 0 ||
         lk_register(&link_test_md, "a", &link_test_a.out, &link_test_a.ok, &link_test_a.count, link_test_a.coef) < 0 ||
         lk_register(&link_test_md, "ab", &link_test_ab.out, &link_test_ab.ok, &link_test_ab.count, link_test_ab.coef) <
             0 ||

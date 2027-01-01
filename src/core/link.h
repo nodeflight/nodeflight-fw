@@ -58,7 +58,7 @@ int lk_connect(char *reason);
  *
  * @param md declaration of the module, gives the output names and types
  * @param name name of the module instance, which outlives it
- * @return 0 on success, negative on error
+ * @return 0, or -1 after reporting the reason with cf_error()
  */
 __attribute__((warn_unused_result)) int lk_register(
     const md_decl_t *md,
@@ -74,7 +74,7 @@ __attribute__((warn_unused_result)) int lk_register(
  * @param type expected type of the link
  * @param target receives the pointer to the source storage in lk_connect(); points to const, since only the source writes
  *               its value
- * @return 0 on success, negative on error
+ * @return 0, or -1 after reporting the reason with cf_error()
  */
 __attribute__((warn_unused_result)) int lk_request(
     const char *name,
