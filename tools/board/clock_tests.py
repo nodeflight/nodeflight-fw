@@ -202,11 +202,17 @@ class ClockTest(unittest.TestCase):
             done = TIME.index("done")
             number = struct.unpack(form, stream.last)[done] % 0x7FFFFFFF + 1
             driver_test.set_param(cls.link, "time_run", number)
-            end = time.monotonic() + seconds + 10
+            limit = seconds + 10
+            end = time.monotonic() + limit
             second = time.monotonic() + 1
+            count = stream.samples
             while (values := struct.unpack(form, stream.last))[done] != number:
+                # The native program loses ticks on a busy computer, and its run takes longer: it only has to go on
+                if not cls.board.hardware and stream.samples != count:
+                    count = stream.samples
+                    end = time.monotonic() + limit
                 if time.monotonic() > end:
-                    raise AssertionError(f"Run not complete within {seconds + 10} s")
+                    raise AssertionError(f"Run not complete within {limit} s")
                 if nfcp_check.read_file(cls.link, cls.path, len(cls.data)) != cls.data:
                     raise AssertionError(f"{cls.path} differs from the first read")
                 if each_second and time.monotonic() > second:

@@ -56,6 +56,9 @@ OUTPUTS = [f"ref_out_{i}.out" for i in range(1, 5)]
 ALONE, WITH_ALL, WITH_FAULTS = 20, 60, 20
 # Time of the busy task in s, which ends by itself after 5 s
 BUSY = 4
+# Longest time in s until the task is busy, which looks at its input every 10 ms. Only a task that does not start, or a
+# simulation on a busy computer, needs more than a moment
+BUSY_START = 30
 # Time in s until a recording is closed
 CLOSING = 3
 # Time of a stream in s. The streams of two runs start at different times after the reset and have to overlap
@@ -246,8 +249,10 @@ class LoadTest(unittest.TestCase):
     def run_busy(cls, bench):
         """Returns the samples of the output that tells whether the task is busy."""
         bench.switch("ref_busy_run", True)
-        # The task looks at the value every 10 ms
-        bench.link.receive(0.1)
+        end = time.monotonic() + BUSY_START
+        # A short stream shows the output. The time of a simulation passes in it
+        while not any(any(value) for value in bench.stream(0.1, ["ref_busy.busy"])[-1:]) and time.monotonic() < end:
+            pass
         values = bench.stream(BUSY, ["ref_busy.busy"])
         bench.switch("ref_busy_run", False)
         return values

@@ -23,9 +23,9 @@
  */
 
 #include "core/link.h"
+#include "core/model_time.h"
 #include "core/module.h"
 #include "integration/rtos.h"
-#include "integration/rtos_time.h"
 #include "target/driver_test/busy_task_md.h"
 
 #include <stdbool.h>
@@ -37,7 +37,7 @@
  */
 #define SYS_ALLOCATION_MD_BUSY_TASK "busy_task", 128, 1
 
-/* Less than the 2^32 us of rtos_time_us() */
+/* Of the model time: a simulation on a busy computer needs more than this time of the wall for a short run */
 #define BUSY_TASK_LIMIT_US 5000000u
 #define BUSY_TASK_POLL_MS  10
 
@@ -52,13 +52,13 @@ static void busy_task_run(
     void *storage)
 {
     busy_task_t *busy = storage;
-    uint32_t start;
+    model_time_t start;
 
     for (;;) {
         if (*busy->active) {
             busy->busy = true;
-            start = rtos_time_us();
-            while (*busy->active && rtos_time_us() - start < BUSY_TASK_LIMIT_US) {
+            start = model_time_now();
+            while (*busy->active && model_time_elapsed_us(model_time_now(), start) < BUSY_TASK_LIMIT_US) {
             }
             busy->busy = false;
         }

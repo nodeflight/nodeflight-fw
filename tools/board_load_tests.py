@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -41,26 +42,41 @@ import reference_load_tests  # noqa: E402
 import sim_tests  # noqa: E402
 
 FORMER = "# Former file\n"
+# Longest time in us from the first or last sample of a stream to its start or end, both together: two samples of 8 runs
+# at half the rate of the fast schedule
+LAST_SAMPLE = 2 * 8 * 250
 TIMER = re.compile(r"^per tim_reference .*$", re.MULTILINE)
 
 
 class SimulatedBench(processor_load_tests.Bench):
     """The time passes only in wait()."""
 
+    def __init__(self, link):
+        super().__init__(link)
+        # Time of the start of each stream in us
+        self.begun = {}
+
     def now(self):
         return sim_tests.InteractiveTest.state(self.link)[0] / 1000000
 
     def wait(self, seconds):
-        end = round((self.now() + seconds) * 1000000)
+        start = round(self.now() * 1000000)
+        end = start + round(seconds * 1000000)
+        # A stream starts at the time of the first wait after its start
+        self.begun.setdefault(self.link.stream, start)
         self.link.reached = None
         self.link.call(nfcp_check.SIM, nfcp_check.S_RUN_UNTIL, end.to_bytes(8, "big"))
         while self.link.reached is None:
             self.link.receive(0.01)
         # The time of the model is over before all frames are here, and one that is not full comes later
-        count = -1
-        while self.link.stream is not None and count != self.link.stream.samples:
-            count = self.link.stream.samples
-            self.link.receive(0.1)
+        stream = self.link.stream
+        if stream is None or nfcp_check.Monitors(self.link).entry(stream.index)[3] != nfcp_check.M_RUNNING:
+            return
+        limit = time.monotonic() + sim_tests.TIMEOUT
+        while self.begun[stream] + stream.elapsed < end - LAST_SAMPLE:
+            if time.monotonic() > limit:
+                raise nfcp_check.CheckError(f"Stream ends {end - self.begun[stream] - stream.elapsed} us early")
+            self.link.receive(0.01)
 
 
 class BoardLoadTest(sim_tests.InteractiveTest):
@@ -70,7 +86,7 @@ class BoardLoadTest(sim_tests.InteractiveTest):
             locals()[name] = None
     del name
 
-    def measure(self, edit=lambda name, text: text, added=processor_load_tests.ADDED):
+    def measure(self, edit=lambda name, text: text, added=processor_load_tests.ADDED, **limits):
         """Runs the program of the board on a disk of its own. Returns {case: outcome} and the output."""
         disk = self.path("disk")
         subprocess.run(["mformat", "-C", "-i", disk, "-T", "16384", "-h", "2", "-s", "32", "::"], check=True)
@@ -102,7 +118,7 @@ class BoardLoadTest(sim_tests.InteractiveTest):
         # The task that advances the time has the priority of the busy task, so that run is slow here
         short = {"ALONE": 0.5, "WITH_ALL": 0.5, "WITH_FAULTS": 0.5, "STREAM": 0.4, "COMMON": 700,
                  "TRANSFER_SIZE": 2048, "PAUSE": 0.25, "CLOSING": 0.5, "BUSY": 0.25}
-        with mock.patch.multiple(processor_load_tests, ADDED=added, **short), \
+        with mock.patch.multiple(processor_load_tests, ADDED=added, **short, **limits), \
                 mock.patch.object(processor_load_tests.device, "connect", self.link), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             result = unittest.TestResult()
@@ -154,7 +170,7 @@ class BoardLoadTest(sim_tests.InteractiveTest):
     def test_task_not_busy(self):
         added = {**processor_load_tests.ADDED, "busy": processor_load_tests.ADDED["busy"].replace(
             "@ref_busy_run\n", "@ref_reset\n")}
-        self.assertEqual(self.measure(added=added)[0], {"test_busy"})
+        self.assertEqual(self.measure(added=added, BUSY_START=0)[0], {"test_busy"})
 
     def test_error_is_no_missing_directory(self):
         """The run removes each recording that was not there before, so an error must not look like no recordings."""
