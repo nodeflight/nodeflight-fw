@@ -49,7 +49,7 @@ def before_scenario(context, scenario):
         return
     context.device = new_device(scenario)
     context.add_cleanup(context.device.close)
-    if isinstance(context.device, NativeRealTime):
+    if isinstance(context.device, Native) and context.device.program == FIXTURE:
         context.stream = SerialStream()
         context.add_cleanup(context.stream.close)
         context.device.environment["host_tty_loop"] = context.stream.path

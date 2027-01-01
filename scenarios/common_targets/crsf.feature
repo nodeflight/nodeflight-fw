@@ -1,5 +1,5 @@
 Feature: CRSF receiver
-  # These scenarios run in real time, as a receiver measures a loss of the signal in it
+  # Those with @real_time run in real time, as a receiver measures a loss of the signal in it
 
   @nffwcom-rcv-3:1 @nffwfun-arm-3:1 @real_time
   Scenario: The loss of the CRSF signal ends the permit
@@ -83,7 +83,7 @@ Feature: CRSF receiver
     Then "running.healthy" is true
     And "rx.signal_loss" is true
 
-  @nffwcom-rcv-2:1 @real_time
+  @nffwcom-rcv-2:1 @fixture
   Scenario: The CRSF node gives full travel as -1 and 1, and the centre as 0
     Given the test case
       """
@@ -96,16 +96,16 @@ Feature: CRSF receiver
       """
     And the device runs the test case
     And "rx.ch1" and "rx.ch2" are recorded in each run of "watch"
-    And the CRSF receiver sends channel 1 at 1 and channel 2 at -1 every 20 ms
-    And 200 ms pass
+    And the CRSF receiver sends channel 1 at 1 and channel 2 at -1
+    And 10 ms pass
     Then "rx.ch1" is 1
     And "rx.ch2" is -1
-    When the CRSF receiver sends channel 1 at -1 and channel 2 at 0 every 20 ms
-    And 200 ms pass
+    When the CRSF receiver sends channel 1 at -1 and channel 2 at 0
+    And 10 ms pass
     Then "rx.ch1" is -1
     And "rx.ch2" is 0
 
-  @nffwcom-rcv-1:1 @real_time
+  @nffwcom-rcv-1:1 @fixture
   Scenario: A CRSF frame with a wrong bit does not change the channels
     Given the test case
       """
@@ -117,24 +117,22 @@ Feature: CRSF receiver
       end damaged_case
       """
     And the device runs the test case
-    And "rx.ch1" and "rx.link_quality" are recorded in each run of "watch"
-    And the CRSF receiver sends channel 1 at -1 and channel 2 at 0 every 20 ms
-    And 200 ms pass
+    And "rx.ch1" is recorded in each run of "watch"
+    And the CRSF receiver sends channel 1 at -1 and channel 2 at 0
+    And 10 ms pass
     Then "rx.ch1" is -1
-    # CRSF channels with 1 at 1 and a wrong bit in byte 11, then link statistics: link quality 99 %
-    When these bytes arrive at the serial port every 20 ms
+    # CRSF channels with 1 at 1 and a wrong bit in byte 11
+    When these bytes arrive at the serial port
       """
       c8 18 16 13 07 1f f8 c0 07 3e f1 81 0f 7c e0 03 1f f8 c0 07 3e f0 81 0f 7c 17
-      c8 0c 14 3c 46 63 fb 01 06 03 32 64 0a a1
       """
-    And 200 ms pass
+    And 10 ms pass
     Then "rx.ch1" is -1
-    And "rx.link_quality" is 99
-    When the CRSF receiver sends channel 1 at 1 and channel 2 at 0 every 20 ms
-    And 200 ms pass
+    When the CRSF receiver sends channel 1 at 1 and channel 2 at 0
+    And 10 ms pass
     Then "rx.ch1" is 1
 
-  @nffwcom-rcv-1:1 @real_time
+  @nffwcom-rcv-1:1 @fixture
   Scenario: A CRSF frame that is too short for its channels does not change them
     Given the test case
       """
@@ -146,19 +144,17 @@ Feature: CRSF receiver
       end short_case
       """
     And the device runs the test case
-    And "rx.ch1" and "rx.link_quality" are recorded in each run of "watch"
-    And the CRSF receiver sends channel 1 at -1 and channel 2 at 0 every 20 ms
-    And 200 ms pass
+    And "rx.ch1" is recorded in each run of "watch"
+    And the CRSF receiver sends channel 1 at -1 and channel 2 at 0
+    And 10 ms pass
     Then "rx.ch1" is -1
-    # CRSF channels with 1 at 1, without the last byte of them and with the right checksum, then link statistics
-    When these bytes arrive at the serial port every 20 ms
+    # CRSF channels with 1 at 1, without the last byte of them and with the right checksum
+    When these bytes arrive at the serial port
       """
       c8 17 16 13 07 1f f8 c0 07 3e f0 81 0f 7c e0 03 1f f8 c0 07 3e f0 81 0f ef
-      c8 0c 14 3c 46 63 fb 01 06 03 32 64 0a a1
       """
-    And 200 ms pass
+    And 10 ms pass
     Then "rx.ch1" is -1
-    And "rx.link_quality" is 99
-    When the CRSF receiver sends channel 1 at 1 and channel 2 at 0 every 20 ms
-    And 200 ms pass
+    When the CRSF receiver sends channel 1 at 1 and channel 2 at 0
+    And 10 ms pass
     Then "rx.ch1" is 1

@@ -14,37 +14,36 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""A device on the serial port of the test build, which sends the same bytes again and again in real time."""
+"""A device on the serial port of the test build, which sends bytes once, or again and again in real time."""
 
 import array
 import fcntl
 import os
-import pty
+import tempfile
 import termios
 import threading
 import time
-import tty
 
 # Seconds of real time in which the port takes the first bytes
 LIMIT = 5
 
 
 class SerialStream:
-    def __init__(self):
-        self.near, self.far = pty.openpty()
-        tty.setraw(self.far)
-        # A port that takes nothing must not block the thread
-        os.set_blocking(self.near, False)
-        self.thread = None
+    """The port opens a named pipe in place of a terminal. In a terminal, bytes arrive some time after the write, and
+    until then it looks as if the port had taken them."""
 
-    @property
-    def path(self):
-        return os.ttyname(self.far)
+    def __init__(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "port")
+        os.mkfifo(self.path)
+        # A port that takes nothing must not block the thread
+        self.pipe = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
+        self.thread = None
 
     def waiting(self):
         """Returns the number of bytes that the port has not taken yet."""
         count = array.array("i", [0])
-        fcntl.ioctl(self.far, termios.FIONREAD, count)
+        fcntl.ioctl(self.pipe, termios.FIONREAD, count)
         return count[0]
 
     def start(self, data, period_ms):
@@ -54,9 +53,15 @@ class SerialStream:
         self.ended = threading.Event()
         self.error = None
         self.thread = threading.Thread(target=self.send, args=(data, period_ms / 1000), daemon=True)
-        os.write(self.near, data)
+        os.write(self.pipe, data)
         self.thread.start()
         self.wait_until_taken(len(data) - 1)
+
+    def send_once(self, data):
+        """Sends `data` once, and returns when the port has taken it. In simulated time, a receiver has handled it before
+        that time goes on, as its task has a higher priority than `sys sim`."""
+        os.write(self.pipe, data)
+        self.wait_until_taken(0)
 
     def wait_until_taken(self, left):
         end = time.monotonic() + LIMIT
@@ -67,7 +72,7 @@ class SerialStream:
     def send(self, data, period):
         while not self.ended.wait(period):
             try:
-                os.write(self.near, data)
+                os.write(self.pipe, data)
             except OSError as error:
                 self.error = error
                 return
@@ -84,5 +89,5 @@ class SerialStream:
         if self.thread is not None:
             self.ended.set()
             self.thread.join()
-        os.close(self.near)
-        os.close(self.far)
+        os.close(self.pipe)
+        self.dir.cleanup()
