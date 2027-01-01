@@ -125,6 +125,18 @@ uint32_t fault_monitor_test_count(
     return UINT32_MAX;
 }
 
+uint32_t fault_monitor_test_total(
+    void)
+{
+    const fault_monitor_t *fault;
+    uint32_t total = 0;
+
+    for (fault = fault_monitor_first; fault != NULL; fault = fault->next) {
+        total += rtos_atomic_u32_load(&fault->count);
+    }
+    return total;
+}
+
 /**
  * Formats the line of a fault for an output
  *

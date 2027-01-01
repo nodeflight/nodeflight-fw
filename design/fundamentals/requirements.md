@@ -191,7 +191,7 @@ requirement beat-4 rev=1 {
     title "Monitor only reports"
     text "The monitor shall have no effect except its output."
     allocated "nffwd-des-17@1"
-    inspection "Outputs and calls of the monitor."
+    test "The monitor runs alone, with a heartbeat that is young, too old and damaged. Its inputs, the log, the faults and the runs of the other schedules stay the same. The build checks its output and the functions that it calls." on=computer
 }
 ```
 

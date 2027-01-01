@@ -24,3 +24,6 @@
 uint32_t fault_monitor_test_count(
     const char *type,
     const char *name);
+
+/** Returns the occurrences of all registered faults together; in fault_monitor.c */
+uint32_t fault_monitor_test_total(void);

@@ -25,12 +25,15 @@
  * @program-verifies nffwfun-beat-2@1
  */
 
+#include "core/fault_monitor.h"
 #include "core/identity.h"
 #include "core/link.h"
+#include "core/log.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
 #include "core/test/test_disk.h"
+#include "core/test/test_fault.h"
 #include "integration/rtos.h"
 #include "lib/heartbeat.h"
 #include "model_time_sim.h"
@@ -213,6 +216,94 @@ TEST heartbeat_monitor_test_interrupted(
     PASS();
 }
 
+/* What the monitors could change beside their outputs */
+typedef struct {
+    uint32_t inputs[3][2];
+    uint32_t faults;
+    int log_lines;
+    uint32_t runs[3];
+    bool ok;
+    bool other;
+} heartbeat_monitor_test_state_t;
+
+static int heartbeat_monitor_test_log_lines;
+
+static void heartbeat_monitor_test_log_handler(
+    rtos_task_t *task,
+    rtos_tick_t tick,
+    const char *message,
+    void *storage)
+{
+    heartbeat_monitor_test_log_lines++;
+}
+
+static heartbeat_monitor_test_state_t heartbeat_monitor_test_state(
+    void)
+{
+    static const char *const inputs[] = {"low_beat.out", "high_beat.out", "gated.out"};
+    static const char *const schedules[] = {"low", "high", "at_high"};
+    heartbeat_monitor_test_state_t state;
+    sc_timing_t timing;
+    int i;
+
+    /* Also the padding, for the comparison of the memory */
+    memset(&state, 0, sizeof(state));
+    for (i = 0; i < 3; i++) {
+        const heartbeat_t *input = heartbeat_monitor_test_link(inputs[i], LK_TYPE_HEARTBEAT);
+
+        state.inputs[i][0] = rtos_atomic_u32_load(&input->words[0]);
+        state.inputs[i][1] = rtos_atomic_u32_load(&input->words[1]);
+        sc_get_timing(sc_get(schedules[i]), &timing);
+        state.runs[i] = timing.runs;
+    }
+    state.faults = fault_monitor_test_total();
+    state.log_lines = heartbeat_monitor_test_log_lines;
+    state.ok = *heartbeat_monitor_test_ok;
+    state.other = *heartbeat_monitor_test_from_high;
+    return state;
+}
+
+/**
+ * Runs the schedule of two monitors alone, with a heartbeat that is young, too old and damaged: only their outputs change
+ *
+ * @verifies nffwfun-beat-4@1
+ */
+TEST heartbeat_monitor_test_only_reports(
+    void)
+{
+    static log_output_t output;
+    heartbeat_monitor_test_state_t before;
+    heartbeat_monitor_test_state_t after;
+    fault_monitor_t *fault = fault_monitor_register("test", "fault");
+    int i;
+
+    /* The log task is above this one, so a line is there after the call */
+    log_register(&output, heartbeat_monitor_test_log_handler, NULL);
+    before = heartbeat_monitor_test_state();
+    log_println("line");
+    ASSERT(fault != NULL);
+    fault_monitor_report(fault);
+    after = heartbeat_monitor_test_state();
+    /* The comparison sees both */
+    ASSERT_EQ(before.log_lines + 1, after.log_lines);
+    ASSERT_EQ(before.faults + 1, after.faults);
+
+    sc_trigger(sc_get("high"));
+    for (i = 0; i < 3; i++) {
+        if (i == 1) {
+            heartbeat_monitor_test_go_on(HEARTBEAT_MONITOR_TEST_MAX_AGE_MS * 1000);
+        } else if (i == 2) {
+            sc_trigger(sc_get("high"));
+            rtos_atomic_u32_store(&heartbeat_monitor_test_high_beat->words[1], 1);
+        }
+        before = heartbeat_monitor_test_state();
+        ASSERT_EQ(i == 0, heartbeat_monitor_test_check("at_low", heartbeat_monitor_test_from_low));
+        after = heartbeat_monitor_test_state();
+        ASSERT_MEM_EQ(&before, &after, sizeof(before));
+    }
+    PASS();
+}
+
 /**
  * Runs on across 2^32 ms; then a stop: too old also when these milliseconds repeat, until the next issue
  *
@@ -327,6 +418,7 @@ SUITE(heartbeat_monitor_test)
     RUN_TEST(heartbeat_monitor_test_gated);
     RUN_TEST(heartbeat_monitor_test_damaged);
     RUN_TEST(heartbeat_monitor_test_interrupted);
+    RUN_TEST(heartbeat_monitor_test_only_reports);
     RUN_TEST(heartbeat_monitor_test_wrap);
     /* Last: each load replaces the links of the one before */
     RUN_TEST(heartbeat_monitor_test_limits);

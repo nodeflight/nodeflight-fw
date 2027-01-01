@@ -205,6 +205,32 @@ def native_findings(sources, files):
     return found
 
 
+MONITOR = "src/fundamentals/heartbeat/heartbeat_monitor"
+# Each function with what it may call. The load registers the monitor, and a run only reads the heartbeat
+MONITOR_CALLS = {
+    "heartbeat_monitor_sched_init": set(),
+    "heartbeat_monitor_sched_run": {"heartbeat_is_younger"},
+    "heartbeat_monitor_init": {"cf_error", "lk_register", "lk_request", "sc_register_client"},
+}
+
+
+def monitor_findings(files):
+    """The monitor of a heartbeat has one output, and a run of it writes only that and calls nothing with an effect."""
+    text = COMMENT.sub("", files[MONITOR + ".c"])
+    functions = dict(re.findall(r"^\w[^\n;]*\b(\w+)\(\n[^;{}]*\)\n\{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL))
+    found = [f"{MONITOR}.c: function {name}" for name in sorted(functions.keys() ^ MONITOR_CALLS.keys())]
+    for name, body in functions.items():
+        calls = set(re.findall(r"(\w+)\s*\(", body)) - {"if", "sizeof", "return"}
+        found += [f"{MONITOR}.c: {name} calls {call}" for call in sorted(calls - MONITOR_CALLS.get(name, set()))]
+    run = functions.get("heartbeat_monitor_sched_run", "")
+    targets = re.findall(r"([^\s;{}][^;{}=]*?)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)", run) + re.findall(r"\+\+|--", run)
+    found += [f"{MONITOR}.c: a run writes {target}" for target in targets
+              if target not in ("heartbeat_monitor_t *mon", "mon->healthy")]
+    module = described_modules(files, MONITOR)["heartbeat_monitor"]
+    outputs = [child.args[0] for child in module.children if child.name == "output"]
+    return found + [f"{MONITOR}.nfmod: output {name}" for name in outputs if name != "healthy"]
+
+
 # An integer without a stated size, but not a pointer to a function that returns one
 PLAIN_INTEGER = re.compile(r"(?:(?:const|volatile|signed|unsigned)\s+)*(?:int|long|short|unsigned)\b[^(?]*")
 BIT_FIELD = re.compile(r"[^?]*:\s*\w+")
@@ -425,6 +451,22 @@ class StructureTest(unittest.TestCase):
             ([less, self.files], "src/core/scheduler.c is not in the native program"),
             ([{"native": self.sources["native"]}, self.files], "no firmware"),
             ([self.sources, self.added(scheduler, "\n#ifndef __arm__\n#endif\n")], "scheduler.c: condition __arm__"),
+        )
+
+    # @verifies nffwfun-beat-4@1
+    def test_monitor(self):
+        source, run = MONITOR + ".c", "    mon->healthy = heartbeat_is_younger(mon->in, mon->max_age_ms);\n"
+        self.check(
+            monitor_findings, [self.files],
+            ([self.changed(source, run, run + '    log_println("late");\n')], "sched_run calls log_println"),
+            ([self.changed(source, run, run + "    mon->max_age_ms += 1;\n")], "a run writes mon->max_age_ms"),
+            ([self.changed(source, run, run + "    *(uint32_t *) mon->in = 0;\n")],
+             "a run writes *(uint32_t *) mon->in"),
+            ([self.changed(source, run, run + "    mon->max_age_ms++;\n")], "a run writes ++"),
+            ([self.added(source, "\nvoid f(\n    void)\n{\n}\n")], "function f"),
+            ([self.changed(MONITOR + ".nfmod", "    output healthy type=bool {",
+                           "    output age type=int\n    output healthy type=bool {")],
+             "output age"),
         )
 
     def test_results(self):
