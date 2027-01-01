@@ -1,0 +1,7 @@
+|{ cwd, ... } { lib, ... }|
+# A task that keeps the processor busy, for the driver tests and for the target
+# `fault` (../native/fault/).
+lib.merge [
+    (lib.lang.c.mod { src = ["${cwd}/busy_task.c",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["busy_task.nfmod",]; }),
+]

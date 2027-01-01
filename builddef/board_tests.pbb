@@ -12,4 +12,5 @@
     { name = "tools/board/spi_loop_tests"; boards = ["nucleo-f746zg", "nrf52840-dk",]; },
     { name = "tools/board/spi_interrupt_tests"; boards = ["nucleo-f746zg",]; },
     { name = "tools/board/spi_sensor_tests"; boards = ["nucleo-f722ze",]; },
+    { name = "tools/board/processor_load_tests"; boards = ["nucleo-f746zg",]; },
 ]

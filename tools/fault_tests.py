@@ -136,9 +136,10 @@ end second
 
 RADIOS = {"crsf": "mod rc crsf port ctrl 100", "fport": "mod rc fport port ctrl"}
 
-# No simulated peripheral for them, part of the simulation itself, or for operation_tests.py
+# No simulated peripheral for them, part of the simulation itself, or for operation_tests.py and board_load_tests.py
 NOT_LOADED = {"gpio_in", "gpio_out", "dshot", "dshot_bidir", "servo", "sch_timer", "sdcard", "motion_mpu6000",
-              "motion_mpu6500", "sch_sim", "sch_sim_pause", "sim_in_f", "sim_in_b", "sim_out_f", "sim_out_b", "report_fault"}
+              "motion_mpu6500", "sch_sim", "sch_sim_pause", "sim_in_f", "sim_in_b", "sim_out_f", "sim_out_b", "report_fault",
+              "busy_task"}
 
 SMALL = "begin small 0.1\nsch s 1\nmod - sch_sim s 100\nmod dt time_diff_f s\nend small\n"
 

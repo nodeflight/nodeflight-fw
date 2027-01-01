@@ -404,7 +404,7 @@ class Link:
         self.port.write(bytes([ESC, FLAG]))
         self.buf.clear()
         info = self.transact(MGMT, 0, struct.pack(">I", self.session))
-        if len(info) < 110 or info[0] != 1:
+        if len(info) < 112 or info[0] != 1:
             raise CheckError(f"Invalid session information, {len(info)} B")
         self.max_packet = struct.unpack(">H", info[1:3])[0]
         self.info = info

@@ -246,6 +246,23 @@ in
         ] ++ sim;
     },
     pytest {
+        tests = ["${repo}/tools/board_load_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/applications/reference_load/reference.nfnet",
+            "${repo}/applications/reference_load/around.nfnet",
+            "${repo}/applications/reference_load/nucleo-f746zg.nfnet",
+            "${repo}/tools/board/device.py",
+            "${repo}/tools/board/processor_load_tests.py",
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/nfcp_put.py",
+            "${repo}/tools/nfrec.py",
+            "${repo}/tools/reference_load_tests.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim ++ fault;
+    },
+    pytest {
         tests = ["${repo}/tools/reference_load_tests.py"];
         pythonpath = "${repo}/tools";
         deps = [

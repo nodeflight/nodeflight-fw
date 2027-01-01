@@ -6,10 +6,22 @@
 
 begin around 0.1
 
-# Recording of 4 values at 8 kHz, while ref_record is true. The ring holds 256 ms
+sch reference_log 0
+mod - sch_decim reference_slow reference_log 4
+
+# Recording of 4 values at 8 kHz while ref_record is true, but for 10 s at most, 2 MB:
+# the card wears with each write, and the host can be gone. The ring holds 256 ms
 
 var ref_record bool false
-mod ref_recorder recorder reference_fast ext 4 49152 1 @ref_record
+var ref_record_rate float 1 1 1
+var ref_record_min float 0 0 0
+var ref_record_max float 20 20 20
+mod ref_record_off not_b reference_log @ref_record
+mod ref_record_time int_limit_f reference_log @ref_record_rate ref_record_off.out - @ref_record_min @ref_record_max
+mod ref_record_over threshold_f reference_log ref_record_time.out 10 0
+mod ref_record_left not_b reference_log ref_record_over.out
+mod ref_record_on and_b reference_log @ref_record ref_record_left.out
+mod ref_recorder recorder reference_fast ext 4 49152 1 ref_record_on.out
 mod - rec_f ref_recorder ref_raw_x.out
 mod - rec_f ref_recorder ref_rate_x.out
 mod - rec_f ref_recorder ref_rate_y.out
@@ -17,8 +29,6 @@ mod - rec_f ref_recorder ref_rate_z.out
 
 # 4000 lines per second, more than a serial port at 115200 baud can send
 
-sch reference_log 0
-mod - sch_decim reference_slow reference_log 4
 mod ref_log_1 print_f reference_log ref_rate_x.out 1
 mod ref_log_2 print_f reference_log ref_rate_y.out 1
 mod ref_log_3 print_f reference_log ref_rate_z.out 1

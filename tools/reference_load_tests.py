@@ -166,6 +166,27 @@ class ReferenceLoadTest(sim_tests.InteractiveTest):
             self.assertTrue(all(math.isfinite(value) for value in values))
             self.assertGreater(len(set(values)), 400)
 
+    def test_recording_ends_by_itself(self):
+        """A host that is gone leaves ref_record true. The card gets 10 s, and then nothing."""
+        process, link = self.load(read(BOARD))
+        link.call(nfcp_check.PARAM, 3, struct.pack(">BI", BOOL, True) + b"ref_record")
+        self.run_until(link, 9900000)
+        self.assertNotIn(b": recorded ", self.read_log())
+        self.run_until(link, 12000000)
+        # The simulated time is faster than the disk, so samples can be dropped
+        self.wait_log(process, " dropped\n")
+        self.run_until(link, 15000000)
+        found = re.findall(r"recorded (\S+): (\d+) samples, (\d+) dropped\n", self.read_log().decode("ascii"))
+        self.assertEqual([name for name, _, _ in found], ["/ext/rec/00001.nfrec"])
+        self.assertAlmostEqual(int(found[0][1]) + int(found[0][2]), 80000, delta=32)
+        self.stop(process)
+        self.assertEqual(self.files("rec"), ["::/rec/00001.nfrec"])
+
+    def files(self, directory):
+        listing = subprocess.run(["mdir", "-b", "-i", self.path("disk"), f"::/{directory}"], check=True,
+                                 capture_output=True, text=True)
+        return [line for line in listing.stdout.splitlines() if not line.endswith("/")]
+
 
 if __name__ == "__main__":
     unittest.main()

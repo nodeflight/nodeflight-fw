@@ -1,0 +1,36 @@
+# Load of the reference setup on the NUCLEO-F746ZG, for
+# tools/board/processor_load_tests.py: NFCP, two logs, the card and the monitors.
+# The card has the setup. Unlike the deployment of this board, nothing here
+# writes to the card by itself.
+
+# Alone in their stage: a fault in a later stage leaves them running, so the
+# firmware can be updated over USB.
+
+begin boot 0.1
+
+# The serial port of the ST-LINK, which is slower than the log of the setup
+
+per uart_st uart3 pin_d08 pin_none dma_1_4 dma_none
+mod - stdout uart_st
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+
+end boot
+
+begin board 0.1
+
+per sdcard_cs gpio_d14 pin_d14
+per sdcard_spi spi1 pin_a05 pin_b05 pin_a06 dma_2_3 dma_2_0
+mod ext sdcard sdcard_spi sdcard_cs
+
+mod mon_fast monitor 16 8192
+mod mon_slow monitor 4 1024
+
+end board
+
+inc /ext/nf/load.nfnet

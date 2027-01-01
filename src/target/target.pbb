@@ -13,7 +13,10 @@ let
     nrf52 = include "${cwd}/nrf52/nrf52.pbb" { lib; };
     rp2350 = include "${cwd}/rp2350/rp2350.pbb" { lib; };
     native = include "${cwd}/native/native.pbb" { lib; };
-    fault = include "${cwd}/native/fault/fault.pbb" { lib; };
+    fault = include "${cwd}/native/fault/fault.pbb" {
+        lib;
+        busy_task = include "${cwd}/driver_test/busy_task.pbb" { lib; };
+    };
     test = include "${cwd}/native/test/test.pbb" { lib; };
 in
 lib.merge [
