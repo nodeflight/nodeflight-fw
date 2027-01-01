@@ -308,6 +308,9 @@ class PlatformTest(fault_tests.FaultTest):
         The radio has no signal and triggers the schedule by the clock, 10 times a second. Without a simulated
         schedule, the times are those of this clock.
 
+        The fault report is the last module: if the faults are looked at between it and the end of the load, the file
+        comes 10 s later. On a busy computer, this can still happen to some of the processes.
+
         The sectors before the end are complete here. A real card can lose more when its power ends in a write, such as
         data that was written before.
         """
@@ -320,16 +323,17 @@ mod rc crsf port radio 10
 mod dt time_diff_f radio
 mod sum add_f radio dt.out @step
 mod broken report_fault radio 5
-mod - fault_report ext
 mod rec recorder radio ext 3 4096 1 -
 mod - rec_f rec dt.out
 mod - rec_f rec sum.out
+mod - fault_report ext
 end operation
 """
         boot = "begin boot 0.1\n" + HOST + "mod ext host_disk\nend boot\ninc " + PROJECT + "\n"
         self.boot = self.image(boot, "clock")
         ends = self.parallel(self.record_until, *((project, number) for number in range(1, 31)))
-        # The power ended before anything is due, and later than 2 s after the start and 1 s after the fault
+        # The power ended before anything is due, and later than 2 s after the start and 1 s after the fault and its
+        # file
         self.assertGreater(ends.count((False, False)), 4)
         self.assertGreater(ends.count((True, True)), 2)
 
@@ -359,7 +363,9 @@ end operation
                 self.assertEqual(total, struct.unpack(">f", struct.pack(">f", period + 0.5))[0])
 
         reported = [at for text, at in times.items() if text.startswith("[fault]: test.fault broken x")]
-        fault = bool(reported) and end - reported[0] >= 1000
+        # Created with the first line, up to 10 s after the load (docs/modules/recorder.md)
+        created = [at for text, at in times.items() if text.startswith("fault report: ")]
+        fault = bool(reported and created) and end - max(reported[0], created[0]) >= 1000
         if fault:
             self.assertIn(b"test.fault broken x", self.read_disk(disk, "fault/00001.txt"))
         return recording, fault
