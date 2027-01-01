@@ -56,3 +56,142 @@ Feature: Loading a configuration
       | Invalid number             | var limit float high            | Bad float high      |
       | Value outside of its range | mod - lowpass_f control @gain 0 | Bad cutoff, need > 0 |
       | Name that is in use        | var gain float 2                | Dup var gain        |
+
+  @nffwplt-load-7:1
+  Scenario Outline: A stage for version <version> loads on a firmware of version 0.1
+    Given the test case
+      """
+      begin versions <version>
+      end versions
+      """
+    When the device loads the test case
+    Then the load is complete
+
+    Examples:
+      | version |
+      | 0.0     |
+      | 0.1     |
+
+  @nffwplt-load-7:1
+  Scenario Outline: A stage for <newer> than that of the firmware is an error
+    Given the test case
+      """
+      begin versions <version>
+      end versions
+      """
+    When the device loads the test case
+    Then the load stops in line 1 of the test case with "Version <version>, need 0.1"
+
+    Examples:
+      | newer                  | version |
+      | a higher minor version | 0.2     |
+      | a higher major version | 1.0     |
+      | a higher one of both   | 1.1     |
+
+  @nffwplt-sch-2:1
+  Scenario: A schedule without a source is an error in its line
+    Given the test case
+      """
+      begin no_source 0.1
+      var one float 1
+      sch control 3
+      mod count int_f control @one
+      end no_source
+      """
+    When the device loads the test case
+    Then the load stops in line 3 of the test case with "No period control"
+
+  @nffwplt-per-2:1
+  Scenario Outline: A resource that is in use is an error: <second>
+    Given the test case
+      """
+      begin resources 0.1
+      sch control 3
+      mod - sch_decim fast control 1
+      per first host_pins pin_a01 pin_none
+      mod - gpio_in first control none false
+      <peripheral>
+      mod - gpio_in <name> control none false
+      end resources
+      """
+    When the device loads the test case
+    Then the load stops in line 7 of the test case with "<reason>"
+
+    Examples:
+      | second                           | peripheral                                | name   | reason                    |
+      | a second node for a peripheral   | # no other peripheral                     | first  | Peripheral busy host_pins |
+      | a second peripheral with its pin | per second host_unusable pin_a01 pin_none | second | Resource busy pin_a01     |
+
+  @nffwplt-load-2:1 @disk
+  Scenario: The device loads each file that a loaded file names, and no other one
+    Given the test case
+      """
+      begin first 0.1
+      var one float 1
+      var two float 2
+      sch control 3
+      mod - sch_decim fast control 1
+      mod from_first add_f control @one
+      end first
+      inc /ext/second.nfnet
+      """
+    And the file "/ext/second.nfnet" has the text
+      """
+      inc /ext/third.nfnet
+      """
+    And the file "/ext/third.nfnet" has the text
+      """
+      begin third 0.1
+      sch reading 2
+      mod - sch_decim fast reading 1
+      mod sum add_f reading from_first.out @two
+      end third
+      """
+    And the file "/ext/unused.nfnet" has the text
+      """
+      A line that stops the load
+      """
+    When the device loads the test case
+    Then the load is complete
+    When "sum.out" is recorded in each run of "reading"
+    And 100 ms pass
+    Then "sum.out" is 3
+
+  @nffwplt-id-1:1
+  Scenario Outline: The configuration gets another identity with another <change>
+    Given the test case
+      """
+      begin identity 0.1
+      var gain float 1
+      sch control 3
+      mod - sch_decim fast control 1
+      mod output add_f control @gain
+      end identity
+      """
+    When the device loads the test case
+    And the device loads the test case with "<new>" in place of "<old>"
+    Then the identity of the configuration has changed
+
+    Examples:
+      | change         | old               | new                |
+      | value          | gain float 1      | gain float 2       |
+      | name of a node | mod output        | mod result         |
+      | priority       | sch control 3     | sch control 2      |
+
+  @nffwplt-id-1:1
+  Scenario Outline: The configuration keeps its identity with another <change>
+    Given the test case
+      """
+      # First version
+      begin identity 0.1
+      var gain float 1
+      end identity
+      """
+    When the device loads the test case
+    And the device loads the test case with "<new>" in place of "<old>"
+    Then the identity of the configuration has not changed
+
+    Examples:
+      | change           | old              | new                 |
+      | comment          | # First version  | # Second version    |
+      | number of spaces | var gain float 1 | var  gain  float  1 |
