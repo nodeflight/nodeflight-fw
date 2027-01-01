@@ -17,20 +17,17 @@
  */
 
 /*
- * The class FILE of docs/nfcp-specification.md section 7.3: the files of the volumes of disk_access, through FatFs.
+ * The class FILE of docs/nfcp-specification.md section 7.3: the files of the volumes, through core/file.h.
  * Every operation is a request, answered from the status byte on.
  *
  * The response is built in a buffer on the stack before the transmission is taken: a file operation can take
  * hundreds of milliseconds on an SD card, and the log waits for the transmission meanwhile.
  *
- * The storage holds one file for the open file of the session, one FIL for CHECKSUM and the checks of REMOVE and
- * RENAME, so that they never move or close the open file, and one DIR for LIST, for the life of the instance.
+ * The storage holds the open file of the session, a second file for CHECKSUM, which leaves the open one as it is, and a
+ * directory for LIST, for the life of the instance.
  *
- * A file open for writing, also of another session or a recorder, is protected by core/disk_file.h: its FR_LOCKED is
- * BUSY.
- *
- * The open file holds its volume (disk_access_hold()), so EXPORT of the volume gets BUSY in every session meanwhile.
- * The DIR of LIST does not: EXPORT unmounts the volume, and LIST then opens the directory again.
+ * The open file holds its volume, so EXPORT of the volume gets BUSY in every session meanwhile. The directory of LIST
+ * does not: LIST opens it again after an export.
  */
 
 #include "management/nfcp/nfcp_cls_file.h"
@@ -39,12 +36,10 @@
 #include "management/nfcp/nfcp_cls_mgmt.h"
 
 #include "core/disk_access.h"
-#include "core/disk_file.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "integration/rtos.h"
 #include "lib/crc32.h"
-
-#include "ff.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -55,6 +50,12 @@
 
 /* Largest chunk of READ: the maximum packet size minus 8 */
 #define NFCP_CLS_FILE_CHUNK_MAX (NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_READ_RESP_LEN)
+
+/* Longest name in a response of LIST, in bytes */
+#define NFCP_CLS_FILE_NAME_MAX (NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_LIST_RESP_LEN)
+
+/* One byte more than fits, which tells a longer name, and the terminator */
+typedef char nfcp_cls_file_name_t[NFCP_CLS_FILE_NAME_MAX + 2];
 
 _Static_assert(
     NFCP_PKT_HDR_CALL_LEN + NFCP_CLS_FILE_PKT_RENAME_REQ_LEN + 2 * NFCP_CLS_FILE_PATH_MAX + 1 <= NFCP_MAX_PACKET_LENGTH,
@@ -80,35 +81,27 @@ typedef int (*nfcp_cls_file_build_t)(
     const uint8_t *req,
     int req_len);
 
-/* The status of each FatFs result; FR_DENIED depends on the operation (nfcp_cls_file_fr()) */
-static const uint8_t nfcp_cls_file_fr_status[] = {
-    [FR_OK] = NFCP_STATUS_OK,
-    [FR_DISK_ERR] = NFCP_STATUS_IO,
-    [FR_INT_ERR] = NFCP_STATUS_IO,
-    [FR_NOT_READY] = NFCP_STATUS_IO,
-    [FR_NO_FILE] = NFCP_STATUS_NOT_FOUND,
-    [FR_NO_PATH] = NFCP_STATUS_NOT_FOUND,
-    [FR_INVALID_NAME] = NFCP_STATUS_INVALID,
-    [FR_DENIED] = NFCP_STATUS_DENIED,
-    [FR_EXIST] = NFCP_STATUS_EXISTS,
-    [FR_INVALID_OBJECT] = NFCP_STATUS_IO,
-    [FR_WRITE_PROTECTED] = NFCP_STATUS_READ_ONLY,
-    [FR_INVALID_DRIVE] = NFCP_STATUS_NOT_FOUND,
-    [FR_NOT_ENABLED] = NFCP_STATUS_IO,
-    [FR_NO_FILESYSTEM] = NFCP_STATUS_IO,
-    [FR_MKFS_ABORTED] = NFCP_STATUS_IO,
-    [FR_TIMEOUT] = NFCP_STATUS_BUSY,
-    [FR_LOCKED] = NFCP_STATUS_BUSY,
-    [FR_NOT_ENOUGH_CORE] = NFCP_STATUS_IO,
-    [FR_TOO_MANY_OPEN_FILES] = NFCP_STATUS_BUSY,
-    [FR_INVALID_PARAMETER] = NFCP_STATUS_INVALID,
+static const uint8_t nfcp_cls_file_statuses[] = {
+    [FILE_OK] = NFCP_STATUS_OK,
+    [FILE_NOT_FOUND] = NFCP_STATUS_NOT_FOUND,
+    [FILE_EXISTS] = NFCP_STATUS_EXISTS,
+    [FILE_DENIED] = NFCP_STATUS_DENIED,
+    [FILE_FULL] = NFCP_STATUS_FULL,
+    [FILE_BUSY] = NFCP_STATUS_BUSY,
+    [FILE_EXPORTED] = NFCP_STATUS_BUSY,
+    [FILE_READ_ONLY] = NFCP_STATUS_READ_ONLY,
+    [FILE_INVALID] = NFCP_STATUS_INVALID,
+    [FILE_NO_FILE_SYSTEM] = NFCP_STATUS_IO,
+    [FILE_NOT_READY] = NFCP_STATUS_IO,
+    [FILE_STALE] = NFCP_STATUS_IO,
+    [FILE_IO] = NFCP_STATUS_IO,
 };
 
 _Static_assert(
-    sizeof(nfcp_cls_file_fr_status) == FR_INVALID_PARAMETER + 1,
-    "FatFs result without a status");
+    sizeof(nfcp_cls_file_statuses) == FILE_IO + 1,
+    "File status without an NFCP status");
 
-static void nfcp_cls_file_init(
+static int nfcp_cls_file_init(
     nfcp_t *nfcp,
     void *cls_storage);
 
@@ -116,18 +109,10 @@ static void nfcp_cls_file_reset(
     nfcp_t *nfcp,
     void *cls_storage);
 
-/**
- * Returns the status of a FatFs result; FR_DENIED gives `denied`: a full volume or directory for the operations
- * that create, an object that does not allow the operation for the others
- */
-static nfcp_status_t nfcp_cls_file_fr(
-    FRESULT res,
-    nfcp_status_t denied)
+static nfcp_status_t nfcp_cls_file_from_file(
+    file_status_t res)
 {
-    if (res == FR_DENIED) {
-        return denied;
-    }
-    return (nfcp_status_t) nfcp_cls_file_fr_status[res];
+    return (nfcp_status_t) nfcp_cls_file_statuses[res];
 }
 
 /**
@@ -199,10 +184,6 @@ static nfcp_status_t nfcp_cls_file_path(
     if (*dacc == NULL) {
         return NFCP_STATUS_NOT_FOUND;
     }
-    /*
-     * An export after this check makes the FatFs calls of the request fail with FR_NOT_READY, IO: FatFs never
-     * reaches the disk while the host owns it
-     */
     return (disk_access_get_owner(*dacc) == DISK_ACCESS_OWNER_HOST) ? NFCP_STATUS_BUSY : NFCP_STATUS_OK;
 }
 
@@ -223,62 +204,24 @@ static nfcp_status_t nfcp_cls_file_writable(
     return disk_access_is_read_only(dacc) ? NFCP_STATUS_READ_ONLY : NFCP_STATUS_OK;
 }
 
-/**
- * Returns a size of FatFs as a u32 field; exFAT files can exceed it
- */
-static uint32_t nfcp_cls_file_size(
-    FSIZE_t size)
-{
-    return (size > UINT32_MAX) ? UINT32_MAX : (uint32_t) size;
-}
-
 static void nfcp_cls_file_entry(
     nfcp_cls_file_entry_t *entry,
-    const FILINFO *fno,
-    bool read_only)
+    const file_info_t *info)
 {
-    bool is_dir = (fno->fattrib & AM_DIR) != 0;
+    bool is_dir = info->type == FILE_TYPE_DIR;
 
     entry->type = is_dir ? NFCP_CLS_FILE_TYPE_DIR : NFCP_CLS_FILE_TYPE_FILE;
-    entry->flags = (read_only || (fno->fattrib & AM_RDO) != 0) ? NFCP_CLS_FILE_FLAG_READ_ONLY : 0;
-    entry->size = is_dir ? 0 : nfcp_cls_file_size(fno->fsize);
-}
-
-/**
- * Describes the path on the volume dacc; a volume alone is a directory
- */
-static FRESULT nfcp_cls_file_stat(
-    const char *path,
-    const disk_access_t *dacc,
-    nfcp_cls_file_entry_t *entry)
-{
-    FILINFO fno;
-    FRESULT res = FR_OK;
-
-    if (strchr(&path[1], '/') == NULL) {
-        /* f_stat() rejects the root of a volume */
-        fno.fattrib = AM_DIR;
-    } else {
-        res = f_stat(path, &fno);
-    }
-    nfcp_cls_file_entry(entry, &fno, disk_access_is_read_only(dacc));
-    return res;
+    entry->flags = info->read_only ? NFCP_CLS_FILE_FLAG_READ_ONLY : 0;
+    entry->size = is_dir ? 0 : info->u.file.size;
 }
 
 /**
  * Closes the open file of the session, if any
  */
-static FRESULT nfcp_cls_file_close_file(
+static file_status_t nfcp_cls_file_close_file(
     nfcp_cls_file_t *file)
 {
-    FRESULT res = FR_OK;
-
-    if (file->open.state != NFCP_CLS_FILE_CLOSED) {
-        res = (file->open.state == NFCP_CLS_FILE_OPEN_WRITE) ? disk_file_close(&file->file) : f_close(&file->file.fil);
-        disk_access_release(file->open.u.open.dacc);
-        file->open.state = NFCP_CLS_FILE_CLOSED;
-    }
-    return res;
+    return (file_get_state(file->file) == FILE_CLOSED) ? FILE_OK : file_close(file->file);
 }
 
 /**
@@ -305,87 +248,73 @@ static uint16_t nfcp_cls_file_name_len(
 /**
  * Opens the directory path for LIST, before entry 0
  */
-static nfcp_status_t nfcp_cls_file_opendir(
+static file_status_t nfcp_cls_file_opendir(
     nfcp_cls_file_t *file,
-    const char *path,
-    FILINFO *fno)
+    const char *path)
 {
     nfcp_cls_file_list_t *list = &file->list;
-    FRESULT res;
+    file_status_t res = file_dir_open(file->dir, path);
 
-    list->state = NFCP_CLS_FILE_LIST_NONE;
-    res = f_opendir(&file->dir, path);
-    if (res == FR_NO_PATH && f_stat(path, fno) == FR_OK) {
-        /* f_opendir() of a file */
-        return NFCP_STATUS_DENIED;
-    }
-    if (res != FR_OK) {
-        return nfcp_cls_file_fr(res, NFCP_STATUS_DENIED);
+    if (res != FILE_OK) {
+        list->state = NFCP_CLS_FILE_LIST_NONE;
+        return res;
     }
     list->state = NFCP_CLS_FILE_LIST_OPEN;
     list->u.open.next = 0;
     strcpy(list->u.open.path, path);
-    return NFCP_STATUS_OK;
+    return FILE_OK;
 }
 
 /**
- * Reads the directory of LIST up to entry index into fno; an empty name after the last entry
+ * Reads the directory of LIST up to entry index; the name is empty after the last entry
  */
-static FRESULT nfcp_cls_file_readdir_to(
+static file_status_t nfcp_cls_file_readdir_to(
     nfcp_cls_file_t *file,
     uint16_t index,
-    FILINFO *fno)
+    nfcp_cls_file_name_t name,
+    file_info_t *info)
 {
     nfcp_cls_file_list_t *list = &file->list;
-    FRESULT res;
+    file_status_t res;
 
     for (;;) {
-        res = f_readdir(&file->dir, fno);
-        if (res != FR_OK) {
+        res = file_dir_read(file->dir, name, sizeof(nfcp_cls_file_name_t), info);
+        if (res != FILE_OK) {
             list->state = NFCP_CLS_FILE_LIST_NONE;
             return res;
         }
         /* After the last entry, next stays: a later index ends too */
-        if (fno->fname[0] == '\0' || list->u.open.next++ == index) {
-            return FR_OK;
+        if (name[0] == '\0' || list->u.open.next++ == index) {
+            return FILE_OK;
         }
     }
 }
 
 /**
- * Reads entry index of the directory path into fno; an empty name after the last entry
+ * Reads entry index of the directory path; the name is empty after the last entry
  *
  * Continues the directory of the previous LIST when it is the same and index is not before it, else reads from the
  * start.
  */
-static nfcp_status_t nfcp_cls_file_readdir(
+static file_status_t nfcp_cls_file_readdir(
     nfcp_cls_file_t *file,
     const char *path,
     uint16_t index,
-    FILINFO *fno)
+    nfcp_cls_file_name_t name,
+    file_info_t *info)
 {
     nfcp_cls_file_list_t *list = &file->list;
-    bool cached = list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next &&
-                  strcmp(path, list->u.open.path) == 0;
-    nfcp_status_t status;
-    FRESULT res;
+    file_status_t res;
 
-    if (!cached) {
-        status = nfcp_cls_file_opendir(file, path, fno);
-        if (status != NFCP_STATUS_OK) {
-            return status;
+    if (list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next && strcmp(path, list->u.open.path) == 0) {
+        res = nfcp_cls_file_readdir_to(file, index, name, info);
+        if (res != FILE_STALE) {
+            return res;
         }
+        /* The disk was exported since the previous LIST */
     }
-    res = nfcp_cls_file_readdir_to(file, index, fno);
-    if (res == FR_INVALID_OBJECT && cached) {
-        /* The volume has been mounted again since the previous LIST, after an export */
-        status = nfcp_cls_file_opendir(file, path, fno);
-        if (status != NFCP_STATUS_OK) {
-            return status;
-        }
-        res = nfcp_cls_file_readdir_to(file, index, fno);
-    }
-    return nfcp_cls_file_fr(res, NFCP_STATUS_DENIED);
+    res = nfcp_cls_file_opendir(file, path);
+    return (res == FILE_OK) ? nfcp_cls_file_readdir_to(file, index, name, info) : res;
 }
 
 static int nfcp_cls_file_stat_build(
@@ -399,20 +328,20 @@ static int nfcp_cls_file_stat_build(
     nfcp_cls_file_path_t path;
     const disk_access_t *dacc;
     nfcp_cls_file_entry_t entry;
+    file_info_t info;
     nfcp_status_t status;
-    FRESULT res;
 
     if (nfcp_cls_file_pkt_path_req_unpack(&preq, req, req_len) < 0) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
     }
     status = nfcp_cls_file_path(path, preq.path, preq.path_len, false, &dacc);
+    if (status == NFCP_STATUS_OK) {
+        status = nfcp_cls_file_from_file(file_get_info(path, &info));
+    }
     if (status != NFCP_STATUS_OK) {
         return nfcp_cls_file_status(dst, status);
     }
-    res = nfcp_cls_file_stat(path, dacc, &entry);
-    if (res != FR_OK) {
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
-    }
+    nfcp_cls_file_entry(&entry, &info);
     return nfcp_cls_file_pkt_stat_resp_pack(
         dst,
         NFCP_CLS_FILE_PAYLOAD_SIZE,
@@ -437,9 +366,9 @@ static int nfcp_cls_file_list_build(
     nfcp_cls_file_entry_t entry = {
         .type = NFCP_CLS_FILE_TYPE_NONE,
     };
-    const char *name = "";
+    nfcp_cls_file_name_t name = "";
     uint16_t name_len;
-    FILINFO fno;
+    file_info_t info;
     nfcp_status_t status;
 
     if (nfcp_cls_file_pkt_list_req_unpack(&lreq, req, req_len) < 0) {
@@ -456,21 +385,20 @@ static int nfcp_cls_file_list_build(
         if (vol != NULL) {
             entry.type = NFCP_CLS_FILE_TYPE_DIR;
             entry.flags = disk_access_is_read_only(vol) ? NFCP_CLS_FILE_FLAG_READ_ONLY : 0;
-            name = disk_access_get_name(vol);
+            strncat(name, disk_access_get_name(vol), sizeof(name) - 1);
         }
     } else {
-        status = nfcp_cls_file_readdir(file, path, lreq.index, &fno);
+        status = nfcp_cls_file_from_file(nfcp_cls_file_readdir(file, path, lreq.index, name, &info));
         if (status != NFCP_STATUS_OK) {
             return nfcp_cls_file_status(dst, status);
         }
-        if (fno.fname[0] != '\0') {
-            nfcp_cls_file_entry(&entry, &fno, disk_access_is_read_only(dacc));
-            name = fno.fname;
+        if (name[0] != '\0') {
+            nfcp_cls_file_entry(&entry, &info);
         }
     }
 
     /* Before the pack, as it sets a flag */
-    name_len = nfcp_cls_file_name_len(name, NFCP_CLS_FILE_PAYLOAD_SIZE - NFCP_CLS_FILE_PKT_LIST_RESP_LEN, &entry.flags);
+    name_len = nfcp_cls_file_name_len(name, NFCP_CLS_FILE_NAME_MAX, &entry.flags);
     return nfcp_cls_file_pkt_list_resp_pack(
         dst,
         NFCP_CLS_FILE_PAYLOAD_SIZE,
@@ -494,9 +422,7 @@ static int nfcp_cls_file_open_build(
     nfcp_cls_file_pkt_open_req_t oreq;
     nfcp_cls_file_path_t path;
     const disk_access_t *dacc;
-    nfcp_cls_file_entry_t entry;
     nfcp_status_t status;
-    FRESULT res;
 
     if (nfcp_cls_file_pkt_open_req_unpack(&oreq, req, req_len) < 0 || oreq.mode > NFCP_CLS_FILE_MODE_WRITE) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
@@ -518,44 +444,38 @@ static int nfcp_cls_file_open_build(
         }
     }
 
-    /* f_open() tells neither a directory in mode read nor a read-only file in mode write */
-    res = nfcp_cls_file_stat(path, dacc, &entry);
-    if (res == FR_OK) {
-        if (entry.type == NFCP_CLS_FILE_TYPE_DIR) {
-            return nfcp_cls_file_status(dst, NFCP_STATUS_DENIED);
-        }
-        if (oreq.mode == NFCP_CLS_FILE_MODE_WRITE && (entry.flags & NFCP_CLS_FILE_FLAG_READ_ONLY) != 0) {
-            return nfcp_cls_file_status(dst, NFCP_STATUS_READ_ONLY);
-        }
-    } else if (oreq.mode == NFCP_CLS_FILE_MODE_READ || res != FR_NO_FILE) {
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
+    status = nfcp_cls_file_from_file(
+        file_open(file->file, path, (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? FILE_MODE_READ : FILE_MODE_REPLACE));
+    if (status != NFCP_STATUS_OK) {
+        return nfcp_cls_file_status(dst, status);
     }
-
-    /* Held before f_open(), so that an export never invalidates the file once open */
-    if (!disk_access_hold(dacc)) {
-        return nfcp_cls_file_status(dst, NFCP_STATUS_BUSY);
-    }
-    if (oreq.mode == NFCP_CLS_FILE_MODE_READ) {
-        res = f_open(&file->file.fil, path, FA_READ);
-    } else {
-        res = disk_file_open(&file->file, path, FA_READ | FA_WRITE | FA_CREATE_ALWAYS);
-    }
-    if (res != FR_OK) {
-        disk_access_release(dacc);
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_FULL));
-    }
-    file->open = (nfcp_cls_file_open_t) {
-        .state = (oreq.mode == NFCP_CLS_FILE_MODE_READ) ? NFCP_CLS_FILE_OPEN_READ : NFCP_CLS_FILE_OPEN_WRITE,
-        .u.open.dacc = dacc,
-    };
-
     return nfcp_cls_file_pkt_open_resp_pack(
         dst,
         NFCP_CLS_FILE_PAYLOAD_SIZE,
         &(const nfcp_cls_file_pkt_open_resp_t) {
             .status = NFCP_STATUS_OK,
-            .size = nfcp_cls_file_size(f_size(&file->file.fil)),
+            .size = file_get_size(file->file),
         });
+}
+
+/**
+ * Reads size bytes from offset on: fewer at the end of the file, none after it
+ */
+static file_status_t nfcp_cls_file_read_at(
+    file_t *file,
+    uint32_t offset,
+    uint8_t *dst,
+    uint32_t size,
+    uint32_t *done)
+{
+    file_status_t res;
+
+    if (offset >= file_get_size(file)) {
+        *done = 0;
+        return FILE_OK;
+    }
+    res = file_seek(file, offset);
+    return (res == FILE_OK) ? file_read(file, dst, size, done) : res;
 }
 
 static int nfcp_cls_file_read_build(
@@ -567,34 +487,21 @@ static int nfcp_cls_file_read_build(
 {
     nfcp_cls_file_pkt_read_req_t rreq;
     uint8_t *data = &dst[NFCP_CLS_FILE_PKT_READ_RESP_LEN];
-    FSIZE_t size;
-    UINT len;
-    FRESULT res = FR_OK;
+    uint32_t len;
+    file_status_t res;
 
     if (req_len != NFCP_CLS_FILE_PKT_READ_REQ_LEN) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
     }
-    if (file->open.state == NFCP_CLS_FILE_CLOSED) {
+    if (file_get_state(file->file) == FILE_CLOSED) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_NOT_OPEN);
     }
     nfcp_cls_file_pkt_read_req_unpack(&rreq, req, req_len);
 
-    /* No seek at or after the end: f_lseek() there extends a file open for writing */
-    size = f_size(&file->file.fil);
     len = (rreq.length < NFCP_CLS_FILE_CHUNK_MAX) ? rreq.length : NFCP_CLS_FILE_CHUNK_MAX;
-    if (rreq.offset >= size) {
-        len = 0;
-    } else if (size - rreq.offset < len) {
-        len = (UINT) (size - rreq.offset);
-    }
-    if (len > 0) {
-        res = f_lseek(&file->file.fil, rreq.offset);
-        if (res == FR_OK) {
-            res = f_read(&file->file.fil, data, len, &len);
-        }
-    }
-    if (res != FR_OK) {
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
+    res = nfcp_cls_file_read_at(file->file, rreq.offset, data, len, &len);
+    if (res != FILE_OK) {
+        return nfcp_cls_file_status(dst, nfcp_cls_file_from_file(res));
     }
 
     return nfcp_cls_file_pkt_read_resp_pack(
@@ -617,32 +524,27 @@ static int nfcp_cls_file_write_build(
 {
     nfcp_cls_file_pkt_write_req_t wreq;
     nfcp_status_t status = NFCP_STATUS_OK;
-    UINT written;
-    FRESULT res;
+    file_status_t res;
 
     if (nfcp_cls_file_pkt_write_req_unpack(&wreq, req, req_len) < 0 || wreq.data_len == 0) {
         status = NFCP_STATUS_INVALID;
-    } else if (file->open.state == NFCP_CLS_FILE_CLOSED) {
+    } else if (file_get_state(file->file) == FILE_CLOSED) {
         status = NFCP_STATUS_NOT_OPEN;
     } else if (crc32_update(0, wreq.data, wreq.data_len) != wreq.crc32) {
         status = NFCP_STATUS_CHECKSUM;
-    } else if (file->open.state != NFCP_CLS_FILE_OPEN_WRITE) {
+    } else if (file_get_state(file->file) != FILE_OPEN_WRITE) {
         status = NFCP_STATUS_DENIED;
     } else if (identity_get_load_state() == IDENTITY_LOAD_RUNNING) {
         status = NFCP_STATUS_BUSY;
-    } else if (wreq.offset > f_size(&file->file.fil)) {
+    } else if (wreq.offset > file_get_size(file->file)) {
         /* A write never leaves a gap */
         status = NFCP_STATUS_RANGE;
     } else {
-        res = f_lseek(&file->file.fil, wreq.offset);
-        if (res == FR_OK) {
-            res = f_write(&file->file.fil, wreq.data, wreq.data_len, &written);
+        res = file_seek(file->file, wreq.offset);
+        if (res == FILE_OK) {
+            res = file_write(file->file, wreq.data, wreq.data_len);
         }
-        if (res != FR_OK) {
-            status = nfcp_cls_file_fr(res, NFCP_STATUS_FULL);
-        } else if (written != wreq.data_len) {
-            status = NFCP_STATUS_FULL;
-        }
+        status = nfcp_cls_file_from_file(res);
     }
     return nfcp_cls_file_status(dst, status);
 }
@@ -657,7 +559,7 @@ static int nfcp_cls_file_close_build(
     if (req_len != 0) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
     }
-    return nfcp_cls_file_status(dst, nfcp_cls_file_fr(nfcp_cls_file_close_file(file), NFCP_STATUS_DENIED));
+    return nfcp_cls_file_status(dst, nfcp_cls_file_from_file(nfcp_cls_file_close_file(file)));
 }
 
 static int nfcp_cls_file_rename_build(
@@ -675,7 +577,6 @@ static int nfcp_cls_file_rename_build(
     const char *sep;
     uint16_t from_len;
     nfcp_status_t status;
-    FRESULT res;
 
     if (nfcp_cls_file_pkt_rename_req_unpack(&rreq, req, req_len) < 0 ||
         (rreq.flags & ~NFCP_CLS_FILE_RENAME_REPLACE) != 0 || (sep = memchr(rreq.paths, '\0', rreq.paths_len)) == NULL) {
@@ -687,9 +588,8 @@ static int nfcp_cls_file_rename_build(
         status = nfcp_cls_file_path(to, sep + 1, rreq.paths_len - from_len - 1, false, &dacc_to);
     }
     if (status == NFCP_STATUS_OK && dacc_from != dacc_to) {
-        /* f_rename() would take the volume of from for both */
         status = NFCP_STATUS_DENIED;
-    } else if (status == NFCP_STATUS_OK && file->open.state != NFCP_CLS_FILE_CLOSED) {
+    } else if (status == NFCP_STATUS_OK && file_get_state(file->file) != FILE_CLOSED) {
         status = NFCP_STATUS_BUSY;
     } else if (status == NFCP_STATUS_OK) {
         status = nfcp_cls_file_writable(file, dacc_from);
@@ -702,8 +602,8 @@ static int nfcp_cls_file_rename_build(
      * The rename goes first, and to is removed only when it failed on an existing to: a request sent anew,
      * after from was renamed, gets NOT_FOUND and keeps to, also a to that is open for writing. Not atomic, as specified.
      */
-    res = disk_file_rename(from, to, (rreq.flags & NFCP_CLS_FILE_RENAME_REPLACE) != 0, &file->check);
-    return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
+    status = nfcp_cls_file_from_file(file_rename(from, to, (rreq.flags & NFCP_CLS_FILE_RENAME_REPLACE) != 0));
+    return nfcp_cls_file_status(dst, status);
 }
 
 /**
@@ -739,10 +639,10 @@ static int nfcp_cls_file_remove_build(
     nfcp_cls_file_path_t path;
     nfcp_status_t status = nfcp_cls_file_write_path(file, path, req, req_len);
 
-    if (status == NFCP_STATUS_OK && file->open.state != NFCP_CLS_FILE_CLOSED) {
+    if (status == NFCP_STATUS_OK && file_get_state(file->file) != FILE_CLOSED) {
         status = NFCP_STATUS_BUSY;
     } else if (status == NFCP_STATUS_OK) {
-        status = nfcp_cls_file_fr(disk_file_remove(path, &file->check), NFCP_STATUS_DENIED);
+        status = nfcp_cls_file_from_file(file_remove(path));
     }
     return nfcp_cls_file_status(dst, status);
 }
@@ -758,7 +658,7 @@ static int nfcp_cls_file_mkdir_build(
     nfcp_status_t status = nfcp_cls_file_write_path(file, path, req, req_len);
 
     if (status == NFCP_STATUS_OK) {
-        status = nfcp_cls_file_fr(f_mkdir(path), NFCP_STATUS_FULL);
+        status = nfcp_cls_file_from_file(file_make_dir(path));
     }
     return nfcp_cls_file_status(dst, status);
 }
@@ -773,15 +673,14 @@ static int nfcp_cls_file_checksum_build(
     nfcp_cls_file_pkt_checksum_req_t creq;
     nfcp_cls_file_path_t path;
     const disk_access_t *dacc;
-    nfcp_cls_file_entry_t entry;
     nfcp_status_t status;
-    FSIZE_t size;
+    uint32_t size;
     uint32_t covered = 0;
     uint32_t done;
     uint32_t crc = 0;
-    UINT len;
-    UINT got;
-    FRESULT res;
+    uint32_t len;
+    uint32_t got;
+    file_status_t res;
 
     if (nfcp_cls_file_pkt_checksum_req_unpack(&creq, req, req_len) < 0) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_INVALID);
@@ -790,39 +689,32 @@ static int nfcp_cls_file_checksum_build(
     if (status != NFCP_STATUS_OK) {
         return nfcp_cls_file_status(dst, status);
     }
-    /* f_open() of a directory gives FR_NO_FILE */
-    res = nfcp_cls_file_stat(path, dacc, &entry);
-    if (res == FR_OK && entry.type == NFCP_CLS_FILE_TYPE_DIR) {
-        return nfcp_cls_file_status(dst, NFCP_STATUS_DENIED);
-    }
-    if (res == FR_OK) {
-        res = f_open(&file->check, path, FA_READ);
-    }
-    if (res != FR_OK) {
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
+    res = file_open(file->check, path, FILE_MODE_READ);
+    if (res != FILE_OK) {
+        return nfcp_cls_file_status(dst, nfcp_cls_file_from_file(res));
     }
 
-    size = f_size(&file->check);
+    size = file_get_size(file->check);
     if (creq.offset < size) {
         covered = (creq.length < NFCP_CLS_FILE_CHECKSUM_MAX) ? creq.length : NFCP_CLS_FILE_CHECKSUM_MAX;
         if (size - creq.offset < covered) {
-            covered = (uint32_t) (size - creq.offset);
+            covered = size - creq.offset;
         }
-        res = f_lseek(&file->check, creq.offset);
+        res = file_seek(file->check, creq.offset);
     }
     /* dst holds the bytes read until the response is packed */
-    for (done = 0; res == FR_OK && done < covered; done += got) {
-        len = (covered - done < NFCP_CLS_FILE_PAYLOAD_SIZE) ? (UINT) (covered - done) : NFCP_CLS_FILE_PAYLOAD_SIZE;
-        res = f_read(&file->check, dst, len, &got);
-        if (res == FR_OK && got != len) {
+    for (done = 0; res == FILE_OK && done < covered; done += got) {
+        len = (covered - done < NFCP_CLS_FILE_PAYLOAD_SIZE) ? covered - done : NFCP_CLS_FILE_PAYLOAD_SIZE;
+        res = file_read(file->check, dst, len, &got);
+        if (res == FILE_OK && got != len) {
             /* Shorter than its size: the volume is inconsistent */
-            res = FR_INT_ERR;
+            res = FILE_IO;
         }
         crc = crc32_update(crc, dst, got);
     }
-    f_close(&file->check);
-    if (res != FR_OK) {
-        return nfcp_cls_file_status(dst, nfcp_cls_file_fr(res, NFCP_STATUS_DENIED));
+    file_close(file->check);
+    if (res != FILE_OK) {
+        return nfcp_cls_file_status(dst, nfcp_cls_file_from_file(res));
     }
 
     return nfcp_cls_file_pkt_checksum_resp_pack(
@@ -861,7 +753,7 @@ static int nfcp_cls_file_export_build(
     if (!nfcp_cls_mgmt_has_session(nfcp)) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_NO_SESSION);
     }
-    /* The loader may have a file of the volume open, without a hold */
+    /* The loader holds a volume only while it reads a file of it */
     if (identity_get_load_state() == IDENTITY_LOAD_RUNNING) {
         return nfcp_cls_file_status(dst, NFCP_STATUS_BUSY);
     }
@@ -949,11 +841,22 @@ const nfcp_cls_t nfcp_cls_file = {
     .ops = nfcp_cls_file_ops,
 };
 
-static void nfcp_cls_file_init(
+static int nfcp_cls_file_init(
     nfcp_t *nfcp,
     void *cls_storage)
 {
-    /* Zeroed: no file open, no directory of LIST */
+    nfcp_cls_file_t *file = cls_storage;
+
+    file->file = file_alloc();
+    if (file->file == NULL) {
+        return -1;
+    }
+    file->check = file_alloc();
+    if (file->check == NULL) {
+        return -1;
+    }
+    file->dir = file_dir_alloc();
+    return (file->dir == NULL) ? -1 : 0;
 }
 
 /* The end of a session closes its open file */

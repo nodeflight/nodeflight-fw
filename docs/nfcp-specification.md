@@ -864,7 +864,7 @@ Response: status.
 
 **A replacement is not atomic,** since FAT and exFAT have none: the device removes `to` and then renames. A reset between the two leaves `from` and no `to`. The device then finds no file under the name it loads, stops loading and stays reachable for a new deployment.
 
-Errors: `NOT_FOUND` (no `from`, or no directory of `to`), `EXISTS` (`to` exists without bit 0, or is a directory), `DENIED` (two volumes), `BUSY` (the session has a file open, or `from` or the `to` to replace is open for writing elsewhere), `READ_ONLY`, `INVALID`.
+Errors: `NOT_FOUND` (no `from`, or no directory of `to`), `EXISTS` (`to` exists without bit 0, or is a directory), `DENIED` (two volumes), `FULL`, `BUSY` (the session has a file open, or `from` or the `to` to replace is open for writing elsewhere), `READ_ONLY`, `INVALID`.
 
 Example: E24.
 
@@ -878,7 +878,7 @@ Errors: `NOT_FOUND`, `DENIED` (a directory that is not empty), `BUSY` (the sessi
 
 Request: path, tail `str`. Response: status. Creates one directory; its parent exists.
 
-Errors: `EXISTS`, `NOT_FOUND` (no parent), `READ_ONLY`.
+Errors: `EXISTS`, `NOT_FOUND` (no parent), `FULL`, `READ_ONLY`.
 
 #### CHECKSUM
 

@@ -33,5 +33,8 @@ static inline void test_nfcp_init_class(
     size_t size)
 {
     nfcp->class_storage[cls->cls_id] = (size > 0) ? test_alloc(size) : NULL;
-    cls->init(nfcp, nfcp->class_storage[cls->cls_id]);
+    if (cls->init(nfcp, nfcp->class_storage[cls->cls_id]) < 0) {
+        fprintf(stderr, "[test error]: Cannot init class %u\n", cls->cls_id);
+        exit(EXIT_FAILURE);
+    }
 }

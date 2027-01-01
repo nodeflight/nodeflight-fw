@@ -140,8 +140,8 @@ int nfcp_init(
     nfcp->class_storage[NFCP_CLS_SIM] = &instance->sim;
 #endif
     for (i = 0; i < NFCP_MAX_CLASSES; i++) {
-        if (nfcp_class[i] != NULL) {
-            nfcp_class[i]->init(nfcp, nfcp->class_storage[i]);
+        if (nfcp_class[i] != NULL && nfcp_class[i]->init(nfcp, nfcp->class_storage[i]) < 0) {
+            return -1;
         }
     }
 

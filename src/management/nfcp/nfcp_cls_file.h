@@ -20,10 +20,7 @@
 
 #include "management/nfcp/nfcp.h"
 
-#include "core/disk_access.h"
-#include "core/disk_file.h"
-
-#include "ff.h"
+#include "core/file.h"
 
 extern const nfcp_cls_t nfcp_cls_file;
 
@@ -65,26 +62,7 @@ extern const nfcp_cls_t nfcp_cls_file;
 
 typedef char nfcp_cls_file_path_t[NFCP_CLS_FILE_PATH_MAX + 1];
 
-/*
- * The open file of the session. The `file` of the storage holds an open file in the states OPEN only, on the volume
- * `dacc`, which it holds; in OPEN_WRITE, it is registered in core/disk_file.h
- */
-typedef enum nfcp_cls_file_open_state_s {
-    NFCP_CLS_FILE_CLOSED = 0,
-    NFCP_CLS_FILE_OPEN_READ,
-    NFCP_CLS_FILE_OPEN_WRITE
-} nfcp_cls_file_open_state_t;
-
-typedef struct nfcp_cls_file_open_s {
-    nfcp_cls_file_open_state_t state;
-    union {
-        struct {
-            const disk_access_t *dacc;
-        } open;
-    } u;
-} nfcp_cls_file_open_t;
-
-/* The directory of the last LIST. The DIR `dir` of the storage holds it, before entry `next`, in the state OPEN */
+/* The directory of the last LIST: in the state OPEN, `dir` of the storage is before its entry `next` */
 typedef enum nfcp_cls_file_list_state_s {
     NFCP_CLS_FILE_LIST_NONE = 0,
     NFCP_CLS_FILE_LIST_OPEN
@@ -101,9 +79,10 @@ typedef struct nfcp_cls_file_list_s {
 } nfcp_cls_file_list_t;
 
 typedef struct nfcp_cls_file_s {
-    nfcp_cls_file_open_t open;
+    /* The open file of the session */
+    file_t *file;
+    /* Open within a request only */
+    file_t *check;
+    file_dir_t *dir;
     nfcp_cls_file_list_t list;
-    disk_file_t file;
-    FIL check;
-    DIR dir;
 } nfcp_cls_file_t;

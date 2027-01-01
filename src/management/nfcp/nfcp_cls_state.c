@@ -59,7 +59,7 @@ typedef int (*nfcp_cls_state_build_t)(
     uint8_t *dst,
     const uint8_t *req);
 
-static void nfcp_cls_state_init(
+static int nfcp_cls_state_init(
     nfcp_t *nfcp,
     void *cls_storage);
 
@@ -143,10 +143,11 @@ const nfcp_cls_t nfcp_cls_state = {
     .ops = nfcp_cls_state_ops,
 };
 
-static void nfcp_cls_state_init(
+static int nfcp_cls_state_init(
     nfcp_t *nfcp,
     void *cls_storage)
 {
+    return 0;
 }
 
 static void nfcp_cls_state_reset(

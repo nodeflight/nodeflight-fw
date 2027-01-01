@@ -5,14 +5,12 @@ lib.merge [
     (lib.lang.c.mod {
         src = [
             "${cwd}/disk_access.c",
-            "${cwd}/disk_file.c",
             "${cwd}/disk_int.c",
             "${cwd}/disk_numbered.c",
             "${cwd}/file.c",
         ];
         tests = [
             "${cwd}/test/disk_access_test.c",
-            "${cwd}/test/disk_file_test.c",
             "${cwd}/test/file_test.c",
         ];
     }),

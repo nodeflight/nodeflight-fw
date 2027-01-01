@@ -55,7 +55,6 @@
 #include "management/nfcp/nfcp_md.h"
 #include "core/config.h"
 #include "core/disk_access.h"
-#include "core/disk_file.h"
 #include "core/file.h"
 #include "core/identity.h"
 #include "core/log.h"
@@ -2197,10 +2196,8 @@ TEST nfcp_test_file_format(
     UINT written;
     uint32_t i;
 
-    file_init();
     ASSERT_EQ(0, cf_begin("/int/boot.nfnet"));
     disk_access_init();
-    disk_file_init();
     ASSERT_EQ(0, disk_access_register(&nfcp_test_driver_ext, "ext", &nfcp_test_disk_ext));
     ASSERT_EQ(0, disk_access_register(&nfcp_test_driver_int, "int", &nfcp_test_disk_int));
     /* `ext` has a USB disk, `int` none */
@@ -3843,6 +3840,7 @@ static void nfcp_test_task(
     nfcp_test_nfcp.if_ser = IF_SERIAL(test_if_handle(&nfcp_test_serial.header, PP_SERIAL));
     nfcp_test_nfcp_other.if_ser = nfcp_test_nfcp.if_ser;
     RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp_test_nfcp.tx_mutex) == 0);
+    file_init();
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_mgmt, sizeof(nfcp_cls_mgmt_t));
     test_nfcp_init_class(&nfcp_test_nfcp, &nfcp_cls_file, sizeof(nfcp_cls_file_t));
     RTOS_ASSERT(rtos_recursive_mutex_init(&nfcp_test_nfcp_other.tx_mutex) == 0);

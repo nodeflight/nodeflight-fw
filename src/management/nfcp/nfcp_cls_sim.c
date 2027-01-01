@@ -51,7 +51,7 @@ typedef int (*nfcp_cls_sim_build_t)(
     const uint8_t *req,
     int req_len);
 
-static void nfcp_cls_sim_init(
+static int nfcp_cls_sim_init(
     nfcp_t *nfcp,
     void *cls_storage)
 {
@@ -59,6 +59,7 @@ static void nfcp_cls_sim_init(
 
     cls->nfcp = nfcp;
     cls->tag = NFCP_CLS_SIM_IDLE;
+    return 0;
 }
 
 static void nfcp_cls_sim_reset(

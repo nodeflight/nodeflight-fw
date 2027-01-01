@@ -96,7 +96,6 @@ The present code crosses the borders in the places below. The design of the syst
 | Stack size and priority of all tasks are in one table of the Platform | Platform knows modules of Common targets and Management, and the task of the Simulation |
 | MPU-6x00 driver and the common part of USB call FreeRTOS directly | Common targets and Management use third-party software of the Platform without its interface |
 | NFCP contains the class for the simulation | Management uses Simulation, on the native target only |
-| Files are read and written through FatFs directly, by the configuration loader, NFCP and the recorder | No interface for file access. The disk driver interface exists, and the SD card registers to it, but it uses types of FatFs |
 | String and map functions allocate memory | Libraries use the memory of the Platform |
 | Heap includes the test header for failing allocations | Platform uses a part of the native target, in test builds only |
 

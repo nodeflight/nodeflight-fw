@@ -20,7 +20,6 @@
 #include "core/config.h"
 
 #include "core/disk_access.h"
-#include "core/disk_file.h"
 #include "core/disk_int.h"
 #include "core/file.h"
 #include "core/identity.h"
@@ -99,7 +98,6 @@ void main_task(
     status = cf_begin(MAIN_BOOT_PATH);
 
     disk_access_init();
-    disk_file_init();
     if (status == 0) {
         status = disk_int_init();
     }

@@ -42,7 +42,7 @@
     } while (0)
 #endif
 
-static void nfcp_cls_mgmt_init(
+static int nfcp_cls_mgmt_init(
     nfcp_t *nfcp,
     void *cls_storage);
 
@@ -145,7 +145,7 @@ const nfcp_cls_t nfcp_cls_mgmt = {
     .ops = nfcp_cls_mgmt_ops,
 };
 
-void nfcp_cls_mgmt_init(
+int nfcp_cls_mgmt_init(
     nfcp_t *nfcp,
     void *cls_storage)
 {
@@ -154,6 +154,7 @@ void nfcp_cls_mgmt_init(
     /* Before the log task calls the handler, which reads it */
     mgmt->session_id = NFCP_SESSION_ID_NONE;
     log_register(&mgmt->output, nfcp_cls_mgmt_log_handler, nfcp);
+    return 0;
 }
 
 void nfcp_cls_mgmt_reset(

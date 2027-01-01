@@ -56,10 +56,11 @@ typedef int (*nfcp_cls_monitor_build_t)(
     const uint8_t *req,
     int req_len);
 
-static void nfcp_cls_monitor_init(
+static int nfcp_cls_monitor_init(
     nfcp_t *nfcp,
     void *cls_storage)
 {
+    return 0;
 }
 
 static void nfcp_cls_monitor_reset(

@@ -77,7 +77,8 @@ typedef nfcp_op_status_t (*nfcp_operation_handler_t)(
     uint8_t *payload,
     int length);
 
-typedef void (*nfcp_cls_init_t)(
+/* During the load; returns 0, or -1 after reporting an error */
+typedef int (*nfcp_cls_init_t)(
     nfcp_t *nfcp,
     void *cls_storage);
 
