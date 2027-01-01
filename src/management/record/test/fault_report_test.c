@@ -197,7 +197,7 @@ TEST fault_report_test_content(
         text += strlen(line);
         ASSERT_EQ('\n', *text++);
     }
-    ASSERT_EQ(4, i);
+    ASSERT_EQ(5, i);
     ASSERT(strstr(fault_report_test_text, "\nload: complete\n") != NULL);
     ASSERT_STR_EQ("start;test.spi imu x2;", fault_report_test_lines("/ext/fault/00042.txt"));
 

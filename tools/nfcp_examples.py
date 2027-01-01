@@ -71,12 +71,13 @@ MGMT, CAP, FILE, MONITOR, STATE, PARAM, SIM = range(7)
 SESSION = 0x1234ABCD
 BUILD_ID = bytes(range(0x10, 0x24))  # 20 bytes
 COMMIT = bytes.fromhex("e9b8b8853e578bbf5937cb75c483d05789c315a1")
+VERSION = bytes([0, 1])  # of the firmware: 0.1
 CONFIG_DIGEST = hashlib.sha256(b"per console host_stdio\n").digest()
 
 
 def identity_block(load_state=1, flags=0x05, build_id=BUILD_ID, commit=COMMIT, cfg=CONFIG_DIGEST,
                    par=hashlib.sha256(b"").digest()):
-    return (bytes([load_state, flags, len(build_id)]) + build_id.ljust(20, b"\0") + commit + cfg + par)
+    return (bytes([load_state, flags, len(build_id)]) + VERSION + build_id.ljust(20, b"\0") + commit + cfg + par)
 
 
 def param_digest(params):
@@ -125,8 +126,8 @@ EXAMPLES = [
      hdr(CAP, 3, 6, True) + u16(2) + u8(1) + u16(0) + u8(0) + u8(0) + u8(2) + b"serial"),
     ("state_load_req", "STATE GET_LOAD request, seq 7",
      hdr(STATE, 1, 7)),
-    ("state_load_resp", "STATE GET_LOAD response: stopped at /ext/nf/main.nfnet:12",
-     hdr(STATE, 1, 7, True) + u8(0) + u8(2) + u32(12) + b"/ext/nf/main.nfnet\0Unknown type foo"),
+    ("state_load_resp", "STATE GET_LOAD response: stopped at /ext/nf/main.nfnet:12 after one started stage",
+     hdr(STATE, 1, 7, True) + u8(0) + u8(2) + u16(1) + u32(12) + b"/ext/nf/main.nfnet\0Unknown type foo"),
     ("state_sched_req", "STATE GET_SCHEDULE request, seq 8, index 0",
      hdr(STATE, 3, 8) + u16(0)),
     ("state_sched_resp", "STATE GET_SCHEDULE response: schedule `ctrl`",

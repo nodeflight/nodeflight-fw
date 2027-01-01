@@ -239,8 +239,8 @@ class FaultTest(sim_tests.InteractiveTest):
             if rsp[0] == LOAD_COMPLETE:
                 return None
             self.assertEqual(rsp[0], LOAD_STOPPED_AT_LINE)
-            line = struct.unpack(">I", rsp[1:5])[0]
-            path, _, reason = rsp[5:].partition(b"\0")
+            stages, line = struct.unpack(">HI", rsp[1:7])
+            path, _, reason = rsp[7:].partition(b"\0")
             self.assertRegex(reason.decode(), r"\AOut of memory: \d+ B, left \d+ B\Z")
             if path.decode() == PROJECT:
                 # The log shows each line before it is executed: the last one is the line of the report
@@ -249,6 +249,9 @@ class FaultTest(sim_tests.InteractiveTest):
             else:
                 self.assertEqual((path.decode(), line), ("/int/boot.nfnet", len(BOOT.splitlines())))
                 line = 0
+            # The stage of BOOT, and the stages of the project that end before the line
+            ended = [text for text in project.splitlines()[:max(line - 1, 0)] if text.startswith("end ")]
+            self.assertEqual(stages, 1 + len(ended))
             # The project can be replaced
             nfcp_put.put(nfcp_check, link, SMALL.encode(), PROJECT)
             return line

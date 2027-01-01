@@ -104,6 +104,7 @@ A report, `/ext/fault/00042.txt`:
 
 ```
 reset: power-on
+version: 0.1
 build: 1f0c5a7be2d94c60 a5675f6
 config: 5b0f...
 load: complete

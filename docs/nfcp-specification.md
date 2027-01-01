@@ -476,7 +476,7 @@ Response to a request that opens a session, the session information:
 | ------ | ---- | ----------- | ---------- | -------------------------------------------------------- |
 | 0      | 1    | `u8`        | version    | Protocol version: 1                                      |
 | 1      | 2    | `u16`       | max_packet | Maximum packet size of the device, 128 or more (section 5.3) |
-| 3      | 107  | identity    | identity   | The identity block (section 8.5)                         |
+| 3      | 109  | identity    | identity   | The identity block (section 8.5)                         |
 
 The same request repeated, byte for byte, gets the session information again (section 5.7).
 
@@ -1189,7 +1189,7 @@ Response:
 | Offset | Size | Type     | Field    | Meaning                          |
 | ------ | ---- | -------- | -------- | -------------------------------- |
 | 0      | 1    | `u8`     | status   | Section 6                        |
-| 1      | 107  | identity | identity | The identity block (section 8.5) |
+| 1      | 109  | identity | identity | The identity block (section 8.5) |
 
 #### GET_LOAD
 
@@ -1201,12 +1201,14 @@ Response:
 | ------ | ---- | ----- | ------ | ---------------------------------------------------------------------------- |
 | 0      | 1    | `u8`  | status | Section 6                                                                    |
 | 1      | 1    | `u8`  | state  | Load state (section 8.4)                                                     |
-| 2      | 4    | `u32` | line   | Line of the stop, from 1; 0 when the file could not be opened, or in states 0, 1, 3, 4 |
-| 6      | tail | `str` | text   | States 2 to 4: path, 0x00, reason. States 0 and 1: empty                     |
+| 2      | 2    | `u16` | stages | Configuration stages that started: so far in state 0, before the end of the load in every other state |
+| 4      | 4    | `u32` | line   | Line of the stop, from 1; 0 when the file could not be opened, or in states 0, 1, 3, 4 |
+| 8      | tail | `str` | text   | States 2 to 4: path, 0x00, reason. States 0 and 1: empty                     |
 
 - Path: the file of the rejected line, empty in states 3 and 4. The device cuts it at its end when path and reason do not fit the packet.
 - Reason: the text of the error, at most 47 bytes, as listed in [Errors](configuration.md#errors).
-- State, line and text belong to one load state. A load that ends meanwhile is reported by the next request.
+- Stages: a stage counts once its schedules have started. The stage that failed is not counted. States 2 to 4 with `stages` above 0 are a degraded run: the started stages keep running.
+- State, line and text belong to one load state, and so does the number of stages in states 1 to 4. A load that ends meanwhile is reported by the next request.
 
 Examples: E14, E15.
 
@@ -1569,20 +1571,23 @@ In states 2 to 4 only the schedules of started stages run; the device stays reac
 
 ### 8.5 Identity block
 
-The identity tells which firmware and configuration the device runs, 107 bytes:
+The identity tells which firmware and configuration the device runs, 109 bytes:
 
 | Offset | Size | Type        | Field         | Meaning                                                                 |
 | ------ | ---- | ----------- | ------------- | ----------------------------------------------------------------------- |
 | 0      | 1    | `u8`        | load_state    | Load state (section 8.4)                                                |
 | 1      | 1    | `u8`        | flags         | Bit 0: `commit` holds the commit. Bit 1: the work tree of the build differed from the commit. Bit 2: `param_digest` holds the digest. Other bits 0 |
 | 2      | 1    | `u8`        | build_id_len  | Bytes of the build ID, 0 to 20                                          |
-| 3      | 20   | `bytes[20]` | build_id      | Build ID of the firmware image, padded with 0x00                        |
-| 23     | 20   | `bytes[20]` | commit        | Git commit (SHA-1) of the firmware source; 0x00 without bit 0           |
-| 43     | 32   | `bytes[32]` | config_digest | SHA-256 of the loaded configuration; 0x00 in load state 0              |
-| 75     | 32   | `bytes[32]` | param_digest  | Parameter digest (section 7.6); 0x00 without bit 2                      |
+| 3      | 1    | `u8`        | version_major | Major version of the firmware                                           |
+| 4      | 1    | `u8`        | version_minor | Minor version of the firmware                                           |
+| 5      | 20   | `bytes[20]` | build_id      | Build ID of the firmware image, padded with 0x00                        |
+| 25     | 20   | `bytes[20]` | commit        | Git commit (SHA-1) of the firmware source; 0x00 without bit 0           |
+| 45     | 32   | `bytes[32]` | config_digest | SHA-256 of the loaded configuration; 0x00 in load state 0              |
+| 77     | 32   | `bytes[32]` | param_digest  | Parameter digest (section 7.6); 0x00 without bit 2                      |
 
 | Field           | Rule                                                                                                     |
 | --------------- | -------------------------------------------------------------------------------------------------------- |
+| Version         | The version that the `begin` line of a configuration stage has to match ([Stages](configuration.md#stages)). It is not the version of the protocol, which the session information has in its own field |
 | `build_id`      | Hash of the linked firmware image, written by the linker (`--build-id`): equal only for equal images     |
 | `config_digest` | Covers the executed configuration lines in a canonical form. [Device identity and load status](identity.md) has the definition and a host script |
 | Both digests    | 0x00 in load state 0, with bit 2 clear: configuration and parameters are not final. In every other load state, bit 2 is set |
@@ -1630,28 +1635,28 @@ Frame:
 
 #### E2. MGMT SESSION_ID response, first reply of the session
 
-Version 1, maximum packet size 128 (`00 80`), then the identity block: load state 1, flags 0x05, build ID length 20 (`14`). The bytes 0x17 and 0x19 of the build ID are stuffed.
+Version 1, maximum packet size 128 (`00 80`), then the identity block: load state 1, flags 0x05, build ID length 20 (`14`), firmware version 0.1 (`00 01`). The bytes 0x17 and 0x19 of the build ID are stuffed.
 
 ```
 Packet:
-03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16
-17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9 b8 b8
-85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89 c3 15
-a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e 3a be
-1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd 62 1a
-0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9
-24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
-55
-CRC: 07 9d
-Frame:
-03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16
-7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22 23 e9
+03 00 01 01 00 80 01 05 14 00 01 10 11 12 13 14
+15 16 17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9
 b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89
 c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e
 3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd
 62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99
 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78
-52 b8 55 07 9d 7e
+52 b8 55
+CRC: 38 f3
+Frame:
+03 00 01 01 00 80 01 05 14 00 01 10 11 12 13 14
+15 16 7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22
+23 e9 b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0
+57 89 c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab
+c1 9e 3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24
+c9 cd 62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4
+c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99
+1b 78 52 b8 55 38 f3 7e
 ```
 
 A device sends the abort sequence `7d 7e` before this frame.
@@ -1790,22 +1795,21 @@ Frame:
 12 01 07 a2 49 7e
 ```
 
-#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfnet line 12
+#### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfnet line 12, after one started stage
 
-Status `OK`, state 2, line 12, `/ext/nf/main.nfnet`, 0x00, `Unknown type foo`.
-
-The CRC `7e 76` contains `7e`, stuffed as `7d 5e`.
+Status `OK`, state 2, 1 stage, line 12, `/ext/nf/main.nfnet`, 0x00, `Unknown type foo`.
 
 ```
 Packet:
-13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
-6f 77 6e 20 74 79 70 65 20 66 6f 6f
-CRC: 7e 76
+13 01 07 00 02 00 01 00 00 00 0c 2f 65 78 74 2f
+6e 66 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e
+6b 6e 6f 77 6e 20 74 79 70 65 20 66 6f 6f
+CRC: 6a 0c
 Frame:
-13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
-2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
-6f 77 6e 20 74 79 70 65 20 66 6f 6f 7d 5e 76 7e
+13 01 07 00 02 00 01 00 00 00 0c 2f 65 78 74 2f
+6e 66 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e
+6b 6e 6f 77 6e 20 74 79 70 65 20 66 6f 6f 6a 0c
+7e
 ```
 
 #### E16. STATE GET_SCHEDULE request, seq 8, index 0

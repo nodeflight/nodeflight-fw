@@ -39,4 +39,7 @@ field = [
     { name = "flags", bytes = 1, type = "uint" },
     # Bytes of the build ID, 0 to 20
     { name = "build_id_len", bytes = 1, type = "uint" },
+    # VERSION_MAJOR and VERSION_MINOR, core/version.h
+    { name = "version_major", bytes = 1, type = "uint" },
+    { name = "version_minor", bytes = 1, type = "uint" },
 ]

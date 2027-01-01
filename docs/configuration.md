@@ -144,6 +144,7 @@ Loading stops at the first rejected line. The stage of the line does not start; 
 ```
 [config error]: /int/boot.nfnet:5: Args 3, need 4
 reset: power-on
+version: 0.1
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 0f3c...
 load: stop /int/boot.nfnet:5: Args 3, need 4
@@ -166,6 +167,7 @@ loaded stage: boot
 NodeFlight loaded
 WARNING: DEGRADED, stage nav not started
 reset: power-on
+version: 0.1
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
 config: 9a41...
 load: degraded, stop /ext/nav.nfnet:3: Unknown type foo

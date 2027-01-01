@@ -775,17 +775,20 @@ static enum greatest_test_res config_test_log_end(
     const char *load)
 {
     int first = (warning != NULL) ? 1 : 0;
+    char version[sizeof("version: 255.255")];
 
     rtos_delay(CONFIG_TEST_WAIT_TICKS);
     config_test_log_count = 0;
     identity_log_degraded();
     identity_log();
     rtos_delay(CONFIG_TEST_WAIT_TICKS);
-    ASSERT_EQ(first + 4, config_test_log_count);
+    ASSERT_EQ(first + 5, config_test_log_count);
     if (warning != NULL) {
         ASSERT_STR_EQ(warning, config_test_log[0]);
     }
-    ASSERT_STR_EQ(load, config_test_log[first + 3]);
+    snprintf(version, sizeof(version), "version: %d.%d", VERSION_MAJOR, VERSION_MINOR);
+    ASSERT_STR_EQ(version, config_test_log[first + 1]);
+    ASSERT_STR_EQ(load, config_test_log[first + 4]);
     PASS();
 }
 

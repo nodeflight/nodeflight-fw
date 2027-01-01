@@ -140,8 +140,8 @@ uint8_t identity_get_build_id(const uint8_t **id);
 const char *identity_get_commit(void);
 
 /**
- * Writes a line about this start: the cause of the reset, the build ID (first 8 bytes) with the commit, the config
- * digest and the load status, in this order from index 0
+ * Writes a line about this start: the cause of the reset, the version, the build ID (first 8 bytes) with the
+ * commit, the config digest and the load status, in this order from index 0
  *
  * @param size a longer line is cut
  * @return false after the last line

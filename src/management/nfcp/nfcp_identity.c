@@ -21,6 +21,7 @@
 
 #include "core/identity.h"
 #include "core/param.h"
+#include "core/version.h"
 
 #include <string.h>
 
@@ -87,6 +88,8 @@ int nfcp_identity_pack(
             .load_state = (uint8_t) load_state,
             .flags = flags,
             .build_id_len = build_id_len,
+            .version_major = VERSION_MAJOR,
+            .version_minor = VERSION_MINOR,
         });
     return NFCP_IDENTITY_LEN;
 }

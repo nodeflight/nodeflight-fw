@@ -20,6 +20,7 @@
 #include "core/identity_commit.h"
 #include "core/log.h"
 #include "core/platform.h"
+#include "core/version.h"
 #include "lib/sha256.h"
 
 #include "tinyprintf.h"
@@ -337,14 +338,17 @@ bool identity_format(
         tfp_snprintf(line, size, "reset: %s", identity_reset_causes[platform_get_reset_cause()]);
         return true;
     case 1:
-        identity_format_build(line, size);
+        tfp_snprintf(line, size, "version: %d.%d", VERSION_MAJOR, VERSION_MINOR);
         return true;
     case 2:
+        identity_format_build(line, size);
+        return true;
+    case 3:
         digest = identity_get_config_digest();
         identity_hex(hex, digest, (digest != NULL) ? SHA256_SIZE : 0);
         tfp_snprintf(line, size, "config: %s", hex);
         return true;
-    case 3:
+    case 4:
         identity_format_load(line, size);
         return true;
     default:

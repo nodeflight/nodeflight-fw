@@ -244,6 +244,8 @@ static int nfcp_cls_state_load(
         &(const nfcp_cls_state_pkt_load_resp_t) {
             .status = NFCP_STATUS_OK,
             .state = (uint8_t) state,
+            /* Read after the state: the number is final once the load has ended */
+            .stages = identity_get_stages_started(),
             .line = line,
             .text = text,
             .text_len = text_len,

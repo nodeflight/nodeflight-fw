@@ -579,8 +579,9 @@ def monitor_stream(link, target, outputs, seconds):
 
 def parse_identity(block):
     return {
-        "load_state": block[0], "flags": block[1], "build_id": bytes(block[3:3 + block[2]]),
-        "commit": bytes(block[23:43]), "config": bytes(block[43:75]), "param": bytes(block[75:107]),
+        "load_state": block[0], "flags": block[1], "version": f"{block[3]}.{block[4]}",
+        "build_id": bytes(block[5:5 + block[2]]), "commit": bytes(block[25:45]),
+        "config": bytes(block[45:77]), "param": bytes(block[77:109]),
     }
 
 
@@ -714,7 +715,7 @@ class Checker:
 
     def check_session(self):
         info = self.link.open_session()
-        ident = parse_identity(info[3:110])
+        ident = parse_identity(info[3:112])
         self.ident = ident
         if ident["load_state"] != self.state:
             raise CheckError(f"Load state {ident['load_state']}, expected {self.state}")
@@ -722,7 +723,8 @@ class Checker:
             raise CheckError("Digest flag bit 2 clear")
         dirty = "dirty" if ident["flags"] & 2 else "clean"
         commit = ident["commit"].hex()[:7] if ident["flags"] & 1 else "none"
-        return f"version {info[0]}, max packet {self.link.max_packet}, commit {commit} {dirty}, {self.outcome_text}"
+        return (f"protocol {info[0]}, max packet {self.link.max_packet}, firmware {ident['version']}, "
+                f"commit {commit} {dirty}, {self.outcome_text}")
 
     def check_repeated_session(self):
         """The repeated opening gets the session information again (section 5.7), and a refresh none."""
@@ -743,16 +745,16 @@ class Checker:
 
     def check_load(self):
         _, rsp = self.link.call(STATE, 1)
-        line = struct.unpack(">I", rsp[1:5])[0]
+        stages, line = struct.unpack(">HI", rsp[1:7])
         if rsp[0] != self.state:
-            raise CheckError(f"State {rsp[0]}, expected {self.state}, line {line}, {rsp[5:]!r}")
+            raise CheckError(f"State {rsp[0]}, expected {self.state}, line {line}, {rsp[7:]!r}")
         if self.state == LOAD_COMPLETE:
-            return None
-        path, _, reason = rsp[5:].partition(b"\0")
+            return f"stages started: {stages}"
+        path, _, reason = rsp[7:].partition(b"\0")
         want = self.outcome.path
         if line != 0 or path.decode(errors="replace") != want:
             raise CheckError(f"Stopped at {path.decode(errors='replace')} line {line}, expected {want} line 0")
-        return f"stopped at {want}, line 0, {reason.decode(errors='replace')}"
+        return f"stages started: {stages}, stopped at {want}, line 0, {reason.decode(errors='replace')}"
 
     def check_health(self):
         _, rsp = self.link.call(STATE, 2)
@@ -1127,13 +1129,13 @@ class Checker:
             time.sleep(0.5)
         self.link = reopen_link(link.path, link.baud, 20)
         info = self.link.open_session()
-        ident = parse_identity(info[3:110])
+        ident = parse_identity(info[3:112])
         # The load takes a moment; the session information is from the first reply of the new session
         for _ in range(50):
             if ident["load_state"] != 0:
                 break
             time.sleep(0.1)
-            ident = parse_identity(self.link.open_session()[3:110])
+            ident = parse_identity(self.link.open_session()[3:112])
         if ident["load_state"] != self.state:
             raise CheckError(f"Load state {ident['load_state']} after reset, expected {self.state}")
         _, rsp = self.link.call(STATE, 2)
@@ -1203,6 +1205,9 @@ def selftest():
           ("armed", 2, struct.pack(">I", 0), b"", b"")]
     assert param_digest(kp).hex() == "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
+    ident = parse_identity(bytes([1, 5, 2, 0, 1]) + b"\x10\x11".ljust(20, b"\0") + b"c" * 20 + b"d" * 32 + b"p" * 32)
+    assert (ident["version"], ident["build_id"], ident["commit"]) == ("0.1", b"\x10\x11", b"c" * 20)
+    assert (ident["config"], ident["param"]) == (b"d" * 32, b"p" * 32)
     # E46: two samples of a float and a bool, the second without a gap
     pkt = unframe(bytes.fromhex("0c0500000003e8000000fa3fc0000000000001000000fbbf000000000000009d28"))
     stream = Stream(0, 2)

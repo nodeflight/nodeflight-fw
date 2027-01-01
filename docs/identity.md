@@ -2,7 +2,7 @@
 
 [Identity](system/startup.md#identity) describes the purpose of the build ID and the digests. The build ID has 20 bytes and comes from the linker (`--build-id=sha1`). The firmware computes both digests with SHA-256: the config digest at load, the parameter digest on request.
 
-Beside the identity, the device reports the git commit of its build and the load status. The accessors are in `src/core/identity.h` (`identity_get_*`), for the NFCP `STATE` class.
+Beside the identity, the device reports its version, the git commit of its build and the load status. The accessors are in `src/core/identity.h` (`identity_get_*`), for the NFCP `STATE` class.
 
 ## Build ID
 
@@ -90,6 +90,7 @@ At the end of the load, complete or stopped, the log shows:
 
 ```
 reset: power-on
+version: 0.1
 build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d-dirty
 config: c67e5d5f74a069e6399dcf325461260e64992baabc8a2531a04e276dfa8350db
 load: complete
@@ -98,6 +99,7 @@ load: complete
 | Line                                  | Meaning                                                      |
 | ------------------------------------- | ------------------------------------------------------------ |
 | `reset: <cause>`                      | [Cause of the last reset](#reset-cause)                      |
+| `version: <major>.<minor>`            | Version of the firmware, which a [`begin` line](configuration.md#stages) has to match |
 | `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
 | `config: <64 hex>`                    | Config digest                                                |
 | `load: complete`                      | Load complete; every stage started                           |
@@ -109,7 +111,7 @@ load: complete
 | `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |
 | `WARNING: DEGRADED, stop outside a stage` | After `NodeFlight loaded`, after a degraded stop outside any stage |
 
-A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before these lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the lines `reset`, `build`, `config` and `load` are logged and no schedule runs.
+A build ID shorter than 8 bytes, or none, logs as zeros. `NodeFlight loaded` comes before these lines after a complete load and after a degraded stop; after a degraded stop the warning follows it directly. Memory usage and the task trace follow in both cases. After a stop without a started stage, only the lines `reset`, `version`, `build`, `config` and `load` are logged and no schedule runs.
 
 ## Reset cause
 

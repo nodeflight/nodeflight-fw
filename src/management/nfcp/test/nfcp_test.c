@@ -57,6 +57,7 @@
 #include "core/disk_access.h"
 #include "core/file.h"
 #include "core/identity.h"
+#include "core/version.h"
 #include "core/log.h"
 #include "core/param.h"
 #include "core/scheduler.h"
@@ -166,6 +167,8 @@ static int nfcp_test_e2(
             .load_state = IDENTITY_LOAD_COMPLETE,
             .flags = NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_PARAM_DIGEST,
             .build_id_len = 20,
+            .version_major = 0,
+            .version_minor = 1,
         });
     for (i = 0; i < 20; i++) {
         buf[len++] = (uint8_t) (0x10 + i);
@@ -311,6 +314,7 @@ static int nfcp_test_e15(
                      &(const nfcp_cls_state_pkt_load_resp_t) {
                          .status = NFCP_STATUS_OK,
                          .state = IDENTITY_LOAD_STOP_CONFIG,
+                         .stages = 1,
                          .line = 12,
                          .text = text,
                          .text_len = sizeof(text) - 1,
@@ -922,22 +926,22 @@ static int nfcp_test_e59(
 static const nfcp_test_example_t nfcp_test_examples[] = {
     {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd 1d b3 7e", nfcp_test_e1},
     {"E2",
-     "03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16\n"
-     "17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9 b8 b8\n"
-     "85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89 c3 15\n"
-     "a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e 3a be\n"
-     "1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd 62 1a\n"
-     "0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9\n"
-     "24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8\n"
-     "55",
-     "03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16\n"
-     "7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22 23 e9\n"
+     "03 00 01 01 00 80 01 05 14 00 01 10 11 12 13 14\n"
+     "15 16 17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9\n"
      "b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0 57 89\n"
      "c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e\n"
      "3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd\n"
      "62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99\n"
      "6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78\n"
-     "52 b8 55 07 9d 7e",
+     "52 b8 55",
+     "03 00 01 01 00 80 01 05 14 00 01 10 11 12 13 14\n"
+     "15 16 7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22\n"
+     "23 e9 b8 b8 85 3e 57 8b bf 59 37 cb 75 c4 83 d0\n"
+     "57 89 c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab\n"
+     "c1 9e 3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24\n"
+     "c9 cd 62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4\n"
+     "c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99\n"
+     "1b 78 52 b8 55 38 f3 7e",
      nfcp_test_e2},
     {"E3", "02 00 02 12 34 ab cd", "02 00 02 12 34 ab cd f3 61 7e", nfcp_test_e3},
     {"E4", "03 00 02", "03 00 02 b5 8e 7e", nfcp_test_e4},
@@ -969,12 +973,13 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      nfcp_test_e13},
     {"E14", "12 01 07", "12 01 07 a2 49 7e", nfcp_test_e14},
     {"E15",
-     "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
-     "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
-     "6f 77 6e 20 74 79 70 65 20 66 6f 6f",
-     "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
-     "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
-     "6f 77 6e 20 74 79 70 65 20 66 6f 6f 7d 5e 76 7e",
+     "13 01 07 00 02 00 01 00 00 00 0c 2f 65 78 74 2f\n"
+     "6e 66 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e\n"
+     "6b 6e 6f 77 6e 20 74 79 70 65 20 66 6f 6f",
+     "13 01 07 00 02 00 01 00 00 00 0c 2f 65 78 74 2f\n"
+     "6e 66 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e\n"
+     "6b 6e 6f 77 6e 20 74 79 70 65 20 66 6f 6f 6a 0c\n"
+     "7e",
      nfcp_test_e15},
     {"E16", "12 03 08 00 00", "12 03 08 00 00 63 a8 7e", nfcp_test_e16},
     {"E17",
@@ -1400,11 +1405,12 @@ static void nfcp_test_load(
     identity_config_line(3, nfcp_test_config);
 }
 
-/* The stop of E15 */
+/* The stop of E15, after one started stage */
 static void nfcp_test_load_stop_e15(
     void)
 {
     nfcp_test_load();
+    identity_stage_started();
     identity_load_stop_config("/ext/nf/main.nfnet", 12, "Unknown type foo", NULL);
 }
 
@@ -1437,28 +1443,30 @@ static int nfcp_test_identity(
     dst[3] = NFCP_STATUS_OK;
     memcpy(block, &e2[NFCP_TEST_E2_IDENTITY], NFCP_IDENTITY_LEN);
 
-    /* Build ID: at offset 3, its length at 2 */
+    /* Build ID: at offset 5, its length at 2; the version at 3 and 4 */
     block[2] = build_id_len;
-    memcpy(&block[3], build_id, build_id_len);
+    block[3] = VERSION_MAJOR;
+    block[4] = VERSION_MINOR;
+    memcpy(&block[5], build_id, build_id_len);
 
-    /* Commit: at offset 23; flag bit 0 for 40 hex digits, bit 1 with -dirty after them */
-    memset(&block[23], 0, NFCP_IDENTITY_COMMIT_SIZE);
+    /* Commit: at offset 25; flag bit 0 for 40 hex digits, bit 1 with -dirty after them */
+    memset(&block[25], 0, NFCP_IDENTITY_COMMIT_SIZE);
     block[1] = 0;
     if (digits == 2 * NFCP_IDENTITY_COMMIT_SIZE && (commit[digits] == '\0' || strcmp(&commit[digits], "-dirty") == 0)) {
         memcpy(commit_hex, commit, digits);
         commit_hex[digits] = '\0';
-        nfcp_test_hex(&block[23], commit_hex);
+        nfcp_test_hex(&block[25], commit_hex);
         block[1] = (commit[digits] == '\0') ? NFCP_IDENTITY_FLAG_COMMIT
                                             : NFCP_IDENTITY_FLAG_COMMIT | NFCP_IDENTITY_FLAG_DIRTY;
     }
 
-    /* Config digest: at offset 43, parameter digest at offset 75 */
+    /* Config digest: at offset 45, parameter digest at offset 77 */
     if (param_digest == NULL) {
         block[0] = IDENTITY_LOAD_RUNNING;
-        memset(&block[43], 0, 2 * NFCP_IDENTITY_DIGEST_SIZE);
+        memset(&block[45], 0, 2 * NFCP_IDENTITY_DIGEST_SIZE);
     } else {
         block[1] |= NFCP_IDENTITY_FLAG_PARAM_DIGEST;
-        nfcp_test_hex(&block[75], param_digest);
+        nfcp_test_hex(&block[77], param_digest);
     }
     return NFCP_PKT_HDR_CALL_LEN + 1 + NFCP_IDENTITY_LEN;
 }
@@ -1542,7 +1550,9 @@ TEST nfcp_test_get_load_running(
     void)
 {
     nfcp_test_load();
-    CHECK_CALL(nfcp_test_handle_hex("12 01 30", "13 01 30 00 00 00 00 00 00"));
+    CHECK_CALL(nfcp_test_handle_hex("12 01 30", "13 01 30 00 00 00 00 00 00 00 00"));
+    identity_stage_started();
+    CHECK_CALL(nfcp_test_handle_hex("12 01 30", "13 01 30 00 00 00 01 00 00 00 00"));
     PASS();
 }
 
@@ -1551,8 +1561,10 @@ TEST nfcp_test_get_load_complete(
     void)
 {
     nfcp_test_load();
+    identity_stage_started();
+    identity_stage_started();
     identity_load_complete();
-    CHECK_CALL(nfcp_test_handle_hex("12 01 31", "13 01 31 00 01 00 00 00 00"));
+    CHECK_CALL(nfcp_test_handle_hex("12 01 31", "13 01 31 00 01 00 02 00 00 00 00"));
     PASS();
 }
 
@@ -1561,7 +1573,8 @@ TEST nfcp_test_get_load_link(
 {
     nfcp_test_load();
     identity_load_stop_link("No link x.y", "b1");
-    CHECK_CALL(nfcp_test_handle_hex("12 01 32", "13 01 32 00 03 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79"));
+    CHECK_CALL(
+        nfcp_test_handle_hex("12 01 32", "13 01 32 00 03 00 00 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79"));
     PASS();
 }
 
@@ -1586,8 +1599,8 @@ TEST nfcp_test_get_load_long_path(
     memset(path, 'p', sizeof(path) - 1);
     nfcp_test_load();
     identity_load_stop_config(path, 0x01020304, NFCP_TEST_REASON_47, NULL);
-    i = snprintf(expected, sizeof(expected), "13 01 34 00 02 01 02 03 04");
-    for (; i < 3 * (9 + 71) - 1; i += 3) {
+    i = snprintf(expected, sizeof(expected), "13 01 34 00 02 00 00 01 02 03 04");
+    for (; i < 3 * (11 + 69) - 1; i += 3) {
         memcpy(&expected[i], " 70", 4);
     }
     i += snprintf(&expected[i], sizeof(expected) - (size_t) i, " 00");
@@ -3442,7 +3455,7 @@ TEST nfcp_test_param_identity(
     CHECK_CALL(nfcp_test_run((const uint8_t *) "\x12\x00\x45", 3, sent, &sent_len));
     ASSERT_EQ(state_block + NFCP_IDENTITY_LEN, sent_len);
     ASSERT(sent[state_block + 1] & NFCP_IDENTITY_FLAG_PARAM_DIGEST);
-    ASSERT_MEM_EQ(expected, &sent[state_block + 75], SHA256_SIZE);
+    ASSERT_MEM_EQ(expected, &sent[state_block + 77], SHA256_SIZE);
 
     /* A new session starts with the abort sequence, before the response */
     CHECK_CALL(nfcp_test_session(0));
@@ -3453,7 +3466,7 @@ TEST nfcp_test_param_identity(
     sent_len = nfcp_frame_decode(sent, nfcp_test_sent_len - 2);
     ASSERT_EQ(session_block + NFCP_IDENTITY_LEN, sent_len);
     ASSERT(sent[session_block + 1] & NFCP_IDENTITY_FLAG_PARAM_DIGEST);
-    ASSERT_MEM_EQ(expected, &sent[session_block + 75], SHA256_SIZE);
+    ASSERT_MEM_EQ(expected, &sent[session_block + 77], SHA256_SIZE);
     CHECK_CALL(nfcp_test_session(0));
     PASS();
 }
