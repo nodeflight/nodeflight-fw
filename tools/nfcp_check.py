@@ -554,9 +554,9 @@ class Monitors:
             raise CheckError(f"Unknown output {output}")
         return rsp[0]
 
-    def start(self, index, channels):
-        """Starts the stream and returns its Stream."""
-        stream = self.link.stream = Stream(index, channels)
+    def start(self, index, channels, kind=Stream):
+        """Starts the stream and returns its Stream, or a `kind` derived from it."""
+        stream = self.link.stream = kind(index, channels)
         self.link.call(MONITOR, M_START, bytes([index, channels]))
         return stream
 
