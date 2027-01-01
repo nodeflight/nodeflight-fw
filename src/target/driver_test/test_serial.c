@@ -40,8 +40,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Not in integration/sys_allocation.h, which has the tasks of the firmware. The priority is that of the receivers */
-#define SYS_ALLOCATION_MD_TEST_SERIAL "test_serial", 256, 7
+/*
+ * Not in integration/sys_allocation.h, which has the tasks of the firmware. Below the watchdog and USB: at a high rate,
+ * a read does not wait for as long as the other end sends. The measured calls raise the priority themselves
+ */
+#define SYS_ALLOCATION_MD_TEST_SERIAL "test_serial", 256, 3
 
 /* Time between two looks at the number of the run */
 #define TEST_SERIAL_POLL_MS 10
