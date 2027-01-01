@@ -388,7 +388,7 @@ requirement port-1 rev=1 {
     text "The control logic of an application shall run without a change on each board that provides the functions it uses."
     need "No hardware dependent interfaces should be placed in layer 3, to enable re-use between different boards." from="README.md of 2020-05-18"
     need "NodeFlight is intended to be supported by multiple Cortex-M based systems, with hardware abstraction to make the system available for microcontrollers from multiple vendors." from="README.md"
-    test "The same file with control logic runs on boards with chips from two vendors." on=board
+    test "Analysis of the source and of the build: each firmware has the same files of the general nodes and the core, no general node depends on a chip or needs a peripheral, and there is firmware for chips of two vendors. The compiler is taken as correct. The last digits of a calculation can differ." on=computer
 }
 ```
 

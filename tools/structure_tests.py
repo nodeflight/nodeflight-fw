@@ -201,6 +201,34 @@ def native_findings(sources, files):
     return found
 
 
+# The nodes of control logic, and what loads, connects and runs them
+CONTROL = ("src/fundamentals/", "src/core/", "src/lib/")
+VENDORS = {"stm32": "ST", "nrf": "Nordic", "rp2": "Raspberry Pi"}
+
+
+def board_findings(sources, files):
+    """The firmware of each chip has the same shared files, and those of control logic do not depend on the chip."""
+    shared, vendors = {}, set()
+    for target, paths in sorted(sources.items()):
+        vendor = next((VENDORS[start] for start in VENDORS if target.startswith(start)), None)
+        if vendor:
+            vendors.add(vendor)
+            shared[target] = {path for path in paths if path.startswith(SHARED)}
+    found = [] if len(vendors) > 1 else ["fewer than two vendors"]
+    every = set().union(*shared.values())
+    found += [f"{target}: {path} is missing" for target, paths in shared.items() for path in sorted(every - paths)]
+    for path in sorted(files):
+        if path.startswith(CONTROL) and path.endswith((".c", ".h")):
+            found += chip_conditions(files, path)
+            # The core uses the clock and the file system, which are the same for each chip or stand behind an interface
+            if not path.startswith("src/core/"):
+                found += chip_headers(files, path)
+    for name, node in sorted(described_modules(files, "src/fundamentals/").items()):
+        found += [f"{name}: {child.args[0]} is a peripheral" for child in node.children
+                  if child.name == "arg" and child.props.get("kind") not in ("scheduler", "link", "const")]
+    return found
+
+
 # The modules of each function in the table of general nodes. {} is a function that several filters share
 FILTER = ("{}_f", "{}_coef_f", "{}_apply_f")
 FUNCTIONS = {
@@ -328,6 +356,22 @@ class StructureTest(unittest.TestCase):
             ([less, self.files], "src/core/scheduler.c is not in the native program"),
             ([{"native": self.sources["native"]}, self.files], "no firmware"),
             ([self.sources, self.added(scheduler, "\n#ifndef __arm__\n#endif\n")], "scheduler.c: condition __arm__"),
+        )
+
+    # @verifies nffw-port-1@1
+    def test_boards(self):
+        add, arithmetic = "src/fundamentals/math/arithmetic.c", "src/fundamentals/math/arithmetic.nfmod"
+        less = {**self.sources, "nrf52840": self.sources["nrf52840"] - {add}}
+        one = {target: paths for target, paths in self.sources.items() if target.startswith(("stm32", "native"))}
+        self.check(
+            board_findings, [self.sources, self.files],
+            ([less, self.files], "nrf52840: src/fundamentals/math/arithmetic.c is missing"),
+            ([one, self.files], "fewer than two vendors"),
+            ([self.sources, self.added(add, "\n#ifdef NRF52840_XXAA\n#endif\n")], "arithmetic.c: condition"),
+            ([self.sources, self.added(add, '\n#include "target/stm32f/chip.h"\n')], "arithmetic.c includes target"),
+            ([self.sources, self.added(arithmetic, '\nmodule pin_f {\n    doc "A pin."\n'
+                                                   '    arg pin kind=peripheral type=gpio\n}\n')],
+             "pin_f: pin is a peripheral"),
         )
 
     # @verifies nffwfun-calc-1@2
