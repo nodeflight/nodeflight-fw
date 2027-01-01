@@ -2348,6 +2348,8 @@ TEST nfcp_test_file_list_dirs(
      * The second has a 2-byte character at bytes 117 and 118: cut before it.
      */
     ASSERT_EQ(FR_OK, f_mkdir("/ext/long"));
+    /* Files that the firmware adds to a directory listed as empty show in the next list */
+    CHECK_CALL(nfcp_test_file_list("/ext/long", 0, NFCP_CLS_FILE_TYPE_NONE, 0, 0, ""));
     memset(long_name, 'a', 118);
     long_name[118] = '\0';
     snprintf(path, sizeof(path), "/ext/long/%s", long_name);

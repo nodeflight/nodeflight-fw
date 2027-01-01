@@ -294,7 +294,8 @@ static file_status_t nfcp_cls_file_readdir_to(
  * Reads entry index of the directory path; the name is empty after the last entry
  *
  * Continues the directory of the previous LIST when it is the same and index is not before it, else reads from the
- * start.
+ * start. Index 0 always reads from the start: after an empty directory, it is not before the previous LIST, and the
+ * firmware can have added files meanwhile.
  */
 static file_status_t nfcp_cls_file_readdir(
     nfcp_cls_file_t *file,
@@ -306,7 +307,8 @@ static file_status_t nfcp_cls_file_readdir(
     nfcp_cls_file_list_t *list = &file->list;
     file_status_t res;
 
-    if (list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next && strcmp(path, list->u.open.path) == 0) {
+    if (index > 0 && list->state == NFCP_CLS_FILE_LIST_OPEN && index >= list->u.open.next &&
+        strcmp(path, list->u.open.path) == 0) {
         res = nfcp_cls_file_readdir_to(file, index, name, info);
         if (res != FILE_STALE) {
             return res;
