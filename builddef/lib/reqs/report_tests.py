@@ -258,6 +258,21 @@ class TestPage(unittest.TestCase):
                 self.assertIn(shown, text)
                 self.assertLess(text.index(shown), text.index("Test case on computer"))
 
+    def test_text_of_scenario_is_there_once(self):
+        """Above its results on the computer and on each board, also with another scenario in the reports between."""
+        def scenario(name, where):
+            return Evidence(name, "pass", where, 1, "s.feature:4", text=f"Scenario: {name}", log="ok")
+
+        places = [Environment("simulation"), Board("b1"), Board("b2")]
+        evidence = [scenario(name, where) for where in places for name in ("A", "B")]
+        text = self.entry_of(page(evidence={"nffwlib-low-1": evidence}), "nffwlib-low-1")
+        first, second = (text.index(f'<pre class="scenario">Scenario: {name}</pre>') for name in ("A", "B"))
+        self.assertEqual(text.count('<pre class="scenario">'), 2)
+        for part in (text[first:second], text[second:]):
+            found = [part.index(f"Scenario{where}, passed") for where in
+                     (" on simulation", " on board <code>b1</code>", " on board <code>b2</code>")]
+            self.assertEqual(found, sorted(found))
+
     def test_case_without_a_run_has_no_word_about_a_log(self):
         text = page(evidence={"nffwlib-low-1": [case(1, "none", "board")]})
         self.assertNotIn("no log", text)

@@ -102,19 +102,14 @@ def with_log(line: str, node: Node) -> str:
     return f'<details class="log"><summary>{line}</summary><pre>{esc(logs[0].args[0])}</pre></details>'
 
 
-def with_text(line: str, node: Node) -> str:
-    """Returns the line for a node, with the text of its scenario above if it has one."""
-    texts = [n for n in node.children if n.name == "text"]
-    return "".join(f'<pre class="scenario">{esc(n.args[0])}</pre>' for n in texts) + line
-
-
-def _is_scenario(node: Node) -> bool:
-    return any(n.name == "text" for n in node.children)
+def _scenario(node: Node) -> str:
+    """Returns the text of a scenario, empty for a test in code."""
+    return next((str(n.args[0]) for n in node.children if n.name == "text"), "")
 
 
 def _test(node: Node) -> str:
     """Returns what a piece of evidence is, where it ran, and its name. The text of a scenario has the name already."""
-    if _is_scenario(node):
+    if _scenario(node):
         return f"Scenario{where(node)}"
     if "cases" in node.props:
         return f"All {node.props['cases']} cases{where(node)} of {code(str(node.args[0]))}"
@@ -277,13 +272,20 @@ class Summary:
                    and n.props.get("on") == node.props.get("on")]
             for reason in own[:1]:
                 note(mark("open", f"Missing: {REASONS[str(reason.props['reason'])]}"))
-        # A scenario says what it shows, so it comes before the tests in code
-        for node in sorted(entry.children("evidence"), key=lambda n: not _is_scenario(n)):
+        evidence = entry.children("evidence")
+        # A scenario says what it shows, so it comes before the tests in code. Its text is there once, above its
+        # results on the computer and on each board
+        texts = [*dict.fromkeys(text for n in evidence if (text := _scenario(n))), ""]
+        shown = ""
+        for node in sorted(evidence, key=lambda n: texts.index(_scenario(n))):
+            text = _scenario(node)
+            above = f'<pre class="scenario">{esc(text)}</pre>' if text and text != shown else ""
+            shown = text
             # Without this word, a test that says nothing about its run would look like one of another kind
             silent = node.props["result"] != "none" and not any(n.name == "log" for n in node.children)
-            note(with_text(with_log(
+            note(above + with_log(
                 f"{_test(node)}, {RESULTS[str(node.props['result'])]}{earlier(node)}, "
-                f"for @{node.props['checked']}: {esc(node.props['at'])}{', no log' if silent else ''}", node), node))
+                f"for @{node.props['checked']}: {esc(node.props['at'])}{', no log' if silent else ''}", node))
         for node in entry.children("program-log"):
             note(with_log(f"Log of {code(str(node.args[0]))}{where(node)} outside of its test cases", node))
         for node in entry.children("argument"):
