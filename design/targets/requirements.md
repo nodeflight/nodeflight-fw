@@ -60,9 +60,9 @@ requirement drv-4 rev=1 {
     test "Longest measured time under the load of all drivers." on=board
     open "The limit is not defined. It is part of the open point in nffwd-des-5."
 }
-requirement drv-5 rev=1 {
+requirement drv-5 rev=2 {
     title "No node in an interrupt"
-    text "An interrupt shall only signal an event to a task or a schedule, and run no code of a node."
+    text "An interrupt shall run no code of a node, and reach a node only by an event to a task or a schedule."
     derived "nffwd-des-14@1" {
         reason "An interrupt has access to all memory, so a fault of a node there would not stay in its stage."
     }
