@@ -59,7 +59,7 @@ requirement calc-3 rev=1 {
     title "Upper limit of the execution time"
     text "The execution time of a node shall have an upper limit that its constants and the number of its inputs determine, for all values at its inputs."
     allocated "nffwd-des-7@1"
-    test "Longest time of each node over the range of its inputs, with the ends of the range and values that are not a number." on=board
+    test "Number of instructions in each run of each node on the computer, with the ends of the range, values near 0, infinity and values that are not a number. The time on a chip, and its library for a sine, are not part of it." on=computer
 }
 requirement calc-4 rev=1 {
     title "Same inputs, same outputs"

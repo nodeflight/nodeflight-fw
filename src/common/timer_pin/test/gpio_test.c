@@ -190,6 +190,7 @@ static enum greatest_test_res gpio_test_out(
     PASS();
 }
 
+/* @verifies nffwcom-out-5@1 */
 TEST gpio_test_out_active_high(
     void)
 {
@@ -199,6 +200,7 @@ TEST gpio_test_out_active_high(
     PASS();
 }
 
+/* @verifies nffwcom-out-5@1 */
 TEST gpio_test_out_active_low(
     void)
 {

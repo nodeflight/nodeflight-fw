@@ -53,7 +53,7 @@ requirement dev-3 rev=1 {
     title "Short time in the schedule"
     text "The part of a node that runs in a schedule shall have an upper limit of its execution time, also when the device does not answer."
     allocated "nffwd-des-7@1"
-    test "Longest time of each node with its device, and with the device disconnected." on=board
+    test "Number of instructions in each run of the nodes for pins, servos, motors and a receiver, with no answer, errors and answers of all kinds. The time on a chip is not part of it, nor is that of the drivers." on=computer
 }
 requirement dev-4 rev=1 {
     title "Missing device does not end the load"
@@ -195,7 +195,7 @@ requirement out-2 rev=1 {
     title "No signal without a run"
     text "A motor output shall send one command in each run, and none without a run."
     allocated "nffwd-des-13@2"
-    test "The signal at the pin after the schedule stops." on=board
+    test "Commands of the motor outputs in each of 20 runs, and while the schedule stands still for longer than a permit is valid." on=computer
 }
 requirement out-3 rev=1 {
     title "Invalid number does not reach the device"
@@ -219,7 +219,7 @@ requirement out-5 rev=1 {
     derived "nffwd-des-8@2" {
         reason "A stage that fails never runs, and its lines have already set up the outputs."
     }
-    test "The pins during the load, and after a stage that fails." on=board
+    test "Outputs on a model of the pin, from the load of their nodes to the first run, and in a stage that fails. Before the load, the level is that of the board." on=computer
 }
 requirement out-6 rev=1 {
     title "Stop commands at the start"
@@ -233,7 +233,7 @@ requirement out-7 rev=1 {
     title "Safe state of each output"
     text "When the Platform requests the safe state, a motor or servo output shall end its signal after the present pulse or frame at the latest, and a pin shall keep its level."
     allocated "nffwd-des-13@2"
-    test "Fault in the stage of the outputs, with the signal at each pin recorded." on=board
+    test "Request of the safe state, with the commands at each output recorded. That the driver ends the signal at the pin is part of the tests on the chips." on=computer
 }
 requirement out-8 rev=2 {
     title "Answer of a motor controller"

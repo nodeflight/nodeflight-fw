@@ -266,7 +266,11 @@ TEST servo_test_refuses(
     PASS();
 }
 
-/* A stage that fails after the `mod` line: at the links, or at the schedules */
+/**
+ * A stage that fails after the `mod` line: at the links, or at the schedules
+ *
+ * @verifies nffwcom-out-5@1
+ */
 TEST servo_test_failed_stage(
     void)
 {

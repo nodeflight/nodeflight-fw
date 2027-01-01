@@ -1,6 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # Common targets: modules for a device or a protocol, on the generic interfaces of peripherals.
 lib.merge [
+    # The nodes that run in a schedule, together
+    (lib.lang.c.mod { tests = ["${cwd}/test/device_nodes_test.c",]; }),
     (include "${cwd}/output/output.pbb" { lib; }),
     (include "${cwd}/receiver/receiver.pbb" { lib; }),
     (include "${cwd}/sdcard/sdcard.pbb" { lib; }),
