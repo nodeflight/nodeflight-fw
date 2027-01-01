@@ -22,6 +22,8 @@ let
         "fundamentals/integral",
         "fundamentals/schedule",
         "fundamentals/start_values",
+        "simulation/input",
+        "simulation/time",
     ];
 
     dir = repo / "scenarios";
