@@ -97,7 +97,7 @@ flowchart RL
 | Method | Evidence |
 | ------ | -------- |
 | `test on=computer`, `test on=simulation` | Marked test case, run by the build |
-| `test on=board` | Marked test case in Python, run by `tools/board_run.py`. It has to pass on each board that `builddef/board_tests.pbb` lists for its program, with the commit of the build |
+| `test on=board` | Marked test case in Python, run by `tools/board_run.py`. It has to pass with each image that `builddef/board_tests.pbb` lists for its program, one for each board, with the commit of the build |
 | `analysis` | `analysis` item |
 | `inspection` | None. No result is stored, so the requirement stays open, and the report shows it as "open, by inspection only" |
 

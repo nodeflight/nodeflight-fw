@@ -145,7 +145,7 @@ python3 -I tools/board_run.py --board nucleo-f746zg --port /dev/serial/by-id/<NF
 
 The script writes no firmware: the board already has to run the firmware of the present commit. `tools/board/device.py` gives a test its ports, and `connect()` in it fails when the device reports another commit.
 
-The result goes to `board_results/<board>/<program>`, in place of the one before. git ignores the directory, and a file from another computer can be copied there. The next `./build.sh` takes each result for its own commit into the [report of the requirements](../design/format.md#test-report). `builddef/board_tests.pbb` lists each test with the boards that it has to pass on. Without a result, the report shows its requirements as "not tested".
+The result goes to `board_results/<board>/<program>`, in place of the one before. git ignores the directory, and a file from another computer can be copied there. The next `./build.sh` takes each result for its own commit into the [report of the requirements](../design/format.md#test-report). `builddef/board_tests.pbb` lists each test with the firmware images that it has to pass with, one for each board. Without a result, the report shows its requirements as "not tested".
 
 ### Git commit
 

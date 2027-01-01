@@ -9,7 +9,8 @@
 # target, the outputs of every deployment and the documentation; `docs`, the
 # documentation; `site`, the documentation as a site, if configure.sh has found
 # ProperDocs; `driver_tests`, the firmware that tests the drivers on a board;
-# `test`, the report of the unit tests; and the firmware by
+# `board_list`, the tests that need a board; `test`, the report of the unit
+# tests; and the firmware by
 # the name of each target, as a target of ninja of its own. ninja builds all
 # of them by default. `driver_tests` is there only with the argument of this
 # name.
@@ -194,6 +195,30 @@
             kdl = "${cwd}/lib/kdl.py";
             testresult = "${cwd}/lib/testresult.py";
         };
+
+        # One entry for each program and board, which tools/board_suite.py reads
+        board_tests = lib.tk.flatten [
+            |{ name, images, writes_card }| [
+                |image| { name; writes_card; } // drivers.image image
+                for images
+            ]
+            for include "${cwd}/board_tests.pbb"
+        ];
+        board_list = (pb.rule (|{ input, output, tests, ... }| {
+            command = ["python3", input, "--out", output, tests,];
+            description = "LIST ${output}";
+        })) {
+            input = "${cwd}/lib/board_list.py";
+            output = repo / "out" / "board-tests.json";
+            tests = lib.tk.flatten [
+                |{ name, board, image, target, writes_card }| [
+                    "--test", name, board, image, target,
+                    switch writes_card { true => "writes_card"; false => "-"; },
+                ]
+                for board_tests
+            ];
+        };
+
         requirements =
         let
             outdir = pb.lock (repo / "out" / "requirements");
@@ -209,12 +234,9 @@
                 }
                 for tests
             ];
-            board_reports = lib.tk.flatten [
-                |{ name, boards }| [
-                    |board| reqs.board_cases { outdir; name; board; commit; }
-                    for boards
-                ]
-                for include "${cwd}/board_tests.pbb"
+            board_reports = [
+                |{ name, board, ... }| reqs.board_cases { outdir; name; board; commit; }
+                for board_tests
             ];
             summary = reqs.verify { outdir; master; commit; reports = reports ++ board_reports; };
         in
@@ -239,6 +261,7 @@
             test = test;
             docs = docs;
             requirements = requirements;
+            board_list = board_list;
             all = lib.tk.flatten (
                 [ |t| firmware t for built ] ++ [ |(name, _)| deployment name for deployments ] ++ [docs, requirements,]
             );

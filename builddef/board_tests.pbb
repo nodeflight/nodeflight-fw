@@ -1,16 +1,43 @@
 |{ ... }|
-# The tests that need a board. The build does not run them: tools/board_run.py
-# does, and the build takes the results for its commit from board_results/, see
-# design/format.md. A test without such a result is "not tested" in the report.
+# The tests that need a board. The build does not run them: tools/board_suite.py
+# does, or tools/board_run.py for a single board. The build takes the results for
+# its commit from board_results/, see design/format.md. A test without such a
+# result is "not tested" in the report.
 #
-#   name    Path of the program in the repository, without `.py`
-#   boards  The boards that the test has to pass on, each the name of a
-#           deployment
+#   name         Path of the program in the repository, without `.py`
+#   images       The firmware that the program runs with, each a directory of
+#                builddef/driver_tests.pbb, which also gives the board. The test
+#                has to pass with each one, at most one for each board
+#   writes_card  Whether the program writes to the SD card of the board
 [
-    { name = "tools/board/serial_line_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
-    { name = "tools/board/serial_loop_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
-    { name = "tools/board/spi_loop_tests"; boards = ["nucleo-f746zg", "nrf52840-dk",]; },
-    { name = "tools/board/spi_interrupt_tests"; boards = ["nucleo-f746zg",]; },
-    { name = "tools/board/spi_sensor_tests"; boards = ["nucleo-f722ze",]; },
-    { name = "tools/board/processor_load_tests"; boards = ["nucleo-f746zg",]; },
+    {
+        name = "tools/board/serial_line_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/serial_loop_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk-loop",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/spi_loop_tests";
+        images = ["nucleo-f746zg", "nrf52840-dk",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/spi_interrupt_tests";
+        images = ["nucleo-f746zg-interrupt",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/spi_sensor_tests";
+        images = ["nucleo-f722ze",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/processor_load_tests";
+        images = ["nucleo-f746zg-load",];
+        writes_card = true;
+    },
 ]

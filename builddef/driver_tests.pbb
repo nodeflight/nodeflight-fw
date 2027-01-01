@@ -11,8 +11,9 @@
 # compiled again, to build/driver-tests/<directory>/: the table of the module
 # types is part of each object directory.
 #
-# Returns `boards`, the outputs of all boards, and `native`, those of the
-# native target.
+# Returns `boards`, the outputs of all boards, `native`, those of the native
+# target, and `image name`, a function giving { image, target, board } of a
+# directory. A name that is not in the list is an error.
 let
     dir = repo / "src" / "target" / "driver_test";
     modules = lib.merge [
@@ -67,5 +68,12 @@ let
 in
 {
     boards = lib.tk.flatten [ |(directory, target, board)| chip target directory board for boards ];
+    image = |name|
+    let
+        found = [ |entry| entry for boards if |(directory, _, _)| directory == name ];
+    in
+    match found {
+        [(image, target, board)] => { image = image; target = target; board = board; };
+    };
     native = native.common.out ++ native.l1conf.img;
 }
