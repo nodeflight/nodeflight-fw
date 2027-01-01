@@ -46,16 +46,18 @@ The scenarios of `scenarios/` describe a test in sentences that can be read with
 
 | Path in `scenarios/` | Content |
 | -------------------- | ------- |
-| `<part>/*.feature` | Scenarios. Each file is a program of the report, and has a line in `builddef/scenarios.pbb` |
+| `<part>/*.feature` | Scenarios. Each file is a program of the report, and has an entry in `builddef/scenarios.pbb`: in `boards` if one of its scenarios has the tag `@board`, else in `computer` |
 | `steps/generic.py` | What each sentence does |
-| `device.py` | Device that runs the scenario |
-| `base/` | Netlist for each target with what every test case needs: NFCP, a monitor, and the schedules `fast` (1 kHz) and `slow` (100 Hz) |
+| `device.py`, `board_device.py` | Device that runs the scenario: the program on this computer, or a board |
+| `base/` | Netlist for this computer and for each board with what every test case needs: NFCP, a monitor, and the schedules `fast` (1 kHz) and `slow` (100 Hz) |
 | `review_log.py` | Format of the log |
 
 - **Requirement:** a tag directly above the scenario, `@nffwfun-calc-6:1`, with the revision behind the colon.
 - **Fixture:** the tag `@fixture` runs the scenario with the firmware of the [driver tests](board_tests.md), a test build. It has two nodes for a scenario, which a variable commands: `test_schedule` stops a schedule, and `test_fault` reports a fault. No firmware of a target has them. The log of each scenario names its firmware.
+- **Real time:** the tag `@real_time` runs the scenario with the firmware of `@fixture` and without simulated time, for what measures in the time of the RTOS, such as the loss of a receiver. Other faults can be in the log then, such as a lost run on a busy computer, so a check of the log names its fault.
+- **Boards:** the tag `@board` runs the scenario on the boards as well, see [Scenarios on a board](board_tests.md#scenarios-on-a-board). Without it, the scenario runs on this computer only, and the report waits for no board.
 - **Test case:** a netlist of about 10 lines in the scenario. It is a file of its own on the device, `/int/testcase.nfnet`, so a load error has the line of the text. Its schedules follow `fast` or `slow` with `sch_decim`.
-- **Steps:** generic, and each fails if it had no effect. Only `ms pass` lets time pass. A check without a recorded run, or with a lost one, fails.
+- **Steps:** generic, and each fails if it had no effect. Only `ms pass` lets time pass. In real time and on a board it waits until the recorded schedule has had its runs, and fails if they are missing 1 s after the time. A check without a recorded run, or with a lost one, fails.
 - **Not supported:** `Background` and `Rule`, which put a part of a scenario in another place of the file.
 
 One file also runs alone:

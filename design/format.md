@@ -215,7 +215,7 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | Collect, `collect.py` | Blocks in `design/` | `out/requirements/master.kdl` |
 | Cases, `cases.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
 | Scenarios, `features.py` | File of scenarios, result of its run in `out/test/results/` | The same report. Without behave, each scenario has the result `none` |
-| Cases on a board, `board_cases.py` | Source of one test program, result of its run in `board_results/` | The same report, in `out/requirements/board/<board>/` |
+| Cases on a board, `board_cases.py` | Source of one test program, or file of scenarios, of which those with the tag `@board` count, result of its run in `board_results/` | The same report, in `out/requirements/board/<board>/` |
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
 | Report, `report.py` | Verification summary | `out/requirements/report.html`, the state of the requirements |
 | Tree, `tree.py` | Verification summary | `out/requirements/tree.html`, how the requirements fit together |

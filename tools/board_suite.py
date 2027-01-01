@@ -406,7 +406,7 @@ class Run:
         settings = board_run.board_settings(self.board.name, self.commit, self.board.nfcp, self.board.log,
                                             self.board.debug)
         try:
-            result = board_run.run_program(ROOT, os.path.join(ROOT, test.name + ".py"), PROGRAM_TIME, settings)
+            result = board_run.run_program(ROOT, board_run.program_file(ROOT, test.name), PROGRAM_TIME, settings)
         except testlimit.Interrupted:
             self.interrupted = True
             return
@@ -527,6 +527,9 @@ def run_suite(args) -> int:
         summaries = run_boards([boards[args.restore]], tests, commit, restore_only)
     else:
         names = [name for name in names if not args.only or name in args.only]
+        # Before the first write to a board
+        if board_run.is_behave_missing(board_run.program_file(ROOT, test.name) for test in tests if test.board in names):
+            raise SuiteError(board_run.MISSING_BEHAVE)
         chosen = [boards[name] for name in names if name in boards]
         build([f"out/driver-tests/{image}/flash.hex"
                for image in dict.fromkeys(test.image for test in tests if test.board in names)])

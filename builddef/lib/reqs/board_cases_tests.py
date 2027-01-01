@@ -68,10 +68,10 @@ class TestBoardCases(unittest.TestCase):
         os.makedirs(os.path.dirname(self.file), exist_ok=True)
         write_result(self.file, BoardResult("tools/board/a_tests", status, 2.5, output, board, commit))
 
-    def run_program(self, commit=COMMIT):
+    def run_program(self, commit=COMMIT, program="tools/board/a_tests.py"):
         return subprocess.run(
             [sys.executable, "-I", os.path.join(_HERE, "board_cases.py"), "--root", self.root, "--results", self.results,
-             "--source", os.path.join(self.root, "tools", "board", "a_tests"), "--board", "b1", "--commit", commit,
+             "--source", os.path.join(self.root, program), "--board", "b1", "--commit", commit,
              "--out", self.out], capture_output=True, text=True)
 
     def check(self, one, two, commit=COMMIT, earlier=("", "")):
@@ -176,6 +176,26 @@ program "tools/board/a_tests" on=board board=b1 {{
                 self.assertEqual(process.returncode, 1)
                 self.assertIn("Invalid result of board run", process.stderr)
         self.assertFalse(os.path.exists(self.out))
+
+    def test_scenarios(self):
+        """Only those with the tag `@board` are in the report, with their text and log."""
+        path = os.path.join("scenarios", "a", "b.feature")
+        os.makedirs(os.path.join(self.root, "scenarios", "a"))
+        self.write(os.path.join(self.root, path),
+                   "Feature: F\n  @board @nffw-a-1:1\n  Scenario: A\n    Given x\n\n  Scenario: B\n    Given y\n")
+        file = os.path.join(self.results, "b1", "scenarios", "a", "b")
+        os.makedirs(os.path.dirname(file))
+        for result, status in (("pass", 0), ("fail", 1)):
+            output = f"Scenario: A\n  {result}ed    Given x\nResult: {result}ed\n".encode()
+            write_result(file, BoardResult("scenarios/a/b", status, 2.5, output, "b1", COMMIT))
+            process = self.run_program(program=path)
+            self.assertEqual((process.returncode, process.stderr), (0, ""))
+            with open(self.out, encoding="utf-8") as f:
+                report = f.read()
+            self.assertIn('program "scenarios/a/b" on=board board=b1 {', report)
+            self.assertIn(f'case "A" result={result} at="scenarios/a/b.feature:3"', report)
+            self.assertIn('verifies "nffw-a-1@1"', report)
+            self.assertNotIn('case "B"', report)
 
     def test_wrong_mark_without_result(self):
         self.write(os.path.join(self.root, "tools", "board", "a_tests.py"), SOURCE.replace("a-1@1", "a-1"))

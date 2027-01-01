@@ -117,8 +117,11 @@
             false => app.l1conf.img ++ app.l1conf.hex ++ app.l1conf.uf2;
         };
 
+        # The test scenarios. Without behave they have no result
+        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; };
+
         # The firmware that tests the drivers on a board
-        drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; board_check; };
+        drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; board_check; testcases = scenarios.testcases; };
 
         # The targets that are built: every target of targets.pbb but test,
         # whose objects only the unit tests link, and fault, a program that only
@@ -145,6 +148,7 @@
             lib;
             fault = firmware "fault";
             driver_tests = drivers.native;
+            testcases = scenarios.testcases;
             programs = lib.tk.flatten [ |t| firmware t for built ];
             sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
             stm32_peripherals = unique_paths (lib.tk.flatten [
@@ -191,8 +195,7 @@
             for self.tests.tests
         ];
 
-        # The test scenarios. Without behave they have no result
-        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; sim = firmware "native" ++ drivers.native; };
+        scenario_tests = scenarios.tests (firmware "native" ++ drivers.native);
 
         # The requirements of design/ in out/requirements/. An error in their
         # blocks or links stops the build, and a failed test does not
@@ -202,13 +205,16 @@
             testresult = "${cwd}/lib/testresult.py";
         };
 
+        # A program of the tests on boards is a file in Python or of scenarios
+        board_suffix = |name| switch (pb.matches "scenarios/**" name) { true => ".feature"; false => ".py"; };
+
         # One entry for each program and board, which tools/board_suite.py reads
         board_tests = lib.tk.flatten [
             |{ name, images, writes_card }| [
                 |image| { name; writes_card; } // drivers.image image
                 for images
             ]
-            for include "${cwd}/board_tests.pbb"
+            for include "${cwd}/board_tests.pbb" ++ scenarios.board_tests
         ];
         board_list = (pb.rule (|{ input, output, tests, ... }| {
             command = ["python3", input, "--out", output, tests,];
@@ -240,9 +246,9 @@
                 }
                 for tests
             ];
-            scenario_reports = [ |{ name, result }| reqs.scenarios { outdir; name; result; } for scenarios ];
+            scenario_reports = [ |{ name, result }| reqs.scenarios { outdir; name; result; } for scenario_tests ];
             board_reports = [
-                |{ name, board, ... }| reqs.board_cases { outdir; name; board; commit; }
+                |{ name, board, ... }| reqs.board_cases { outdir; name; board; commit; suffix = board_suffix name; }
                 for board_tests
             ];
             summary = reqs.verify { outdir; master; commit; reports = reports ++ scenario_reports ++ board_reports; };
@@ -261,7 +267,7 @@
         # The report of the unit tests, written to the root, where build.sh reads
         # it, also when a test fails
         test = lib.testrun.report {
-            results = [ |{ result, ... }| result for tests ++ scenarios if |{ result, ... }| result != null ];
+            results = [ |{ result, ... }| result for tests ++ scenario_tests if |{ result, ... }| result != null ];
             output = repo / "test_report.log";
         };
 

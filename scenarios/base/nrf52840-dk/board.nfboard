@@ -1,0 +1,12 @@
+// Board metadata of the scenarios on the nRF52840-DK, see docs/board_metadata.md.
+// The name is that of the test bed, so an update between the two needs no
+// exception
+nodeflight-board version=1
+name "nRF52840-DK test bed"
+vendor "Nordic Semiconductor"
+target "nrf52840"
+
+nfcp "ser_usb"
+log "usb_log"
+disk "int" kind="int"
+chain "/int/testcases.nfnet"

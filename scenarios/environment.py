@@ -16,6 +16,8 @@
 
 """What behave does around each scenario: a new device, and a log for the steps."""
 
+import os
+
 from device import Native, NativeRealTime
 
 PROGRAM = "out/native/nodeflight"
@@ -24,6 +26,10 @@ FIXTURE = "out/driver-tests/native/nodeflight"
 
 
 def new_device(scenario):
+    if "NODEFLIGHT_BOARD" in os.environ:
+        # Needs the ports of a board
+        from board_device import Board
+        return Board()
     if "real_time" in scenario.tags:
         return NativeRealTime(FIXTURE)
     return Native(FIXTURE if "fixture" in scenario.tags else PROGRAM)
@@ -31,5 +37,8 @@ def new_device(scenario):
 
 def before_scenario(context, scenario):
     context.log = lambda *lines: context.attach("text/plain", "\n".join(lines))
+    if "NODEFLIGHT_BOARD" in os.environ and "NODEFLIGHT_LOG_PORT" not in os.environ:
+        scenario.skip("Missing log port")
+        return
     context.device = new_device(scenario)
     context.add_cleanup(context.device.close)

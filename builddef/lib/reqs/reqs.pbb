@@ -126,12 +126,12 @@ in
         deps = [repo / "${name}.feature", "${cwd}/cases.py", testresult,] ++ results ++ lib;
     };
 
-    board_cases = |{ outdir, name, board, commit }| rule_board_cases {
+    board_cases = |{ outdir, name, board, commit, suffix }| rule_board_cases {
         input = "${cwd}/board_cases.py";
         output = outdir / "board" / board / "${name}.kdl";
         board; commit;
-        source = repo / name;
-        deps = [repo / "${name}.py", "${cwd}/cases.py", testresult,] ++ lib;
+        source = repo / "${name}${suffix}";
+        deps = [repo / "${name}${suffix}", "${cwd}/cases.py", "${cwd}/features.py", testresult,] ++ lib;
     };
 
     verify = |{ outdir, master, commit, reports ? [] }| rule_verify {

@@ -550,17 +550,20 @@ def library_findings(files):
 
 
 DRIVER_TESTS = "src/target/driver_test/"
+# With a directory for each board, for the image <board>-scenarios
+SCENARIOS, SCENARIO_BASES = "scenarios/", "scenarios/base/"
 # By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
 # them moves the servos
 WIRED_PINS = {"nucleo-f722ze": {"pin_a00", "pin_b00"}}
 
 
 def wired_pin_findings(files):
-    """No image of the driver tests sets up a pin that has a device on the board for the tests."""
+    """No image of the driver tests sets up a pin that has a device on the board for the tests. The test cases of the
+    scenarios run on all boards, so none of them sets up such a pin."""
     found = []
     for path, text in sorted(files.items()):
         for board, pins in WIRED_PINS.items():
-            if path.startswith(DRIVER_TESTS + board):
+            if path.startswith((DRIVER_TESTS + board, SCENARIO_BASES + board)) or path.endswith(".feature"):
                 words = {word for line in text.splitlines() for word in line.partition("#")[0].split()}
                 found += [f"{path}: {pin}" for pin in sorted(words & pins)]
     return found
@@ -608,10 +611,11 @@ class StructureTest(unittest.TestCase):
         self.check(product_findings, [self.sources], ([more], "native: " + DRIVER_TESTS + "test_fault.c"))
 
     def test_wired_pins(self):
-        files = read_tree(DRIVER_TESTS, (".nfnet",))
-        path = DRIVER_TESTS + "nucleo-f722ze/boot.nfnet"
+        files = read_tree(DRIVER_TESTS, (".nfnet",)) | read_tree(SCENARIOS, (".nfnet", ".feature"))
+        paths = [start + "nucleo-f722ze/boot.nfnet" for start in (DRIVER_TESTS, SCENARIO_BASES)]
         self.check(wired_pin_findings, [files],
-                   ([{**files, path: files[path] + "per x gpio_a00 pin_a00\n"}], "nucleo-f722ze/boot.nfnet: pin_a00"))
+                   *(([{**files, path: files[path] + "per x gpio_a00 pin_a00\n"}], f"{path}: pin_a00")
+                     for path in [*paths, SCENARIOS + "system/monitoring.feature"]))
 
     # @verifies nffwcom-dev-2@1
     def test_devices(self):

@@ -1,15 +1,20 @@
-|{ pb, ... } { repo, lib, behave, sim }|
+|{ pb, ... } { repo, lib, behave }|
 # The test scenarios of scenarios/, one test program for each file `*.feature`.
-# A new file needs a line in `files`.
+# A new file needs an entry in `boards` if it has the tag `@board`, else in
+# `computer`.
 #
 #   behave  The program that runs them, found by configure.sh, or null
-#   sim     The builds that they run: the program of the target native, and for a
-#           scenario with the tag `@fixture` that of the driver tests
 #
-# Returns a list of { name; result; }: the path of the file in the repository
-# without extension, and the result of its run, null without behave.
+# Returns `tests`, a function of the builds that they run: the program of the
+# target native, and for a scenario with the tag `@fixture` that of the driver
+# tests. It gives a list of { name; result; }: the path of the file in the
+# repository without extension, and the result of its run, null without behave.
+# `testcases` is the netlist of all scenarios with the tag `@board`, for the
+# images <board>-scenarios of driver_tests.pbb, and `board_tests` the entries for
+# the list of board_tests.pbb.
 let
-    files = ["fundamentals/filter", "system/monitoring",];
+    boards = ["fundamentals/filter", "system/monitoring",];
+    computer = [];
 
     dir = repo / "scenarios";
 
@@ -18,7 +23,14 @@ let
         description = "SCENARIOS ${feature}";
     });
 
-    program = |name| rule_program {
+    rule_testcases = pb.rule (|{ input, output, on_boards, others, ... }| {
+        command = [
+            "python3", input, "--root", repo, "--out", output, "--boards", on_boards, "--computer", others,
+        ];
+        description = "TESTCASES ${output}";
+    });
+
+    program = |sim name| rule_program {
         input = "${repo}/builddef/lib/scenarios/scenarios.sh";
         output = repo / "out" / "test" / "testcases" / "scenarios" / name;
         feature = dir / "${name}.feature";
@@ -26,6 +38,7 @@ let
             dir / "${name}.feature",
             dir / "base" / "native.nfnet",
             dir / "base" / "native_real_time.nfnet",
+            dir / "board_device.py",
             dir / "device.py",
             dir / "environment.py",
             dir / "review_log.py",
@@ -34,18 +47,38 @@ let
             repo / "builddef" / "lib" / "l1conf" / "l1conf.sh",
         ] ++ sim;
     };
-in
-[
-    |name| {
+    test = |sim name| {
         name = "scenarios/${name}";
         result = switch (behave == null) {
             true => null;
             false => lib.testrun.run {
-                program = program name;
+                program = program sim name;
                 output = repo / "out" / "test" / "results" / "scenarios" / name;
                 seconds = "300";
             };
         };
-    }
-    for files
-]
+    };
+in
+{
+    tests = |sim| [ |name| test sim name for boards ++ computer ];
+    testcases =
+    let
+        on_boards = [ |name| dir / "${name}.feature" for boards ];
+        others = [ |name| dir / "${name}.feature" for computer ];
+        reqs = repo / "builddef" / "lib" / "reqs";
+    in
+    rule_testcases {
+        input = "${repo}/builddef/lib/scenarios/testcases.py";
+        output = repo / "out" / "scenarios" / "testcases.nfnet";
+        on_boards; others;
+        deps = on_boards ++ others ++ [reqs / "features.py", reqs / "cases.py", reqs / "entries.py",];
+    };
+    board_tests = [
+        |name| {
+            name = "scenarios/${name}";
+            images = ["nucleo-f746zg-scenarios", "nucleo-f722ze-scenarios", "nrf52840-dk-scenarios",];
+            writes_card = false;
+        }
+        for boards
+    ];
+}

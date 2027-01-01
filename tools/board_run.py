@@ -20,12 +20,13 @@
     python3 -I tools/board_run.py --board <name> --port <dev> [--log-port <dev>] [--debug-port <dev>]
         [--seconds <limit>] <program>...
 
-A program is a file with unittest, such as `tools/board/serial_tests.py`. The
+A program is a file with unittest, such as `tools/board/serial_tests.py`, or one
+with scenarios, of which those with the tag `@board` run. The
 board has to run the firmware of the present commit: this script writes none.
 The programs run one after the other, also after a failed one, each with the
 time limit. `tools/board/device.py` has the settings that they get.
 
-The result of a program is `board_results/<board>/<program without .py>`, in
+The result of a program is `board_results/<board>/<program without extension>`, in
 place of the one before. The build takes it into the report of the requirements
 when it is for the commit of the build, so one with uncommitted changes never
 counts. Exits with 1 when a program fails. An interrupt ends the program and the
@@ -46,6 +47,11 @@ import testlimit  # noqa: E402
 from run import run  # noqa: E402
 from testresult import BoardResult, write_result  # noqa: E402
 
+SCENARIOS = ".feature"
+# Installed by tools/scenarios/install.sh
+BEHAVE = os.path.join("assets", "scenarios", "venv", "bin", "behave")
+MISSING_BEHAVE = "[file error]: Missing behave, see tools/scenarios/install.sh"
+
 
 def work_tree_commit(root):
     script = os.path.join(ROOT, "tools", "commit.sh")
@@ -60,6 +66,16 @@ def board_settings(board, commit, port, log_port, debug_port):
     return {name: value for name, value in settings.items() if value is not None}
 
 
+def program_file(root, name):
+    """Returns the file of a program by its name in builddef/board_tests.pbb."""
+    return os.path.join(root, name + (SCENARIOS if name.startswith("scenarios/") else ".py"))
+
+
+def is_behave_missing(programs):
+    """Returns whether one of the programs needs behave, which is not installed."""
+    return any(program.endswith(SCENARIOS) for program in programs) and not os.path.exists(os.path.join(ROOT, BEHAVE))
+
+
 def run_program(root, program, seconds, settings):
     """Runs a program of the repository `root`, writes its result, and returns it."""
     name = os.path.splitext(os.path.relpath(program, root))[0]
@@ -68,7 +84,13 @@ def run_program(root, program, seconds, settings):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     # A setting of the shell must not reach the program in place of a missing option
     environment = {k: v for k, v in os.environ.items() if not k.startswith("NODEFLIGHT_")} | settings
-    command = [sys.executable, os.path.abspath(program), "-v"]
+    if program.endswith(SCENARIOS):
+        # The same as builddef/lib/scenarios/scenarios.sh, for the scenarios of the boards
+        command = [os.path.join(ROOT, BEHAVE), "--no-color", "--no-summary", "--no-capture", "--no-skipped",
+                   "--tags=@board", "-f", "review_log:ReviewLog", os.path.abspath(program)]
+        environment["PYTHONPATH"] = os.pathsep.join(os.path.join(ROOT, name) for name in ("scenarios", "tools"))
+    else:
+        command = [sys.executable, os.path.abspath(program), "-v"]
     result = BoardResult(name, *run(command, seconds, out + ".partial", environment), board, commit)
     # In one step, as a build can read it at the same time
     write_result(out + ".partial", result)
@@ -88,9 +110,12 @@ def main():
 
     for program in args.program:
         inside = os.path.abspath(program).startswith(ROOT + os.sep)
-        if not (inside and program.endswith(".py") and os.path.isfile(program)):
-            print(f"[argument error]: Invalid program, expected Python file in repository: {program}", file=sys.stderr)
+        if not (inside and program.endswith((".py", SCENARIOS)) and os.path.isfile(program)):
+            print(f"[argument error]: Invalid program, expected Python or feature file in repository: {program}", file=sys.stderr)
             return 1
+    if is_behave_missing(args.program):
+        print(MISSING_BEHAVE, file=sys.stderr)
+        return 1
     commit = work_tree_commit(ROOT)
     if commit.endswith("-dirty") or commit == "unknown":
         print("[commit warning]: Uncommitted changes or no commit, results do not count for requirements", file=sys.stderr)

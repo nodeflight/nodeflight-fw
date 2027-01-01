@@ -1,0 +1,28 @@
+# What the nucleo-f746zg gives to each test case, with the names of ../native.nfnet: NFCP,
+# the log, a monitor, and two sources of runs from a timer. No pin is set up
+
+# Alone in their stage, so that the firmware can be updated over USB in any case
+
+begin boot 0.1
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+per usb_log usb_vcp2
+mod - stdout usb_log
+
+end boot
+
+begin base 0.1
+
+mod mon monitor 8 8192
+
+sch fast 5
+sch slow 4
+per fast_timer tim2_ch1 pin_none dma_none
+mod - sch_timer fast_timer fast 1000
+mod - sch_decim fast slow 10
+
+end base
+
+inc /int/testcases.nfnet

@@ -43,7 +43,7 @@ class ReviewLog(Formatter):
         """Writes the result of the scenario, which behave knows only at the start of the next one."""
         if self.current is not None:
             self.write(0, f"Result: {self.current.status.name}")
-            self.write(2, self.current.error_message or "")
+            self.write(2, self.current.error_message or self.current.skip_reason or "")
         self.current = None
 
     def scenario(self, scenario):

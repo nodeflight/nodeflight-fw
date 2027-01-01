@@ -1,6 +1,6 @@
 Feature: Filters
 
-  @nffwfun-calc-6:1
+  @nffwfun-calc-6:1 @board
   Scenario: A filter continues from its last value after an input that is not a number
     Given the test case
       """

@@ -130,6 +130,25 @@ class TestRun(unittest.TestCase):
             subprocess.run([*git, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "a"], check=True)
             self.assertEqual(commit_time(), "2026-12-31T22:32:28Z\n")
 
+    def test_scenarios(self):
+        """A file of scenarios runs with behave, limited to those for a board."""
+        self.assertEqual(board_run.program_file("r", "scenarios/a/b"), "r/scenarios/a/b.feature")
+        self.assertEqual(board_run.program_file("r", "tools/board/a"), "r/tools/board/a.py")
+        with mock.patch.object(board_run, "ROOT", self.root):
+            self.assertTrue(board_run.is_behave_missing(["a.py", "b.feature"]))
+            self.assertFalse(board_run.is_behave_missing(["a.py"]))
+            behave = os.path.join(self.root, board_run.BEHAVE)
+            os.makedirs(os.path.dirname(behave))
+            with open(behave, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\necho "$PYTHONPATH $*"\n')
+            os.chmod(behave, 0o755)
+            self.assertFalse(board_run.is_behave_missing(["b.feature"]))
+            feature = os.path.join(self.root, "scenarios", "a", "b.feature")
+            result = board_run.run_program(self.root, feature, 60, {"NODEFLIGHT_BOARD": "b1", "NODEFLIGHT_COMMIT": COMMIT})
+        self.assertEqual((result.program, result.status), ("scenarios/a/b", 0))
+        self.assertIn(f"{self.root}/scenarios:{self.root}/tools ".encode(), result.output)
+        self.assertIn(b" --tags=@board ", result.output)
+
     def test_arguments(self):
         script = os.path.join(TOOLS, "board_run.py")
         for program in ("tools/missing.py", "tools/commit.sh", self.program):

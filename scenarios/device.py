@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""The devices that run a scenario: what they share, and the firmware on this computer."""
+"""The devices that run a scenario: what they share, and the firmware on this computer. board_device.py has the boards."""
 
 import os
 import struct

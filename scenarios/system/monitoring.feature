@@ -1,6 +1,6 @@
 Feature: Monitoring
 
-  @nffw-mon-1:1 @fixture
+  @nffw-mon-1:1 @fixture @board
   Scenario: A monitor reports that another schedule has stopped
     Given the test case
       """
@@ -22,7 +22,7 @@ Feature: Monitoring
     And 100 ms pass
     Then "control_ok.healthy" is false
 
-  @nffw-mon-5:1 @fixture
+  @nffw-mon-5:1 @fixture @board
   Scenario: A fault is reported in the log with its place and its number of times
     Given the test case
       """

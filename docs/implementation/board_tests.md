@@ -20,9 +20,21 @@ python3 -I tools/board_run.py --board nucleo-f746zg --port /dev/serial/by-id/<NF
 
 The result goes to `board_results/<board>/<program>`, in place of the one before. git ignores the directory, and a file from another computer can be copied there. The next `./build.sh` takes each result for its own commit into the [report of the requirements](../../design/format.md#test-report). `builddef/board_tests.pbb` lists each test with the firmware images that it has to pass with, one for each board. A requirement that lacks only such a result "waits for a board" in the report.
 
+## Scenarios on a board
+
+The [scenarios](tests.md#scenarios) with the tag `@board` run on the computer and on the NUCLEO-F746ZG, the NUCLEO-F722ZE and the nRF52840-DK. `tools/board_run.py` takes their file in place of one in Python, and needs behave and the port of the log:
+```
+python3 -I tools/board_run.py --board nucleo-f746zg --port <NFCP port> --log-port <log port> scenarios/system/monitoring.feature
+```
+
+- **One image for each board:** `<board>-scenarios` of the driver tests has the netlists of all these scenarios in `/int/testcases.nfnet`, so a board is written once for all of them. They run side by side. A name of a schedule, node, variable or peripheral that two of them define stops the build.
+- **Start:** each scenario restarts the board, so its variables have the values of the netlist. It fails if its netlist differs from the one on the board.
+- **Board:** `scenarios/base/<board>/` has the netlist of the board and its [metadata](../board_metadata.md). It sets up no pin.
+- **Not possible:** a scenario whose netlist does not load, one with values of a table in its netlist, and one that needs a peripheral of this computer or an input of the simulation.
+
 ## All boards in one run
 
-`tools/board_suite.py` runs all tests of `builddef/board_tests.pbb`, on all boards side by side:
+`tools/board_suite.py` runs all tests of `builddef/board_tests.pbb` and the scenarios for boards, on all boards side by side:
 ```
 python3 -I tools/board_suite.py --boards <file>
 ```
