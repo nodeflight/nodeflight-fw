@@ -1,0 +1,12 @@
+// Module descriptions of busy_task.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module busy_task {
+    doc "Uses the processor without a pause, in a task below the schedules and the host access. Only in the driver tests, a test build."
+    arg active kind=link type=bool {
+        doc "True starts it. It stops at false, or after 5 s until the value has been false."
+    }
+    output busy type=bool {
+        doc "True while it uses the processor."
+    }
+}
