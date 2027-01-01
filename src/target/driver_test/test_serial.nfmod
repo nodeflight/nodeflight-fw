@@ -13,7 +13,7 @@ module test_serial {
         doc "Number of the run. The other parameters are read when it changes."
     }
     arg mode kind=link type=int quantity="1" {
-        doc "1 sends, 2 receives, 3 does both at once. Without reception, the port is configured without an RX buffer."
+        doc "1 sends, 2 receives, 3 does both at once. 4 in addition lets the buffer fill up to its 511 bytes, and reads it when the line is quiet. Without reception, the port is configured without an RX buffer."
     }
     arg rate kind=link type=int quantity="1/time" {
         doc "Baud rate."
@@ -55,6 +55,6 @@ module test_serial {
         doc "Longest write of up to 200 bytes, in microseconds."
     }
     output read_us type=int quantity="1" {
-        doc "Longest read without a timeout, in microseconds. 0 if the run did not send and receive at once."
+        doc "Microseconds of the read of the whole buffer when the line is quiet. 0 in a run without it."
     }
 }

@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import device  # noqa: E402
 import driver_test  # noqa: E402
 import serial_port  # noqa: E402
-from serial_port import DELIMITER, RECEIVE, SEND, WAKE_ON_IDLE  # noqa: E402
+from serial_port import DELIMITER, FULL, RECEIVE, SEND, WAKE_ON_IDLE  # noqa: E402
 
 
 class LineTest(serial_port.SerialTest):
@@ -90,6 +90,11 @@ class LineTest(serial_port.SerialTest):
         lost = count - res["received"]
         self.log.wait(lambda text: driver_test.fault_count(text, "serial.lost", self.uart) >= lost, 12)
         self.assertEqual(driver_test.fault_count(self.log.read(), "serial.lost", self.uart), lost)
+
+    def test_full_read(self):
+        # The bytes take 45 ms, and the wait has room for the start of this computer
+        res, _ = self.transfer(RECEIVE | FULL, 115200, serial_port.FULL_BYTES, wait=1000)
+        self.check_full_read(res)
 
     def test_delimiter(self):
         res, got = self.transfer(SEND | RECEIVE, 115200, flags=DELIMITER)

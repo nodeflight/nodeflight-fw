@@ -167,18 +167,18 @@ class NativeTest(unittest.TestCase):
 
     def test_serial_line(self):
         # Lost bytes
-        self.check_passed("serial_line_tests.py", 7, 1)
+        self.check_passed("serial_line_tests.py", 8, 1)
 
     def test_serial_loop(self):
         # Levels
-        self.check_passed("serial_loop_tests.py", 2, 1)
+        self.check_passed("serial_loop_tests.py", 3, 1)
 
     def test_serial_line_error(self):
         """One wrong byte fails its case only, and the others run."""
         status, output = self.run_script("serial_line_tests.py", to_device=flip_byte(100))
         self.assertEqual(status, 1, output)
         self.assertEqual(self.failed(output), {"test_both_directions"}, output)
-        self.assertIn("Ran 7 tests", output)
+        self.assertIn("Ran 8 tests", output)
 
     def test_serial_loop_error(self):
         status, output = self.run_script("serial_loop_tests.py", loop=drop_byte(100))

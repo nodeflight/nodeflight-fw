@@ -68,6 +68,10 @@
 /* The bits of the parameter mode */
 #define TEST_SERIAL_MODE_SEND    0x1
 #define TEST_SERIAL_MODE_RECEIVE 0x2
+#define TEST_SERIAL_MODE_FULL    0x4
+
+/* From the last byte to the read of a full buffer: no interrupt of the port is left */
+#define TEST_SERIAL_QUIET_MS 20
 
 typedef struct test_serial_s {
     if_serial_handle_t port;
@@ -94,7 +98,7 @@ typedef struct test_serial_s {
     int32_t write_us;
     int32_t read_us;
 
-    uint8_t buf[TEST_SERIAL_CHUNK_SIZE];
+    uint8_t buf[TEST_SERIAL_RX_BUF_SIZE];
 } test_serial_t;
 
 static void test_serial_task(void *storage);
@@ -215,20 +219,24 @@ static bool test_serial_send(
 /**
  * Reads once, and compares the bytes with the pattern
  *
+ * @param size of the read
+ * @param read_us receives the time of the read, if not NULL
  * @return true for a read with data
  */
 static bool test_serial_receive(
     test_serial_t *test,
     bool delimiter,
-    rtos_tick_t timeout)
+    int size,
+    rtos_tick_t timeout,
+    int32_t *read_us)
 {
     uint32_t start = rtos_time_us();
-    int count = if_serial_rx_read(test->port, test->buf, TEST_SERIAL_CHUNK_SIZE, timeout);
+    int count = if_serial_rx_read(test->port, test->buf, size, timeout);
     bool bad_read = false;
     int i;
 
-    if (timeout == 0) {
-        test_serial_max(&test->read_us, start);
+    if (read_us != NULL) {
+        *read_us = (int32_t) (rtos_time_us() - start);
     }
     for (i = 0; i < count; i++) {
         if (test->wrong < 0 && test->buf[i] != test_serial_pattern((uint32_t) (test->received + i))) {
@@ -260,7 +268,7 @@ static void test_serial_receive_rest(
     rtos_tick_t limit;
 
     for (;;) {
-        if (test_serial_receive(test, delimiter, rtos_ms_to_ticks(TEST_SERIAL_READ_MS))) {
+        if (test_serial_receive(test, delimiter, TEST_SERIAL_CHUNK_SIZE, rtos_ms_to_ticks(TEST_SERIAL_READ_MS), NULL)) {
             last = rtos_tick_count();
             if (test->time_us == 0 && test->sent == 0) {
                 start = rtos_time_us();
@@ -282,6 +290,7 @@ static void test_serial_transfer(
     int32_t bytes = *test->bytes;
     bool send = (*test->mode & TEST_SERIAL_MODE_SEND) != 0;
     bool receive = (*test->mode & TEST_SERIAL_MODE_RECEIVE) != 0;
+    bool full = (*test->mode & TEST_SERIAL_MODE_FULL) != 0;
     bool delimiter = (*test->flags & IF_SERIAL_HAS_FRAME_DELIMITER) != 0;
     uint32_t start;
 
@@ -307,11 +316,15 @@ static void test_serial_transfer(
     start = rtos_time_us();
     if (send) {
         while (test->sent < bytes && test_serial_send(test, bytes)) {
-            while (receive && test_serial_receive(test, delimiter, 0)) {
+            while (receive && !full && test_serial_receive(test, delimiter, TEST_SERIAL_CHUNK_SIZE, 0, NULL)) {
             }
         }
         if_serial_tx_wait_done(test->port, rtos_ms_to_ticks(TEST_SERIAL_DRAIN_MS));
         test->time_us = (int32_t) (rtos_time_us() - start);
+    }
+    if (full) {
+        rtos_delay(rtos_ms_to_ticks(TEST_SERIAL_QUIET_MS));
+        (void) test_serial_receive(test, delimiter, TEST_SERIAL_RX_BUF_SIZE, 0, &test->read_us);
     }
     if (receive) {
         test_serial_receive_rest(test, delimiter, start);

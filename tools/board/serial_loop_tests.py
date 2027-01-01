@@ -28,7 +28,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import serial_port  # noqa: E402
-from serial_port import INVERTED_RX, INVERTED_TX, RECEIVE, SEND  # noqa: E402
+from serial_port import FULL, INVERTED_RX, INVERTED_TX, RECEIVE, SEND  # noqa: E402
 
 
 class LoopTest(serial_port.SerialTest):
@@ -45,7 +45,9 @@ class LoopTest(serial_port.SerialTest):
                 self.assertEqual(res["status"], 0)
                 self.check_received(res, count)
                 self.check_sent(res, count, rate)
-                self.check_longest_read(res)
+
+    def test_full_read(self):
+        self.check_full_read(self.run_module(SEND | RECEIVE | FULL, 115200, serial_port.FULL_BYTES))
 
     def test_inverted(self):
         """A port that inverts works with both levels inverted, and with one does not. Another one stays at normal

@@ -30,7 +30,9 @@ import driver_test  # noqa: E402
 
 OUTPUTS = ("ready", "done", "status", "sent", "received", "wrong", "bad_reads", "time_us", "write_us", "read_us")
 
-SEND, RECEIVE = 1, 2
+SEND, RECEIVE, FULL = 1, 2, 4
+# Bytes that the buffer of the module holds: one slot of its 512 stays free
+FULL_BYTES = 511
 # IF_SERIAL_* of core/interface_types.h
 INVERTED_TX, INVERTED_RX, DELIMITER, WAKE_ON_IDLE = 1, 2, 4, 8
 
@@ -101,12 +103,15 @@ class SerialTest(unittest.TestCase):
         timeout = 2 * count * 10 / max(rate, 9600) + wait / 1000 + 5
         res = self.module.run(timeout, when_ready, mode=mode, rate=rate, bytes=count, flags=flags, wait=wait)
         print(f"{self.id().rpartition('.')[2]}, {self.uart}, {rate} baud: {count} bytes in {res['time_us']} us, "
-              f"longest write {res['write_us']} us, longest read {res['read_us']} us", flush=True)
+              f"longest write {res['write_us']} us" +
+              (f", read of a full buffer {res['read_us']} us" if mode & FULL else ""), flush=True)
         return res
 
-    def check_longest_read(self, res):
-        """A read that does not wait returns in time. A write waits for room in the port, so it is not for a
-        schedule."""
+    def check_full_read(self, res):
+        """The longest read returns in time. No byte arrives during it, as the time of the interrupts is not part of the
+        limit. A write waits for room in the port, so it is not for a schedule."""
+        self.assertEqual(res["status"], 0)
+        self.check_received(res, FULL_BYTES)
         if self.board.hardware:
             self.assertLessEqual(res["read_us"], driver_test.LIMIT)
 

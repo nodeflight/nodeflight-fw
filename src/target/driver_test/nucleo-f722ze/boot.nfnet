@@ -21,7 +21,7 @@ begin serial 0.1
 per line_port uart3 pin_d08 pin_d09 dma_1_4 dma_none
 sch line_sch 1
 var line_run int 0
-var line_mode int 0 0 3
+var line_mode int 0 0 7
 var line_rate int 115200 0 2000000000
 var line_flags int 0 0 15
 var line_bytes int 0 0 1000000
@@ -35,7 +35,7 @@ mod line_mon monitor 10 2048
 per loop_port uart6 pin_g14 pin_g09 dma_none dma_none
 sch loop_sch 1
 var loop_run int 0
-var loop_mode int 0 0 3
+var loop_mode int 0 0 7
 var loop_rate int 115200 0 2000000000
 var loop_flags int 0 0 15
 var loop_bytes int 0 0 1000000

@@ -21,7 +21,7 @@ begin serial 0.1
 per loop_port uart0 pin_1_09 pin_1_00
 sch loop_sch 1
 var loop_run int 0
-var loop_mode int 0 0 3
+var loop_mode int 0 0 7
 var loop_rate int 115200 0 2000000000
 var loop_flags int 0 0 15
 var loop_bytes int 0 0 1000000

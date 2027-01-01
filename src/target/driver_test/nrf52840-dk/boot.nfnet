@@ -22,7 +22,7 @@ begin serial 0.1
 per line_port uart0 pin_0_06 pin_0_08
 sch line_sch 1
 var line_run int 0
-var line_mode int 0 0 3
+var line_mode int 0 0 7
 var line_rate int 115200 0 2000000000
 var line_flags int 0 0 15
 var line_bytes int 0 0 1000000
