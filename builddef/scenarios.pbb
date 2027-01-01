@@ -16,12 +16,14 @@ let
     boards = ["fundamentals/filter", "system/monitoring",];
     computer = [
         "fundamentals/arithmetic",
+        "fundamentals/arming",
         "fundamentals/derivative",
         "fundamentals/filter_limits",
         "fundamentals/heartbeat",
         "fundamentals/integral",
         "fundamentals/schedule",
         "fundamentals/start_values",
+        "libraries/permit",
         "simulation/input",
         "simulation/time",
     ];
