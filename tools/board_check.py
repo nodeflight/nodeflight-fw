@@ -17,13 +17,15 @@
 
 """Checks the board metadata of a deployment against its configuration.
 
-    python3 -I tools/board_check.py [--stamp <file>] <deployment dir>
+    python3 -I tools/board_check.py [--stamp <file>] [--board <file>] [--target <name>] <deployment dir>
 
 Parses `<dir>/board.nfboard` (docs/board_metadata.md) and compares it with the
 target in `<dir>/<name>.pbb` and with the `boot.nfnet` of the deployment, in
 both directions: each line of the metadata needs its counterpart in the
 configuration, and each NFCP port, log port, SD card, USB disk and chained
-file of the configuration needs its line in the metadata. Prints nothing and
+file of the configuration needs its line in the metadata. `--board` names a
+board.nfboard outside of the directory, which several configurations share, and
+`--target` gives the target without a `<name>.pbb`. Prints nothing and
 exits with 0 when they match; otherwise prints one `[board error]: ...` line
 per difference to stderr and exits with 1. With `--stamp`, writes the file
 when they match, as the output of the build rule.
@@ -36,7 +38,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Set
+from typing import Dict, List, Optional, Set
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "builddef", "lib"))
@@ -220,22 +222,24 @@ def _read(path: str) -> str:
         raise BoardError(f"Cannot read {path}: {e.strerror}") from None
 
 
-def check(directory: str) -> List[str]:
+def check(directory: str, board_path: Optional[str] = None, target: Optional[str] = None) -> List[str]:
     """Checks one deployment directory; returns the differences."""
     directory = os.path.normpath(directory)
-    board_path = os.path.join(directory, BOARD_FILE)
+    board_path = board_path or os.path.join(directory, BOARD_FILE)
     board = parse_board(board_path, _read(board_path))
     boot = parse_boot(_read(os.path.join(directory, BOOT_FILE)))
-    return compare(board, deployment_target(directory), boot)
+    return compare(board, target or deployment_target(directory), boot)
 
 
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description="Checks board.nfboard of a deployment against its boot.nfnet")
     parser.add_argument("directory", help="deployment directory")
     parser.add_argument("--stamp", help="file to write when the check passes")
+    parser.add_argument("--board", help="board.nfboard, by default that of the directory")
+    parser.add_argument("--target", help="target, by default that of <name>.pbb in the directory")
     args = parser.parse_args(argv)
     try:
-        errors = check(args.directory)
+        errors = check(args.directory, args.board, args.target)
     except BoardError as e:
         errors = [str(e)]
     else:

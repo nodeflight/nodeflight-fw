@@ -115,7 +115,7 @@
         };
 
         # The firmware that tests the drivers on a board
-        drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; };
+        drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; board_check; };
 
         # The targets that are built: every target of targets.pbb but test,
         # whose objects only the unit tests link, and fault, a program that only

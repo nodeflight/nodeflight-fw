@@ -205,6 +205,17 @@ class MainTest(unittest.TestCase):
             self.assertTrue(err.getvalue().startswith("[board error]: Invalid target"))
             self.assertFalse(os.path.exists(stamp))
 
+    def test_board_file_and_target_from_elsewhere(self):
+        directory, path = write_deployment(board=None, pbb=None)
+        with directory:
+            board = os.path.join(directory.name, "shared.nfboard")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write(BOARD)
+            self.assertEqual(bc.main(["--board", board, "--target", "stm32f722xe", path]), 0)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bc.main(["--board", board, "--target", "stm32f746xg", path]), 1)
+            self.assertTrue(err.getvalue().startswith("[board error]: Invalid target"))
+
 
 if __name__ == "__main__":
     unittest.main()

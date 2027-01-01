@@ -9,7 +9,8 @@
 # Returns a function of
 #
 #   dir     The directory of the deployment
-#   input   The board.nfboard of the deployment
+#   input   The board.nfboard of the deployment, in `dir` or elsewhere
+#   target  Optional: the target, for a `dir` without a <name>.pbb
 #   output  The stamp file, written by board_check.py when the check passes
 #   deps    The files that rerun the check when they change: the boot.nfnet
 #           and the <name>.pbb of the deployment
@@ -18,13 +19,17 @@
 let
     script = "${cwd}/board_check.py";
 
-    rule_check = pb.rule (|{ input, output, dir, ... }| {
-        command = ["python3", "-I", script, "--stamp", output, dir];
+    rule_check = pb.rule (|{ input, output, dir, target_args, ... }| {
+        command = ["python3", "-I", script, "--stamp", output, "--board", input, target_args, dir];
         description = "BOARD ${input}";
     });
 in
-|{ dir, input, output, deps, ... }| rule_check {
+|{ dir, input, output, deps, target ? null, ... }| rule_check {
     dir = dir;
+    target_args = switch (target == null) {
+        true => [];
+        false => ["--target", target,];
+    };
     input = input;
     output = output;
     deps = [script, kdl,] ++ deps;
