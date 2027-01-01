@@ -109,7 +109,7 @@ python3 builddef/lib/hwdesc/hwdesc_tests.py
 
 ### Unit tests
 
-The unit tests use the test support of lead-lib (`lib.test_report`, the recipe *Running Tests* of the lead-build documentation) and the header-only framework [greatest](https://github.com/silentbicycle/greatest) (`vendor/greatest`, added to the build of the tests only, by `vendor/greatest.pbb`). A module lists its test files beside its sources, in `tests` of its `lib.lang.c.mod`, as `src/lib/lib.pbb` does:
+The unit tests use the test support of lead-lib (`tests` of `lib.lang.c.mod`, the recipe *Running Tests* of the lead-build documentation) and the header-only framework [greatest](https://github.com/silentbicycle/greatest) (`vendor/greatest`, added to the build of the tests only, by `vendor/greatest.pbb`). A module lists its test files beside its sources, in `tests` of its `lib.lang.c.mod`, as `src/lib/lib.pbb` does:
 ```
 lib.lang.c.mod {
     src = ["${cwd}/crc.c", "${cwd}/hdlc.c", "${cwd}/sha256.c", "${cwd}/strops.c",];
@@ -119,11 +119,13 @@ lib.lang.c.mod {
 
 Each test file is a program of its own with a `main()`, compiled and linked with every object of the target `test` (`builddef/targets.pbb`) into `out/test/testcases/<path of the file without .c>`. The target `test` is the native target (arch `native`, variant `test`) without `main()` of the firmware: `src/core/start.pbb` leaves `src/core/main_entry.c` out of it. A test passes when it exits with 0.
 
-Each test has a time limit of 300 s (`builddef/lib/testlimit/`, set in `builddef/build.pbb`). A test that hangs is killed with SIGKILL and fails with `killed by signal KILL`. The report and the verification summary run the executables in `out/test/limited/`, which start the programs in `out/test/testcases/` with the limit. To debug a test, run the program itself.
+Each test has a time limit of 300 s (`builddef/lib/testlimit/`, set in `builddef/build.pbb`). A test that hangs is killed with SIGKILL and fails with `killed by signal KILL`. To debug a test, run its program in `out/test/testcases/` itself.
+
+Each test runs once, in a build step of its own (`builddef/lib/testrun/`), which writes exit status, time and output to `out/test/results/`. ninja runs as many tests at a time as it has jobs, beside the other steps; `ninja -j6` limits both. A test therefore has to pass on a busy computer, and must not share a fixed file or socket name with another test. It runs again when its program or one of its `deps` changes, and in every build until it has passed. To repeat a passed test, delete its file in `out/test/results/`.
 
 `ninja test` builds and runs the tests and writes the report to `test_report.log` in the root of the repository; the output of a failed test is in the report. The report is written also when tests fail, so `ninja` succeeds; `./build.sh` prints the report and exits with 1 when it holds a `FAIL`. The default build includes the report.
 
-The target `requirements`, and with it `site`, builds the test programs as well. It runs each program whose source names a requirement, for the [verification summary](../design/format.md#test-report). Such a program therefore runs twice in a full build.
+The target `requirements`, and with it `site`, builds and runs the tests as well: the [verification summary](../design/format.md#test-report) uses the same results.
 
 The Python tests of the generators and tools (`builddef/lib/*/*_tests.py`, `tools/*_tests.py`) are programs of the report as well, listed in `builddef/tests.pbb` as `pytest { tests; pythonpath; deps; }` (`builddef/lib/pytest/`). `pytest.sh` wraps each file as an executable that runs it with `python3` and the given `PYTHONPATH`; it passes with exit code 0. The tests use `unittest`, no `pytest` package is needed. Python 3.11 or later is required (`tomllib`). A change to a `deps` file runs the test again.
 

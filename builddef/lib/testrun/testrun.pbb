@@ -1,0 +1,38 @@
+|{ cwd, pb, ... } { testresult, testlimit }|
+# The runs of the test programs, and the test report made from them. Each
+# program runs in a step of its own, so ninja runs as many at a time as it has
+# jobs, and every report uses the same run.
+#
+#   run { program; output; seconds; }
+#                     Runs a test program with a time limit, and returns its
+#                     result, the file `output` of testresult.py. A failed test
+#                     does not stop the build, and runs again in the next one
+#   report { results; output; }
+#                     Writes the test report `output`, and prints it
+#
+# `testresult` is builddef/lib/testresult.py, which the programs import, and
+# `testlimit` is builddef/lib/testlimit/testlimit.py, which run.py imports.
+let
+    rule_run = pb.rule (|{ input, output, program, seconds, ... }| {
+        command = ["python3", input, "--seconds", seconds, "--program", program, "--out", output,];
+        description = "TEST ${program}";
+    });
+
+    rule_report = pb.rule (|{ input, output, results, ... }| {
+        command = ["python3", input, "--out", output, results,];
+        description = "TEST REPORT ${output}";
+    });
+in
+{
+    run = |{ program, output, seconds }| rule_run {
+        input = "${cwd}/run.py";
+        output; program; seconds;
+        deps = [program, testresult, testlimit,];
+    };
+
+    report = |{ results, output }| rule_report {
+        input = "${cwd}/report.py";
+        output; results;
+        deps = results ++ [testresult,];
+    };
+}

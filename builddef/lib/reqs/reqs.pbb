@@ -1,16 +1,16 @@
-|{ cwd, pb, ... } { repo, kdl }|
+|{ cwd, pb, ... } { repo, kdl, testresult }|
 # The tools for the requirements of design/, see design/format.md. Each reads
 # and writes files, and none reads git.
 #
 #   collect { outdir; }   Checks the blocks and links of design/, and returns
 #                         `<outdir>/master.kdl`, the requirements with their
 #                         places
-#   run_test { outdir; program; name; on; }
-#                         Runs a test program if a case in its source names a
-#                         requirement, and returns its report,
-#                         `<outdir>/tests/<name>.kdl`. `name` is the path of the
-#                         source in the repository without extension, and `on`
-#                         is `computer` or `simulation`
+#   run_test { outdir; result; name; on; }
+#                         Returns the report of a test program,
+#                         `<outdir>/tests/<name>.kdl`, from its source and
+#                         `result`, the result of its run. `name` is the path of
+#                         the source in the repository without extension, and
+#                         `on` is `computer` or `simulation`
 #   verify { outdir; master; commit; reports ? []; }
 #                         Adds the state and the coverage of each requirement,
 #                         and returns `<outdir>/summary.kdl`. `commit` is the
@@ -18,7 +18,8 @@
 #   report { outdir; summary; }
 #                         Returns `<outdir>/report.html`, the page of a summary
 #
-# `kdl` is builddef/lib/kdl.py, which the tools import.
+# `kdl` is builddef/lib/kdl.py, which the tools import, and `testresult` is
+# builddef/lib/testresult.py, which run_test.py imports.
 let
     src = repo / "design";
 
@@ -33,9 +34,9 @@ let
         restat = "1";
     });
 
-    rule_run_test = pb.rule (|{ input, output, program, source, on, ... }| {
+    rule_run_test = pb.rule (|{ input, output, result, source, on, ... }| {
         command = [
-            "python3", input, "--root", repo, "--program", program, "--source", source, "--on", on, "--out", output,
+            "python3", input, "--root", repo, "--result", result, "--source", source, "--on", on, "--out", output,
         ];
         description = "REQS ${output}";
         restat = "1";
@@ -64,12 +65,12 @@ in
         deps = ["${cwd}/blocks.py",] ++ lib;
     };
 
-    run_test = |{ outdir, program, name, on }| rule_run_test {
+    run_test = |{ outdir, result, name, on }| rule_run_test {
         input = "${cwd}/run_test.py";
         output = outdir / "tests" / "${name}.kdl";
-        program; on;
+        result; on;
         source = repo / name;
-        deps = [program,] ++ lib;
+        deps = [result, testresult,] ++ lib;
     };
 
     verify = |{ outdir, master, commit, reports ? [] }| rule_verify {

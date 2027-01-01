@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FileError  # noqa: E402
 from kdl import format_nodes  # noqa: E402
 from run_test import read_source, report  # noqa: E402
+from testresult import Result, write_result  # noqa: E402
 
 # The mark in two parts, so that this file has none
 AT = "@" + "verifies"
@@ -78,7 +79,7 @@ class B(unittest.TestCase):
 
 
 def results(path, source, output, status=0):
-    nodes = report(path, "computer", read_source(path, source), lambda: (status, output))
+    nodes = report(path, "computer", read_source(path, source), status, output)
     return {str(c.args[0]): c.props["result"] for n in nodes[1:] for c in n.children}
 
 
@@ -152,8 +153,8 @@ FAIL: test_one (__main__.A.test_one)
             results("t.c", C_SOURCE, "PASS t_table: \n")
         self.assertIn("t.c:17: Marked test case not run: `t_last`", str(cm.exception))
 
-    def test_program_without_mark_is_not_run(self):
-        nodes = report("t.c", "computer", read_source("t.c", "TEST t(void)\n"), lambda: self.fail("Test was run"))
+    def test_program_without_mark(self):
+        nodes = report("t.c", "computer", read_source("t.c", "TEST t(void)\n"), 0, "PASS t: \n")
         self.assertEqual(format_nodes(nodes), "report format=1\n")
 
 
@@ -175,7 +176,7 @@ TEST t_two(void)
 """
 
     def report(self, output, status=0):
-        return report("t.c", "computer", read_source("t.c", self.SOURCE), lambda: (status, output))
+        return report("t.c", "computer", read_source("t.c", self.SOURCE), status, output)
 
     def test_report(self):
         self.assertEqual(format_nodes(self.report("PASS t_one: \nFAIL t_two: \n", 1)), """\
@@ -226,11 +227,11 @@ unittest.main()
             with open(os.path.join(root, "a_tests.py"), "w", encoding="utf-8") as f:
                 f.write(source)
             program = os.path.join(root, "a_tests")
-            with open(program, "w", encoding="utf-8") as f:
-                f.write(f'#!/bin/sh\nexec "{sys.executable}" "{program}.py" "$@"\n')
-            os.chmod(program, 0o755)
+            run = subprocess.run([sys.executable, f"{program}.py", "-v"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            result = os.path.join(root, "result")
+            write_result(result, Result(program, run.returncode, 0, run.stdout))
             out = os.path.join(root, "out", "r.kdl")
-            command = [sys.executable, "-I", os.path.join(_HERE, "run_test.py"), "--root", root, "--program", program]
+            command = [sys.executable, "-I", os.path.join(_HERE, "run_test.py"), "--root", root, "--result", result]
             process = subprocess.run(
                 [*command, "--source", program, "--on", "simulation", "--out", out], capture_output=True, text=True
             )

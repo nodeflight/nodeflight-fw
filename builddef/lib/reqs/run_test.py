@@ -15,17 +15,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Runs a test program and writes its report, if the program or one of its cases names a requirement.
+"""Writes the report of a test program from the result of its run.
 
-    run_test.py --root <repo> --program <program> --source <path without extension>
+    run_test.py --root <repo> --result <result> --source <path without extension>
                 --on <environment> --out <report.kdl>
 
 A case names a requirement with the mark `@verifies <identifier>@<revision>` in
 the comment directly above it, see design/format.md. The mark
 `@program-verifies <identifier>@<revision>` in a comment before the first case
 is for all cases of the program together. The source is a C test with greatest
-or a Python test with unittest. A program without a mark is not run, and its
-report is empty.
+or a Python test with unittest. The result is a file of testresult.py. The
+report of a program without a mark is empty.
 
 A failed test does not fail this program, so that the report can show it. A
 mark that belongs to no case, or to one that the program does not run, does.
@@ -39,17 +39,17 @@ import ast
 import io
 import os
 import re
-import subprocess
 import sys
 import tokenize
 from dataclasses import dataclass
-from typing import Callable, Dict, Iterator, List, Sequence, Tuple
+from typing import Dict, Iterator, List, Sequence, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FORMAT, LINK, FileError, write_nodes  # noqa: E402
 from kdl import Node  # noqa: E402
+from testresult import read_result  # noqa: E402
 
 MARK = "@verifies"
 PROGRAM_MARK = "@program-verifies"
@@ -192,12 +192,11 @@ def py_results(output: str, cases: Sequence[Case]) -> Dict[str, List[str]]:
     return found
 
 
-def report(path: str, on: str, source: Source, run: Callable[[], Tuple[int, str]]) -> List[Node]:
-    """Returns the nodes of the report. `run` returns the exit code and the output of the program."""
+def report(path: str, on: str, source: Source, status: int, output: str) -> List[Node]:
+    """Returns the nodes of the report of a program with this exit status and output."""
     nodes = [Node("report", [], {"format": FORMAT}, [], 0)]
     if not source.is_marked():
         return nodes
-    status, output = run()
     results = (py_results if path.endswith(".py") else c_results)(output, source.cases)
     # A program that ends without a failed case has crashed, or failed outside of its cases, and
     # proves nothing
@@ -218,29 +217,23 @@ def report(path: str, on: str, source: Source, run: Callable[[], Tuple[int, str]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Runs a test program and writes its report.")
+    parser = argparse.ArgumentParser(description="Writes the report of a test program from the result of its run.")
     parser.add_argument("--root", required=True)
-    parser.add_argument("--program", required=True)
+    parser.add_argument("--result", required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--on", required=True, choices=("computer", "simulation"))
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-
-    def run() -> Tuple[int, str]:
-        process = subprocess.run(
-            [os.path.abspath(args.program), "-v"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        return process.returncode, process.stdout.decode("utf-8", "replace")
 
     source = next((args.source + e for e in (".c", ".py") if os.path.exists(args.source + e)), None)
     if source is None:
         print(f"[file error]: Missing source of test program: {args.source}", file=sys.stderr)
         return 1
     path = os.path.relpath(source, args.root)
+    result = read_result(args.result)
     try:
         with open(source, encoding="utf-8") as f:
-            nodes = report(path, args.on, read_source(path, f.read()), run)
+            nodes = report(path, args.on, read_source(path, f.read()), result.status, result.output.decode("utf-8", "replace"))
     except FileError as e:
         print(e, file=sys.stderr)
         return 1

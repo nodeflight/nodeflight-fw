@@ -152,12 +152,15 @@
             outdir = pb.lock (repo / "out" / "docs");
         });
 
-        # The programs of the unit tests, as lib.test_report builds them: `name`,
-        # the path of the source in the repository without extension, and `run`,
-        # which runs the program with a time limit, so that a hang is a failed
-        # test. The longest test takes about 20 s; a busy computer has a margin
+        # The unit tests, each run once: `name`, the path of the source in the
+        # repository without extension, and `result`, the result of its run. Each
+        # file of a `tests` list in src/ is a program of its own, linked with every
+        # object of the target test, which is the native build without main()
+        # (out/test/testcases/). The tests in Python of tests.pbb are programs as
+        # well. The time limit makes a hang a failed test. The longest test takes
+        # about 20 s; a busy computer has a margin
         test_mods = [targets.test, vendor, src,] ++ py_tests;
-        test_programs =
+        tests =
         let
             self = lib.combine (test_mods ++ (lib.combine test_mods).tests.test_mods);
         in
@@ -169,9 +172,9 @@
             in
             {
                 name;
-                run = lib.testlimit {
+                result = lib.testrun.run {
                     program;
-                    output = pb.lock (repo / "out" / "test" / "limited") / name;
+                    output = pb.lock (repo / "out" / "test" / "results") / name;
                     seconds = "300";
                 };
             }
@@ -179,24 +182,26 @@
         ];
 
         # The requirements of design/ in out/requirements/. An error in their
-        # blocks or links stops the build, and a failed test does not. A test that
-        # names a requirement runs here as well as for the test report
-        reqs = include "${cwd}/lib/reqs/reqs.pbb" { repo; kdl = "${cwd}/lib/kdl.py"; };
+        # blocks or links stops the build, and a failed test does not
+        reqs = include "${cwd}/lib/reqs/reqs.pbb" {
+            repo;
+            kdl = "${cwd}/lib/kdl.py";
+            testresult = "${cwd}/lib/testresult.py";
+        };
         requirements =
         let
             outdir = pb.lock (repo / "out" / "requirements");
             master = reqs.collect { outdir; };
             # A test in the simulation runs the program of the target native or fault
             reports = [
-                |{ name, run }| reqs.run_test {
-                    outdir; name;
-                    program = run;
+                |{ name, result }| reqs.run_test {
+                    outdir; name; result;
                     on = switch (name == "tools/sim_tests" || name == "tools/operation_tests") {
                         true => "simulation";
                         false => "computer";
                     };
                 }
-                for test_programs
+                for tests
             ];
             summary = reqs.verify { outdir; master; commit; reports; };
         in
@@ -210,15 +215,12 @@
             };
         };
 
-        # The unit tests: each file of a `tests` list in src/ is a program of
-        # its own, linked with every object of the target test, which is the
-        # native build without main() (out/test/testcases/). The report is
-        # written to the root, where build.sh reads it, also when a test fails. The
-        # tests in Python of tests.pbb are programs of the report as well. The
-        # report names the executable with the time limit, in out/test/limited/.
-        test = lib.test_report (repo / "test_report.log") [
-            |_| { tests = { tests = [ |{ run, ... }| |_| run for test_programs ]; }; },
-        ];
+        # The report of the unit tests, written to the root, where build.sh reads
+        # it, also when a test fails
+        test = lib.testrun.report {
+            results = [ |{ result, ... }| result for tests ];
+            output = repo / "test_report.log";
+        };
 
         outputs = {
             test = test;

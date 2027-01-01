@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for testlimit.py and testlimit.sh.
+Tests for testlimit.py.
 
 Run with:
     python3 -I builddef/lib/testlimit/testlimit_tests.py
@@ -30,12 +30,27 @@ import tempfile
 import time
 import unittest
 
-SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "testlimit.sh")
+_HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Runs testlimit.py with a signal to itself: `start`, before Popen() returns, or `lock`, once Popen holds its lock for the
+# Added to the number of a signal to the runner. A program that a signal ends by itself gives 128
+INTERRUPTED = 200
+
+# Runs a program with a limit and ends with its status
+RUNNER = f"""
+import sys
+sys.path.insert(0, {_HERE!r})
+import testlimit
+def main(limit, *command):
+    try:
+        sys.exit(testlimit.run(float(limit), command, sys.stdout.buffer))
+    except testlimit.Interrupted as e:
+        sys.exit({INTERRUPTED} + e.number)
+"""
+
+# The same with a signal to itself: `start`, before Popen() returns, or `lock`, once Popen holds its lock for the
 # first look at the program
-OWN_SIGNAL = """
-import os, runpy, subprocess, sys
+OWN_SIGNAL = RUNNER + """
+import os, subprocess
 popen = subprocess.Popen
 class Lock:
     def __init__(self, lock):
@@ -54,16 +69,16 @@ class Lock:
     def __exit__(self, *args):
         self.release()
 def start(*args, **kwargs):
-    process = popen(*args, stdout=subprocess.DEVNULL, **kwargs)
+    process = popen(*args, **kwargs)
     print(process.pid, flush=True)
     if moment == "start":
         os.kill(os.getpid(), int(number))
     else:
         process._waitpid_lock = Lock(process._waitpid_lock)
     return process
-moment, number, *sys.argv = sys.argv[1:]
+moment, number, *rest = sys.argv[1:]
 subprocess.Popen = start
-runpy.run_path(sys.argv[0], run_name="__main__")
+main(*rest)
 """
 
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -80,29 +95,31 @@ class TestLimit(unittest.TestCase):
         with open(program, "w", encoding="utf-8") as f:
             f.write("#!/bin/bash\n" + text)
         os.chmod(program, 0o755)
-        limited = os.path.join(self.tmp, "out", "limited")
-        subprocess.run([SCRIPT, limited, seconds, program], check=True)
-        return limited
+        return [sys.executable, "-I", "-c", RUNNER + "main(*sys.argv[1:])", seconds, program]
 
     def run_limited(self, text, seconds="60", args=()):
-        result = subprocess.run([self.make(text, seconds), *args], capture_output=True, text=True, timeout=50)
-        return result.returncode, result.stdout, result.stderr
+        result = subprocess.run([*self.make(text, seconds), *args], capture_output=True, text=True, timeout=50)
+        self.assertEqual(result.stderr, "")
+        return result.returncode, result.stdout
 
     def test_status_and_output(self):
-        self.assertEqual(self.run_limited('echo "out $1"; echo err >&2', args=["a b"]), (0, "out a b\n", "err\n"))
-        self.assertEqual(self.run_limited("exit 3"), (3, "", ""))
-        self.assertEqual(self.run_limited("kill -ABRT $$"), (128 + signal.SIGABRT, "", ""))
+        self.assertEqual(self.run_limited('echo "out $1"; echo err >&2', args=["a b"]), (0, "out a b\nerr\n"))
+        self.assertEqual(self.run_limited("exit 3"), (3, ""))
+        self.assertEqual(self.run_limited("read x; echo end"), (0, "end\n"))
+
+    def test_signal_of_the_program(self):
+        for number in (signal.SIGABRT, signal.SIGINT):
+            self.assertEqual(self.run_limited(f"kill -{int(number)} $$"), (128 + number, ""))
 
     def test_hang(self):
         """A program that ignores SIGTERM ends, and so does the one that it started, which holds the output open."""
-        status, out, err = self.run_limited("trap '' TERM; echo begin; sleep 1000", "0.5")
-        self.assertEqual((status, out, err),
-                         (128 + signal.SIGKILL, "begin\n", "[test error]: Time limit of 0.5 s exceeded\n"))
+        found = self.run_limited("trap '' TERM; echo begin; sleep 1000", "0.5")
+        self.assertEqual(found, (128 + signal.SIGKILL, "begin\n[test error]: Time limit of 0.5 s exceeded\n"))
 
     def check_end(self, runner, pid, number):
         """The runner ends by a signal, and the program has ended before."""
         try:
-            self.assertEqual(runner.wait(30), 128 + number)
+            self.assertEqual(runner.wait(30), INTERRUPTED + number)
         finally:
             runner.kill()
             try:
@@ -117,7 +134,7 @@ class TestLimit(unittest.TestCase):
         for number in SIGNALS:
             for step in range(25):
                 with self.subTest(number=number, step=step), \
-                        subprocess.Popen([program], stdout=subprocess.PIPE, text=True) as process:
+                        subprocess.Popen(program, stdout=subprocess.PIPE, text=True) as process:
                     pid = int(process.stdout.readline())
                     # Up to 5 ms: the runner goes from the start of the program to its wait
                     time.sleep(step * 0.0002)
@@ -126,18 +143,17 @@ class TestLimit(unittest.TestCase):
 
     def test_interrupt_of_popen(self):
         """A signal at the worst moments in Popen ends the program too."""
-        runner = os.path.join(os.path.dirname(SCRIPT), "testlimit.py")
         for moment in ("start", "lock"):
             for number in SIGNALS:
                 with self.subTest(moment=moment, number=number), subprocess.Popen(
-                        [sys.executable, "-I", "-c", OWN_SIGNAL, moment, str(int(number)), runner, "1000", "sleep",
-                         "1000"], stdout=subprocess.PIPE, text=True) as process:
+                        [sys.executable, "-I", "-c", OWN_SIGNAL, moment, str(int(number)), "1000", "sleep", "1000"],
+                        stdout=subprocess.PIPE, text=True) as process:
                     pid = int(process.stdout.readline())
                     self.check_end(process, pid, number)
 
     def test_signals_reach_the_program(self):
         """The program starts with no signal blocked."""
-        self.assertEqual(self.run_limited("grep SigBlk /proc/self/status"), (0, "SigBlk:\t0000000000000000\n", ""))
+        self.assertEqual(self.run_limited("grep SigBlk /proc/self/status"), (0, "SigBlk:\t0000000000000000\n"))
 
 
 if __name__ == "__main__":

@@ -58,7 +58,17 @@ in
     pytest {
         tests = ["${bl}/testlimit/testlimit_tests.py"];
         pythonpath = "${bl}/testlimit";
-        deps = ["${bl}/testlimit/testlimit.py", "${bl}/testlimit/testlimit.sh"];
+        deps = ["${bl}/testlimit/testlimit.py"];
+    },
+    pytest {
+        tests = ["${bl}/testrun/testrun_tests.py"];
+        pythonpath = "${bl}/testrun";
+        deps = [
+            "${bl}/testrun/run.py",
+            "${bl}/testrun/report.py",
+            "${bl}/testresult.py",
+            "${bl}/testlimit/testlimit.py",
+        ];
     },
     pytest {
         tests = ["${bl}/catalog/catalog_tests.py"];
@@ -85,6 +95,7 @@ in
             "${bl}/reqs/run_test.py",
             "${bl}/reqs/verify.py",
             "${bl}/reqs/view.py",
+            "${bl}/testresult.py",
             "${bl}/kdl.py",
         ];
     },

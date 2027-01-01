@@ -8,8 +8,8 @@
 # of peripheral instances and resources of a chip generated from it
 # (hwdesc), the git commit as a C string (commit), the description files of a
 # deployment for host tooling (catalog), the tests in Python of the test
-# report (pytest) and the time limit of its programs (testlimit).
-# The unit tests use the test support of lead-lib (lang.tests).
+# report (pytest) and the runs of the tests with their report (testrun).
+# The programs of the unit tests are built by lead-lib (lang.tests).
 #
 #   repo    The repository, which has lead-lib in vendor/lead-lib
 #   commit  The git commit of the build, a string, see commit/commit.pbb
@@ -17,8 +17,7 @@
 # Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`,
 # `lang.moddesc`, `lang.hwdesc`, `lang.commit` and `lang.catalog` added, and
 # `pytest { tests; pythonpath; ... }`, a module of tests in Python for a test
-# report, see pytest/pytest.pbb, and `testlimit { program; output; seconds; }`,
-# see testlimit/testlimit.pbb.
+# report, see pytest/pytest.pbb, and `testrun`, see testrun/testrun.pbb.
 let
     to_uf2 = include "${cwd}/uf2/uf2.pbb";
 in
@@ -46,5 +45,8 @@ in
     };
 }) // {
     pytest = include "${cwd}/pytest/pytest.pbb";
-    testlimit = include "${cwd}/testlimit/testlimit.pbb";
+    testrun = include "${cwd}/testrun/testrun.pbb" {
+        testresult = "${cwd}/testresult.py";
+        testlimit = "${cwd}/testlimit/testlimit.py";
+    };
 }
