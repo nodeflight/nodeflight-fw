@@ -345,6 +345,48 @@ end operation
             self.assertIn(b"test.fault broken x", self.read_disk(disk, "fault/00001.txt"))
         return recording, fault
 
+    # @verifies nffw-exec-10@1
+    # @verifies nffw-mon-6@1
+    def test_reports_change_nothing(self):
+        """Faults and log lines in each run, more than the log takes: the outputs are those of a run without them.
+
+        The control of a quadcopter, with its arming gate. The time of a call, and that it never waits, is in
+        node_calls_test.c, and a log call that could wait ends this program.
+        """
+        switches = [("pre_arm", "bool"), ("arm", "bool")]
+        inputs = self.record("in.nfrec", [("throttle",), ("push",), ("roll",), ("pitch",), ("yaw",), *switches], [
+            (0, 0.5, 0.0, 0.0, 0.0, 0.0, 0, 0), (100000, 0.5, 0.0, 0.0, 0.0, 0.0, 1, 0),
+            (100000, 0.5, 0.0, 1.0, -0.5, 0.3, 1, 1), (300000, 0.5, 5.0, 1.0, -0.5, 0.3, 0, 1),
+            (1000000, 0.5, 0.0, 1.0, -0.5, 0.3, 0, 0)])
+        netlist = sim_tests.quadcopter()
+        first = "mod throttle sim_in_f loop throttle\n"
+        self.assertEqual(netlist.count(first), 1)
+        lines = {
+            "plain": "",
+            "faults": "".join(f"mod broken{i} report_fault loop 1\n" for i in range(4)),
+            "log": "".join(f"mod line{i} print_f loop @gain 1\n" for i in range(20)),
+        }
+
+        def run(name):
+            image = self.image(netlist.replace(first, lines[name] + first), name)
+            res = subprocess.run(
+                [fault_tests.PROGRAM], capture_output=True, text=True, timeout=sim_tests.TIMEOUT, check=False,
+                env=self.environment(L1CONF=image, SIM_IN=inputs, SIM_OUT=self.path(name + "_out"),
+                                     SIM_DURATION_US=2000000))
+            self.assertEqual((res.returncode, res.stderr), (0, ""))
+            return nfrec.read(self.path(name + "_out", "loop.nfrec")), res.stdout
+
+        (plain, _), (faults, _), (full, log) = self.parallel(run, *((name,) for name in lines))
+        self.assertIn("... dropped ", log)
+        self.assertEqual(len(plain.samples), 2000)
+        # The motors run from the arming on, until the end of it
+        motor = [channel.name for channel in plain.channels].index("motor1")
+        driven = [sum(sample.values[motor:motor + 4]) for sample in plain.samples]
+        self.assertGreater(min(driven[250:1500]), 0)
+        self.assertEqual(max(driven[1501:]), 0)
+        self.assertEqual(faults.samples, plain.samples)
+        self.assertEqual(full.samples, plain.samples)
+
     # @verifies nffw-exec-13@1
     def test_memory_in_use(self):
         """The memory use stays that after the load, with every module and every function of the host in use."""

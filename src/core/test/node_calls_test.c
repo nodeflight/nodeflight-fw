@@ -263,7 +263,13 @@ static bool node_calls_test_wait(
     return *held;
 }
 
-/* @verifies nffwplt-sch-7@1 */
+/*
+ * The log is full, and its task and that of the fault monitoring are held
+ *
+ * @verifies nffwplt-sch-7@1
+ * @verifies nffw-exec-10@1
+ * @verifies nffw-mon-6@1
+ */
 TEST node_calls_test_held(
     void)
 {

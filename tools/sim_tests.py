@@ -878,6 +878,7 @@ class InteractiveTest(SimTest):
 
     # @verifies nffwfun-calc-4@1
     # @verifies nffwsim-ctl-1@1
+    # @verifies nffw-host-3@1
     def test_equals_batch(self):
         """The frames of a stream have the values and times of the record of the batch mode."""
         self.start()

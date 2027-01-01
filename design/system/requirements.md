@@ -121,7 +121,7 @@ requirement exec-10 rev=1 {
     title "Logging does not block"
     text "A schedule shall not wait for the log, also when the log is full."
     need "Schedules must never block due to logging." from="nodeflight-fw#e5ba"
-    test "The nodes of a schedule write more lines than the log can output. The period and the execution time stay within their limits." on=board
+    test "The nodes of a schedule write more lines than the log takes. Each output stays the same as without them, and the call returns while the log is full." on=computer
 }
 requirement exec-11 rev=1 {
     title "Execution time is bounded"
@@ -319,7 +319,7 @@ requirement mon-6 rev=1 {
     title "Report only informs"
     text "A reported fault shall change no output and no permit, and shall not delay the part in which it occurs."
     need "The intention of fault monitoring is never to block execution, but only to inform." from="nodeflight-fw#t52n"
-    test "A fault in each run of a fast schedule. The outputs and the times of the schedule stay the same." on=board
+    test "Faults in each run of a control loop. Each output and the permit stay the same as without them, and the call returns while the task of the faults is held." on=computer
 }
 requirement mon-7 rev=1 {
     title "Report after the operation"
@@ -370,7 +370,7 @@ requirement host-3 rev=1 {
     title "Host sees live values"
     text "A host shall be able to see selected values of the application while it runs."
     proposal "A host can see values of the application while it runs." from="nodeflight-fw#n7hb"
-    test "A host selects outputs of a control loop, and shows them without a change of the application." on=board
+    test "A host selects outputs of a control loop, and gets in each run the value that a recording of the same run has." on=simulation
 }
 requirement host-4 rev=2 {
     title "Host updates the firmware"
