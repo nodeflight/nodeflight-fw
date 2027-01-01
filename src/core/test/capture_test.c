@@ -201,8 +201,12 @@ TEST capture_test_full(
     for (i = 0; i < 3; i++) {
         CHECK_CALL(capture_test_expect(i, (int32_t) i));
     }
+    ASSERT_EQ(0, capture_get_waiting(&capture_test_run));
+    ASSERT_EQ(CAPTURE_TEST_CAPACITY, capture_get_capacity(&capture_test_buffer));
     capture_test_trigger(capture_test_a, CAPTURE_TEST_CAPACITY + 5);
+    ASSERT_EQ(CAPTURE_TEST_CAPACITY, capture_get_waiting(&capture_test_run));
     CHECK_CALL(capture_test_expect(3, 3));
+    ASSERT_EQ(CAPTURE_TEST_CAPACITY - 1, capture_get_waiting(&capture_test_run));
     /* One place is free again */
     capture_test_trigger(capture_test_a, 2);
     for (i = 4; i < 3 + CAPTURE_TEST_CAPACITY; i++) {

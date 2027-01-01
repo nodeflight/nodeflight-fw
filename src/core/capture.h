@@ -137,6 +137,11 @@ int capture_request_channel(
 uint8_t capture_get_channel_count(const capture_buffer_t *buffer);
 
 /**
+ * Returns the most samples that can wait in the ring, for a run with all channels set from channel 0 on
+ */
+uint32_t capture_get_capacity(const capture_buffer_t *buffer);
+
+/**
  * Starts a run with an empty ring, at sample number 0; the next run of the schedule gives the first sample
  *
  * The caller meets the conditions of sc_remove_tap(), here and in capture_stop().
@@ -156,6 +161,11 @@ void capture_stop(capture_run_t *run);
  * Returns the number of samples due since the start, dropped ones included; final after capture_stop()
  */
 uint32_t capture_get_number(const capture_run_t *run);
+
+/**
+ * Returns the number of waiting samples; called by the reader
+ */
+uint32_t capture_get_waiting(const capture_run_t *run);
 
 /**
  * Returns true if at least a batch of samples waits; called by the reader

@@ -227,6 +227,19 @@ uint32_t capture_get_number(
     return run->number;
 }
 
+uint32_t capture_get_waiting(
+    const capture_run_t *run)
+{
+    return capture_waiting_words(run, run->head, run->tail) / capture_sample_words(run->config.channel_count);
+}
+
+uint32_t capture_get_capacity(
+    const capture_buffer_t *buffer)
+{
+    /* One sample of the ring stays free */
+    return buffer->ring_words / capture_sample_words(capture_get_channel_count(buffer)) - 1;
+}
+
 bool capture_has_batch(
     const capture_run_t *run)
 {

@@ -24,7 +24,19 @@ The recorder reads `run` once per run of its schedule, after all modules. The pl
 | True before the end of the load | The recording starts at the end of the load |
 | `-` | Recording from the end of the load on, without an end |
 
-The log shows each finished file: `recorded /ext/rec/00007.nfrec: 80000 samples, 0 dropped`.
+The log shows each finished file, and how close the disk came to a loss of samples:
+
+```
+recorded /ext/rec/00007.nfrec: 80000 samples, 0 dropped
+recorder tuning: buffer 31 %, write 48 ms
+```
+
+| Value | Meaning |
+| ----- | ------- |
+| `samples` | In the file |
+| `dropped` | Found the buffer full |
+| `buffer` | Highest fill of the buffer. At 100 %, samples can be missing |
+| `write` | Longest time of a write with the sync that follows it, or of the creation of the file |
 
 ## Files
 
@@ -57,6 +69,8 @@ The buffer holds the samples while the disk is busy:
 | SD card, by specification | Up to 250 ms |
 | SDXC card, by specification | Up to 500 ms |
 | SDHC card of 2015, measured at 192 kB/s | Up to 1.4 s, about every 20 s |
+
+Up to 2048 bytes, and at most an eighth of the buffer, can already wait when a write starts.
 
 | Example at 8 kHz, 4 channels, 250 ms | Buffer |
 | ------------------------------------ | ------ |

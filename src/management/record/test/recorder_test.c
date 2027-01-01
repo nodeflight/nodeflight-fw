@@ -119,6 +119,10 @@ static volatile uint32_t recorder_test_syncs;
 static char recorder_test_log[1024];
 static volatile int recorder_test_log_lines;
 
+/* Of the last line of `rec` about the disk: the fill of the ring in percent, and the longest write */
+static volatile int recorder_test_log_fill;
+static volatile int recorder_test_log_write_ms;
+
 /* The log has a line of the fault of `rec` */
 static volatile bool recorder_test_log_lost;
 
@@ -128,6 +132,13 @@ static void recorder_test_log_handler(
     const char *message,
     void *storage)
 {
+    int fill;
+    int write_ms;
+
+    if (sscanf(message, "recorder rec: buffer %d %%, write %d ms", &fill, &write_ms) == 2) {
+        recorder_test_log_fill = fill;
+        recorder_test_log_write_ms = write_ms;
+    }
     if (strncmp(message, "recorded ", 9) == 0 || strncmp(message, "[recorder error]", 16) == 0) {
         strcat(recorder_test_log, message);
         strcat(recorder_test_log, "\n");
@@ -515,6 +526,9 @@ TEST recorder_test_overflow(
     recorder_test_trigger(1);
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 213 samples, 50 dropped\n", 1));
     ASSERT_EQ(203, RECORDER_TEST_RING);
+    /* The disk was busy at least while the test waited for the line of the fault */
+    ASSERT_EQ(100, recorder_test_log_fill);
+    ASSERT_GTE(recorder_test_log_write_ms, i);
 
     CHECK_CALL(recorder_test_read("/int/rec/00001.nfrec"));
     ASSERT_EQ_FMT(213u, recorder_test_rec.count, "%u");
@@ -523,6 +537,25 @@ TEST recorder_test_overflow(
 
         CHECK_CALL(recorder_test_sample(i, number, first + (int32_t) number));
     }
+    PASS();
+}
+
+/* The task moves the samples to its chunk long before the ring is half full, which leaves the ring for a busy disk */
+TEST recorder_test_drain(
+    void)
+{
+    int i;
+
+    *recorder_test_run = true;
+    for (i = 0; i < 400; i++) {
+        recorder_test_trigger(5);
+        rtos_delay(1);
+    }
+    *recorder_test_run = false;
+    recorder_test_trigger(1);
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 2000 samples, 0 dropped\n", 1));
+    /* An eighth of the 204 places, and the samples of one step */
+    ASSERT_IN_RANGE(6, recorder_test_log_fill, 6 + 8);
     PASS();
 }
 
@@ -1040,6 +1073,7 @@ SUITE(recorder_test_suite)
     RUN_TEST(recorder_test_both);
     RUN_TEST(recorder_test_numbers);
     RUN_TEST(recorder_test_overflow);
+    RUN_TEST(recorder_test_drain);
     RUN_TEST(recorder_test_restart);
     RUN_TEST(recorder_test_restart_decimation);
     RUN_TEST(recorder_test_sync);
