@@ -1,7 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # NFCP, the protocol to a host: the transport and its classes for
 # management, capabilities, files, streams of values, state and parameters,
-# and the module `monitor`, the buffer of a stream. The unit test
+# the module `monitor`, the buffer of a stream, and the module `nfcp_armed`,
+# which blocks writes while a permit is valid. The unit test
 # test/nfcp_test.c checks the example packets of docs/nfcp-specification.md,
 # the handlers of the classes STATE and PARAM, and those of FILE on a disk in
 # RAM; test/nfcp_monitor_test.c the class MONITOR and its streams.
@@ -13,6 +14,7 @@ lib.merge [
     lib.lang.c.mod {
         src = [
             "${cwd}/nfcp.c",
+            "${cwd}/nfcp_armed.c",
             "${cwd}/nfcp_cls_cap.c",
             "${cwd}/nfcp_cls_file.c",
             "${cwd}/nfcp_cls_mgmt.c",
@@ -28,7 +30,7 @@ lib.merge [
             "${cwd}/test/nfcp_test.c",
         ];
     },
-    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.nfmod", "nfcp_monitor.nfmod",]; },
+    lib.lang.moddesc.mod { dir = cwd; src = ["nfcp.nfmod", "nfcp_armed.nfmod", "nfcp_monitor.nfmod",]; },
     # Packet layouts, see the .toml files; in MGMT and CAP, strings at the
     # end of a packet are written by hand after the packed part
     lib.lang.sp.mod {

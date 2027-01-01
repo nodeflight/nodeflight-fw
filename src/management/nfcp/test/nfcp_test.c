@@ -60,13 +60,16 @@
 #include "core/version.h"
 #include "core/log.h"
 #include "core/param.h"
+#include "core/link.h"
 #include "core/scheduler.h"
 #include "core/test/test_interface.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
+#include "lib/arming.h"
 #include "lib/crc.h"
 #include "lib/sha256.h"
 #include "core/platform.h"
+#include "model_time_sim.h"
 
 #include "ff.h"
 
@@ -2772,7 +2775,7 @@ TEST nfcp_test_reset_no_session(
     PASS();
 }
 
-/* @verifies nffwmgt-ctl-3@1 */
+/* @verifies nffwmgt-ctl-3@2 */
 TEST nfcp_test_reset_session(
     void)
 {
@@ -2804,7 +2807,7 @@ TEST nfcp_test_reset_session(
 /**
  * The results of BOOTLOADER in the order of the specification: no session, not supported, blocked, restart
  *
- * @verifies nffwmgt-ctl-3@1
+ * @verifies nffwmgt-ctl-3@2
  */
 TEST nfcp_test_bootloader_refused(
     void)
@@ -2830,7 +2833,7 @@ TEST nfcp_test_bootloader_refused(
     PASS();
 }
 
-/* @verifies nffwmgt-ctl-3@1 */
+/* @verifies nffwmgt-ctl-3@2 */
 TEST nfcp_test_bootloader_session(
     void)
 {
@@ -3201,28 +3204,38 @@ static nfcp_test_param_t nfcp_test_params[] = {
 #define NFCP_TEST_PARAM_COUNT ((uint16_t) (sizeof(nfcp_test_params) / sizeof(nfcp_test_params[0])))
 
 /**
- * Writes text, as the lines of a stage from line 2 on, to NFCP_TEST_VAR_PATH and loads it as the configuration, from
- * a new set of parameters
+ * Writes text to NFCP_TEST_VAR_PATH and loads it as the configuration, from a new set of parameters
  */
-static enum greatest_test_res nfcp_test_var_load(
+static enum greatest_test_res nfcp_test_cfg_load(
     const char *text,
     int rc)
 {
     FIL fil;
     UINT written;
-    char stage[256];
-    int len;
 
-    len = snprintf(stage, sizeof(stage), "begin var 0.1\n%send var\n", text);
-    ASSERT(len > 0 && len < (int) sizeof(stage));
     ASSERT_EQ(FR_OK, f_open(&fil, NFCP_TEST_VAR_PATH, FA_WRITE | FA_CREATE_ALWAYS));
-    ASSERT_EQ(FR_OK, f_write(&fil, stage, (UINT) len, &written));
+    ASSERT_EQ(FR_OK, f_write(&fil, text, (UINT) strlen(text), &written));
     ASSERT_EQ(FR_OK, f_close(&fil));
     lk_init();
     param_init();
     identity_init();
     ASSERT_EQ(rc, cf_init(NFCP_TEST_VAR_PATH));
     PASS();
+}
+
+/**
+ * Loads text as the lines of a stage, from line 2 of the file on
+ */
+static enum greatest_test_res nfcp_test_var_load(
+    const char *text,
+    int rc)
+{
+    char stage[256];
+    int len;
+
+    len = snprintf(stage, sizeof(stage), "begin var 0.1\n%send var\n", text);
+    ASSERT(len > 0 && len < (int) sizeof(stage));
+    return nfcp_test_cfg_load(stage, rc);
 }
 
 static enum greatest_test_res nfcp_test_param(
@@ -3652,7 +3665,7 @@ static enum greatest_test_res nfcp_test_blocked(
     PASS();
 }
 
-/* @verifies nffwmgt-ctl-3@1 */
+/* @verifies nffwmgt-ctl-3@2 */
 TEST nfcp_test_prohibit_write_true(
     void)
 {
@@ -3665,7 +3678,7 @@ TEST nfcp_test_prohibit_write_true(
 /**
  * A link to a module output that has not resolved blocks as true does
  *
- * @verifies nffwmgt-ctl-3@1
+ * @verifies nffwmgt-ctl-3@2
  */
 TEST nfcp_test_prohibit_write_unresolved(
     void)
@@ -3679,7 +3692,7 @@ TEST nfcp_test_prohibit_write_unresolved(
 /**
  * False again, after true: SET writes; RESET restarts, in nfcp_test_reset_session()
  *
- * @verifies nffwmgt-ctl-3@1
+ * @verifies nffwmgt-ctl-3@2
  */
 TEST nfcp_test_prohibit_write_false(
     void)
@@ -3733,6 +3746,159 @@ SUITE(nfcp_mgmt_reset)
     RUN_TEST(nfcp_test_bootloader_refused);
     RUN_TEST(nfcp_test_bootloader_session);
     RUN_TEST(nfcp_test_configure_refused);
+}
+
+/* A parameter of the first stage, and a schedule of a later one for the sources of the permits */
+#define NFCP_TEST_ARMED_CFG(_sch) \
+    "begin first 0.1\n"           \
+    "var ki int 1\n"              \
+    "end first\n"                 \
+    "begin later 0.1\n"           \
+    "var arm bool false\n"        \
+    "sch " _sch " 0\n"            \
+    "mod - sch_manual " _sch " 1000\n"
+
+/**
+ * Checks the requests of both links: with a permit, SET gets BLOCKED, RESET and BOOTLOADER get result 2
+ */
+static enum greatest_test_res nfcp_test_armed(
+    bool blocked)
+{
+    nfcp_t *const links[] = {&nfcp_test_nfcp, &nfcp_test_nfcp_other};
+    const uint8_t fixed[5] = {LK_TYPE_INT, 0, 0, 0, 5};
+    char call[16];
+    char reply[16];
+    int i;
+    int op;
+
+    for (i = 0; i < 2; i++) {
+        nfcp_test_link = links[i];
+        CHECK_CALL(nfcp_test_session(0x1234abcd));
+        CHECK_CALL(
+            nfcp_test_param(NFCP_CLS_PARAM_OP_SET, fixed, 5, "ki", 2, blocked ? NFCP_STATUS_BLOCKED : NFCP_STATUS_OK));
+        for (op = NFCP_CLS_MGMT_OP_RESET; blocked && op <= NFCP_CLS_MGMT_OP_BOOTLOADER; op++) {
+            nfcp_test_seq++;
+            snprintf(call, sizeof(call), "02 %02x %02x", op, nfcp_test_seq);
+            snprintf(reply, sizeof(reply), "03 %02x %02x 02", op, nfcp_test_seq);
+            CHECK_CALL(nfcp_test_handle_hex(call, reply));
+        }
+        CHECK_CALL(nfcp_test_session(0));
+    }
+    nfcp_test_link = &nfcp_test_nfcp;
+    PASS();
+}
+
+/**
+ * Returns the permit of an output, which the tests issue in place of its module
+ */
+static arming_permit_t *nfcp_test_permit(
+    const char *name)
+{
+    lk_type_t type = LK_TYPE_NULL;
+    const void *permit = lk_find(name, &type);
+
+    return type == LK_TYPE_ARMING ? (arming_permit_t *) permit : NULL;
+}
+
+/**
+ * Two permits of a later stage: one valid permit blocks both links, and blocks no longer once it has ended
+ *
+ * @verifies nffwmgt-ctl-3@2
+ */
+TEST nfcp_test_armed_permits(
+    void)
+{
+    const uint64_t start_us = 1000000;
+    arming_permit_t *a;
+    arming_permit_t *b;
+
+    model_time_set((model_time_t) {.us = start_us});
+    CHECK_CALL(nfcp_test_cfg_load(
+        NFCP_TEST_ARMED_CFG("armed_1") "mod a arming_from_bool armed_1 @arm\n"
+                                       "mod b arming_from_bool armed_1 @arm\n"
+                                       "mod - nfcp_armed a.out\n"
+                                       "mod - nfcp_armed b.out\n"
+                                       "end later\n",
+        0));
+    a = nfcp_test_permit("a.out");
+    b = nfcp_test_permit("b.out");
+    ASSERT(a != NULL && b != NULL);
+    CHECK_CALL(nfcp_test_armed(false));
+
+    arming_issue(a);
+    CHECK_CALL(nfcp_test_armed(true));
+    arming_issue(b);
+    arming_revoke(a);
+    CHECK_CALL(nfcp_test_armed(true));
+    arming_revoke(b);
+    CHECK_CALL(nfcp_test_armed(false));
+
+    /* The source stops without a disarm */
+    arming_issue(a);
+    model_time_set((model_time_t) {.us = start_us + (ARMING_LIFETIME_MS - 1) * 1000});
+    CHECK_CALL(nfcp_test_armed(true));
+    model_time_set((model_time_t) {.us = start_us + ARMING_LIFETIME_MS * 1000});
+    CHECK_CALL(nfcp_test_armed(false));
+    PASS();
+}
+
+/**
+ * A stage that stops before its links resolve leaves an instance without a permit, which blocks nothing
+ *
+ * @verifies nffwmgt-ctl-3@2
+ */
+TEST nfcp_test_armed_stage_stopped(
+    void)
+{
+    arming_permit_t *permit;
+
+    CHECK_CALL(nfcp_test_cfg_load(
+        NFCP_TEST_ARMED_CFG("armed_2") "mod c arming_from_bool armed_2 @arm\n"
+                                       "mod - nfcp_armed c.out\n"
+                                       "mod - missing\n"
+                                       "end later\n",
+        -1));
+    permit = nfcp_test_permit("c.out");
+    ASSERT(permit != NULL);
+    arming_issue(permit);
+    CHECK_CALL(nfcp_test_armed(false));
+    PASS();
+}
+
+/**
+ * A stage that stops at another link leaves an instance with the permit of a module that never runs
+ *
+ * @verifies nffwmgt-ctl-3@2
+ */
+TEST nfcp_test_armed_link_missing(
+    void)
+{
+    arming_permit_t *permit;
+
+    CHECK_CALL(nfcp_test_cfg_load(
+        NFCP_TEST_ARMED_CFG("armed_3") "mod d arming_from_bool armed_3 @arm\n"
+                                       "mod - nfcp_armed d.out\n"
+                                       "mod - arming_to_bool armed_3 missing.out\n"
+                                       "end later\n",
+        -1));
+    CHECK_CALL(nfcp_test_armed(false));
+    /* The instance has its permit */
+    permit = nfcp_test_permit("d.out");
+    ASSERT(permit != NULL);
+    arming_issue(permit);
+    CHECK_CALL(nfcp_test_armed(true));
+    arming_revoke(permit);
+    PASS();
+}
+
+/* The last suite: it replaces the configuration and stops the model time */
+SUITE(nfcp_armed)
+{
+    model_time_simulate();
+    nfcp_test_has_bootloader = true;
+    RUN_TEST(nfcp_test_armed_permits);
+    RUN_TEST(nfcp_test_armed_stage_stopped);
+    RUN_TEST(nfcp_test_armed_link_missing);
 }
 
 /* In order: each test works on the files of the tests before */
@@ -3881,6 +4047,7 @@ static void nfcp_test_task(
     RUN_SUITE(nfcp_stored_reply);
     RUN_SUITE(nfcp_param);
     RUN_SUITE(nfcp_mgmt_reset);
+    RUN_SUITE(nfcp_armed);
 
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);

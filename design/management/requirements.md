@@ -128,13 +128,13 @@ requirement ctl-2 rev=2 {
     allocated "nffwd-des-29@1"
     test "A host updates the firmware without a button on the board." on=board
 }
-requirement ctl-3 rev=1 {
+requirement ctl-3 rev=2 {
     title "Protection in operation"
-    text "While an input of its node is true, NFCP shall refuse the change of a parameter, the restart and the boot loader."
+    text "While an input of its node is true, or a permit that the application gives it is valid, NFCP shall refuse the change of a parameter, the restart and the boot loader."
     derived "nffwd-des-21@1" {
         reason "Each of them can cause an accident in operation. Only the product knows when it is in operation."
     }
-    test "Each of the requests with the input true, false, and not yet available." on=computer
+    test "Each of the requests with the input true, false, and not yet available, and with a valid, an ended and a missing permit, on two ports." on=computer
 }
 requirement ctl-4 rev=1 {
     title "Parameters"

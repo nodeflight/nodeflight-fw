@@ -109,6 +109,7 @@ mod always arming_always late
 mod from arming_from_bool late @on
 mod gate arming_gate late thr.out not.out @on rc.signal_loss
 mod to arming_to_bool late gate.out
+mod armed nfcp_armed gate.out
 mod lp lowpass_f late sel.out 10
 mod lpc lowpass_coef_f late @gain 1
 mod lpa lowpass_apply_f late sel.out lpc.coef

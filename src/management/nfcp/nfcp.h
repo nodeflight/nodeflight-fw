@@ -24,6 +24,7 @@
 
 #include "integration/rtos.h"
 
+#include "management/nfcp/nfcp_armed.h"
 #include "management/nfcp/nfcp_pkt.h"
 
 /* Protocol version of docs/nfcp-specification.md */
@@ -189,8 +190,8 @@ void nfcp_reset(nfcp_t *nfcp);
 void nfcp_refresh_session(nfcp_t *nfcp);
 
 /**
- * Returns true while the prohibit-write input blocks PARAM SET, MGMT RESET and MGMT BOOTLOADER (specification,
- * section 6)
+ * Returns true while the prohibit-write input or a valid permit blocks PARAM SET, MGMT RESET and MGMT BOOTLOADER
+ * (specification, section 6)
  *
  * An unresolved link blocks: a link to a module output resolves only at the end of the load, and does not resolve
  * after a stop before that.
@@ -198,7 +199,7 @@ void nfcp_refresh_session(nfcp_t *nfcp);
 static inline bool nfcp_write_prohibited(
     const nfcp_t *nfcp)
 {
-    return nfcp->prohibit_write == NULL || *nfcp->prohibit_write;
+    return nfcp->prohibit_write == NULL || *nfcp->prohibit_write || nfcp_armed_is_any();
 }
 
 /**

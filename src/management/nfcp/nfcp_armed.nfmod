@@ -1,0 +1,9 @@
+// Module descriptions of nfcp_armed.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module nfcp_armed privileged=#true {
+    doc "Blocks PARAM SET, MGMT RESET and MGMT BOOTLOADER on every NFCP port while a permit is valid, in addition to the input `prohibit_write` of `nfcp`. Belongs to the stage of the arming gate. With several instances, one valid permit is enough. Blocks nothing if its stage does not load, and no longer than 200 ms after the source of the permit stops."
+    arg permit kind=link type=arming {
+        doc "Permit to check, read at each request."
+    }
+}
