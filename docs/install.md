@@ -89,6 +89,8 @@ The script configures the build, runs it, and prints the path of the first page,
 
 The older version is a commit, or the file `out/requirements/summary.kdl` of a build of it. Only this file has the results of its tests: for a commit, the page does not compare the states. Before a push, the older version is the last one that was pushed, such as `origin/main`. Keep the `summary.kdl` of each pushed version outside of the repository for the next comparison.
 
+Run the [tests on the boards](implementation/board_tests.md) on the commit that is pushed, before its site is built. Without their results, a requirement that needs a board changes from verified to "waits for a board".
+
 Without an older version, and with `./configure.sh` and `ninja site`, the page says that there is none. Each page names the boards that have results for its commit, and for the others the commit of an earlier run.
 
 The site shows the results of `out/requirements/`, so the build runs the tests as for the [report](#report-of-the-requirements). A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
