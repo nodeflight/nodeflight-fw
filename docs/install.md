@@ -73,7 +73,7 @@ The firmware holds the git commit of the work tree, see [Git commit](identity.md
 
 ### Documentation site
 
-The site has the same pages with a menu, a search and drawn diagrams, and the requirements and designs of `design/` with their [report](../design/format.md#tools). `tools/docs/install.sh` downloads the programs for it once, ProperDocs and Mermaid, into `assets/docs/`, with fixed versions. Without them, the build has no target `site`.
+The site has the same pages with a menu, a search and drawn diagrams, and the documents of `design/` with the [report](../design/format.md#tools). A table shows each requirement and design, with its state and the results of its tests. `tools/docs/install.sh` downloads the programs for it once, ProperDocs and Mermaid, into `assets/docs/`, with fixed versions. Without them, the build has no target `site`.
 
 ```
 tools/docs/install.sh
@@ -81,7 +81,7 @@ tools/docs/install.sh
 ninja site
 ```
 
-Open `out/site/index.html`. A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
+Open `out/site/index.html`. The site shows the results of `out/requirements/`, so the build runs the tests as for the [report](#report-of-the-requirements). A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
 
 ## Report of the requirements
 

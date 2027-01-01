@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for docs_hook.py: the items in place of the blocks of a page. They need no
+Tests for docs_hook.py: the tables in place of the blocks of a page. They need no
 ProperDocs, which the build of the site runs with the same code.
 
 Run with:
@@ -128,8 +128,8 @@ class TestPages(unittest.TestCase):
         self.assertIn("First &lt;b&gt;", text)
         self.assertIn("○ open", text)
         self.assertIn("Need: “Wish” x#1", text)
-        self.assertIn('Met by <a href="to/design/design.md#nffwd-des-1" title="Decision">', text)
-        self.assertIn('Below it: <a href="to/design/low.md#nffwl-b-1" title="Lower">', text)
+        self.assertIn('<th>Met by</th><td><div><a href="to/design/design.md#nffwd-des-1" title="Decision">', text)
+        self.assertIn('<div class="below"><a href="to/design/low.md#nffwl-b-1" title="Lower">', text)
         self.assertIn("Removed: <code>nffw-a-2</code>", text)
 
     def test_state_comes_from_the_evidence(self):
@@ -145,17 +145,33 @@ class TestPages(unittest.TestCase):
 
     def test_source_has_its_reason(self):
         text = show("design/low.md")
-        self.assertIn("Derived from <a", text)
-        self.assertIn("Decision. Reason: Follows", text)
+        link = '<a href="to/design/design.md#nffwd-des-1" title="Decision"><code>nffwd-des-1</code></a>'
+        self.assertIn(f"<th>From</th><td><div>{link} Decision</div>", text)
+        self.assertIn(f"<li>Derived from {link}: Follows</li>", text)
+
+    def test_tests_and_reasons_are_folded_at_the_end(self):
+        rows = re.findall(r"<tr><th>(.*?)</th><td>(<details>)?", show("design/low.md"))
+        self.assertEqual(rows, [("From", ""), ("Open", ""), ("Verification", "<details>"), ("Reason", "<details>")])
+        # The closed rows name the result and the place of the reason
+        self.assertIn("<summary>Test on computer: no test names it</summary>", show("design/low.md"))
+        self.assertIn("<summary>x#1</summary>", show("design/system.md"))
+
+    def test_closed_row_counts_the_cases(self):
+        computer = Environment("computer")
+        evidence = {"nffwl-b-1": [
+            ProgramEvidence("a_test", "pass", computer, 1, "t.c:1", count=7),
+            Evidence("case_1", "pass", computer, 1, "t.c:1"),
+        ]}
+        self.assertIn("<summary>8 test cases passed on computer</summary>", show("design/low.md", evidence))
 
     def test_decision_and_use_case(self):
         text = show("design/design.md")
-        self.assertIn("<p>Because.</p>", text)
-        self.assertIn("<p>Done</p>", text)
+        self.assertIn('<td colspan="2">Because.</td>', text)
+        self.assertIn('<td colspan="2">Done</td>', text)
         self.assertIn("△ open point", text)
-        self.assertIn("Open: Limit", text)
-        self.assertIn('Meets <a href="to/design/system.md#nffw-a-1"', text)
-        self.assertIn('Leads to <a href="to/design/low.md#nffwl-b-1"', text)
+        self.assertIn("<th>Open</th><td><div>Limit</div>", text)
+        self.assertIn('<th>Meets</th><td><div><a href="to/design/system.md#nffw-a-1"', text)
+        self.assertIn('<th>Leads to</th><td><div><a href="to/design/low.md#nffwl-b-1"', text)
 
     def test_link_in_the_same_page(self):
         self.assertIn('href="to/design/system.md#nffw-a-1"', show("design/design.md"))

@@ -35,35 +35,72 @@
   max-width: 1100px;
 }
 
-/* A requirement or a decision of design/, see builddef/lib/reqs/docs_hook.py */
-.nfreq .item {
-  margin: 1em 0;
-  padding: 0.5em 0.9em;
+/* A requirement or a decision of design/, one table each, see builddef/lib/reqs/docs_hook.py */
+.rst-content .nfreq table.item {
+  display: table;
+  width: 100%;
+  margin: 1em 0 1.5em 0;
   border: 1px solid #d9dfe5;
   border-left: 4px solid #b8962e;
+  border-collapse: collapse;
+  font-size: 90%;
 }
 
-.nfreq .design,
-.nfreq .analysis {
+.rst-content .nfreq table.design,
+.rst-content .nfreq table.analysis {
   border-left-color: #4f81b8;
 }
 
-.nfreq .use-case,
-.nfreq .assumption {
+.rst-content .nfreq table.use-case,
+.rst-content .nfreq table.assumption {
   border-left-color: #8a94a0;
 }
 
-.nfreq .item:target {
+.rst-content .nfreq table.item tr:nth-child(n) th,
+.rst-content .nfreq table.item tr:nth-child(n) td {
+  padding: 0.4em 0.8em;
+  border: 0;
+  border-top: 1px solid #e8edf2;
+  background: #ffffff;
+  line-height: 1.5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.rst-content .nfreq table.item th {
+  width: 8em;
+  color: #5b6875;
+  font-weight: normal;
+}
+
+.rst-content .nfreq table.item tr.head:nth-child(n) th {
+  width: auto;
+  background: #f3f6f9;
+  color: inherit;
+  font-weight: bold;
+}
+
+.rst-content .nfreq table.item:target tr.head:nth-child(n) th {
   background: #fff8e1;
 }
 
-.nfreq .item p {
-  margin: 0 0 0.4em 0;
+.rst-content .nfreq table.item details ul {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* A requirement that comes from the decision above it */
+.nfreq .below {
+  margin-left: 1.5em;
 }
 
 .nfreq .label,
 .nfreq b.none {
   color: #5b6875;
+}
+
+.nfreq .label {
+  font-weight: normal;
 }
 
 .nfreq b {

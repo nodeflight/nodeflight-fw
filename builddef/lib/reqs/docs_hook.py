@@ -18,10 +18,10 @@
 """Adds design/ to the documentation site, a hook of properdocs.yml.
 
 The Markdown files of design/ become pages below design/, and each block of
-requirements and designs becomes its items: title, state, text, and a breakdown
-that opens. The states come from the verification summary, which the build
-writes first. An identifier is a link to its item. The report and its tree are
-files of the site as well.
+requirements and designs becomes one table for each item: title, state, text,
+links, and the tests and reasons, which open. The states and results come from
+the verification summary, which the build writes first. An identifier is a link
+to its item. The report and its tree are files of the site as well.
 
 The files stay as they are for a viewer of the repository, where docs/ is a
 directory beside design/. In the site, docs/ is the root, and the hook changes
@@ -33,17 +33,17 @@ from __future__ import annotations
 import os
 import re
 import sys
-from typing import TYPE_CHECKING, Callable, Dict, List
+from typing import TYPE_CHECKING, Callable, Dict, List, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from blocks import find_blocks  # noqa: E402
 from collect import find_files  # noqa: E402
-from entries import read_nodes, split_link  # noqa: E402
+from entries import Entry, read_nodes, split_link  # noqa: E402
 from kdl import Node  # noqa: E402
 from page import REPORT, TREE  # noqa: E402
-from view import Summary, code, count, esc, mark  # noqa: E402
+from view import REASONS, RESULTS, Summary, code, count, esc, mark, where  # noqa: E402
 
 if TYPE_CHECKING:
     from properdocs.structure.files import File, Files
@@ -53,6 +53,10 @@ DESIGN = "design"
 OUTPUTS = os.path.join("out", "requirements")
 _LINK_TO_DOCS = re.compile(r"(\]\((?:\.\./)+)docs/")
 _LINK_TO_DESIGN = re.compile(r"(\]\((?:\.\./)*)\.\./design/")
+
+
+# The label of a row, and the content of its cell
+Row = Tuple[str, List[str]]
 
 
 class DocError(Exception):
@@ -108,53 +112,90 @@ class Pages:
         return "\n".join(lines)
 
     def _item(self, name: str, node: Node, show: Callable[[str], str]) -> str:
-        marks, notes = "", []
+        marks = ""
         if node.name in ("requirement", "assumption"):
             entry = self.summary.entries.get(name)
             if entry is None or entry.rev != node.props["rev"]:
                 raise DocError(f"[requirement error]: Missing in summary: {name}@{node.props['rev']}")
             marks = self.summary.marks(entry)
-            notes = self._sources(entry, show) + self.summary.notes(entry, show)
-            for design in entry.children("design"):
-                decision = split_link(str(design.args[0]))[0]
-                notes.append(f"Met by {show(decision)} {esc(design.props['title'])}")
-                notes += [
-                    f"Below it: {show(low.id)} {esc(low.value('title'))} {self.summary.marks(low)}"
-                    for low, _ in self.summary.below[decision]
-                ]
+            rows = self._entry_rows(entry, show)
         else:
-            notes = [self._line(child, show) for child in node.children if child.name not in ("title", "text", "goal")]
             if any(child.name == "open" for child in node.children):
                 marks = mark("open", "△ open point")
-            notes += [
-                f"Leads to {show(low.id)} {esc(low.value('title'))} {self.summary.marks(low)}"
-                for low, _ in self.summary.below[name]
-            ]
-        text = next((f"<p>{esc(c.args[0])}</p>\n" for c in node.children if c.name in ("text", "goal")), "")
-        lines = "".join(f"<li>{note}</li>\n" for note in notes)
+            rows = self._node_rows(name, node, show)
+        text = "".join(f'<tr><td colspan="2">{esc(c.args[0])}</td></tr>\n'
+                       for c in node.children if c.name in ("text", "goal"))
+        lines = "".join(f"<tr><th>{label}</th><td>{''.join(cells)}</td></tr>\n" for label, cells in rows if cells)
         return (
-            f'<div class="item {node.name}" id="{esc(name)}">\n'
-            f'<p class="head">{code(name + "@" + str(node.props["rev"]))} <strong>{esc(self.titles[name])}</strong> '
-            f'<span class="label">{node.name.replace("-", " ")}</span> {marks}</p>\n{text}'
-            f"<details><summary>{count(len(notes), 'detail')}</summary>\n<ul>\n{lines}</ul>\n</details>\n</div>"
+            f'<table class="item {node.name}" id="{esc(name)}">\n'
+            f'<tr class="head"><th colspan="2">{code(name + "@" + str(node.props["rev"]))} {esc(self.titles[name])} '
+            f'<span class="label">{node.name.replace("-", " ")}</span> {marks}</th></tr>\n{text}{lines}</table>'
         )
 
-    def _sources(self, entry, show: Callable[[str], str]) -> List[str]:
-        out = []
-        for node, decision, _ in entry.sources():
-            title = esc(self.titles.get(decision, ""))
-            reason = "".join(f". Reason: {esc(c.args[0])}" for c in node.children)
-            out.append(f"{node.name.capitalize()} from {show(decision)} {title}{reason}")
-        return out
+    def _entry_rows(self, entry: Entry, show: Callable[[str], str]) -> List[Row]:
+        """Returns the rows of a requirement or an assumption: the links first, the tests and the reasons
+        folded at the end."""
+        met = []
+        for design in entry.children("design"):
+            decision = split_link(str(design.args[0]))[0]
+            met.append(_line(f"{show(decision)} {esc(design.props['title'])}"))
+            met += [_line(self._link(low.id, show), "below") for low, _ in self.summary.below[decision]]
+        sources = list(entry.sources())
+        reasons = self.summary.origin(entry) + [
+            f"{node.name.capitalize()} from {show(decision)}: {esc(c.args[0])}"
+            for node, decision, _ in sources for c in node.children]
+        # A problem has no source, and its text is in the list
+        places = dict.fromkeys(str(n.props.get("from", "Problem"))
+                               for n in entry.children("need", "proposal", "problem"))
+        return [
+            ("From", [_line(f"{show(decision)} {esc(self.titles.get(decision, ''))}") for _, decision, _ in sources]),
+            ("Met by", met),
+            ("Owner", [_line(esc(n.args[0])) for n in entry.children("owner")]),
+            ("Open", [_line(note) for note in self.summary.open_points(entry, show) + self.summary.old_links(entry)]),
+            ("Verification", _folded(_result(entry), self.summary.verification(entry))),
+            ("Reason", _folded(esc(", ".join(places)) or "Derivation", reasons)),
+        ]
 
-    def _line(self, node: Node, show: Callable[[str], str]) -> str:
-        value = str(node.args[0])
-        if node.name in ("meets", "serves", "shows", "uses"):
-            name = split_link(value)[0]
-            entry = self.summary.entries.get(name)
-            marks = self.summary.marks(entry) if entry else ""
-            return f"{node.name.capitalize()} {show(name)} {esc(self.titles.get(name, ''))} {marks}"
-        return f"{node.name.capitalize()}: {esc(value)}"
+    def _node_rows(self, name: str, node: Node, show: Callable[[str], str]) -> List[Row]:
+        """Returns the rows of an item that the summary does not have, such as a decision."""
+        rows: Dict[str, List[str]] = {}
+        for child in node.children:
+            if child.name not in ("title", "text", "goal"):
+                value = str(child.args[0])
+                is_link = child.name in ("meets", "serves", "shows", "uses")
+                cell = self._link(split_link(value)[0], show) if is_link else esc(value)
+                rows.setdefault(child.name.capitalize(), []).append(_line(cell))
+        return [*rows.items(), ("Leads to", [_line(self._link(low.id, show)) for low, _ in self.summary.below[name]])]
+
+    def _link(self, name: str, show: Callable[[str], str]) -> str:
+        """Returns the identifier, the title and the state of an item."""
+        entry = self.summary.entries.get(name)
+        return f"{show(name)} {esc(self.titles.get(name, ''))} {self.summary.marks(entry) if entry else ''}".rstrip()
+
+
+def _line(text: str, css: str = "") -> str:
+    return f'<div class="{css}">{text}</div>' if css else f"<div>{text}</div>"
+
+
+def _folded(title: str, notes: List[str]) -> List[str]:
+    """Returns the notes as a list that opens, nothing without notes."""
+    if not notes:
+        return []
+    return [f"<details><summary>{title}</summary><ul>{''.join(f'<li>{note}</li>' for note in notes)}</ul></details>"]
+
+
+def _result(entry: Entry) -> str:
+    """Returns the results of an entry in one line: the number of cases for each result and environment,
+    the analyses, and the reasons of what is missing."""
+    cases: Dict[str, int] = {}
+    for node in entry.children("evidence"):
+        key = f"{RESULTS[str(node.props['result'])]}{where(node)}"
+        cases[key] = cases.get(key, 0) + int(node.props.get("cases", 1))
+    out = [f"{count(number, 'test case')} {key}" for key, number in cases.items()]
+    out += [f"Analysis {code(str(node.args[0]))}" for node in entry.children("argument")]
+    out += dict.fromkeys(f"{esc(node.args[0]).capitalize()}{where(node)}: {REASONS[str(node.props['reason'])]}"
+                         for node in entry.children("missing"))
+    return ", ".join(out)
 
 
 _pages: Pages | None = None
