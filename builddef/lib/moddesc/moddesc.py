@@ -111,6 +111,8 @@ SYMBOL_WHEN = ("param",)
 SYMBOL_STEP = 20
 SYMBOL_OUTLINES = ("circle", "rectangle", "polygon", "path")
 SYMBOL_SHAPES = ("circle", "rectangle", "polygon", "line", "curve", "text", "param-name")
+# Shapes of a drawing that can turn with the block; a text is always read from the left
+SYMBOL_TURNING = ("circle", "rectangle", "polygon", "line", "curve")
 # A curve of a path counts as this number of straight segments, here and in the tools
 SYMBOL_CURVE_SEGMENTS = 16
 # Limits, so that a wrong file cannot stall the editor
@@ -635,17 +637,18 @@ class _Validator:
             self.error(node, f"Expected pairs of numbers in {node.name}")
         return list(zip(values[0::2], values[1::2]))
 
-    def shape(self, node: Node) -> List[Tuple[float, float]]:
-        """Validates a shape of a symbol; returns the points that span it, with the corners of the box of a circle."""
+    def shape(self, node: Node, extra: Tuple[str, ...] = ()) -> List[Tuple[float, float]]:
+        """Validates a shape of a symbol, with the properties `extra` beside its own; returns the points that span it, with
+        the corners of the box of a circle."""
         self.children(node, ())
         radius = 0.0
         if node.name in ("circle", "rectangle"):
-            self.props(node, ("radius",), ("radius",) if node.name == "circle" else ())
+            self.props(node, ("radius",) + extra, ("radius",) if node.name == "circle" else ())
             radius = node.props.get("radius", 0)
             if isinstance(radius, bool) or not isinstance(radius, (int, float)) or not 0 <= radius < math.inf:
                 self.error(node, "Invalid radius, expected number >= 0")
         else:
-            self.props(node, (), ())
+            self.props(node, extra, ())
         if node.name == "text":
             if len(node.args) != 3 or not isinstance(node.args[2], str):
                 self.error(node, "Expected x, y and a text after text")
@@ -725,12 +728,17 @@ class _Validator:
             self.error(node, f"Invalid outline, expected to fill {width} x {height} around 0 0")
 
     def drawing(self, node: Node, width: int, height: int, origin: Tuple[float, float]) -> None:
-        """Validates a shape of the drawing, whose points are relative to the origin. The drawing stays upright when the
-        block is turned, while the outline and the origin turn: the shape lies within the box in all four directions."""
+        """Validates a shape of the drawing, whose points are relative to the origin. A shape without `turn` stays upright
+        when the block is turned, while the outline and the origin turn: it lies within the box in all four directions."""
+        points = self.shape(node, ("turn",) if node.name in SYMBOL_TURNING else ())
         x, y = origin
-        for (ox, oy), (w, h) in (((x, y), (width, height)), ((-x, y), (width, height)),
-                                 ((y, x), (height, width)), ((y, -x), (height, width))):
-            for px, py in self.shape(node):
+        directions = [((x, y), (width, height)), ((-x, y), (width, height)),
+                      ((y, x), (height, width)), ((y, -x), (height, width))]
+        if self.bool_prop(node, "turn"):
+            # Turns together with the box, so one direction decides for all
+            del directions[1:]
+        for (ox, oy), (w, h) in directions:
+            for px, py in points:
                 if abs(ox + px) > w / 2 or abs(oy + py) > h / 2:
                     self.error(node, f"Point {px} {py} outside {w} x {h} with origin {ox} {oy}")
 

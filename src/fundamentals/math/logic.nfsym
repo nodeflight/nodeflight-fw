@@ -26,14 +26,14 @@ symbol not_gate width=60 height=40 {
     bubble 25 radius=5
 }
 
-// A switch between two contacts
+// A switch between two contacts, which stay beside their inputs in each direction of the block
 symbol selection width=80 height=60 {
     rectangle -40 -30 40 30 radius=4
     origin 16 0
-    circle -10 -10 radius=2
-    circle -10 10 radius=2
-    circle 10 0 radius=2
-    line 8 -1 -8 -9
+    circle -10 -10 radius=2 turn=#true
+    circle -10 10 radius=2 turn=#true
+    circle 10 0 radius=2 turn=#true
+    line 8 -1 -8 -9 turn=#true
     port sel side=bottom
     port on text="on"
     port off text="off"

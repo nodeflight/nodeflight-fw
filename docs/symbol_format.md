@@ -105,6 +105,8 @@ Every symbol is named by a module. It has at most 64 children, without those of 
 | `text` | `<x> <y> "<text>"`, centred on the point, 1 to 16 characters |
 | `param-name` | `<x> <y>`: the name of the param, centred on the point. At most one, only in a symbol with `when=param` |
 
+Each shape of the drawing, except `text` and `param-name`, can have `turn=#true`: it [turns with the block](#coordinates) as the outline does.
+
 Colours, fonts and line widths are those of the tool, so that a symbol fits each theme. Text is 12 pixels high at 100 % zoom.
 
 ### Coordinates
@@ -117,14 +119,14 @@ Coordinates are in pixels at 100 % zoom, `x` to the right and `y` down.
 | `polygon`, `path` as outline | Centre of the block | Crosses each horizontal line between the upper and the lower side exactly twice, with the centre inside. A wire from the left or right then ends at one point, also at a concave back |
 | `bubble`  | Middle line of the block, `y` = 0 | Belongs to the outline, as at the output of an inverter: wires end at it. No gap to the outline in `x` |
 | `origin`  | Centre of the block     | Point that the drawing is relative to; the centre without it                                  |
-| Drawing   | `origin`                | Lies within the box in all four directions of the block                                       |
+| Drawing   | `origin`                | Lies within the box in all four directions of the block. With `turn=#true`, one direction is enough |
 
 - A horizontal edge of a `polygon` or `path` is on the upper or the lower side only. Consecutive points are different; the end of a `path` can be its start.
 - A `curve` of a `path` counts as 16 straight segments, between its points at t = i/16, in the checks and in the tools. The checks have no tolerance: a curve touches a side at its start or its end.
 
-A block faces in one of four directions. Outline, bubble and origin turn with it, and the drawing stays upright. For up and down, width and height change places.
+A block faces in one of four directions. Outline, bubble and origin turn with it, and the drawing stays upright, except the shapes with `turn=#true`. These suit a drawing that leads from the inputs to the output, as the contacts of a switch. For up and down, width and height change places.
 
-| Direction | Point `x y` of the outline or of the origin |
+| Direction | Point `x y` of the outline, of the origin or of a shape with `turn=#true` |
 | --------- | ------------------------------------------- |
 | right     | `x y`   |
 | left      | `-x y`  |

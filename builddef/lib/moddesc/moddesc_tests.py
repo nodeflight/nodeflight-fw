@@ -835,6 +835,12 @@ class Symbols(unittest.TestCase):
             # Within the box to the right, not when the block faces left
             box + "origin 10 0\nline 0 0 -30 0": "Point -30 0 outside 40 x 40 with origin -10 0",
             box + "origin -10 0\nline 0 0 -10 0 20 0": "Point 20 0 outside 40 x 40 with origin 10 0",
+            box + "line 0 0 21 0 turn=#true": "Point 21 0 outside 40 x 40 with origin 0.0 0.0",
+            box + "line 0 0 1 1 turn=1": "Expected #true or #false for turn",
+            box + 'text 0 0 "a" turn=#true': "Unknown property turn of text",
+            box + "param-name 0 0 turn=#true": "Unknown property turn of param-name",
+            box + "origin 0 0 turn=#true": "Unknown property turn of origin",
+            "circle 0 0 radius=20 turn=#true": "Unknown property turn of circle",
             box + "origin 0": "Expected pairs of numbers in origin",
             box + "line 0 0 1 1\norigin 0 0": "Invalid order in symbol s, expected outline, origin, shapes, ports",
             box + "origin 0 0\norigin 0 0": "Invalid order in symbol s, expected outline, origin, shapes, ports",
@@ -875,6 +881,18 @@ class Symbols(unittest.TestCase):
                 with self.assertRaises(moddesc.ModdescError) as cm:
                     describe_symbols(text)
                 self.assertIn(message, str(cm.exception))
+
+    def test_turn(self):
+        """A shape that turns with the block needs room in one direction only."""
+        shapes = ("line 0 0 29 0 turn=%s", "circle 25 0 radius=4 turn=%s", "rectangle 21 -5 29 5 radius=1 turn=%s",
+                  "polygon 21 0 29 0 25 5 turn=%s", "curve 0 0 29 0 29 1 29 2 turn=%s")
+        for shape in shapes:
+            text = f"symbol s width=60 height=40 {{\n rectangle -30 -20 30 20\n {shape}\n}}\n"
+            with self.subTest(shape=shape):
+                describe_symbols(text % "#true")
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe_symbols(text % "#false")
+                self.assertIn("outside 40 x 60", str(cm.exception))
 
     def test_check(self):
         moddesc.check_symbols({"a/t.nfmod": describe(MUL_F)}, {"a/t.nfsym": describe_symbols(PRODUCT + GAIN)})
