@@ -324,11 +324,31 @@ class CompareTests(TypeMapPatch, unittest.TestCase):
         self.assertIn(("ports", "+ port c"), got)
         self.assertIn(("gpio", "- port b"), got)
         self.assertIn(("gpio", "+ port c"), got)
-        self.assertNotIn(("ports", "~ port c: pins 00-07 only"), got)  # c is not a port of the chip
+        self.assertFalse([line for _, line in got if "port c: pins" in line])  # c is not a port of the chip
 
     def test_partial_port(self):
-        rep = report({"P1": part([USART1, TIM1] + OTHERS, port_pins=pins("a") + pins("b", 12))})
-        self.assertIn(("ports", "~ port b: pins 00-11 only"), lines(rep))
+        """Pins that the data lacks, and pins that the description lacks, are differences; equal limits are none."""
+        data = {"P1": part([USART1, TIM1] + OTHERS, port_pins=pins("a") + pins("b", 12))}
+        whole = report({"P1": part([USART1, TIM1] + OTHERS)})
+        self.assertFalse([line for title, line in lines(whole) if title == "ports"])
+
+        rep = report(data)
+        self.assertIn(("ports", "- port b: pins 12-15"), lines(rep))
+        self.assertEqual(rep.differences, whole.differences + 1)
+
+        def limited(members):
+            text = CHIP.replace("with pin a b", f"with pin a\n    with pin b members={members}")
+            return hc.compare_chip(chip(chip_text=text), "fam.nfchip", types(), hc.data_chip(data), ())
+
+        self.assertEqual(limited(12).differences, whole.differences)
+        self.assertIn(("ports", "+ port b: pins 10-11"), lines(limited(10)))
+
+    def test_known_pins(self):
+        known = (hc.KnownDataError(("fam1",), "ports", "- port b: pins 12-15", "reason"),)
+        data = {"P1": part([USART1, TIM1, TIM6] + OTHERS, port_pins=pins("a") + pins("b", 12))}
+        rep = hc.compare_chip(chip(), "fam.nfchip", types(), hc.data_chip(data), known)
+        self.assertIn(("ports", "~ - port b: pins 12-15: known data error, reason"), lines(rep))
+        self.assertFalse([line for _, line in lines(rep) if "not in data: - port" in line])
 
     def test_dma_streams(self):
         p = clean_part()
@@ -385,9 +405,10 @@ class CompareTests(TypeMapPatch, unittest.TestCase):
         self.assertEqual(rep.differences, 1)
 
     def test_known_data_errors_of_the_tree(self):
-        # Each entry names a difference line as the report writes it, of an option of the data
+        # Each entry names a difference line as the report writes it: pins of a port, or an option of the data
+        option = r"\+ (pin\w* pin_[a-k][0-9]{2} af=[0-9]+|dma\w* dma_[12]_[0-7] channel=[0-9]+)"
         for k in hc.KNOWN_DATA_ERRORS:
-            self.assertRegex(k.line, r"^\+ (pin\w* pin_[a-k][0-9]{2} af=[0-9]+|dma\w* dma_[12]_[0-7] channel=[0-9]+)$")
+            self.assertRegex(k.line, r"^[-+] port [a-k]: pins [-0-9 ]+$" if k.tag == "ports" else f"^{option}$")
             self.assertTrue(k.chips and k.reason)
 
     def test_render(self):

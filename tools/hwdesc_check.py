@@ -65,9 +65,6 @@ EXIT_CLEAN = 0
 EXIT_DIFFERENT = 1
 EXIT_ERROR = 2
 
-# Pins per port of the STM32: pin_a00 .. pin_a15
-PORT_PINS = 16
-
 
 class CheckError(Exception):
     """A failure that prevents the comparison: usage, data or fetch."""
@@ -146,7 +143,7 @@ PORT_GROUP_TYPES: Tuple[str, ...] = ("gpio",)
 @dataclass(frozen=True)
 class KnownDataError:
     """A difference that an error of the data causes, confirmed against ST's documents: the line `line` under the
-    instance `tag` of each chip of `chips`, as the report writes it. The check reports it as information, with
+    instance `tag`, or under `ports`, of each chip of `chips`, as the report writes it. The check reports it as information, with
     `reason`, so that a correct description checks clean."""
 
     chips: Tuple[str, ...]
@@ -159,8 +156,11 @@ class KnownDataError:
 # the channel 9 requests of SPI2 and SPI4 of the F76x map (RM0410 rev 5, tables 27-28, pages 252-253), which the
 # request map of the F74x lacks (RM0385 rev 9, tables 25-26, pages 230-231).
 _F74X = ("stm32f745xg", "stm32f746xg")
+# The data has no F745 in the 208- and 216-pin packages, which DS10916 rev 5, table 2, page 16, lists
 _F74X_CHANNEL_9 = "F74x has DMA channels 0-7 only, RM0385 rev 9 pages 230, 251"
 KNOWN_DATA_ERRORS: Tuple[KnownDataError, ...] = (
+    KnownDataError(("stm32f745xg",), "ports", "- port i: pins 12-15",
+                   "STM32F745Bx and STM32F745Nx have them, DS10916 rev 5 page 16"),
     KnownDataError(_F74X, "spi2", "+ dma_tx dma_1_6 channel=9", _F74X_CHANNEL_9),
     KnownDataError(_F74X, "spi2", "+ dma_rx dma_1_1 channel=9", _F74X_CHANNEL_9),
     KnownDataError(_F74X, "spi4", "+ dma_tx dma_2_2 channel=9", _F74X_CHANNEL_9),
@@ -612,6 +612,16 @@ def _compare_ports(ours: Set[str], theirs: Set[str]) -> List[Line]:
     return lines
 
 
+def _compare_pins(ours: Mapping[str, Set[int]], theirs: Mapping[str, Set[int]]) -> List[Line]:
+    """Lists the pins that only one side has, of the ports that both have."""
+    lines: List[Line] = []
+    for port in sorted(set(ours) & set(theirs)):
+        for mark, pins in ((Mark.EXTRA, ours[port] - theirs[port]), (Mark.MISSING, theirs[port] - ours[port])):
+            if pins:
+                lines.append(Line(mark, f"port {port}: pins {format_numbers(pins)}"))
+    return lines
+
+
 def compare_layout(kdl: Layout, data: Layout) -> List[Line]:
     """Lists the differences of the flash and the RAM ranges of two layouts."""
     lines: List[Line] = []
@@ -630,7 +640,7 @@ def kdl_layout(memory: hwdesc.MemoryMap) -> Layout:
 
 
 def apply_known(lines: Sequence[Line], chip: str, tag: str, known: Sequence[KnownDataError]) -> List[Line]:
-    """Returns the difference lines of an instance with the known data errors turned into information."""
+    """Returns the difference lines of an instance, or of `ports`, with the known data errors turned into information."""
     reasons = {k.line: k.reason for k in known if chip in k.chips and k.tag == tag}
     return [Line(Mark.INFO, f"{line}: known data error, {reasons[str(line)]}") if str(line) in reasons else line
             for line in lines]
@@ -644,11 +654,12 @@ def compare_chip(chip: hwdesc.Chip, source: str, types: Mapping[str, hwdesc.PpTy
     instances, empty, ignored = data_instances(data)
 
     # Ports and DMA streams: the resources of the chip
-    kdl_ports = {r.name[4] for r in hw.resources if r.kind == "pin" and r.name != "pin_none"}
-    lines = _compare_ports(kdl_ports, set(data.ports))
-    for port in sorted(set(data.ports) & kdl_ports):
-        if data.ports[port] != set(range(PORT_PINS)):
-            lines.append(Line(Mark.INFO, f"port {port}: pins {format_numbers(data.ports[port])} only"))
+    kdl_ports: Dict[str, Set[int]] = {}
+    for resource in hw.resources:
+        if resource.kind == "pin" and resource.name != "pin_none":
+            kdl_ports.setdefault(resource.name[4], set()).add(int(resource.name[5:]))
+    lines = _compare_ports(set(kdl_ports), set(data.ports))
+    lines += apply_known(_compare_pins(kdl_ports, data.ports), chip.name, "ports", known)
     if lines:
         entries.append(Group("ports", tuple(lines)))
     kdl_dma = {r.name for r in hw.resources if r.kind == "dma" and r.name != "dma_none"}

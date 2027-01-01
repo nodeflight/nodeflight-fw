@@ -428,7 +428,7 @@ A chip name stands for the parts of every package: `stm32f722xe` is `STM32F722?E
 
 | What | Description | Data |
 | - | - | - |
-| Ports | `with pin` | the ports of the pins of the parts |
+| Ports and their pins | `with pin`, `members` | the pins of the parts |
 | DMA streams | `with dma` | `DMA<c>_CH<s>` of `cores[0].dma_channels` |
 | gpio | `with gpio` ports | the ports of the pins of the parts |
 | Instances | the instances of the chip, variant picked | peripherals mapped by `TYPE_MAP` |
@@ -453,7 +453,6 @@ A chip name stands for the parts of every package: `stm32f722xe` is `STM32F722?E
 | Peripherals outside `TYPE_MAP`, as I2C and ADC       | One `ignored:` line per chip        |
 | Timers without channels, TIM6 and TIM7               | One `no instances:` line            |
 | Signals that no slot takes, as `CTS` and `NSS`       | nothing                             |
-| Pins of a port, only the port itself                 | Information for a port with fewer than 16 pins |
 
 ### Output
 
@@ -469,7 +468,7 @@ The options are written as in the description, so a line can be copied into it. 
 data stm32-data-generated 51b3a9b (/home/user/.cache/nodeflight/stm32-data-generated)
 chip stm32f746xg (src/target/stm32f/f7/stm32f7xx.nfchip): STM32F746BG STM32F746IG STM32F746NG STM32F746VG STM32F746ZG
   ports
-    ~ port k: pins 00-07 only
+    - port k: pins 08-15
   gpio
     + port j
     + port k
@@ -489,6 +488,7 @@ chip stm32f746xg (src/target/stm32f/f7/stm32f7xx.nfchip): STM32F746BG STM32F746I
 
 | Chips | Instance | Line | Reason |
 | - | - | - | - |
+| `stm32f745xg` | `ports` | `- port i: pins 12-15` | The STM32F745Bx and STM32F745Nx have these pins (DS10916 rev 5, table 2, page 16). The data has no part of them. |
 | `stm32f745xg`, `stm32f746xg` | `spi2` | `+ dma_tx dma_1_6 channel=9`, `+ dma_rx dma_1_1 channel=9` | The F74x selects channels 0 to 7, `CHSEL[2:0]` (RM0385 rev 9, 8.5.5, page 251), and its request map has no channel 9 (tables 25-26, pages 230-231). The data has the channel 9 requests of the F76x map (RM0410 rev 5, table 27, page 252). |
 | `stm32f745xg`, `stm32f746xg` | `spi4` | `+ dma_tx dma_2_2 channel=9` | As above, RM0410 rev 5, table 28, page 253. |
 
