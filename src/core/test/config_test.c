@@ -893,6 +893,8 @@ TEST config_test_degraded_log(
 
 /**
  * Each broken link of a stage is logged with its line, in the included file that has it. The first one is the load status
+ *
+ * @verifies nffwplt-load-6@1
  */
 TEST config_test_links_log(
     void)

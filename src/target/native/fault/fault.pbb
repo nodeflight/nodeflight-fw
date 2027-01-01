@@ -5,8 +5,8 @@
 # writable disk on a file of the host, the module late_alloc requests memory after the
 # load, the module report_fault reports a fault, the module busy_task keeps the
 # processor busy, and the clock starts at the time that clock_start.c reads
-# (CLOCK_START). tools/fault_tests.py, tools/operation_tests.py and
-# tools/platform_tests.py run it.
+# (CLOCK_START). tools/fault_tests.py, tools/load_error_tests.py,
+# tools/operation_tests.py and tools/platform_tests.py run it.
 lib.merge [
     (include "${cwd}/report_fault.pbb" { lib; }),
     busy_task,

@@ -243,6 +243,19 @@ in
         ] ++ sim ++ fault;
     },
     pytest {
+        tests = ["${repo}/tools/load_error_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/config_digest.py",
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/nfrec.py",
+            "${repo}/tools/sim_tests.py",
+            # Holds the messages
+            "${repo}/docs/load_errors.md",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ fault ++ driver_tests;
+    },
+    pytest {
         tests = ["${repo}/tools/cap_tests.py"];
         pythonpath = "${repo}/tools";
         deps = [
