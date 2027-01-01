@@ -22,7 +22,7 @@ between the targets is in `context.device`, see device.py.
 
 import math
 
-from behave import given, step, then
+from behave import given, step, then, when
 
 
 @given("the test case")
@@ -37,6 +37,25 @@ def run(context):
     result = context.device.load(context.netlist)
     context.log(f"load: {result}")
     assert result == "complete", "Expected complete load"
+
+
+@when("the device loads the test case")
+def load(context):
+    """Takes any result, which a Then checks."""
+    context.loaded = context.device.load(context.netlist)
+    context.log(f"load: {context.loaded}")
+
+
+@then("the load is complete")
+def load_complete(context):
+    assert context.loaded == "complete", "Expected complete load"
+
+
+@then('the load stops in line {line:d} of the test case with "{reason}"')
+def load_stops(context, line, reason):
+    # Before it, the result has "degraded" if an earlier stage runs, as the one of the base file does
+    expected = f"degraded, stop /int/testcase.nfnet:{line}: {reason}"
+    assert context.loaded == expected, f"Expected {expected}"
 
 
 @given('"{output}" is recorded in each run of "{schedule}"')
