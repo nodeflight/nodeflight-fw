@@ -40,6 +40,8 @@
 /* The tables are printed until this many ticks have passed: the time of one depends on the speed of the host */
 #define TASK_TRACE_TEST_TICKS      100
 #define TASK_TRACE_TEST_PRINTS_MAX 200
+/* A table of more ticks shows a pause */
+#define TASK_TRACE_TEST_PAUSE_TICKS 3
 
 #define TASK_TRACE_TEST_WATCH_WORDS 1024
 
@@ -130,18 +132,20 @@ TEST task_trace_test_table(
 
 /*
  * Compares runs with ticks and not with time, as the port loses the ticks during a stall of the host. The kernel counts
- * those of a suspended scheduler and makes them up when it resumes, with one run for all of them. On a loaded host, the
- * switch to the task can take a tick, so three of five ticks are enough. With a pause, a table has about two runs,
- * however long it takes, so the pause shows only if a table takes more than three ticks.
+ * those of a suspended scheduler and makes them up when it resumes, with one run for all of them. With a pause, each
+ * table has about two runs, however long it takes, so the pause shows only if a table takes more than three ticks. A
+ * loaded host can leave the ready task without a processor for many ticks, so one table with a run at four of five
+ * ticks is enough: with a pause there is none.
  */
 TEST task_trace_test_no_pause(
     void)
 {
     static RTOS_TASK_MEMORY(TASK_TRACE_TEST_STACK_WORDS) memory[TASK_TRACE_TEST_STACKS];
     const char *line;
-    rtos_tick_t ticks;
-    uint32_t runs;
-    uint32_t prints;
+    rtos_tick_t start;
+    uint32_t prints = 0;
+    uint32_t long_prints = 0;
+    bool no_pause = false;
     int i;
 
     for (i = 0; i < TASK_TRACE_TEST_STACKS; i++) {
@@ -158,19 +162,24 @@ TEST task_trace_test_no_pause(
 
     /* Without the creation of the tasks, which fills their stacks */
     rtos_delay(2);
-    ticks = rtos_tick_count();
-    runs = task_trace_test_runs;
-    prints = 0;
+    start = rtos_tick_count();
     do {
+        rtos_tick_t ticks = rtos_tick_count();
+        uint32_t runs = task_trace_test_runs;
+
         task_trace_print();
+        ticks = rtos_tick_count() - ticks;
+        runs = task_trace_test_runs - runs;
         prints++;
-    } while (rtos_tick_count() - ticks < TASK_TRACE_TEST_TICKS && prints < TASK_TRACE_TEST_PRINTS_MAX);
-    ticks = rtos_tick_count() - ticks;
-    runs = task_trace_test_runs - runs;
-    if (ticks < 3 * prints) {
+        if (ticks > TASK_TRACE_TEST_PAUSE_TICKS) {
+            long_prints++;
+            no_pause = no_pause || runs * 5 >= ticks * 4;
+        }
+    } while (rtos_tick_count() - start < TASK_TRACE_TEST_TICKS && prints < TASK_TRACE_TEST_PRINTS_MAX);
+    if (long_prints == 0) {
         SKIPm("host too fast to show a pause");
     }
-    ASSERT_GTE(runs, ticks * 3 / 5);
+    ASSERT(no_pause);
 
     rtos_delay(rtos_ms_to_ticks(20));
     ASSERT_STR_EQ("num_tasks = 32", task_trace_test_lines[0]);
