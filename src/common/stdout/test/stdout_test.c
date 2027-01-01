@@ -22,7 +22,6 @@
  */
 
 #include "core/config.h"
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -193,7 +192,6 @@ TEST stdout_test_refused_stage(
     void)
 {
     static const char cfg[] = "begin main 0.1\nsch s 0\nmod - sch_manual s 100\nvar v bool false\nend main\n";
-    char reason[IDENTITY_REASON_SIZE];
     md_arg_t args[2] = {[STDOUT_ARG_SERIAL] = {.iface = test_if_handle(&stdout_test_refused.header, PP_SERIAL)}};
     const md_decl_t *decl = NULL;
     const bool *out;
@@ -212,8 +210,8 @@ TEST stdout_test_refused_stage(
     args[LOGIC_NOT_B_ARG_SCHEDULE].sched = sc_get("s");
     args[LOGIC_NOT_B_ARG_IN].name = "@v";
     ASSERT_EQ(0, decl->init(decl, "n", args, test_alloc(*decl->storage_size)));
-    ASSERT_EQ(0, lk_connect(reason));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, lk_connect());
+    ASSERT_EQ(0, sc_start());
     out = lk_find("n.out", &type);
     ASSERT(out != NULL && type == LK_TYPE_BOOL);
     ASSERT_FALSE(*out);

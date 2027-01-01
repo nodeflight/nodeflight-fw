@@ -40,14 +40,12 @@ void lk_init(void);
  * storage of their sources
  *
  * Runs at the end of each configuration stage, so a link resolves to a source
- * of its own stage or of an earlier one. Logs each link that has no registered
- * source, or whose type differs from the request.
+ * of its own stage or of an earlier one.
  *
- * @param reason receives the error of the first link that fails,
- *               IDENTITY_REASON_SIZE bytes (core/identity.h)
- * @return 0 on success, negative on error
+ * @return 0, or -1 after reporting each link that has no registered source, or
+ *         whose type differs from the request, at the line of the request
  */
-int lk_connect(char *reason);
+int lk_connect(void);
 
 /**
  * Registers the outputs of a module instance as link sources

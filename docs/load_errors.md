@@ -4,7 +4,7 @@ How a device reports an error in its [configuration](configuration.md), and what
 
 ## Stop of the load
 
-Loading stops at the first rejected line:
+Loading stops at the first rejected line, or at the `end` of a stage with an [error that shows only there](#link-errors). Both name the line with the error:
 
 | Part | After the stop |
 | ---- | -------------- |
@@ -196,8 +196,9 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | Moment | Checked | Load status |
 | ------ | ------- | ----------- |
 | `mod` line | Link names, parameters and sources | `load: stop <file>:<line>: <reason>`, with the `mod` line |
-| `end` of the stage | All links of the stage. The log names each failed one | `load: stop link: <reason>`, with the first reason |
-| `end` of the stage, after the links | A source for each schedule, frequencies of [filters](filters.md#limits) | `load: stop sch: No period <name>`, `load: stop sch: Cutoff too high, sch <name>` |
+| `end` of the stage | All links of the stage. The log names each failed one | As above, with the `mod` line of the first failed link |
+| `end` of the stage, after the links | A source for each schedule | `load: stop <file>:<line>: No period <name>`, with the `sch` line |
+| `end` of the stage, after the links | Frequencies of [filters](filters.md#limits) | `load: stop <file>:<line>: Cutoff too high, sch <name>`, with the `mod` line of the filter |
 
 The stage does not start. After a started stage, the status reads `load: degraded, stop ...`.
 

@@ -23,7 +23,6 @@
  */
 
 #include "core/scheduler.h"
-#include "core/identity.h"
 #include "core/log.h"
 #include "core/test/test_fault.h"
 #include "integration/heap.h"
@@ -246,7 +245,6 @@ TEST scheduler_test_follow(
     void)
 {
     sc_tap_t x = {.run = scheduler_test_tap_run, .storage = "x"};
-    char reason[IDENTITY_REASON_SIZE];
     sc_t *half = sc_define("half", 5);
     sc_t *third = sc_define("third", 5);
     sc_timing_t timing;
@@ -261,7 +259,7 @@ TEST scheduler_test_follow(
 
     /* Before the start, the source does not count, and the observer does not run */
     ASSERT_STR_EQ("ccx", scheduler_test_trigger(scheduler_test_a));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     ASSERT_STR_EQ("ccox", scheduler_test_trigger(scheduler_test_a));
     ASSERT_STR_EQ("ccoxh", scheduler_test_trigger(scheduler_test_a));
     ASSERT_STR_EQ("ccoxt", scheduler_test_trigger(scheduler_test_a));
@@ -304,13 +302,12 @@ TEST scheduler_test_late(
 {
     static const int signals[] = {0, 1, 2, 10};
     static scheduler_test_late_t late;
-    char reason[IDENTITY_REASON_SIZE];
     size_t i;
 
     late.sched = sc_define("late", 2);
     ASSERT_EQ(0, sc_configure_source(late.sched, 0.001f));
     ASSERT_EQ(0, sc_register_client(late.sched, scheduler_test_client_init, scheduler_test_late_run, &late));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     for (i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
         late.signals = signals[i];
         late.runs = 0;
@@ -368,7 +365,6 @@ TEST scheduler_test_follow_values(
 {
     static const char *const names[] = {"", "each", "second", "third_run"};
     sc_t *source = sc_define("source", 0);
-    char reason[IDENTITY_REASON_SIZE];
     int divisor;
     int i;
 
@@ -384,7 +380,7 @@ TEST scheduler_test_follow_values(
             sc_register_client(
                 follower, scheduler_test_client_init, scheduler_test_reader_run, (void *) (intptr_t) divisor));
     }
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     for (i = 0; i < 12; i++) {
         sc_trigger(source);
         while (scheduler_test_values.last != i + 1) {
@@ -460,7 +456,6 @@ TEST scheduler_test_interrupt(
     static const char *const names[SYS_ALLOCATION_SC_PRIORITY_COUNT] = {"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"};
     static RTOS_TASK_MEMORY(1024) memory;
     scheduler_test_pair_t *pair = &scheduler_test_pair;
-    char reason[IDENTITY_REASON_SIZE];
     rtos_task_t *source;
     int i;
 
@@ -473,7 +468,7 @@ TEST scheduler_test_interrupt(
             sc_register_client(
                 pair->scheds[i], scheduler_test_client_init, scheduler_test_pair_run, (void *) (intptr_t) i));
     }
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     rtos_task_create_system(
         &source,
         &memory.tcb,
@@ -523,7 +518,6 @@ TEST scheduler_test_lost(
     void)
 {
     static int triggers;
-    char reason[IDENTITY_REASON_SIZE];
     sc_t *sched = sc_define("busy", 3);
     int i;
 
@@ -536,7 +530,7 @@ TEST scheduler_test_lost(
         sc_trigger(sched);
     }
     xTaskResumeAll();
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     ASSERT_STR_EQ("b", scheduler_test_trigger(sched));
     ASSERT_EQ(0, fault_monitor_test_count("sch.lost", "busy"));
 
@@ -713,13 +707,11 @@ static void scheduler_test_log_init(
 static void scheduler_test_start_task(
     void *storage)
 {
-    char reason[IDENTITY_REASON_SIZE];
-
     log_waiter = rtos_task_current();
     RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_log_init, scheduler_test_client_run, NULL) == 0);
     /* A schedule without a source ends the start before the init */
     sc_configure_source(sc_get("none"), 0.001f);
-    scheduler_test_started = sc_start(reason) == 0;
+    scheduler_test_started = sc_start() == 0;
     rtos_task_suspend_self();
 }
 
@@ -764,8 +756,6 @@ GREATEST_MAIN_DEFS();
 static void scheduler_test_task(
     void *storage)
 {
-    char reason[IDENTITY_REASON_SIZE];
-
     log_init();
     scheduler_test_a = sc_define("a", 0);
     scheduler_test_b = sc_define("b", 3);
@@ -774,8 +764,8 @@ static void scheduler_test_task(
     RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
     RTOS_ASSERT(sc_register_client(scheduler_test_a, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
     RTOS_ASSERT(sc_register_client(scheduler_test_b, scheduler_test_client_init, scheduler_test_client_run, NULL) == 0);
-    if (sc_start(reason) < 0) {
-        fprintf(stderr, "[test error]: Cannot start schedules: %s\n", reason);
+    if (sc_start() < 0) {
+        fprintf(stderr, "[test error]: Cannot start schedules\n");
         exit(EXIT_FAILURE);
     }
 

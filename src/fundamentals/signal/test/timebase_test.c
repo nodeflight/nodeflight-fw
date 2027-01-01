@@ -23,7 +23,6 @@
 
 #include "core/scheduler.h"
 #include "core/module.h"
-#include "core/identity.h"
 #include "core/link.h"
 #include "core/test/test_disk.h"
 
@@ -64,12 +63,11 @@ TEST timebase_test_runs(
     void)
 {
     const float *out = NULL;
-    char reason[IDENTITY_REASON_SIZE];
     sc_t *sched;
 
     ASSERT_EQ(0, test_disk_load(timebase_test_cfg, sizeof(timebase_test_cfg) - 1));
     ASSERT_EQ(0, lk_request("t.out", LK_TYPE_FLOAT, (const void **) &out));
-    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, lk_connect());
     sched = sc_get("tb_s");
     ASSERT(sched != NULL);
     ASSERT_EQ(0.001f, *out);

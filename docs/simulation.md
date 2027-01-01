@@ -109,7 +109,6 @@ The exit status is 0 after a complete simulation. Any error ends the process wit
 | `[config error]: Channels >255 on schedule <name>`           | More recorded values than a record has channels              |
 | `[config error]: Schedule name >64B: <name>`                 | The name does not fit in a record                            |
 | `[load error]: Stop at <file>:<line>: <reason>`              | The load stopped at a line ([Errors](load_errors.md#messages)) |
-| `[load error]: Stop at end of stage <name>: <reason>`        | A link or the source of a schedule is missing                |
 | `[format error]: <reason> in <file>`                         | An input file is malformed, or has no complete sample        |
 | `[io error]: Cannot <action> <path>: <reason>`               | The system refused to open, read, write or create a file     |
 

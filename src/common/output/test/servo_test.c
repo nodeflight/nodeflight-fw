@@ -23,7 +23,6 @@
 
 #include "core/config.h"
 #include "core/fault.h"
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/module.h"
@@ -176,7 +175,6 @@ TEST servo_test_start(
     void)
 {
     static servo_test_pwm_t output = SERVO_TEST_PWM;
-    char reason[IDENTITY_REASON_SIZE];
 
     ASSERT_EQ(0, servo_test_create(&output, "sa", -1.0f));
     ASSERT_EQ(PWM_MODE_CYCLIC, output.config.mode);
@@ -185,8 +183,8 @@ TEST servo_test_start(
     /* The schedule runs already, without the module until the stage starts */
     ASSERT_EQ(0, servo_test_run(&output));
 
-    ASSERT_EQ(0, lk_connect(reason));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, lk_connect());
+    ASSERT_EQ(0, sc_start());
     ASSERT_EQ(0, output.width);
     ASSERT_EQ(0, output.set_count);
     ASSERT_EQ(1000, servo_test_run(&output));
@@ -226,11 +224,10 @@ TEST servo_test_nan(
     void)
 {
     static servo_test_pwm_t output = SERVO_TEST_PWM;
-    char reason[IDENTITY_REASON_SIZE];
 
     ASSERT_EQ(0, servo_test_create(&output, "sn", NAN));
-    ASSERT_EQ(0, lk_connect(reason));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, lk_connect());
+    ASSERT_EQ(0, sc_start());
     ASSERT_EQ(0, servo_test_run(&output));
     ASSERT_EQ(0, output.set_count);
 
@@ -276,20 +273,19 @@ TEST servo_test_failed_stage(
 {
     static servo_test_pwm_t links = SERVO_TEST_PWM;
     static servo_test_pwm_t schedules = SERVO_TEST_PWM;
-    char reason[IDENTITY_REASON_SIZE];
     const float *missing;
 
     ASSERT_EQ(0, servo_test_create(&links, "sb", 0.5f));
     ASSERT_EQ(0, lk_request("sb_none.out", LK_TYPE_FLOAT, (const void **) &missing));
-    ASSERT_EQ(-1, lk_connect(reason));
+    ASSERT_EQ(-1, lk_connect());
     ASSERT_EQ(0, servo_test_run(&links));
     ASSERT_EQ(0, servo_test_run(&links));
 
     ASSERT_EQ(0, servo_test_create(&schedules, "sc", 0.5f));
-    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, lk_connect());
     /* Without a source. It stays, so no later start of this program succeeds */
     ASSERT(sc_define("sc_none", 0) != NULL);
-    ASSERT_EQ(-1, sc_start(reason));
+    ASSERT_EQ(-1, sc_start());
     ASSERT_EQ(0, servo_test_run(&schedules));
     ASSERT_EQ(0, servo_test_run(&schedules));
 

@@ -1574,16 +1574,6 @@ TEST nfcp_test_get_load_complete(
     PASS();
 }
 
-TEST nfcp_test_get_load_link(
-    void)
-{
-    nfcp_test_load();
-    identity_load_stop_link("No link x.y", "b1");
-    CHECK_CALL(
-        nfcp_test_handle_hex("12 01 32", "13 01 32 00 03 00 00 00 00 00 00 00 4e 6f 20 6c 69 6e 6b 20 78 2e 79"));
-    PASS();
-}
-
 TEST nfcp_test_get_load_payload(
     void)
 {
@@ -3993,7 +3983,6 @@ SUITE(nfcp_state)
     RUN_TEST(nfcp_test_get_load_e15);
     RUN_TEST(nfcp_test_get_load_running);
     RUN_TEST(nfcp_test_get_load_complete);
-    RUN_TEST(nfcp_test_get_load_link);
     RUN_TEST(nfcp_test_get_load_payload);
     RUN_TEST(nfcp_test_get_load_long_path);
 

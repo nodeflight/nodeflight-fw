@@ -80,7 +80,6 @@ static int print_test_load(
 {
     char cfg[256];
     char name[32];
-    char reason[IDENTITY_REASON_SIZE];
 
     snprintf(
         cfg,
@@ -98,7 +97,7 @@ static int print_test_load(
         stage,
         every,
         stage);
-    if (test_disk_load(cfg, strlen(cfg)) < 0 || lk_connect(reason) < 0) {
+    if (test_disk_load(cfg, strlen(cfg)) < 0 || lk_connect() < 0) {
         return -1;
     }
     snprintf(name, sizeof(name), "%s_s", stage);

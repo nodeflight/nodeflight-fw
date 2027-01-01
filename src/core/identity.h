@@ -38,12 +38,8 @@ typedef enum {
     /* Loading; the config digest is not final */
     IDENTITY_LOAD_RUNNING = 0,
     IDENTITY_LOAD_COMPLETE,
-    /* Stopped at a rejected line of a netlist: path, line and reason */
+    /* Stopped at a rejected line of a netlist, by itself or at the end of its stage: path, line and reason */
     IDENTITY_LOAD_STOP_CONFIG,
-    /* Stopped at the end of a stage, at the resolution of its links: reason */
-    IDENTITY_LOAD_STOP_LINK,
-    /* Stopped at the end of a stage, at the start of its schedules: reason */
-    IDENTITY_LOAD_STOP_CLIENTS,
 } identity_load_state_t;
 
 /**
@@ -66,7 +62,7 @@ void identity_stage_started(void);
 /**
  * Ends the load as complete
  *
- * The first end of a load counts; a later call changes nothing, as for the stops below.
+ * The first end of a load counts; a later call changes nothing, as for the stop below.
  */
 void identity_load_complete(void);
 
@@ -81,20 +77,6 @@ void identity_load_complete(void);
 void identity_load_stop_config(
     const char *path,
     uint32_t line,
-    const char *reason,
-    const char *stage);
-
-/**
- * Ends the load at the resolution of the links of a stage
- */
-void identity_load_stop_link(
-    const char *reason,
-    const char *stage);
-
-/**
- * Ends the load at the start of the schedules of a stage
- */
-void identity_load_stop_clients(
     const char *reason,
     const char *stage);
 
@@ -120,7 +102,7 @@ const char *identity_get_load_reason(void);
 const char *identity_get_load_stage(void);
 
 /**
- * Returns the path of the file of a load stopped at a configuration line, and its line, or NULL in any other state
+ * Returns the path of the file of a stopped load, and its line, or NULL while loading and after a complete load
  */
 const char *identity_get_load_path(uint32_t *line);
 

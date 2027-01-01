@@ -21,7 +21,6 @@
  */
 
 #include "core/config.h"
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/module.h"
@@ -139,11 +138,10 @@ static sc_t *gpio_test_load(
 static bool gpio_test_run(
     sc_t *sched)
 {
-    char reason[IDENTITY_REASON_SIZE];
     sc_timing_t before;
     sc_timing_t after;
 
-    if (sc_start(reason) < 0) {
+    if (sc_start() < 0) {
         return false;
     }
     sc_get_timing(sched, &before);

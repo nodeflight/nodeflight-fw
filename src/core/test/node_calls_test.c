@@ -313,7 +313,6 @@ static void node_calls_test_task(
         .receive = node_calls_test_pwm_receive,
     };
     static float value;
-    char reason[IDENTITY_REASON_SIZE];
 
     log_init();
     fault_monitor_init();
@@ -334,7 +333,7 @@ static void node_calls_test_task(
         sc_register_client(node_calls_test_sched, node_calls_test_client_init, node_calls_test_client_run, NULL) == 0);
     RTOS_ASSERT(
         sc_register_client(node_calls_test_other, node_calls_test_client_init, node_calls_test_idle_run, NULL) == 0);
-    RTOS_ASSERT(sc_start(reason) == 0);
+    RTOS_ASSERT(sc_start() == 0);
 
     RUN_TEST(node_calls_test_held);
     GREATEST_PRINT_REPORT();

@@ -80,15 +80,13 @@ The load status is one of:
 | -------------- | -------------------------- | ------------------------------------------------------------ |
 | running        | none                       | `identity_init()`, before the first file                           |
 | complete       | none                       | `cf_init()`, after the last file                             |
-| stop at line   | file, line, reason, stage  | `cf_error()`: a rejected line of a netlist                   |
-| stop at link   | reason, stage              | `cf_init()` at an `end` line: the first link of the stage that does not resolve (`lk_connect()`) |
-| stop at sched  | reason, stage              | `cf_init()` at an `end` line: a schedule of the stage without a period source (`sc_start()`) |
+| stop at line   | file, line, reason, stage  | `cf_error()`: a rejected line. `cf_error_at()` at an `end` line: the line of the first link of the stage that does not resolve (`lk_connect()`), of a schedule without a period source or of a module with a constant that does not fit the period (`sc_start()`) |
 
 Beside the state, the status counts the started stages (`identity_get_stages_started()`): the stages started so far while running, the stages started before the end of the load in every other state. A stop after at least one started stage is a degraded run: the started stages keep running, with their schedules ([Stages](configuration.md#stages)).
 
 The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of [Load errors](load_errors.md#messages) give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the stage that it leaves unstarted (`identity_get_load_stage()`), empty for a stop outside of a stage, such as a file that cannot be opened. The name is stored in the stop states only.
 
-`src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` returns NULL unless the load stopped, `identity_get_load_path()` returns NULL unless it stopped at a line, and `identity_get_config_digest()` returns NULL while loading.
+`src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` and `identity_get_load_path()` return NULL unless the load stopped, and `identity_get_config_digest()` returns NULL while loading.
 
 ## Log lines
 
@@ -109,9 +107,7 @@ load: complete
 | `build: <16 hex> <commit>`            | First 8 bytes of the build ID, then the git commit           |
 | `config: <64 hex>`                    | Config digest                                                |
 | `load: complete`                      | Load complete; every stage started                           |
-| `load: stop <file>:<line>: <reason>`  | Stopped at a rejected line                                   |
-| `load: stop link: <reason>`           | Stopped at the link resolution, e.g. `Unknown nosuch.out`    |
-| `load: stop sch: <reason>`            | Stopped at the schedules: `No period <schedule>`, or a constant that does not fit the period, `Cutoff too high, sch <schedule>` |
+| `load: stop <file>:<line>: <reason>`  | Stopped at a line, or at the `end` of its stage by an error of the line |
 | `load: degraded, stop ...`            | A stop as above, after at least one started stage            |
 | `loaded stage: <name>`                | At the `end` of a stage, after its links and schedules started |
 | `WARNING: DEGRADED, stage <name> not started` | After `NodeFlight loaded`, after a degraded stop inside a stage or at its `end` |

@@ -612,14 +612,14 @@ class BatchTest(SimTest):
         for name, netlist, error in (
                 ("line", f"begin t 0.1\nmod - no_such_type\n{sim}end t\n", "Stop at /int/boot.nfnet:2: "),
                 ("after", f"begin t 0.1\n{sim}mod - no_such_type\nend t\n", "Stop at /int/boot.nfnet:4: "),
-                ("link", f"begin t 0.1\n{sim}mod - sim_out_f a x no.out\nend t\n", "Stop at end of stage t: "),
+                ("link", f"begin t 0.1\n{sim}mod - sim_out_f a x no.out\nend t\n", "Stop at /int/boot.nfnet:4: "),
                 ("float", f"begin t 0.1\n{sim}mod x sim_in_b a x\nmod - sim_out_f a y x.out\nend t\n",
-                 "Stop at end of stage t: "),
+                 "Stop at /int/boot.nfnet:5: "),
                 ("bool", f"begin t 0.1\n{sim}mod x sim_in_f a x\nmod - sim_out_b a y x.out\nend t\n",
-                 "Stop at end of stage t: "),
+                 "Stop at /int/boot.nfnet:5: "),
                 ("permit", f"begin t 0.1\n{sim}mod x arming_always a\nmod - sim_out_b a y x.out\nend t\n",
-                 "Stop at end of stage t: "),
-                ("source", f"begin t 0.1\n{sim}sch b 1\nend t\n", "Stop at end of stage t: "),
+                 "Stop at /int/boot.nfnet:5: "),
+                ("source", f"begin t 0.1\n{sim}sch b 1\nend t\n", "Stop at /int/boot.nfnet:4: "),
                 ("degraded", f"begin t 0.1\n{sim}end t\nbegin u 0.1\nmod - no_such_type\nend u\n",
                  "Stop at /int/boot.nfnet:6: ")):
             with self.subTest(name=name):
@@ -646,7 +646,8 @@ class BatchTest(SimTest):
 
     def test_filter_limits(self):
         """The limits of the filters that depend on the period of the schedule, 1 ms, stop the load at the end of the
-        stage; also where the source of the schedule comes after the filter. A vector connects to its own size only."""
+        stage, with the line of the filter; also where the source of the schedule comes after the filter. A vector
+        connects to its own size only."""
         head = f"begin t 0.1\nsch a 1\nvar w float 1\nmod v sim_in_f a v\n"
         tail = "mod - sch_sim a 1000\nend t\n"
         for i, (line, reason) in enumerate((
@@ -668,7 +669,7 @@ class BatchTest(SimTest):
                 ("mod f notch_coef_f a @w 30 50\nmod - sim_out_f a y f.coef", "Bad type f.coef"))):
             with self.subTest(line=line):
                 res = self.batch(self.image(f"{head}{line}\n{tail}", f"f{i}"), SIM_OUT=self.path("out"))
-                self.assert_failed(res, f"[load error]: Stop at end of stage t: {reason}")
+                self.assert_failed(res, f"[load error]: Stop at /int/boot.nfnet:{5 + line.count(chr(10))}: {reason}")
 
     def test_log(self):
         """The log is on the standard output without a stdout module, to its last line, however short the simulation."""

@@ -22,10 +22,10 @@ field = [
     { name = "state", bytes = 1, type = "uint" },
     # Started configuration stages, without one that failed
     { name = "stages", bytes = 2, type = "uint" },
-    # Line of a stop at a configuration line, from 1; else 0
+    # Line of the stop, from 1; 0 for a file that cannot be opened, and
+    # without a stop
     { name = "line", bytes = 4, type = "uint" },
-    # Stopped: the path (empty unless stopped at a line), 0x00, the reason.
-    # Else empty.
+    # Stopped: the path, 0x00, the reason. Else empty.
     { name = "text", type = "str" },
 ]
 

@@ -94,9 +94,8 @@ static const float *config_test_output(
     const char *name)
 {
     const float *out = NULL;
-    char reason[IDENTITY_REASON_SIZE];
 
-    if (lk_request(name, LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect(reason) < 0) {
+    if (lk_request(name, LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect() < 0) {
         return NULL;
     }
     return out;
@@ -394,8 +393,7 @@ TEST config_test_link_later(
             "var k float 1\n"
             "mod z add_f ll_a @k @k\n"
             "end l2\n"));
-    ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
-    ASSERT_STR_EQ("Unknown z.out", identity_get_load_reason());
+    CHECK_CALL(config_test_stop_at(4, "Unknown z.out"));
     ASSERT_EQ(0, identity_get_stages_started());
     PASS();
 }
@@ -461,7 +459,6 @@ TEST config_test_read_link(
     void)
 {
     static float within;
-    char reason[IDENTITY_REASON_SIZE];
     const float *r;
     float *k;
     int i;
@@ -485,7 +482,7 @@ TEST config_test_read_link(
     ASSERT_EQ(2.0f, *r);
 
     ASSERT_EQ(0, sc_register_client(sc_get("lr_w"), config_test_writer_init, config_test_writer_run, &within));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     /* The run of the writer never ends, so it does not count */
     ASSERT_EQ(0, config_test_run("lr_w"));
     ASSERT_EQ(6.0f, within);
@@ -719,55 +716,45 @@ TEST config_test_nested_unknown(
             "mod gen/sum add_f hu_a @k @k\n"
             "mod gen/sin sin_f hu_a gen/nosuch.out\n"
             "end h5\n"));
-    ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
-    ASSERT_STR_EQ("Unknown gen/nosuch.out", identity_get_load_reason());
+    CHECK_CALL(config_test_stop_at(6, "Unknown gen/nosuch.out"));
     PASS();
 }
 
 typedef struct {
     const char *name;
-    /* Lines of stage 2 after those of its schedule fs_a and of z, which reads y */
+    /* Lines of stage 2 from line 12 on, after those of its schedule fs_a and of z, which reads y */
     const char *stage_2;
-    identity_load_state_t state;
+    uint32_t line;
     const char *reason;
 } config_test_fail_t;
 
 static const config_test_fail_t config_test_fails[] = {
-    {"line", "mod - foo\n", IDENTITY_LOAD_STOP_CONFIG, "Unknown type foo"},
-    {"no end", "", IDENTITY_LOAD_STOP_CONFIG, "No end f2"},
-    {"link", "mod - add_f fs_a nosuch.out @k\nend f2\n", IDENTITY_LOAD_STOP_LINK, "Unknown nosuch.out"},
-    {"list link", "mod - add_f fs_a @k x.out nosuch.out\nend f2\n", IDENTITY_LOAD_STOP_LINK, "Unknown nosuch.out"},
-    {"list type",
-     "mod b threshold_f fs_a @k 0 0\nmod - add_f fs_a @k x.out b.out\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
-     "Bad type b.out"},
-    {"list var", "mod - or_b fs_a @k\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Bad type @k"},
-    {"list and", "mod - and_b fs_a\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 3, need 4"},
-    {"list or", "mod - or_b fs_a\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 3, need 4"},
-    {"list alone", "mod - add_f\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 2, need 3"},
-    {"no list", "mod - sub_f fs_a @k @k @k\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Args 6, need 5"},
-    {"arming var", "var p arming 0\nend f2\n", IDENTITY_LOAD_STOP_CONFIG, "Unknown type arming"},
-    {"arming as float",
-     "mod p arming_always fs_a\nmod - add_f fs_a p.out @k\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
-     "Bad type p.out"},
-    {"arming as bool",
-     "mod p arming_always fs_a\nmod - not_b fs_a p.out\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
-     "Bad type p.out"},
+    {"line", "mod - foo\n", 12, "Unknown type foo"},
+    {"no end", "", 8, "No end f2"},
+    {"link", "mod - add_f fs_a nosuch.out @k\nend f2\n", 12, "Unknown nosuch.out"},
+    {"list link", "mod - add_f fs_a @k x.out nosuch.out\nend f2\n", 12, "Unknown nosuch.out"},
+    {"list type", "mod b threshold_f fs_a @k 0 0\nmod - add_f fs_a @k x.out b.out\nend f2\n", 13, "Bad type b.out"},
+    {"list var", "mod - or_b fs_a @k\nend f2\n", 12, "Bad type @k"},
+    {"list and", "mod - and_b fs_a\nend f2\n", 12, "Args 3, need 4"},
+    {"list or", "mod - or_b fs_a\nend f2\n", 12, "Args 3, need 4"},
+    {"list alone", "mod - add_f\nend f2\n", 12, "Args 2, need 3"},
+    {"no list", "mod - sub_f fs_a @k @k @k\nend f2\n", 12, "Args 6, need 5"},
+    {"arming var", "var p arming 0\nend f2\n", 12, "Unknown type arming"},
+    {"arming as float", "mod p arming_always fs_a\nmod - add_f fs_a p.out @k\nend f2\n", 13, "Bad type p.out"},
+    {"arming as bool", "mod p arming_always fs_a\nmod - not_b fs_a p.out\nend f2\n", 13, "Bad type p.out"},
     {"arming record",
      "mod p arming_always fs_a\nmod r recorder fs_a int 1 4096 1 -\nmod - rec_b r p.out\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
+     14,
      "Bad type p.out"},
     {"vector record",
      "mod c notch_coef_f fs_a @k 0.3 0.5\nmod v recorder fs_a int 1 4096 1 -\nmod - rec_f v c.coef\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
+     14,
      "Bad type c.coef"},
     {"bool as arming",
      "mod b threshold_f fs_a @k 0 0\nmod - arming_to_bool fs_a b.out\nend f2\n",
-     IDENTITY_LOAD_STOP_LINK,
+     13,
      "Bad type b.out"},
-    {"period", "sch fs_c 0\nend f2\n", IDENTITY_LOAD_STOP_CLIENTS, "No period fs_c"},
+    {"period", "sch fs_c 0\nend f2\n", 12, "No period fs_c"},
 };
 
 /**
@@ -821,11 +808,10 @@ TEST config_test_fail(
         memcpy(at, sched, 4);
     }
     ASSERT_EQ(-1, config_test_load(text));
-    if (test->state == IDENTITY_LOAD_STOP_CLIENTS) {
+    if (strcmp(test->reason, "No period fs_c") == 0) {
         config_test_give_period("fs_c");
     }
-    ASSERT_EQ(test->state, identity_get_load_state());
-    ASSERT_STR_EQ(test->reason, identity_get_load_reason());
+    CHECK_CALL(config_test_stop_at(test->line, test->reason));
     ASSERT_EQ(1, identity_get_stages_started());
     x = config_test_output("x.out");
     y = config_test_output("y.out");
@@ -891,8 +877,8 @@ TEST config_test_degraded_log(
         "WARNING: DEGRADED, stage d2 not started", "load: degraded, stop /int/boot.nfnet:4: Unknown type foo"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\nsch dg_a 0\nend d2\n"));
     config_test_give_period("dg_a");
-    CHECK_CALL(
-        config_test_log_end("WARNING: DEGRADED, stage d2 not started", "load: degraded, stop sch: No period dg_a"));
+    CHECK_CALL(config_test_log_end(
+        "WARNING: DEGRADED, stage d2 not started", "load: degraded, stop /int/boot.nfnet:4: No period dg_a"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nend d1\nbegin d2 0.1\n"));
     CHECK_CALL(config_test_log_end(
         "WARNING: DEGRADED, stage d2 not started", "load: degraded, stop /int/boot.nfnet:3: No end d2"));
@@ -902,6 +888,28 @@ TEST config_test_degraded_log(
         "WARNING: DEGRADED, stop outside a stage", "load: degraded, stop /int/boot.nfnet:5: Not in stage"));
     ASSERT_EQ(-1, config_test_load("begin d1 0.1\nmod - foo\n"));
     CHECK_CALL(config_test_log_end(NULL, "load: stop /int/boot.nfnet:2: Unknown type foo"));
+    PASS();
+}
+
+/**
+ * Each broken link of a stage is logged with its line, in the included file that has it. The first one is the load status
+ */
+TEST config_test_links_log(
+    void)
+{
+    static const char included[] = "begin el 0.1\nsch el 0\nmod - sch_manual el 1\nmod a sin_f el no.out\n"
+                                   "mod b threshold_f el a.out 0 0\nmod c sin_f el b.out\nend el\n";
+    uint32_t line = 0;
+
+    ASSERT_EQ(0, test_disk_file("/int/el.nfnet", included, sizeof(included) - 1));
+    config_test_log_count = 0;
+    ASSERT_EQ(-1, config_test_load("# First\ninc /int/el.nfnet\n"));
+    CHECK_CALL(config_test_log_has("[config error]: /int/el.nfnet:4: Unknown no.out"));
+    CHECK_CALL(config_test_log_has("[config error]: /int/el.nfnet:6: Bad type b.out"));
+    ASSERT_STR_EQ("/int/el.nfnet", identity_get_load_path(&line));
+    ASSERT_EQ_FMT(4, line, "%u");
+    ASSERT_STR_EQ("Unknown no.out", identity_get_load_reason());
+    ASSERT_STR_EQ("el", identity_get_load_stage());
     PASS();
 }
 
@@ -987,6 +995,7 @@ SUITE(config_suite)
         greatest_set_test_suffix(config_test_fails[i].name);
         RUN_TEST1(config_test_fail, &config_test_fails[i]);
     }
+    RUN_TEST(config_test_links_log);
     RUN_TEST(config_test_degraded_log);
     RUN_TEST(config_test_peripheral_busy);
 }

@@ -79,7 +79,7 @@ With T as the period of the schedule, the load stops at the end of the stage for
 | ---------------------------------------- | --------------- | -------------------- | ---------------- | ---------------------------------- | ---------------------------------- |
 | `cutoff`, `frequency`, `width` and `min` | 0.0001 / T      | 0.000016 of the rate | 0.45 of the rate | 0.016 to 450 Hz, 0.1 to 2827 rad/s | 0.13 to 3600 Hz, 0.8 to 22619 rad/s |
 
-- The message names the constant and the schedule, such as `load: stop sch: Cutoff too high, sch loop`.
+- The message names the constant and the schedule, such as `load: stop /int/boot.nfnet:12: Cutoff too high, sch loop`. The line is that of the filter.
 - A frequency on a link is limited to `min` and to 0.45 of the rate.
 - Below the lowest value, single precision is too coarse: at 0.0001 / T a low-pass settles within 0.03 %, at a tenth of that within 0.3 %. A slower schedule gives a lower limit.
 

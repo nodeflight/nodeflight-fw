@@ -992,7 +992,7 @@ TEST recorder_test_degraded(
     sc_t *sched;
 
     ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
-    ASSERT_EQ(IDENTITY_LOAD_STOP_LINK, identity_get_load_state());
+    ASSERT_STR_EQ("Unknown no.such", identity_get_load_reason());
     sched = sc_get("good");
     sc_trigger(sched);
     sc_trigger(sched);

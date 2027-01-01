@@ -201,7 +201,7 @@ mod acc int_f fast sum.out
 | ------------------ | ------ |
 | Instance of the same stage, before or after the line | Connected at the `end` of the stage |
 | Instance of an earlier stage | Connected |
-| Instance of a later stage, or unknown | The load stops, such as `[link error]: Unknown rx.chan2` |
+| Instance of a later stage, or unknown | The load stops, such as with `Unknown rx.chan2` |
 | Output of another type | The load stops |
 | Instance named `-` | Not possible, its outputs have no name |
 

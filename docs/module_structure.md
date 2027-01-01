@@ -303,7 +303,7 @@ flowchart TB
 | Step                | Rule                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------ |
 | Links               | Connected per stage: the order of `mod` lines in a stage does not matter, and a link reaches earlier stages |
-| Period              | A schedule without a source fails with `No period <name>`                                        |
+| Period              | A schedule without a source fails with `No period <name>`, at its `sch` line                     |
 | Check of a constant | `sc_register_checked_client()`, for limits that depend on the period: the source can come after the module |
 | Clients             | A module of a stage that fails never runs, also not in a schedule that runs already              |
 

@@ -318,12 +318,10 @@ static void device_nodes_test_run(
 TEST device_nodes_test_before(
     void)
 {
-    char reason[IDENTITY_REASON_SIZE];
-
     device_nodes_test_output.level = true;
     ASSERTm(identity_get_load_reason(), device_nodes_test_create_all());
-    ASSERT_EQ(0, lk_connect(reason));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, lk_connect());
+    ASSERT_EQ(0, sc_start());
     rtos_delay(rtos_ms_to_ticks(20));
     ASSERT_FALSE(device_nodes_test_output.level);
     ASSERT_EQ(0, device_nodes_test_servo.sent);

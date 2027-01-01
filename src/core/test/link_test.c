@@ -136,7 +136,6 @@ TEST link_test_find_unknown(
 TEST link_test_connect(
     void)
 {
-    char reason[IDENTITY_REASON_SIZE];
     const float *out = NULL;
     const float *kp = NULL;
     const int32_t *count = NULL;
@@ -146,19 +145,22 @@ TEST link_test_connect(
     ASSERT_EQ(param_get_value_ptr(param_get("kp")), kp);
     ASSERT_EQ(0, lk_request("ab.out", LK_TYPE_FLOAT, (const void **) &out));
     ASSERT_EQ(NULL, out);
-    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, lk_connect());
     ASSERT_EQ(&link_test_ab.out, out);
 
     ASSERT_EQ(-1, lk_request("a", LK_TYPE_FLOAT, (const void **) &out));
     ASSERT_EQ(-1, lk_request("@ki", LK_TYPE_FLOAT, (const void **) &out));
     ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_INT, (const void **) &count));
 
+    /* The first error since identity_init() is the load status */
+    identity_init();
     ASSERT_EQ(0, lk_request("a.out", LK_TYPE_INT, (const void **) &count));
-    ASSERT_EQ(-1, lk_connect(reason));
-    ASSERT_STR_EQ("Bad type a.out", reason);
+    ASSERT_EQ(-1, lk_connect());
+    ASSERT_STR_EQ("Bad type a.out", identity_get_load_reason());
+    identity_init();
     ASSERT_EQ(0, lk_request("c.out", LK_TYPE_INT, (const void **) &count));
-    ASSERT_EQ(-1, lk_connect(reason));
-    ASSERT_STR_EQ("Unknown c.out", reason);
+    ASSERT_EQ(-1, lk_connect());
+    ASSERT_STR_EQ("Unknown c.out", identity_get_load_reason());
     ASSERT_EQ(NULL, count);
     PASS();
 }
@@ -175,21 +177,21 @@ TEST link_test_connect_vector(
         {"a.coef", LK_TYPE_FLOAT},
         {"a.out", LK_TYPE_FLOAT_VECTOR(4)},
     };
-    char reason[IDENTITY_REASON_SIZE];
     char expected[IDENTITY_REASON_SIZE];
     const float *coef = NULL;
     size_t i;
 
     ASSERT_EQ(0, lk_request("a.coef", LK_TYPE_FLOAT_VECTOR(4), (const void **) &coef));
-    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, lk_connect());
     ASSERT_EQ(link_test_a.coef, coef);
 
     coef = NULL;
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        identity_init();
         ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, (const void **) &coef));
-        ASSERT_EQ(-1, lk_connect(reason));
+        ASSERT_EQ(-1, lk_connect());
         snprintf(expected, sizeof(expected), "Bad type %s", bad[i].name);
-        ASSERT_STR_EQ(expected, reason);
+        ASSERT_STR_EQ(expected, identity_get_load_reason());
         ASSERT_EQ(NULL, coef);
     }
     /* A parameter is one value */
@@ -212,21 +214,21 @@ TEST link_test_connect_valueless(
         {"a.ok", LK_TYPE_ARMING},
         {"a.ok", LK_TYPE_HEARTBEAT},
     };
-    char reason[IDENTITY_REASON_SIZE];
     char expected[IDENTITY_REASON_SIZE];
     const void *value = NULL;
     size_t i;
 
     ASSERT_EQ(0, lk_request("v.beat", LK_TYPE_HEARTBEAT, &value));
-    ASSERT_EQ(0, lk_connect(reason));
+    ASSERT_EQ(0, lk_connect());
     ASSERT_EQ((void *) &link_test_beat, value);
 
     value = NULL;
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        identity_init();
         ASSERT_EQ(0, lk_request(bad[i].name, bad[i].type, &value));
-        ASSERT_EQ(-1, lk_connect(reason));
+        ASSERT_EQ(-1, lk_connect());
         snprintf(expected, sizeof(expected), "Bad type %s", bad[i].name);
-        ASSERT_STR_EQ(expected, reason);
+        ASSERT_STR_EQ(expected, identity_get_load_reason());
         ASSERT_EQ(NULL, value);
     }
     ASSERT_EQ(-1, lk_request("@kp", LK_TYPE_HEARTBEAT, &value));
@@ -265,7 +267,6 @@ TEST link_test_type_pairs(
         LK_TYPE_ARMING,
         LK_TYPE_HEARTBEAT,
     };
-    char reason[IDENTITY_REASON_SIZE];
     char expected[IDENTITY_REASON_SIZE];
     lk_type_t type;
     size_t out;
@@ -275,16 +276,18 @@ TEST link_test_type_pairs(
         for (in = 0; in < sizeof(inputs) / sizeof(inputs[0]); in++) {
             const bool equal = outputs[out].type == inputs[in];
             const void *value = NULL;
-            int status = lk_request(outputs[out].name, inputs[in], &value);
+            int status;
 
+            identity_init();
+            status = lk_request(outputs[out].name, inputs[in], &value);
             if (outputs[out].name[0] == '@') {
                 ASSERT_EQ(equal ? 0 : -1, status);
             } else {
                 ASSERT_EQ(0, status);
-                ASSERT_EQ(equal ? 0 : -1, lk_connect(reason));
+                ASSERT_EQ(equal ? 0 : -1, lk_connect());
                 if (!equal) {
                     snprintf(expected, sizeof(expected), "Bad type %s", outputs[out].name);
-                    ASSERT_STR_EQ(expected, reason);
+                    ASSERT_STR_EQ(expected, identity_get_load_reason());
                 }
             }
             ASSERT_EQ(equal ? lk_find(outputs[out].name, &type) : NULL, value);

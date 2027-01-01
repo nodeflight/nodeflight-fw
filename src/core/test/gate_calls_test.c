@@ -23,7 +23,6 @@
  * checks by its regions, except a write to the memory of the kernel (target/native/task_memory.c).
  */
 
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/log.h"
 #include "core/scheduler.h"
@@ -608,11 +607,10 @@ static void gate_test_client_run(
 TEST gate_test_run(
     void)
 {
-    char reason[IDENTITY_REASON_SIZE];
     sc_t *sched = sc_get("own");
     sc_timing_t timing;
 
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     sc_trigger(sched);
     rtos_delay(rtos_ms_to_ticks(20));
     sc_get_timing(sched, &timing);

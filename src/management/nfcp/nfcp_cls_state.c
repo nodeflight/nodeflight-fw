@@ -221,18 +221,15 @@ static int nfcp_cls_state_load(
     const char *path;
     uint32_t line = 0;
     uint16_t reason_len;
-    uint16_t path_len = 0;
+    uint16_t path_len;
     uint16_t text_len = 0;
 
     if (reason != NULL) {
         path = identity_get_load_path(&line);
         reason_len = nfcp_text_len(reason, IDENTITY_REASON_SIZE - 1);
-        if (path != NULL) {
-            /* The path gives way to the reason: its end is cut */
-            path_len = nfcp_text_len(
-                path, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_LOAD_RESP_LEN - 1 - reason_len);
-            memcpy(text, path, path_len);
-        }
+        /* The path gives way to the reason: its end is cut */
+        path_len = nfcp_text_len(path, NFCP_CLS_STATE_PAYLOAD_SIZE - NFCP_CLS_STATE_PKT_LOAD_RESP_LEN - 1 - reason_len);
+        memcpy(text, path, path_len);
         text[path_len] = '\0';
         memcpy(&text[path_len + 1], reason, reason_len);
         text_len = path_len + 1 + reason_len;

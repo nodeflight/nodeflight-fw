@@ -18,17 +18,12 @@
 
 #include "core/link.h"
 #include "core/config.h"
-#include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/map.h"
 #include "lib/strops.h"
 
 #include "integration/rtos.h"
-
-#include "core/log.h"
-
-#include "tinyprintf.h"
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -46,7 +41,8 @@ struct lk_request_s {
     lk_request_t *next;
     lk_type_t type;
     const void **target;
-    char name[]; /**< Link name, <module>.<output> */
+    uint32_t line; /**< Of the request, for an error that lk_connect() finds */
+    char name[];   /**< Link name, <module>.<output> */
 };
 
 /** Sources by module instance name */
@@ -153,22 +149,17 @@ void lk_init(
 }
 
 int lk_connect(
-    char *reason)
+    void)
 {
     const lk_request_t *req;
     const char *what;
-    char text[LOG_MAX_LEN + 1];
     int status = 0;
 
-    /* Every request is resolved, so the log names every broken link of the stage */
+    /* Every request is resolved, so every broken link of the stage is reported */
     for (req = *lk_requests_unresolved; req != NULL; req = req->next) {
         what = lk_resolve(req);
         if (what != NULL) {
-            tfp_snprintf(text, sizeof(text), "%s %s", what, req->name);
-            log_synced_println("[link error]: %s", text);
-            if (status == 0) {
-                tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s", text);
-            }
+            cf_error_at(req->line, "%s %s", what, req->name);
             status = -1;
         }
     }
@@ -246,6 +237,7 @@ int lk_request(
     strcpy(req->name, name);
     req->type = type;
     req->target = target;
+    req->line = cf_get_line();
 
     *lk_requests_tail = req;
     lk_requests_tail = &req->next;

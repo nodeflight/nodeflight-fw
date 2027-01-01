@@ -21,7 +21,6 @@
  * start_values_test.c; those with a peripheral are in src/common/test/device_steps_test.c.
  */
 
-#include "core/identity.h"
 #include "core/module.h"
 #include "core/param.h"
 #include "core/scheduler.h"
@@ -257,13 +256,12 @@ TEST node_steps_test_complete(
 TEST node_steps_test_limit(
     void)
 {
-    char reason[IDENTITY_REASON_SIZE];
     sc_timing_t timing;
     size_t i;
 
     ASSERT(node_steps_test_create());
-    ASSERT_EQ(0, lk_connect(reason));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, lk_connect());
+    ASSERT_EQ(0, sc_start());
     node_steps_test_sweep(0, NODE_STEPS_TEST_FINITE, 30);
     node_steps_test_sweep(NODE_STEPS_TEST_FINITE, NODE_STEPS_TEST_VALUES, 15);
     sc_get_timing(node_steps_test_sched, &timing);

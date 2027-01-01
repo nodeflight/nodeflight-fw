@@ -81,7 +81,7 @@ static const char *cf_path_queue[CONFIG_PATH_QUEUE_LENGTH];
 static int cf_queue_head;
 static int cf_queue_tail;
 
-/* Location of the line being loaded, for cf_error() */
+/* Location of the line being loaded. The path is that of all lines of a stage, which cannot include a file */
 static const char *cf_cur_path;
 static uint32_t cf_cur_line;
 
@@ -94,20 +94,45 @@ static cf_stage_t cf_stage;
 /* Names of the stages begun in the load: a name is unique over the whole load */
 static map_t cf_stage_names;
 
+static void cf_report(
+    uint32_t line,
+    const char *fmt,
+    va_list ap)
+{
+    char reason[LOG_MAX_LEN + 1];
+
+    tfp_vsnprintf(reason, sizeof(reason), fmt, ap);
+    log_synced_println("[config error]: %s:%lu: %s", cf_cur_path, (unsigned long) line, reason);
+    identity_load_stop_config(cf_cur_path, line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
+}
+
 void cf_error(
     const char *fmt,
     ...)
 {
-    char reason[LOG_MAX_LEN + 1];
     va_list ap;
 
     va_start(ap, fmt);
-    tfp_vsnprintf(reason, sizeof(reason), fmt, ap);
+    cf_report(cf_cur_line, fmt, ap);
     va_end(ap);
+}
 
-    log_synced_println("[config error]: %s:%lu: %s", cf_cur_path, (unsigned long) cf_cur_line, reason);
-    identity_load_stop_config(
-        cf_cur_path, cf_cur_line, reason, (cf_stage.tag == CF_STAGE_OPEN) ? cf_stage.u.open.name : NULL);
+void cf_error_at(
+    uint32_t line,
+    const char *fmt,
+    ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    cf_report(line, fmt, ap);
+    va_end(ap);
+}
+
+uint32_t cf_get_line(
+    void)
+{
+    return cf_cur_line;
 }
 
 /**
@@ -390,14 +415,7 @@ static int cf_process_end(
 static int cf_start_stage(
     void)
 {
-    char reason[IDENTITY_REASON_SIZE];
-
-    if (lk_connect(reason) < 0) {
-        identity_load_stop_link(reason, cf_stage.u.open.name);
-        return -1;
-    }
-    if (sc_start(reason) < 0) {
-        identity_load_stop_clients(reason, cf_stage.u.open.name);
+    if (lk_connect() < 0 || sc_start() < 0) {
         return -1;
     }
     identity_stage_started();
@@ -556,8 +574,7 @@ static int cf_load_file(
     file_close(cf_file);
 
     if (status == 0 && cf_stage.tag == CF_STAGE_OPEN) {
-        cf_cur_line = cf_stage.u.open.line;
-        cf_error("No end %s", cf_stage.u.open.name);
+        cf_error_at(cf_stage.u.open.line, "No end %s", cf_stage.u.open.name);
         status = -1;
     }
 

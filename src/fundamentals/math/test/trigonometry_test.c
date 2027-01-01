@@ -23,7 +23,6 @@
 
 #include "core/scheduler.h"
 #include "core/module.h"
-#include "core/identity.h"
 #include "core/link.h"
 #include "core/param.h"
 #include "core/test/test_disk.h"
@@ -56,7 +55,6 @@ static int trigonometry_test_load(
     char cfg[256];
     char name[32];
     const float *out = NULL;
-    char reason[IDENTITY_REASON_SIZE];
 
     snprintf(
         cfg,
@@ -75,7 +73,7 @@ static int trigonometry_test_load(
     if (test_disk_load(cfg, strlen(cfg)) < 0) {
         return -1;
     }
-    if (lk_request("s.out", LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect(reason) < 0) {
+    if (lk_request("s.out", LK_TYPE_FLOAT, (const void **) &out) < 0 || lk_connect() < 0) {
         return -1;
     }
     snprintf(name, sizeof(name), "%s_s", stage);

@@ -18,7 +18,6 @@
 
 #include "core/scheduler.h"
 #include "core/config.h"
-#include "core/identity.h"
 #include "lib/strops.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -33,7 +32,6 @@
 #include "core/fault_monitor.h"
 #include "core/log.h"
 #include "core/model_time.h"
-#include "tinyprintf.h"
 
 #define SCHEDULER_TIMEOUT_MS 1000
 
@@ -49,6 +47,8 @@ struct sc_client_s {
     /* NULL without a check */
     sc_client_check_t check;
     void *storage;
+    /* Of the module, for an error that the check finds */
+    uint32_t line;
 };
 
 typedef struct sc_client_list_s {
@@ -98,6 +98,8 @@ struct sc_s {
     sc_tap_t *volatile taps;
     rtos_task_t *task;
     sc_source_t source;
+    /* Of the definition, for an error at the start */
+    uint32_t line;
     /* Reported by sc_task: once for a run that follows one or more lost ones */
     fault_monitor_t *fault_lost;
     /* Set by sc_start(); before, the task runs no client and keeps no timing */
@@ -252,6 +254,7 @@ static int sc_add_client(
     client->run = run;
     client->check = check;
     client->storage = storage;
+    client->line = cf_get_line();
 
     /* The task of a running schedule walks the list meanwhile: the entry is complete before it is linked in */
     rtos_compiler_barrier();
@@ -372,6 +375,7 @@ sc_t *sc_define(
         return NULL;
     }
     strcpy(sched->name, name);
+    sched->line = cf_get_line();
     sched->fault_lost = fault_monitor_register("sch.lost", sched->name);
     if (sched->fault_lost == NULL) {
         return NULL;
@@ -492,9 +496,10 @@ FAST_CODE void sc_trigger_handle_kernel(
 }
 
 /**
- * Runs the checks of the clients of a schedule that are not yet initialized; returns the first reason, or NULL
+ * Runs the checks of the clients of a schedule that are not yet initialized; returns 0, or -1 after reporting the first
+ * failure
  */
-static const char *sc_check_clients(
+static int sc_check_clients(
     const sc_t *sched)
 {
     const sc_client_t *cli;
@@ -505,12 +510,13 @@ static const char *sc_check_clients(
         if (cur_client >= sched->clients.initialized && cli->check != NULL) {
             reason = cli->check(sc_get_period(sched), cli->storage);
             if (reason != NULL) {
-                return reason;
+                cf_error_at(cli->line, "%s, sch %s", reason, sched->name);
+                return -1;
             }
         }
         cur_client++;
     }
-    return NULL;
+    return 0;
 }
 
 /**
@@ -533,9 +539,8 @@ static void sc_init_clients(
 }
 
 int sc_start(
-    char *reason)
+    void)
 {
-    const char *failed;
     sc_t *sched;
 
     /*
@@ -547,12 +552,10 @@ int sc_start(
     for (sched = sc_schedulers; sched != NULL; sched = sched->next) {
         if (!sched->started && sched->source.type == SC_SOURCE_NONE) {
             /* No module of the configuration drives the schedule, nor those that follow it */
-            tfp_snprintf(reason, IDENTITY_REASON_SIZE, "No period %s", sched->name);
+            cf_error_at(sched->line, "No period %s", sched->name);
             return -1;
         }
-        failed = sc_check_clients(sched);
-        if (failed != NULL) {
-            tfp_snprintf(reason, IDENTITY_REASON_SIZE, "%s, sch %s", failed, sched->name);
+        if (sc_check_clients(sched) < 0) {
             return -1;
         }
     }

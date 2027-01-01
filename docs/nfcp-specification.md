@@ -1209,13 +1209,13 @@ Response:
 | 0      | 1    | `u8`  | status | Section 6                                                                    |
 | 1      | 1    | `u8`  | state  | Load state (section 8.4)                                                     |
 | 2      | 2    | `u16` | stages | Configuration stages that started: so far in state 0, before the end of the load in every other state |
-| 4      | 4    | `u32` | line   | Line of the stop, from 1; 0 when the file could not be opened, or in states 0, 1, 3, 4 |
-| 8      | tail | `str` | text   | States 2 to 4: path, 0x00, reason. States 0 and 1: empty                     |
+| 4      | 4    | `u32` | line   | Line of the stop, from 1; 0 when the file could not be opened, or in states 0 and 1 |
+| 8      | tail | `str` | text   | State 2: path, 0x00, reason. States 0 and 1: empty                           |
 
-- Path: the file of the rejected line, empty in states 3 and 4. The device cuts it at its end when path and reason do not fit the packet.
+- Path: the file of the line. The device cuts it at its end when path and reason do not fit the packet.
 - Reason: the text of the error, at most 47 bytes, as listed in [Errors](configuration.md#errors).
-- Stages: a stage counts once its schedules have started. The stage that failed is not counted. States 2 to 4 with `stages` above 0 are a degraded run: the started stages keep running.
-- State, line and text belong to one load state, and so does the number of stages in states 1 to 4. A load that ends meanwhile is reported by the next request.
+- Stages: a stage counts once its schedules have started. The stage that failed is not counted. State 2 with `stages` above 0 is a degraded run: the started stages keep running.
+- State, line and text belong to one load state, and so does the number of stages in states 1 and 2. A load that ends meanwhile is reported by the next request.
 
 Examples: E14, E15.
 
@@ -1570,11 +1570,9 @@ Argument type and subtype:
 | ----- | ------------------- | ---------------------------------------------------------------------- |
 | 0     | running             | The configuration is loading; the config digest is not final          |
 | 1     | complete            | Loaded; the schedules run                                              |
-| 2     | stopped at a line   | A line of a netlist was rejected: path, line, reason                   |
-| 3     | stopped at a link   | At the end of a stage, a link of the stage does not resolve: reason    |
-| 4     | stopped at schedule | At the end of a stage, a schedule of the stage has no period source: reason |
+| 2     | stopped at a line   | A line of a netlist was rejected, by itself or at the end of its stage: path, line, reason |
 
-In states 2 to 4 only the schedules of started stages run; the device stays reachable over NFCP.
+In state 2 only the schedules of started stages run; the device stays reachable over NFCP.
 
 ### 8.5 Identity block
 

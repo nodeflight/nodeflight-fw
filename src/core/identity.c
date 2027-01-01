@@ -40,13 +40,9 @@ typedef struct {
     char reason[IDENTITY_REASON_SIZE];
     /* Empty for a stop outside of a stage; a stage name is never empty */
     char stage[IDENTITY_STAGE_SIZE];
-} identity_stop_t;
-
-typedef struct {
-    identity_stop_t stop;
     const char *path;
     uint32_t line;
-} identity_stop_config_t;
+} identity_stop_t;
 
 static const char *const identity_reset_causes[] = {
     [PLATFORM_RESET_UNKNOWN] = "unknown",
@@ -69,12 +65,8 @@ static union {
     /* Every other state */
     struct {
         uint8_t digest[SHA256_SIZE];
-        union {
-            /* IDENTITY_LOAD_STOP_CONFIG */
-            identity_stop_config_t config;
-            /* IDENTITY_LOAD_STOP_LINK, IDENTITY_LOAD_STOP_CLIENTS */
-            identity_stop_t start;
-        } u;
+        /* IDENTITY_LOAD_STOP_CONFIG only */
+        identity_stop_t stop;
     } done;
 } identity_load;
 
@@ -115,15 +107,6 @@ static bool identity_load_end(
     return true;
 }
 
-static void identity_stop_set(
-    identity_stop_t *stop,
-    const char *reason,
-    const char *stage)
-{
-    tfp_snprintf(stop->reason, IDENTITY_REASON_SIZE, "%s", reason);
-    tfp_snprintf(stop->stage, IDENTITY_STAGE_SIZE, "%s", (stage != NULL) ? stage : "");
-}
-
 /**
  * Sets the state after the digest and the stop details, which other tasks read once they see the state
  */
@@ -157,31 +140,14 @@ void identity_load_stop_config(
     const char *reason,
     const char *stage)
 {
+    identity_stop_t *stop = &identity_load.done.stop;
+
     if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.config.stop, reason, stage);
-        identity_load.done.u.config.path = path;
-        identity_load.done.u.config.line = line;
+        tfp_snprintf(stop->reason, IDENTITY_REASON_SIZE, "%s", reason);
+        tfp_snprintf(stop->stage, IDENTITY_STAGE_SIZE, "%s", (stage != NULL) ? stage : "");
+        stop->path = path;
+        stop->line = line;
         identity_load_publish(IDENTITY_LOAD_STOP_CONFIG);
-    }
-}
-
-void identity_load_stop_link(
-    const char *reason,
-    const char *stage)
-{
-    if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.start, reason, stage);
-        identity_load_publish(IDENTITY_LOAD_STOP_LINK);
-    }
-}
-
-void identity_load_stop_clients(
-    const char *reason,
-    const char *stage)
-{
-    if (identity_load_end()) {
-        identity_stop_set(&identity_load.done.u.start, reason, stage);
-        identity_load_publish(IDENTITY_LOAD_STOP_CLIENTS);
     }
 }
 
@@ -200,29 +166,13 @@ uint16_t identity_get_stages_started(
 const char *identity_get_load_reason(
     void)
 {
-    switch (identity_state) {
-    case IDENTITY_LOAD_STOP_CONFIG:
-        return identity_load.done.u.config.stop.reason;
-    case IDENTITY_LOAD_STOP_LINK:
-    case IDENTITY_LOAD_STOP_CLIENTS:
-        return identity_load.done.u.start.reason;
-    default:
-        return NULL;
-    }
+    return (identity_state == IDENTITY_LOAD_STOP_CONFIG) ? identity_load.done.stop.reason : NULL;
 }
 
 const char *identity_get_load_stage(
     void)
 {
-    switch (identity_state) {
-    case IDENTITY_LOAD_STOP_CONFIG:
-        return identity_load.done.u.config.stop.stage;
-    case IDENTITY_LOAD_STOP_LINK:
-    case IDENTITY_LOAD_STOP_CLIENTS:
-        return identity_load.done.u.start.stage;
-    default:
-        return NULL;
-    }
+    return (identity_state == IDENTITY_LOAD_STOP_CONFIG) ? identity_load.done.stop.stage : NULL;
 }
 
 const char *identity_get_load_path(
@@ -231,8 +181,8 @@ const char *identity_get_load_path(
     if (identity_state != IDENTITY_LOAD_STOP_CONFIG) {
         return NULL;
     }
-    *line = identity_load.done.u.config.line;
-    return identity_load.done.u.config.path;
+    *line = identity_load.done.stop.line;
+    return identity_load.done.stop.path;
 }
 
 const uint8_t *identity_get_config_digest(
@@ -312,16 +262,8 @@ static void identity_format_load(
 
     if (reason == NULL) {
         tfp_snprintf(line, size, "load: %s", (identity_state == IDENTITY_LOAD_COMPLETE) ? "complete" : "running");
-    } else if (path != NULL) {
-        tfp_snprintf(line, size, "load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
     } else {
-        tfp_snprintf(
-            line,
-            size,
-            "load: %sstop %s: %s",
-            degraded,
-            (identity_state == IDENTITY_LOAD_STOP_LINK) ? "link" : "sch",
-            reason);
+        tfp_snprintf(line, size, "load: %sstop %s:%lu: %s", degraded, path, (unsigned long) line_no, reason);
     }
 }
 

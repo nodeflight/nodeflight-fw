@@ -200,17 +200,12 @@ static void sim_batch_check_load(
     void)
 {
     const char *reason = identity_get_load_reason();
-    const char *path;
-    uint32_t line = 0;
+    uint32_t line;
+    const char *path = identity_get_load_path(&line);
 
-    if (reason == NULL) {
-        return;
-    }
-    path = identity_get_load_path(&line);
     if (path != NULL) {
         sim_batch_fail("load error", "Stop at %s:%lu: %s", path, (unsigned long) line, reason);
     }
-    sim_batch_fail("load error", "Stop at end of stage %s: %s", identity_get_load_stage(), reason);
 }
 
 /**

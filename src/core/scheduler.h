@@ -304,7 +304,6 @@ void sc_next_run_kernel(sc_handle_t handle);
  * A schedule runs only the clients initialized before the run; the links are connected before (lk_connect()), so the
  * clients need no checks of their links at run time.
  *
- * @param reason receives the reason of a failure, IDENTITY_REASON_SIZE bytes (core/identity.h)
- * @return 0, or -1 after writing the reason
+ * @return 0, or -1 after reporting the first failure at the line that defines the schedule or adds the client
  */
-int sc_start(char *reason);
+int sc_start(void);

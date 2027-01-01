@@ -409,6 +409,7 @@ TEST filter_test_limits_bad(
 {
     char expected[IDENTITY_REASON_SIZE];
     char stage[16];
+    uint32_t line;
     size_t rate;
     size_t i;
     int high;
@@ -429,7 +430,9 @@ TEST filter_test_limits_bad(
                     filter_test_load_consts(
                         stage, filter_test_rates[rate], high ? FILTER_TEST_HIGH_BAD : FILTER_TEST_LOW_BAD, i, i));
                 ASSERT_STR_EQ(expected, identity_get_load_reason());
-                ASSERT_EQ(IDENTITY_LOAD_STOP_CLIENTS, identity_get_load_state());
+                /* The `mod` line of the filter */
+                ASSERT(identity_get_load_path(&line) != NULL);
+                ASSERT_EQ_FMT(6, line, "%u");
             }
         }
     }

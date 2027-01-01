@@ -25,7 +25,6 @@
  * @program-verifies nffwcom-sen-3@1
  */
 
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -518,7 +517,6 @@ TEST mpu6x00_test_failed_transfer(
     void)
 {
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[2];
-    char reason[IDENTITY_REASON_SIZE];
     uint32_t samples;
     uint32_t samples_after;
     uint32_t runs;
@@ -528,7 +526,7 @@ TEST mpu6x00_test_failed_transfer(
 
     sensor->fail = true;
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "c", 0x70));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     mpu6x00_test_add_count(sensor, "c");
     rtos_delay(rtos_ms_to_ticks(600));
     ASSERT_EQ(0.0f, mpu6x00_test_output("c.accel_x"));
@@ -664,12 +662,11 @@ TEST mpu6x00_test_no_interrupt(
     void)
 {
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[4];
-    char reason[IDENTITY_REASON_SIZE];
     uint32_t runs;
     uint32_t stopped;
 
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "e", 0x70));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     mpu6x00_test_add_count(sensor, "e");
     ASSERT(mpu6x00_test_wait("e.accel_x"));
 
@@ -731,7 +728,6 @@ TEST mpu6x00_test_sample(
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[9];
     mpu6x00_test_compare_t compare = {.sensor = sensor};
     sc_tap_t tap = {.run = mpu6x00_test_compare_run, .storage = &compare};
-    char reason[IDENTITY_REASON_SIZE];
     char link[16];
     lk_type_t type;
     int i;
@@ -747,7 +743,7 @@ TEST mpu6x00_test_sample(
     }
     /* From the first run on */
     sc_add_tap(sc_get("num"), &tap);
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     for (i = 0; i < MPU6X00_TEST_LIMIT_TICKS && compare.runs < 200; i++) {
         rtos_delay(1);
     }
@@ -793,12 +789,11 @@ TEST mpu6x00_test_preempt(
     mpu6x00_test_sensor_t *sensor = &mpu6x00_test_sensors[8];
     mpu6x00_test_preempt_t preempt = {.sensor = sensor};
     sc_tap_t tap = {.run = mpu6x00_test_preempt_run, .storage = &preempt};
-    char reason[IDENTITY_REASON_SIZE];
     int i;
 
     ASSERT(sc_define("m", SYS_ALLOCATION_SC_PRIORITY_COUNT - 1) != NULL);
     ASSERT(mpu6x00_test_create(sensor, "motion_mpu6500", "m", 0x70));
-    ASSERT_EQ(0, sc_start(reason));
+    ASSERT_EQ(0, sc_start());
     ASSERT(mpu6x00_test_wait("m.accel_x"));
     sc_add_tap(sc_get("m"), &tap);
     for (i = 0; i < 500 && preempt.runs < MPU6X00_TEST_PREEMPT_RUNS; i++) {

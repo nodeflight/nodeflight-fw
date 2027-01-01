@@ -22,7 +22,6 @@
  */
 
 #include "core/config.h"
-#include "core/identity.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -188,7 +187,6 @@ static int dshot_test_create(
     char throttle[16];
     char arm[16];
     char name[16];
-    char reason[IDENTITY_REASON_SIZE];
     md_arg_t args[6];
     bool bidir = pole_pairs != DSHOT_TEST_ONE_WAY;
     lk_type_t type;
@@ -249,7 +247,7 @@ static int dshot_test_create(
             if (md->init(md, stage, args, test_alloc(*md->storage_size)) < 0) {
                 return -1;
             }
-            return (lk_connect(reason) < 0 || sc_start(reason) < 0) ? -2 : 0;
+            return (lk_connect() < 0 || sc_start() < 0) ? -2 : 0;
         }
     }
     return -2;
