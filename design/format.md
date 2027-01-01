@@ -284,7 +284,7 @@ The report starts with a table of the parts: how many requirements are verified,
 
 The tree leads from each requirement on the system over the decisions that meet it to the requirements below. Each item has its identifier, title, text and state, and its links up and down. The switch `Tests` shows the methods, the tests that name the item and what is missing. The switch `Need` shows `need`, `proposal` and `problem`. Both are off at the start. A requirement that comes from several decisions is complete below the first one, and a line with a link below the others. Without JavaScript, the page shows everything.
 
-Both pages link to each other, and need no server and no network. They use one name for each state: verified, failed, outdated, open, and for `not-tested` "waits for a board".
+Both pages link to each other, and need no server and no network. They use one name for each state: verified, failed, outdated, open, and for `not-tested` "waits for a board". Beside a requirement, the states "failed" and "waits for a board" name the boards. A test that failed without a board names its environment.
 
 | Step in `coverage` | True when |
 | ------------------ | --------- |

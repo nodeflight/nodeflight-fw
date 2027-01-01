@@ -150,6 +150,11 @@ class Summary:
         if state == "not-tested":
             boards = dict.fromkeys(esc(n.props["board"]) for n in entry.children("missing"))
             text += ": " + ", ".join(boards)
+        if state == "failed":
+            # A test that passed on the other boards has failed only where the mark says
+            failed = [n.props for n in entry.children("evidence")
+                      if n.props["result"] == "fail" and n.props["checked"] == entry.rev]
+            text += ": " + ", ".join(dict.fromkeys(esc(p.get("board", p["on"])) for p in failed))
         # The state "open" is that of most requirements, and "open" the style of a warning
         out = [mark("none" if state in ("open", "not-tested") else state, f"{sign} {text}")]
         gaps = gaps_of(entry)

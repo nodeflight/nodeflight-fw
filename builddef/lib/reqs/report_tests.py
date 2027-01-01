@@ -201,12 +201,28 @@ class TestPage(unittest.TestCase):
         for evidence, mark in (
             ([], "○ open"),
             ([case(1)], "✓ verified"),
-            ([case(1, "fail")], "✗ failed"),
+            ([case(1, "fail")], "✗ failed: computer"),
         ):
             with self.subTest(mark=mark):
                 text = page(evidence={"nffwlib-low-1": evidence})
                 self.assertIn(mark, self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("↻ outdated", page(evidence={"nffw-sys-1": [case(1, on="board")]}))
+
+    def test_mark_names_where_a_test_failed(self):
+        """A board without a failure, and a failed test for an old revision, are not in the mark."""
+        master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
+        fails = [case(1, "fail", "board", "b1"), case(1, "fail", "board", "b1"), case(1, on="board", board="b2"),
+                 case(1, "none", "board", "b3")]
+        for more, where in (
+            ([], "b1"),
+            ([case(1, "fail", "board", "b4")], "b1, b4"),
+            ([case(1, "fail")], "b1, computer"),
+        ):
+            with self.subTest(where=where):
+                text = page(master, {"nffwlib-low-1": [*fails, *more]})
+                self.assertIn(f"✗ failed: {where}</b>", self.entry_of(text, "nffwlib-low-1"))
+        text = page(evidence={"nffw-sys-1": [case(1, "fail", "board", "b1"), case(2, "fail", "board", "b2")]})
+        self.assertIn("✗ failed: b2</b>", self.entry_of(text, "nffw-sys-1"))
 
     def test_inspection_is_no_forgotten_test(self):
         text = page()
