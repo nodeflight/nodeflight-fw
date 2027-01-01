@@ -29,6 +29,7 @@ let
         "management/fault_report",
         "management/nfcp",
         "management/recorder",
+        "platform/loading",
         "platform/schedules",
         "simulation/input",
         "simulation/time",
