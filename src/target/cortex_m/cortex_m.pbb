@@ -10,4 +10,10 @@ lib.merge [
     # boot block has a linker script of its own.
     (lib.gate (|self| self.config.arch == "stm32" || self.config.arch == "nrf52")
         (lib.lang.hwdesc.link { script = "${cwd}/linker/cortex_m.ld"; })),
+    # The architectures with an ARMv7-M core: the task switch with the protection
+    # of integration/gate.h, and its settings of FreeRTOS
+    (lib.gate (|self| self.config.arch == "stm32" || self.config.arch == "nrf52") (lib.lang.c.mod {
+        src = ["${cwd}/armv7m/gate.c", "${cwd}/armv7m/task_memory.c",];
+        inc = ["${cwd}/armv7m",];
+    })),
 ]

@@ -45,10 +45,11 @@ SECTIONS
        functions, since vendor/ stays as it is: a new name drops out silently.
        None of them may run before fast_code.c */
     *(.text.vTaskSwitchContext .text.xTaskResumeAll .text.vTaskSuspendAll)
+    *(.text.xTaskGetCurrentTaskHandle .text.uxTaskGetTaskNumber)
+    *(.text.pvTaskGetThreadLocalStoragePointer)
     *(.text.xTaskGenericNotify .text.xTaskGenericNotifyFromISR .text.xTaskGenericNotifyWait)
     *(.text.uxListRemove .text.vListInsert .text.vListInsertEnd)
     *(.text.vPortEnterCritical .text.vPortExitCritical .text.vPortValidateInterruptPriority)
-    *(.text.PendSV_Handler)
     . = ALIGN(4);
     PROVIDE_HIDDEN (__fast_code_end = .);
   } >FAST_CODE AT>FLASH_APP

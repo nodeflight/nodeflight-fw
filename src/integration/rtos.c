@@ -155,11 +155,13 @@ FAST_CODE uint64_t rtos_task_notify_take(
 }
 
 /**
- * As rtos_task_create(), for a task of the configuration
+ * As rtos_task_create(), for a task of the configuration, with its control block, and its gate if the stack is that of a
+ * stage
+ *
+ * @return 0, or -1 when they do not fit
  */
-static void rtos_task_create_staged(
+static int rtos_task_create_staged(
     rtos_task_t **handle,
-    StaticTask_t *tcb,
     StackType_t *stack,
     rtos_task_func_t func,
     void *storage,
@@ -167,11 +169,26 @@ static void rtos_task_create_staged(
     uint16_t stack_words,
     unsigned int priority)
 {
-    /* The task has its stage before it runs */
+    const uint16_t stage = stage_get_by_address(stack);
+    StaticTask_t *tcb;
+    gate_t *gate = NULL;
+
+    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
+        return -1;
+    }
+    if (stage != 0 && gate_create(&gate, stack, stack_words) < 0) {
+        return -1;
+    }
+
+    /* The task has its stage and its gate before it runs */
     vTaskSuspendAll();
     rtos_task_create(handle, tcb, stack, func, storage, name, stack_words, priority);
-    vTaskSetTaskNumber((TaskHandle_t) tcb, stage_get_by_address(stack));
+    vTaskSetTaskNumber((TaskHandle_t) tcb, stage);
+    if (gate != NULL) {
+        gate_attach(tcb, gate);
+    }
     xTaskResumeAll();
+    return 0;
 }
 
 void rtos_task_create_system(
@@ -198,15 +215,9 @@ int rtos_task_create_module(
     unsigned int priority)
 {
     char task_name[configMAX_TASK_NAME_LEN];
-    StaticTask_t *tcb;
-
-    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
-        return -1;
-    }
 
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "md %s %s", type, instance == NULL ? "-" : instance);
-    rtos_task_create_staged(handle, tcb, stack, func, storage, task_name, stack_words, priority);
-    return 0;
+    return rtos_task_create_staged(handle, stack, func, storage, task_name, stack_words, priority);
 }
 
 int rtos_task_create_schedule(
@@ -219,18 +230,12 @@ int rtos_task_create_schedule(
     uint16_t stack_words)
 {
     char task_name[configMAX_TASK_NAME_LEN];
-    StaticTask_t *tcb;
 
     configASSERT(offset >= 0 && offset < SYS_ALLOCATION_SC_PRIORITY_COUNT);
 
-    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
-        return -1;
-    }
-
     tfp_snprintf(task_name, configMAX_TASK_NAME_LEN, "sc %s", name == NULL ? "-" : name);
-    rtos_task_create_staged(
-        handle, tcb, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
-    return 0;
+    return rtos_task_create_staged(
+        handle, stack, func, storage, task_name, stack_words, SYS_ALLOCATION_SC_PRIORITY_BASE + offset);
 }
 
 int rtos_mutex_init(

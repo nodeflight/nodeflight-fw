@@ -18,12 +18,11 @@
 
 #pragma once
 
-#define vPortSVCHandler     SVC_Handler
-#define xPortPendSVHandler  PendSV_Handler
 #define xPortSysTickHandler SysTick_Handler
 
 #include "stm32.h"
 #include "core/task_trace.h"
+#include "freertos_gate.h"
 #include "integration/rtos_time.h"
 
 #define configUSE_PREEMPTION                    1
@@ -59,7 +58,6 @@
 /* Hook function related definitions. */
 #define configUSE_IDLE_HOOK                0
 #define configUSE_TICK_HOOK                0
-#define configCHECK_FOR_STACK_OVERFLOW     1
 #define configUSE_DAEMON_TASK_STARTUP_HOOK 0
 
 /* Run time and task stats gathering related definitions. */
@@ -88,12 +86,6 @@
 #define configKERNEL_INTERRUPT_PRIORITY       ((0xFFUL) << (8 - __NVIC_PRIO_BITS))
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY  ((0x01UL) << (8 - __NVIC_PRIO_BITS))
 #define configMAX_API_CALL_INTERRUPT_PRIORITY ((0x01UL) << (8 - __NVIC_PRIO_BITS))
-
-/*
- * The handlers of SVCall and PendSV are in the vector table directly, by the
- * defines at the top, which the port checks when the scheduler starts.
- */
-#define configCHECK_HANDLER_INSTALLATION 1
 
 /* Define to trap errors during development. */
 #define configASSERT(x) \

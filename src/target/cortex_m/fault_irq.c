@@ -97,6 +97,12 @@ __attribute__((used)) static void fault_irq_prepare(
     /* Stays set in Thread mode. Exceptions of a configurable priority then escalate to HardFault. */
     asm volatile("cpsid i");
 
+    /* The fault may be in a task without privilege, which Thread mode would keep. The handlers write to peripherals. */
+    asm volatile("mrs %0, control\n"
+                 "bic %0, %0, #1\n"
+                 "msr control, %0"
+                 : "=r"(exception));
+
     if (fault_irq_first.exception == 0) {
         asm volatile("mrs %0, ipsr" : "=r"(exception));
         fault_irq_first.exception = exception;

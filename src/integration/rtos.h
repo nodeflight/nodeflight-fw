@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "integration/gate.h"
 #include "integration/heap.h"
 #include "integration/kernel_object.h"
 #include "integration/rtos_time.h"
