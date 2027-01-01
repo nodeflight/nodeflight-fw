@@ -276,7 +276,7 @@ The reason in `missing` follows from the evidence, and nobody writes it:
 | `unverified-basis` | The analysis uses something that is not verified, or an old revision of it |
 | `not-stored` | The method is an inspection |
 
-The report lists each open requirement with these reasons, and with the `open` points of the requirement and of its decisions.
+The report starts with a table of the parts: how many requirements are verified, wait for a board or are open, and how many have failed or are outdated if there are any. Then it lists each requirement that is not verified with these reasons, and with the `open` points of the requirement and of its decisions.
 
 | Step in `coverage` | True when |
 | ------------------ | --------- |

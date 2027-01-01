@@ -130,6 +130,34 @@ class TestPage(unittest.TestCase):
         library = text[text.index("Common library, 1 requirement<"):text.index('id="gaps"')]
         self.assertEqual(re.findall(r'class="num">(.*?)<', library), ["1 of 1"] * 4)
 
+    def rows(self, text):
+        table = re.search(r'<table class="overview">(.*?)</table>', text, re.DOTALL)[1]
+        return [re.sub(r"(<[^>]*>)+", "|", row).strip("|").split("|")
+                for row in re.findall(r"<tr>(.*?)</tr>", table)]
+
+    def test_overview(self):
+        """Each requirement is in one column of its part."""
+        master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
+        text = page(master, {"nffw-sys-1": [case(2, on="board")], "nffwlib-low-1": [case(1, "none", "board")]})
+        self.assertEqual(self.rows(text), [
+            ["Part", "Verified", "Waits for a board", "Open", "Requirements"],
+            ["System", "1", "0", "1", "2"],
+            ["Common library", "0", "1", "0", "1"],
+            ["All", "1", "1", "1", "3"],
+        ])
+        self.assertLess(text.index('class="overview"'), text.index("<h2"))
+
+    def test_overview_shows_failures(self):
+        text = page(evidence={"nffw-sys-1": [case(1, on="board")], "nffwlib-low-1": [case(1, "fail")]})
+        self.assertEqual(self.rows(text), [
+            ["Part", "Verified", "Waits for a board", "Open", "Failed or outdated", "Requirements"],
+            ["System", "0", "0", "1", "1", "2"],
+            ["Common library", "0", "0", "0", "1", "1"],
+            ["All", "0", "0", "1", "2", "3"],
+        ])
+        self.assertIn("Failed requirements: 1<", text)
+        self.assertIn("Requirements with outdated evidence: 1<", text)
+
     def test_board_without_result(self):
         master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
         evidence = [case(1, on="board"), case(1, "none", "board", "b2")]
@@ -180,12 +208,12 @@ class TestPage(unittest.TestCase):
 
     def test_open_requirement_has_the_reason(self):
         def listed(text):
-            return text[text.index("Open requirements, with what is missing"):text.index("Open requirements, by insp")]
+            return text[text.index("Open requirements: "):text.index('id="coverage"')]
 
         opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')
         opened = opened.replace('title="Decision"', 'title="Decision" { open "Time"; }')
         text = listed(page(opened))
-        self.assertIn("missing: 3<", text)
+        self.assertIn("requirements: 3<", text)
         for line in ("Test on board: no test names it", "Inspection: no result is stored",
                      "Test on computer: no test names it", "Not defined: Limit"):
             self.assertEqual(text.count(f'<p class="note">{line}</p>'), 1, line)

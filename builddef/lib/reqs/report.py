@@ -19,7 +19,8 @@
 
     report.py --summary <summary.kdl> --out <report.html> [--comparison <comparison.kdl>]
 
-The page has the coverage of each part, the gaps by name, and the tree from each
+The page starts with the state of each part in one line, and with what the
+requirements wait for. It has the coverage of each part, the gaps by name, and the tree from each
 requirement on the system over its decisions to the requirements below, and with
 a comparison what changed since another version. It needs
 no other file and no network. Every state and step comes from the summary: this
@@ -47,6 +48,14 @@ STEPS = (
     ("lower", "Lower requirement", "A requirement on another part comes from one of the decisions"),
     ("test", "Test exists", "A test or an analysis names it, also in an old revision"),
     ("passed", "Verified", "Each verification method has passed evidence for the present revision"),
+)
+
+# The columns of the overview: title and states. Each requirement is in one of them
+COLUMNS = (
+    ("Verified", ("verified",)),
+    ("Waits for a board", ("not-tested",)),
+    ("Open", ("open",)),
+    ("Failed or outdated", ("failed", "outdated")),
 )
 
 # The kinds of changes in a comparison
@@ -90,7 +99,10 @@ class Report:
 <p>Commit <code>{esc(self.summary.commit)}</code>. {count(len(self.summary.requirements), "requirement")}
 on {count(parts, "part")},
 {count(len(self.summary.decisions), "design decision")}.</p>
-<p><a href="#coverage">Coverage</a> · <a href="#gaps">Gaps</a> · <a href="#tree">Tree</a>{changes_link}</p>
+<p><a href="#missing">What is missing</a> · <a href="#coverage">Coverage</a> · <a href="#gaps">Gaps</a> · <a href="#tree">Tree</a>{changes_link}</p>
+{self.overview()}
+<h2 id="missing">What is missing</h2>
+{self.missing()}
 <h2 id="coverage">Coverage</h2>
 <p>How many requirements have reached each step.</p>
 {self.coverage()}
@@ -108,6 +120,36 @@ An item with several items above it appears below each of them.</p>
 </body>
 </html>
 """
+
+    def overview(self) -> str:
+        """Returns the table with the state of each part. The column of the failures is left out
+        when it is empty, and is never hidden otherwise."""
+        states = [str(r.value("state")) for r in self.summary.requirements]
+        columns = [(title, of) for title, of in COLUMNS if title != "Failed or outdated" or any(s in of for s in states)]
+
+        def line(title: str, entries: List[Entry]) -> str:
+            numbers = [sum(1 for r in entries if r.value("state") in of) for _, of in columns]
+            shown = [
+                f'<td class="num{" failed" if "failed" in of and number else "" if number else " none"}">{number}</td>'
+                for number, (_, of) in zip(numbers, columns)
+            ]
+            return f'<tr><td>{title}</td>{"".join(shown)}<td class="num">{len(entries)}</td></tr>\n'
+
+        head = "".join(f'<th class="num">{title}</th>' for title, _ in columns)
+        rows = [line(self.summary.part_title(p), self.of_part(p)) for p in self.summary.parts if self.of_part(p)]
+        return (
+            f'<table class="overview">\n<tr><th>Part</th>{head}<th class="num">Requirements</th></tr>\n'
+            f'{"".join(rows)}{line("<b>All</b>", self.summary.requirements)}</table>'
+        )
+
+    def missing(self) -> str:
+        """Returns the lists of the requirements that are not verified, each with what it waits for."""
+        return "".join((
+            self.waiting("Failed requirements", "failed"),
+            self.waiting("Requirements with outdated evidence", "outdated"),
+            self.waiting("Requirements with a board test that was not run for this commit", "not-tested"),
+            self.waiting("Open requirements", "open"),
+        ))
 
     def coverage(self) -> str:
         out = []
@@ -136,13 +178,8 @@ An item with several items above it appears below each of them.</p>
 
     def gaps(self) -> str:
         out = []
-        for state in ("failed", "outdated"):
-            title = {"failed": "Failed requirements", "outdated": "Requirements with outdated evidence"}[state]
-            out.append(self.listed(title, [r for r in self.summary.requirements if r.value("state") == state]))
-        out.append(self.waiting("Requirements with a board test that was not run for this commit", "not-tested"))
         verified = [r for r in self.summary.requirements if r.value("state") == "verified" and r.children("gap")]
         out.append(self.listed("Verified requirements with a gap in the design or below", verified))
-        out.append(self.waiting("Open requirements, with what is missing", "open"))
         inspected = [r for r in self.summary.requirements if is_by_inspection(r)]
         out.append(self.listed("Open requirements, by inspection only", inspected))
         for part in self.summary.parts:
@@ -352,7 +389,7 @@ summary{cursor:pointer;padding:.15rem 0}
 .des{border-color:var(--des)}.low{border-color:var(--low)}
 .key span{display:inline-block;margin-right:1.2rem}
 summary b,li b,td b{font-weight:600;font-size:.82rem;white-space:nowrap}
-b.open,p.open,b.outdated{color:var(--warn)}b.failed{color:var(--bad)}b.verified{color:var(--good)}
+b.open,p.open,b.outdated{color:var(--warn)}b.failed,td.failed{color:var(--bad)}b.verified{color:var(--good)}
 details:target>summary{background:var(--track)}
 @media(max-width:40rem){.name{min-width:0}.wide{display:none}}
 """
