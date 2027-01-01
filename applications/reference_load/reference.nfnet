@@ -1,0 +1,119 @@
+# The reference setup for the load: a control loop from general nodes, which
+# makes its own signals. It needs no sensor, receiver or output.
+#
+# 8 kHz: 3 sine signals, 12 filters of second order, 12 arithmetic nodes
+# 2 kHz: 3 integrals, 3 derivatives, 30 arithmetic nodes with limits
+#
+# The requirement on the rate of a control loop refers to this file, so a
+# change of its nodes or rates changes the requirement.
+#
+# `tim_reference` is a `per` line of a file before: a timer without a pin.
+
+begin reference 0.1
+
+# Parameters, so that no value is known to the firmware before the load
+
+var ref_gain float 1.5 0 10
+var ref_bias float 0.02 -1 1
+var ref_range float 4 0 100
+var ref_range_neg float -4 -100 0
+var ref_p float 0.8 0 100
+var ref_i float 2 0 100
+var ref_d float 0.002 0 1
+var ref_sum float 0.5 0 1
+var ref_sum_neg float -0.5 -1 0
+var ref_base float 0.4 0 1
+var ref_zero float 0 0 0
+var ref_one float 1 1 1
+var ref_reset bool false
+var ref_speed_x float 502.6548 0 10000
+var ref_speed_y float 691.1504 0 10000
+var ref_speed_z float 251.3274 0 10000
+var ref_target_x float 0.1 -1 1
+var ref_target_y float -0.2 -1 1
+var ref_target_z float 0 -1 1
+
+sch reference_fast 6
+sch reference_slow 5
+mod - sch_timer tim_reference reference_fast 8000
+mod - sch_decim reference_fast reference_slow 4
+
+# 8 kHz: a sine per axis, with a part of the next axis and an offset
+
+mod ref_phase_x int_wrap_f reference_fast @ref_speed_x -3.1415927 3.1415927
+mod ref_wave_x sin_f reference_fast ref_phase_x.out
+mod ref_phase_y int_wrap_f reference_fast @ref_speed_y -3.1415927 3.1415927
+mod ref_wave_y sin_f reference_fast ref_phase_y.out
+mod ref_phase_z int_wrap_f reference_fast @ref_speed_z -3.1415927 3.1415927
+mod ref_wave_z sin_f reference_fast ref_phase_z.out
+
+mod ref_scaled_x mul_f reference_fast ref_wave_x.out @ref_gain
+mod ref_mixed_x add_f reference_fast ref_scaled_x.out ref_wave_y.out
+mod ref_raw_x sub_f reference_fast ref_mixed_x.out @ref_bias
+mod ref_low1_x lowpass2_f reference_fast ref_raw_x.out 1000
+mod ref_notch1_x notch_f reference_fast ref_low1_x.out 150 30
+mod ref_notch2_x notch_f reference_fast ref_notch1_x.out 320 60
+mod ref_low2_x lowpass2_f reference_fast ref_notch2_x.out 400
+mod ref_rate_x clamp_f reference_fast ref_low2_x.out @ref_range_neg @ref_range
+
+mod ref_scaled_y mul_f reference_fast ref_wave_y.out @ref_gain
+mod ref_mixed_y add_f reference_fast ref_scaled_y.out ref_wave_z.out
+mod ref_raw_y sub_f reference_fast ref_mixed_y.out @ref_bias
+mod ref_low1_y lowpass2_f reference_fast ref_raw_y.out 1000
+mod ref_notch1_y notch_f reference_fast ref_low1_y.out 190 30
+mod ref_notch2_y notch_f reference_fast ref_notch1_y.out 380 60
+mod ref_low2_y lowpass2_f reference_fast ref_notch2_y.out 400
+mod ref_rate_y clamp_f reference_fast ref_low2_y.out @ref_range_neg @ref_range
+
+mod ref_scaled_z mul_f reference_fast ref_wave_z.out @ref_gain
+mod ref_mixed_z add_f reference_fast ref_scaled_z.out ref_wave_x.out
+mod ref_raw_z sub_f reference_fast ref_mixed_z.out @ref_bias
+mod ref_low1_z lowpass2_f reference_fast ref_raw_z.out 1000
+mod ref_notch1_z notch_f reference_fast ref_low1_z.out 230 30
+mod ref_notch2_z notch_f reference_fast ref_notch1_z.out 440 60
+mod ref_low2_z lowpass2_f reference_fast ref_notch2_z.out 400
+mod ref_rate_z clamp_f reference_fast ref_low2_z.out @ref_range_neg @ref_range
+
+# 2 kHz: a controller with three terms per axis, and four sums of all axes
+
+mod ref_error_x sub_f reference_slow @ref_target_x ref_rate_x.out
+mod ref_term_p_x mul_f reference_slow ref_error_x.out @ref_p
+mod ref_rate_i_x mul_f reference_slow ref_error_x.out @ref_i
+mod ref_term_i_x int_limit_f reference_slow ref_rate_i_x.out @ref_reset - @ref_sum_neg @ref_sum
+mod ref_change_x der_f reference_slow ref_rate_x.out 200
+mod ref_term_d_x mul_f reference_slow ref_change_x.out @ref_d
+mod ref_control_x add_f reference_slow ref_term_p_x.out ref_term_i_x.out ref_term_d_x.out
+mod ref_limited_x clamp_f reference_slow ref_control_x.out @ref_sum_neg @ref_sum
+
+mod ref_error_y sub_f reference_slow @ref_target_y ref_rate_y.out
+mod ref_term_p_y mul_f reference_slow ref_error_y.out @ref_p
+mod ref_rate_i_y mul_f reference_slow ref_error_y.out @ref_i
+mod ref_term_i_y int_limit_f reference_slow ref_rate_i_y.out @ref_reset - @ref_sum_neg @ref_sum
+mod ref_change_y der_f reference_slow ref_rate_y.out 200
+mod ref_term_d_y mul_f reference_slow ref_change_y.out @ref_d
+mod ref_control_y add_f reference_slow ref_term_p_y.out ref_term_i_y.out ref_term_d_y.out
+mod ref_limited_y clamp_f reference_slow ref_control_y.out @ref_sum_neg @ref_sum
+
+mod ref_error_z sub_f reference_slow @ref_target_z ref_rate_z.out
+mod ref_term_p_z mul_f reference_slow ref_error_z.out @ref_p
+mod ref_rate_i_z mul_f reference_slow ref_error_z.out @ref_i
+mod ref_term_i_z int_limit_f reference_slow ref_rate_i_z.out @ref_reset - @ref_sum_neg @ref_sum
+mod ref_change_z der_f reference_slow ref_rate_z.out 200
+mod ref_term_d_z mul_f reference_slow ref_change_z.out @ref_d
+mod ref_control_z add_f reference_slow ref_term_p_z.out ref_term_i_z.out ref_term_d_z.out
+mod ref_limited_z clamp_f reference_slow ref_control_z.out @ref_sum_neg @ref_sum
+
+mod ref_part_1 sub_f reference_slow ref_limited_x.out ref_limited_y.out
+mod ref_total_1 add_f reference_slow @ref_base ref_part_1.out
+mod ref_out_1 clamp_f reference_slow ref_total_1.out @ref_zero @ref_one
+mod ref_part_2 sub_f reference_slow ref_limited_y.out ref_limited_z.out
+mod ref_total_2 add_f reference_slow @ref_base ref_part_2.out
+mod ref_out_2 clamp_f reference_slow ref_total_2.out @ref_zero @ref_one
+mod ref_part_3 sub_f reference_slow ref_limited_z.out ref_limited_x.out
+mod ref_total_3 add_f reference_slow @ref_base ref_part_3.out
+mod ref_out_3 clamp_f reference_slow ref_total_3.out @ref_zero @ref_one
+mod ref_part_4 sub_f reference_slow ref_limited_x.out ref_limited_z.out
+mod ref_total_4 add_f reference_slow @ref_base ref_part_4.out
+mod ref_out_4 clamp_f reference_slow ref_total_4.out @ref_zero @ref_one
+
+end reference

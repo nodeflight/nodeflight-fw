@@ -181,6 +181,18 @@ python3 -I tools/nfcp_put.py --port /dev/serial/by-id/usb-NodeFlight_nodeflight-
 
 The device loads the file at the next start: reset it with `nfcp_check.py --reset`.
 
+### Reference setup for the load
+
+`applications/reference_load/` is an application for load measurements: a control loop at 8 kHz and 2 kHz from general nodes. It makes its own signals and needs no wiring.
+
+| File | Content |
+| ---- | ------- |
+| `reference.nfnet` | The two schedules and their nodes. A change of it changes what a measurement means |
+| `around.nfnet` | The load beside them: a recording while the parameter `ref_record` is true, and 4000 log lines per second |
+| `nucleo-f746zg.nfnet` | `/ext/nf/main.nfnet` for the deployment of the same name: the timer, and the two files above |
+
+To run it, write the files to `/ext/nf/` of the board with `tools/nfcp_put.py` and reset the board. NFCP `STATE GET_SCHEDULE` and the log give the largest period and execution time of each schedule.
+
 ## Native target
 
 The target `native` builds NodeFlight as a program of the build machine, on the POSIX port of FreeRTOS. It has no hardware peripherals; the serial port `host_stdio` is the standard output of the process.

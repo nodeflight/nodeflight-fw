@@ -1,0 +1,31 @@
+# What runs beside the reference setup: a recording of its fast schedule and a log
+# that is always full. Live values and a file transfer come from the host, with
+# the monitors of the board.
+#
+# The disk `ext` is from a file before.
+
+begin around 0.1
+
+# Recording of 4 values at 8 kHz, while ref_record is true. The ring holds 256 ms
+
+var ref_record bool false
+mod ref_recorder recorder reference_fast ext 4 49152 1 @ref_record
+mod - rec_f ref_recorder ref_raw_x.out
+mod - rec_f ref_recorder ref_rate_x.out
+mod - rec_f ref_recorder ref_rate_y.out
+mod - rec_f ref_recorder ref_rate_z.out
+
+# 4000 lines per second, more than a serial port at 115200 baud can send
+
+sch reference_log 0
+mod - sch_decim reference_slow reference_log 4
+mod ref_log_1 print_f reference_log ref_rate_x.out 1
+mod ref_log_2 print_f reference_log ref_rate_y.out 1
+mod ref_log_3 print_f reference_log ref_rate_z.out 1
+mod ref_log_4 print_f reference_log ref_control_x.out 1
+mod ref_log_5 print_f reference_log ref_control_y.out 1
+mod ref_log_6 print_f reference_log ref_control_z.out 1
+mod ref_log_7 print_f reference_log ref_out_1.out 1
+mod ref_log_8 print_f reference_log ref_out_2.out 1
+
+end around

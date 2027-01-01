@@ -1,0 +1,9 @@
+# The reference setup on the test bed NUCLEO-F746ZG, as /ext/nf/main.nfnet with
+# the other two files beside it. Without the last line, the setup runs alone.
+
+begin timer 0.1
+per tim_reference tim3_ch1 pin_none dma_none
+end timer
+
+inc /ext/nf/reference.nfnet
+inc /ext/nf/around.nfnet

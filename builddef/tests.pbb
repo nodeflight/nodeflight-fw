@@ -214,6 +214,19 @@ in
         ] ++ sim ++ fault;
     },
     pytest {
+        tests = ["${repo}/tools/reference_load_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/applications/reference_load/reference.nfnet",
+            "${repo}/applications/reference_load/around.nfnet",
+            "${repo}/applications/reference_load/nucleo-f746zg.nfnet",
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/nfrec.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim ++ fault;
+    },
+    pytest {
         tests = ["${repo}/tools/structure_tests.py"];
         pythonpath = "${repo}/tools";
         # It reads the whole of src/, and each of its files is in one of the programs
