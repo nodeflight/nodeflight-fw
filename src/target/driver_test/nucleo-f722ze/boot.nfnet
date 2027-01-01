@@ -1,5 +1,5 @@
 # Driver tests on the NUCLEO-F722ZE: NFCP, the log, and the
-# ports under test, for tools/board/serial_*_tests.py.
+# ports under test, for the scripts in tools/board.
 
 # Alone in their stage: a fault in a later stage leaves them running, so the
 # firmware can be updated over USB.
@@ -43,3 +43,24 @@ mod loop test_serial loop_port loop_sch @loop_run @loop_mode @loop_rate @loop_fl
 mod loop_mon monitor 10 2048
 
 end serial
+
+begin spi 0.1
+
+# The MPU6500 of the board. By interrupt
+
+per spi_sensor_bus spi4 pin_e02 pin_e06 pin_e05 dma_none dma_none
+per spi_sensor_cs gpio_d04 pin_d04
+sch spi_sensor_sch 1
+var spi_sensor_run int 0
+var spi_sensor_mode int 0 0 3
+var spi_sensor_rate int 1000000 1 2000000000
+var spi_sensor_bytes int 0 0 100000
+var spi_sensor_source int 0 0 2
+var spi_sensor_first int -1 -1 255
+var spi_sensor_expect int 0 0 3
+var spi_sensor_select int 0 0 3
+var spi_sensor_count int 0 0 100000
+mod spi_sensor test_spi spi_sensor_bus spi_sensor_cs spi_sensor_sch 1024 @spi_sensor_run @spi_sensor_mode @spi_sensor_rate @spi_sensor_bytes @spi_sensor_source @spi_sensor_first @spi_sensor_expect @spi_sensor_select @spi_sensor_count
+mod spi_sensor_mon monitor 10 2048
+
+end spi

@@ -1,5 +1,5 @@
 # Driver tests on the loop of the nRF52840-DK: NFCP, the log, and the
-# ports under test, for tools/board/serial_*_tests.py.
+# ports under test, for the scripts in tools/board.
 
 # Alone in their stage: a fault in a later stage leaves them running, so the
 # firmware can be updated over USB.

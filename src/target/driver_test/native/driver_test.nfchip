@@ -1,17 +1,24 @@
 // Hardware description of the host in the driver tests, see docs/hardware_descriptions.md
 nodeflight-hardware version=1
 
-// The ports of the native target, and three terminals: the port to the computer, the loop, and the log
+// The ports of the native target, and three terminals: the port to the computer, the loop, and the log. An SPI bus with a
+// loop and one without, and their chip selects
 family native memory=host {
     host_stdio host_stdio
     host_socket host_socket
     host_tty host_tty_line
     host_tty host_tty_loop
     host_tty host_tty_log
+    host_spi host_spi_loop
+    host_spi host_spi_open
+    host_level host_level_loop
+    host_level host_level_open
 }
 
 chip native family=native {
     with host_stdio host_stdio
     with host_socket host_socket
     with host_tty host_tty_line host_tty_loop host_tty_log
+    with host_spi host_spi_loop host_spi_open
+    with host_level host_level_loop host_level_open
 }

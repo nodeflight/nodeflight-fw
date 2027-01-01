@@ -1,0 +1,36 @@
+# Driver tests on the NUCLEO-F746ZG: NFCP, the log, and the
+# ports under test, for the scripts in tools/board.
+
+# Alone in their stage: a fault in a later stage leaves them running, so the
+# firmware can be updated over USB.
+
+begin boot 0.1
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+end boot
+
+begin spi 0.1
+
+# The loop: one wire from MOSI to MISO. By interrupt
+
+per spi_loop_bus spi3 pin_c10 pin_c12 pin_c11 dma_none dma_none
+per spi_loop_cs gpio_g02 pin_g02
+sch spi_loop_sch 1
+var spi_loop_run int 0
+var spi_loop_mode int 0 0 3
+var spi_loop_rate int 1000000 1 2000000000
+var spi_loop_bytes int 0 0 100000
+var spi_loop_source int 0 0 2
+var spi_loop_first int -1 -1 255
+var spi_loop_expect int 0 0 3
+var spi_loop_select int 0 0 3
+var spi_loop_count int 0 0 100000
+mod spi_loop test_spi spi_loop_bus spi_loop_cs spi_loop_sch 70016 @spi_loop_run @spi_loop_mode @spi_loop_rate @spi_loop_bytes @spi_loop_source @spi_loop_first @spi_loop_expect @spi_loop_select @spi_loop_count
+mod spi_loop_mon monitor 10 2048
+
+end spi

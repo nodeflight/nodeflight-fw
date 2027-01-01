@@ -1,0 +1,6 @@
+// Peripheral type of host_level.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_level type=gpio {
+    doc "Pin that keeps its level, without hardware. Only in the driver tests, a test build."
+}

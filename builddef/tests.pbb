@@ -201,6 +201,8 @@ in
             "${repo}/tools/board/serial_port.py",
             "${repo}/tools/board/serial_line_tests.py",
             "${repo}/tools/board/serial_loop_tests.py",
+            "${repo}/tools/board/spi_bus.py",
+            "${repo}/tools/board/spi_loop_tests.py",
             "${repo}/tools/board/device.py",
         ] ++ driver_tests;
     },

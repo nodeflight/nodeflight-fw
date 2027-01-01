@@ -1,5 +1,5 @@
 # Driver tests on the nRF52840-DK: NFCP, the log, and the
-# ports under test, for tools/board/serial_*_tests.py.
+# ports under test, for the scripts in tools/board.
 
 # Alone in their stage: a fault in a later stage leaves them running, so the
 # firmware can be updated over USB.
@@ -31,3 +31,41 @@ mod line test_serial line_port line_sch @line_run @line_mode @line_rate @line_fl
 mod line_mon monitor 10 2048
 
 end serial
+
+begin spi 0.1
+
+# The loop: one wire from MOSI to MISO. By DMA
+
+per spi_loop_bus spi1 pin_1_15 pin_1_13 pin_1_14
+per spi_loop_cs gpio_1_12 pin_1_12
+sch spi_loop_sch 1
+var spi_loop_run int 0
+var spi_loop_mode int 0 0 3
+var spi_loop_rate int 1000000 1 2000000000
+var spi_loop_bytes int 0 0 100000
+var spi_loop_source int 0 0 2
+var spi_loop_first int -1 -1 255
+var spi_loop_expect int 0 0 3
+var spi_loop_select int 0 0 3
+var spi_loop_count int 0 0 100000
+mod spi_loop test_spi spi_loop_bus spi_loop_cs spi_loop_sch 70016 @spi_loop_run @spi_loop_mode @spi_loop_rate @spi_loop_bytes @spi_loop_source @spi_loop_first @spi_loop_expect @spi_loop_select @spi_loop_count
+mod spi_loop_mon monitor 10 2048
+
+# No wire on MISO, as for a missing device. Three of its pins are LEDs, which flicker
+
+per spi_open_bus spi2 pin_0_13 pin_0_14 pin_0_04
+per spi_open_cs gpio_0_15 pin_0_15
+sch spi_open_sch 1
+var spi_open_run int 0
+var spi_open_mode int 0 0 3
+var spi_open_rate int 1000000 1 2000000000
+var spi_open_bytes int 0 0 100000
+var spi_open_source int 0 0 2
+var spi_open_first int -1 -1 255
+var spi_open_expect int 0 0 3
+var spi_open_select int 0 0 3
+var spi_open_count int 0 0 100000
+mod spi_open test_spi spi_open_bus spi_open_cs spi_open_sch 1024 @spi_open_run @spi_open_mode @spi_open_rate @spi_open_bytes @spi_open_source @spi_open_first @spi_open_expect @spi_open_select @spi_open_count
+mod spi_open_mon monitor 10 2048
+
+end spi

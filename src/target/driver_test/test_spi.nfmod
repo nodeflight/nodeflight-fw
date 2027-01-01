@@ -1,0 +1,75 @@
+// Module descriptions of test_spi.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_spi {
+    doc "Transfers a known sequence on an SPI bus, for tools/board/spi_*_tests.py. Only in the driver tests, a test build. A run starts when the parameter `run` gets another number than the output `done`."
+    arg spi kind=peripheral type=spi {
+        doc "Bus under test."
+    }
+    arg cs kind=peripheral type=gpio {
+        doc "Chip select, read back after the transfers."
+    }
+    arg schedule kind=scheduler dir=out rate=100.0 {
+        doc "Schedule for a monitor of the outputs. Triggered every 10 ms between the runs. The outputs do not change while it runs."
+    }
+    arg size kind=const type=int quantity="1" min=8 {
+        doc "Bytes of memory for the sent and the received bytes, and 4 more."
+    }
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the run. The other parameters are read when it changes."
+    }
+    arg mode kind=link type=int quantity="1" {
+        doc "Clock mode, if_spi_mode_t of core/interface_types.h."
+    }
+    arg rate kind=link type=int quantity="1/time" {
+        doc "Highest permitted clock rate in Hz."
+    }
+    arg bytes kind=link type=int quantity="1" {
+        doc "Bytes of each transfer."
+    }
+    arg source kind=link type=int quantity="1" {
+        doc "Sent bytes: 0 without a buffer, 1 the sequence in RAM, 2 its first 256 bytes in flash."
+    }
+    arg first kind=link type=int quantity="1" {
+        doc "First byte sent from RAM in place of that of the sequence, such as a register of a device. -1 keeps the sequence."
+    }
+    arg expect kind=link type=int quantity="1" {
+        doc "Received bytes: 0 without a buffer, 1 those sent, 2 only 0xff, 3 any."
+    }
+    arg select kind=link type=int quantity="1" {
+        doc "Chip select: 0 to 2 as if_spi_cs_t of core/interface_types.h, 3 kept and then released."
+    }
+    arg count kind=link type=int quantity="1" {
+        doc "Transfers of the run."
+    }
+    output done type=int quantity="1" {
+        doc "Number of the last run that has ended. The other outputs are those of this run."
+    }
+    output status type=int quantity="1" {
+        doc "Result of the configuration: 0, -1 if the bus refused it, -2 if the transfer does not fit into the memory. Without 0, nothing is transferred."
+    }
+    output failed type=int quantity="1" {
+        doc "Transfers that reported an error."
+    }
+    output wrong type=int quantity="1" {
+        doc "Place of the first byte that differs from the expected one in a transfer without an error, -1 without one."
+    }
+    output beyond type=int quantity="1" {
+        doc "Bytes written after the end of the receive buffer."
+    }
+    output second type=int quantity="1" {
+        doc "Second byte of the last transfer, the value of a register of a device. -1 without one."
+    }
+    output changes type=int quantity="1" {
+        doc "Transfers whose second byte differs from that of the one before."
+    }
+    output cs_level type=int quantity="1" {
+        doc "Level of the chip select after the last transfer."
+    }
+    output time_us type=int quantity="1" {
+        doc "Microseconds of all transfers, without the time between them."
+    }
+    output longest_us type=int quantity="1" {
+        doc "Microseconds of the longest transfer."
+    }
+}

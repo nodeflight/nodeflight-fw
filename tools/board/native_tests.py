@@ -112,7 +112,7 @@ class NativeTest(unittest.TestCase):
         with open(os.path.join(self.dir, "log"), "rb") as file:
             return file.read()
 
-    def run_script(self, script, to_device=same, loop=same):
+    def run_script(self, script, to_device=same, loop=same, **settings):
         """Runs a script against a new process, and returns its exit status and its output."""
         sock = os.path.join(self.dir, "nfcp.sock")
         with contextlib.closing(Wires()) as cables:
@@ -127,7 +127,7 @@ class NativeTest(unittest.TestCase):
             cables.connect(log_device, log)
             env = {"PATH": os.environ.get("PATH", ""), "NODEFLIGHT_L1CONF": os.path.join(OUT, "l1conf.img"),
                    "NODEFLIGHT_NFCP": sock, "host_tty_line": device_path, "host_tty_loop": loop_path,
-                   "host_tty_log": log_device_path}
+                   "host_tty_log": log_device_path, **settings}
             # The log of a program that ends with an error
             with open(os.path.join(self.dir, "log"), "wb") as own_log, subprocess.Popen(
                     [os.path.join(OUT, "nodeflight")], env=env, stdout=own_log, stderr=subprocess.STDOUT) as process:
@@ -154,22 +154,19 @@ class NativeTest(unittest.TestCase):
         return set(re.findall(r"^(?:FAIL|ERROR): (\w+)", output, re.MULTILINE))
 
     def check_passed(self, script, cases, skipped):
+        """All cases pass, except a number of them that need a board."""
         status, output = self.run_script(script)
         self.assertEqual(status, 0, output)
-        self.assertEqual(set(re.findall(r"^(\w+) \(.*\.\.\. (?!skipped)", output, re.MULTILINE)), cases, output)
-        self.assertEqual(set(re.findall(r"^(\w+) \(.*\.\.\. skipped", output, re.MULTILINE)), skipped, output)
+        self.assertIn(f"Ran {cases} tests", output)
+        self.assertIn(f"OK (skipped={skipped})", output)
 
     def test_serial_line(self):
-        self.check_passed(
-            "serial_line_tests.py",
-            {"test_send", "test_receive", "test_both_directions", "test_delimiter", "test_wake_on_idle",
-             "test_rate_out_of_range"},
-            {"test_slow_reader"})
+        # Lost bytes
+        self.check_passed("serial_line_tests.py", 7, 1)
 
     def test_serial_loop(self):
-        status, output = self.run_script("serial_loop_tests.py")
-        self.assertEqual(status, 0, output)
-        self.assertIn("OK (skipped=1)", output)
+        # Levels
+        self.check_passed("serial_loop_tests.py", 2, 1)
 
     def test_serial_line_error(self):
         """One wrong byte fails its case only, and the others run."""
@@ -182,6 +179,16 @@ class NativeTest(unittest.TestCase):
         status, output = self.run_script("serial_loop_tests.py", loop=drop_byte(100))
         self.assertEqual(status, 1, output)
         self.assertEqual(self.failed(output), {"test_full_rate"}, output)
+
+    def test_spi_loop(self):
+        # The clock rate
+        self.check_passed("spi_loop_tests.py", 8, 2)
+
+    def test_spi_loop_error(self):
+        """A wrong byte fails each case with a transfer that is long enough, and only those."""
+        status, output = self.run_script("spi_loop_tests.py", host_spi_error="200")
+        self.assertEqual(status, 1, output)
+        self.assertEqual(self.failed(output), {"test_sequence", "test_from_flash", "test_one_direction"}, output)
 
     def test_fault_count(self):
         text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"

@@ -83,8 +83,8 @@ class Module:
             done = struct.unpack(">i", self.link.stream.last[4 * self.outputs.index("done"):][:4])[0]
             number = done % 0x7FFFFFFF + 1
             self.set_param("run", number)
-            self.watch("ready", number, RESPONSE)
             if when_ready:
+                self.watch("ready", number, RESPONSE)
                 when_ready()
             return self.watch("done", number, timeout)
         finally:

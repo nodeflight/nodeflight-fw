@@ -1,0 +1,6 @@
+// Peripheral type of host_spi.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_spi type=spi {
+    doc "SPI bus without a clock: `host_spi_loop` receives what it sends, `host_spi_open` only 0xff. Only in the driver tests, a test build."
+}

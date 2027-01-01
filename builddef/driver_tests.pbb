@@ -43,6 +43,7 @@ let
 
     boards = [
         ("nucleo-f746zg", "stm32f746xg"),
+        ("nucleo-f746zg-interrupt", "stm32f746xg"),
         ("nucleo-f722ze", "stm32f722xe"),
         ("nrf52840-dk", "nrf52840"),
         ("nrf52840-dk-loop", "nrf52840"),

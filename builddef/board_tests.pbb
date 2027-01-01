@@ -9,4 +9,7 @@
 [
     { name = "tools/board/serial_line_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
     { name = "tools/board/serial_loop_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
+    { name = "tools/board/spi_loop_tests"; boards = ["nucleo-f746zg", "nrf52840-dk",]; },
+    { name = "tools/board/spi_interrupt_tests"; boards = ["nucleo-f746zg",]; },
+    { name = "tools/board/spi_sensor_tests"; boards = ["nucleo-f722ze",]; },
 ]
