@@ -32,7 +32,7 @@
 #include "core/module.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
-#include "integration/rtos_time.h"
+#include "target/driver_test/call_time.h"
 #include "target/driver_test/test_spi_md.h"
 
 #include <stdbool.h>
@@ -251,7 +251,7 @@ static void test_spi_transfers(
 {
     test_spi_transfer_t transfer;
     int32_t count = *test->count;
-    uint32_t start;
+    call_time_t call;
     int32_t time;
     int status;
     int32_t n;
@@ -289,9 +289,9 @@ static void test_spi_transfers(
                 transfer.rx[transfer.bytes + i] = TEST_SPI_GUARD;
             }
         }
-        start = rtos_time_us();
+        call = call_time_start();
         status = if_spi_transfer(test->spi, transfer.tx, transfer.rx, transfer.bytes, transfer.cs);
-        time = (int32_t) (rtos_time_us() - start);
+        time = call_time_end(&call);
         test->time_us += time;
         if (time > test->longest_us) {
             test->longest_us = time;

@@ -166,6 +166,8 @@ def priority_findings(files):
         if not path.startswith("src/integration/rtos."):
             for call in TASK_CALL.findall(COMMENT.sub("", text)):
                 found.append(f"{path}: {call}")
+            if not path.startswith("src/target/driver_test/") and "rtos_priority_raise" in COMMENT.sub("", text):
+                found.append(f"{path}: rtos_priority_raise")
     return found
 
 
@@ -407,6 +409,7 @@ class StructureTest(unittest.TestCase):
              "MD_MPU6X00: not above SC"),
             ([self.added(PRIORITIES, '\n#define SYS_ALLOCATION_MD_NEW "new", 256, 2\n')], "MD_NEW: no band"),
             ([self.added("src/core/log.c", "\nvoid f(void) { vTaskPrioritySet(NULL, 9); }\n")], "vTaskPrioritySet"),
+            ([self.added("src/core/log.c", "\nvoid f(void) { rtos_priority_raise(); }\n")], "rtos_priority_raise"),
         )
 
     # @verifies nffwtgt-nat-1@1

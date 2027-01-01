@@ -36,6 +36,7 @@
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 #include "integration/rtos_time.h"
+#include "target/driver_test/call_time.h"
 #include "target/driver_test/pulse_check.h"
 #include "target/driver_test/test_timer_md.h"
 
@@ -363,9 +364,9 @@ static void test_timer_pull(
 
 static void test_timer_longest(
     test_timer_t *test,
-    uint32_t start)
+    const call_time_t *call)
 {
-    int32_t time = (int32_t) (rtos_time_us() - start);
+    int32_t time = call_time_end(call);
 
     if (time > test->longest_us) {
         test->longest_us = time;
@@ -375,7 +376,7 @@ static void test_timer_longest(
 static void test_timer_pin(
     test_timer_t *test)
 {
-    uint32_t start;
+    call_time_t call;
     int i;
 
     if_gpio_set_value(test->pin, true);
@@ -389,12 +390,12 @@ static void test_timer_pin(
         test->levels |= (int32_t) if_gpio_get_value(test->pin) << i;
     }
     for (i = 0; i < TEST_TIMER_CALLS; i++) {
-        start = rtos_time_us();
+        call = call_time_start();
         if_gpio_set_value(test->pin, i % 2 != 0);
-        test_timer_longest(test, start);
-        start = rtos_time_us();
+        test_timer_longest(test, &call);
+        call = call_time_start();
         (void) if_gpio_get_value(test->pin);
-        test_timer_longest(test, start);
+        test_timer_longest(test, &call);
     }
 }
 
@@ -547,22 +548,22 @@ static void test_timer_calls(
     test_timer_t *test)
 {
     uint32_t received[TEST_TIMER_PULSES_MAX];
-    uint32_t start;
+    call_time_t call;
     int i;
 
     for (i = 0; i < TEST_TIMER_CALLS; i++) {
-        start = rtos_time_us();
+        call = call_time_start();
         if (*test->mode == PWM_MODE_CYCLIC) {
             if_pwm_set_width(test->pwm, test->widths[i % 2]);
         } else if (if_pwm_send(test->pwm, test->widths) != 0) {
             test->refused |= TEST_TIMER_REFUSED_SEND;
         }
-        test_timer_longest(test, start);
+        test_timer_longest(test, &call);
         test_timer_wait_periods(test, *test->pulses);
         if (*test->mode == PWM_MODE_BURST_CAPTURE) {
-            start = rtos_time_us();
+            call = call_time_start();
             (void) if_pwm_receive(test->pwm, received);
-            test_timer_longest(test, start);
+            test_timer_longest(test, &call);
         }
     }
 }

@@ -596,8 +596,6 @@ static inline void rtos_yield(
 
 /**
  * Lets every other task run until it waits, also those of lower priority than the calling task
- *
- * Needs INCLUDE_vTaskPrioritySet, which only the native target sets
  */
 static inline void rtos_yield_all(
     void)
@@ -605,6 +603,29 @@ static inline void rtos_yield_all(
     unsigned int priority = rtos_task_priority(rtos_task_current());
 
     vTaskPrioritySet(NULL, tskIDLE_PRIORITY);
+    vTaskPrioritySet(NULL, priority);
+}
+
+/**
+ * Puts the calling task above all others until rtos_priority_restore(), and returns its priority before
+ *
+ * For the measurements of the driver tests only: a task of the firmware keeps the priority of its allocation.
+ */
+static inline unsigned int rtos_priority_raise(
+    void)
+{
+    unsigned int priority = rtos_task_priority(rtos_task_current());
+
+    vTaskPrioritySet(NULL, configMAX_PRIORITIES - 1);
+    return priority;
+}
+
+/**
+ * Gives the calling task the priority that rtos_priority_raise() returned
+ */
+static inline void rtos_priority_restore(
+    unsigned int priority)
+{
     vTaskPrioritySet(NULL, priority);
 }
 

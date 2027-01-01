@@ -33,6 +33,7 @@
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 #include "integration/rtos_time.h"
+#include "target/driver_test/call_time.h"
 #include "target/driver_test/test_serial_md.h"
 
 #include <stdbool.h>
@@ -179,10 +180,8 @@ int test_serial_init(
 
 static void test_serial_max(
     int32_t *max,
-    uint32_t start)
+    int32_t time)
 {
-    int32_t time = (int32_t) (rtos_time_us() - start);
-
     if (time > *max) {
         *max = time;
     }
@@ -198,7 +197,8 @@ static bool test_serial_send(
     int32_t bytes)
 {
     int32_t count = bytes - test->sent;
-    uint32_t start;
+    call_time_t call;
+    int written;
     int32_t i;
 
     if (count > TEST_SERIAL_CHUNK_SIZE) {
@@ -207,11 +207,12 @@ static bool test_serial_send(
     for (i = 0; i < count; i++) {
         test->buf[i] = test_serial_pattern((uint32_t) (test->sent + i));
     }
-    start = rtos_time_us();
-    if (if_serial_tx_write(test->port, test->buf, count) != count) {
+    call = call_time_start();
+    written = if_serial_tx_write(test->port, test->buf, count);
+    test_serial_max(&test->write_us, call_time_end(&call));
+    if (written != count) {
         return false;
     }
-    test_serial_max(&test->write_us, start);
     test->sent += count;
     return true;
 }
@@ -230,13 +231,14 @@ static bool test_serial_receive(
     rtos_tick_t timeout,
     int32_t *read_us)
 {
-    uint32_t start = rtos_time_us();
+    call_time_t call = call_time_start();
     int count = if_serial_rx_read(test->port, test->buf, size, timeout);
+    int32_t time = call_time_end(&call);
     bool bad_read = false;
     int i;
 
     if (read_us != NULL) {
-        *read_us = (int32_t) (rtos_time_us() - start);
+        *read_us = time;
     }
     for (i = 0; i < count; i++) {
         if (test->wrong < 0 && test->buf[i] != test_serial_pattern((uint32_t) (test->received + i))) {
