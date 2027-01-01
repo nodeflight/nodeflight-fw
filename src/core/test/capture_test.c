@@ -169,6 +169,22 @@ TEST capture_test_wrap(
     PASS();
 }
 
+/* 2^32 samples, which take 6 days at 8 kHz: the number starts again at 0, also in a gap */
+TEST capture_test_number_wrap(
+    void)
+{
+    capture_test_start(capture_test_a, 1, CAPTURE_TEST_CHANNELS, 2);
+    capture_test_run.number = UINT32_MAX - 2;
+    capture_test_trigger(capture_test_a, CAPTURE_TEST_CAPACITY + 2);
+    for (uint32_t i = 0; i < CAPTURE_TEST_CAPACITY; i++) {
+        CHECK_CALL(capture_test_expect(UINT32_MAX - 2 + i, (int32_t) i));
+    }
+    capture_test_trigger(capture_test_a, 1);
+    CHECK_CALL(capture_test_expect(UINT32_MAX - 2 + CAPTURE_TEST_CAPACITY + 2, CAPTURE_TEST_CAPACITY + 2));
+    capture_stop(&capture_test_run);
+    PASS();
+}
+
 /**
  * A full ring keeps its samples and drops the new ones; the number after the gap counts them
  *
@@ -485,6 +501,7 @@ SUITE(capture_test_suite)
     SET_TEARDOWN(capture_test_teardown, NULL);
     RUN_TEST(capture_test_channels_set);
     RUN_TEST(capture_test_wrap);
+    RUN_TEST(capture_test_number_wrap);
     RUN_TEST(capture_test_full);
     RUN_TEST(capture_test_decimation);
     RUN_TEST(capture_test_channel_count);
