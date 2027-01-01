@@ -417,7 +417,7 @@ requirement time-1 rev=1 {
     title "One time for all calculations"
     text "Each time that the Platform gives to a node for its calculation shall come from the model time."
     allocated "nffwd-des-25@1"
-    inspection "The functions for nodes are divided into those for a calculation and those for waiting. Only the second ones use the clock of the kernel."
+    test "No node uses the clock of the kernel, except in a list of functions that wait or that show a time to the operator." on=computer
 }
 requirement time-2 rev=1 {
     title "Nominal period of a schedule"

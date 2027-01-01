@@ -428,6 +428,46 @@ def link_findings(files):
     return found
 
 
+NODES = ("src/fundamentals/", "src/common/", "src/management/")
+# Each function that gives the time of the kernel, not those that only wait
+KERNEL_CLOCK = re.compile(r"\b(?:rtos_tick_count|rtos_time_us|systime_\w+|xTaskGetTickCount\w*)\b")
+# The functions that use it, none for a calculation of a node
+KERNEL_CLOCK_USES = {
+    # The wait for a frame
+    "src/common/receiver/crsf.c": {"crsf_set_losses", "crsf_task"},
+    "src/common/receiver/fport.c": {"fport_task"},
+    # The wait for the card, and for the next try
+    "src/common/sdcard/sdcard.c": {"sdcard_deadline", "sdcard_expired", "sdcard_initialize"},
+    # The wait for the rest of a packet, and the end of a session
+    "src/management/nfcp/nfcp.c": {"nfcp_rx_packet", "nfcp_task", "nfcp_refresh_session"},
+    # The time since the start, for the operator
+    "src/management/nfcp/nfcp_cls_state.c": {"nfcp_cls_state_health"},
+    # The time of a fault in the report, for the operator
+    "src/management/record/fault_report.c": {"fault_report_write_fault"},
+    # The wait for the next sync, and the longest write in the log, for the operator
+    "src/management/record/recorder.c": {"recorder_sync_left", "recorder_write", "recorder_record"},
+}
+
+
+def clock_findings(files):
+    """A node, and a library or an input of the simulation that it uses, takes its time from the model time. Each
+    exception is in use."""
+    found, used = [], set()
+    for path, text in sorted(files.items()):
+        if path.startswith((*NODES, "src/lib/", "src/simulation/")) and path.endswith((".c", ".h")):
+            text = COMMENT.sub("", text)
+            for clock in KERNEL_CLOCK.finditer(text):
+                # The name of a function ends the first line of its definition, and a macro is none
+                line = re.findall(r"^(?:\w.*?\b(\w+)\($|#[ \t]*define\b)", text[:clock.start()], re.MULTILINE)
+                name = line[-1] if line else ""
+                if name in KERNEL_CLOCK_USES.get(path, ()):
+                    used.add((path, name))
+                else:
+                    found.append(f"{path}: {clock[0]} in {name or 'no function'}")
+    return found + [f"{path}: no clock in {name}" for path, names in KERNEL_CLOCK_USES.items() for name in sorted(names)
+                    if (path, name) not in used]
+
+
 DRIVER_TESTS = "src/target/driver_test/"
 # By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
 # them moves the servos
@@ -592,6 +632,22 @@ class StructureTest(unittest.TestCase):
              "servo.c: request &servo->f_value of type double *"),
             ([self.added(arithmetic, "\nstruct __attribute__((packed)) p_s {\n    float a;\n};\n")],
              "arithmetic.c: packed"),
+        )
+
+    # @verifies nffwplt-time-1@1
+    def test_clock(self):
+        timebase, crsf = "src/fundamentals/signal/timebase.c", "src/common/receiver/crsf.c"
+        stamp, recorder = "src/lib/stamp.c", "src/management/record/recorder.c"
+        use = "void f(\n    void)\n{\n    last = %s();\n}\n"
+        self.check(
+            clock_findings, [self.files],
+            ([self.added(timebase, use % "rtos_tick_count")], "timebase.c: rtos_tick_count in f"),
+            ([self.added(stamp, use % "systime_get_us")], "stamp.c: systime_get_us in f"),
+            # Another function in a file with a wait
+            ([self.added(crsf, use % "rtos_time_us")], "crsf.c: rtos_time_us in f"),
+            ([self.added(crsf, "\n#define NOW xTaskGetTickCount()\n")], "crsf.c: xTaskGetTickCount in no function"),
+            ([{**self.files, recorder: self.files[recorder].replace("recorder_sync_left(", "recorder_left(")}],
+             "recorder"),
         )
 
     # @verifies nffwfun-calc-1@2
