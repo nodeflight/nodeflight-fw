@@ -107,6 +107,6 @@ requirement fn-2 rev=1 {
     derived "nffwd-des-14@1" {
         reason "Common memory would connect two stages, so a fault in one could change the other."
     }
-    inspection "Variables of each library."
+    test "No library has a variable that can change, or allocates memory. Calls with a full buffer leave the bytes before and behind it unchanged." on=computer
 }
 ```

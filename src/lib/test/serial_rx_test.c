@@ -19,6 +19,7 @@
 #include "lib/serial_rx.h"
 
 #include "greatest.h"
+#include "lib/test/test_guard.h"
 
 #include <string.h>
 
@@ -72,6 +73,36 @@ TEST serial_rx_test_order(
         out++;
     }
     ASSERT_EQ(0, serial_rx_get(&rx, dst, sizeof(dst)));
+    PASS();
+}
+
+/*
+ * The ring and the reader keep to their buffers, from each place in the ring
+ *
+ * @verifies nffwlib-fn-2@1
+ */
+TEST serial_rx_test_bounds(
+    void)
+{
+    TEST_GUARDED(uint8_t[SERIAL_RX_TEST_SIZE]) buf;
+    TEST_GUARDED(uint8_t[5]) dst;
+    serial_rx_t rx;
+    int start;
+    int i;
+
+    TEST_GUARD_SET(buf);
+    TEST_GUARD_SET(dst);
+    serial_rx_init(&rx, &serial_rx_test_idle, buf.value, SERIAL_RX_TEST_SIZE);
+    for (start = 0; start < SERIAL_RX_TEST_SIZE; start++) {
+        /* More than the ring takes */
+        for (i = 0; i < 2 * SERIAL_RX_TEST_SIZE; i++) {
+            serial_rx_put(&rx, 0);
+        }
+        while (serial_rx_get(&rx, dst.value, sizeof(dst.value)) > 0) {
+        }
+        ASSERT_GUARD(buf);
+        ASSERT_GUARD(dst);
+    }
     PASS();
 }
 
@@ -183,6 +214,7 @@ TEST serial_rx_test_wake(
 SUITE(serial_rx_test)
 {
     RUN_TEST(serial_rx_test_order);
+    RUN_TEST(serial_rx_test_bounds);
     RUN_TEST(serial_rx_test_full);
     RUN_TEST(serial_rx_test_read_delimiter);
     RUN_TEST(serial_rx_test_long);

@@ -513,6 +513,42 @@ def interrupt_findings(files):
     return found
 
 
+ATTRIBUTE = re.compile(r"__attribute__\s*\(\(.*?\)\)")
+DIRECTIVE = re.compile(r"^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", re.MULTILINE)
+# Memory that the caller does not give: of the allocators, and of functions that keep a state
+OTHER_MEMORY = re.compile(r"\b(?:rtos_alloc\w*|pvPort\w+|[cm]alloc|realloc|free|strtok|s?rand)(?=\s*\()")
+
+
+def writable_variables(text):
+    """Returns the declarations of variables that outlive a call and are not constant."""
+    text, outside, depth = DIRECTIVE.sub("", ATTRIBUTE.sub("", text)), "", 0
+    for char in text:
+        # A function or the values of a variable become {}, and the brace after a function ends its declaration
+        depth -= char == "}"
+        outside += char if depth == 0 else ""
+        depth += char == "{"
+    found = []
+    for declaration in re.split(r";|(?<=\))\s*\{?\}", outside) + re.findall(r"[;{}]\s*(static\b[^;{]*)", text):
+        name = " ".join(declaration.split("=")[0].split())
+        # With a parenthesis, only a pointer to a function is a variable. A type alone is none
+        variable = re.match(r"[^(]*\(\*", name) if "(" in name else re.search(r"\w \**\w+(?:\[[^]]*\])*$", name)
+        if variable and not re.match(r"typedef\b|(?:struct|union|enum) \w+$", name) and not re.search(
+                r"\bconst\b[^*]*$", name):
+            found.append(name)
+    return found
+
+
+def library_findings(files):
+    """A library keeps no data of its own, and takes no memory."""
+    found = []
+    for path, text in sorted(files.items()):
+        if path.startswith("src/lib/") and path.endswith((".c", ".h")):
+            text = COMMENT.sub("", text)
+            found += [f"{path}: variable {name}" for name in sorted(set(writable_variables(text)))]
+            found += [f"{path}: call of {name}" for name in OTHER_MEMORY.findall(text)]
+    return found
+
+
 DRIVER_TESTS = "src/target/driver_test/"
 # By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
 # them moves the servos
@@ -717,6 +753,23 @@ class StructureTest(unittest.TestCase):
             # A handler for a fault that does more than stop an output
             ([self.changed(servo, "    pwm->hold_low(pwm);", "    pwm->hold_low(pwm);\n    log_println(\"stop\");")],
              "servo.c: servo_fault calls log_println"),
+        )
+
+    # @verifies nffwlib-fn-2@1
+    def test_libraries(self):
+        crc, nfrec = "src/lib/crc.c", "src/lib/nfrec.h"
+        self.check(
+            library_findings, [self.files],
+            ([self.added(crc, "\nstatic uint16_t crc_last;\n")], "crc.c: variable static uint16_t crc_last"),
+            ([self.added(crc, "\nuint8_t crc_work[64] = {0};\n")], "crc.c: variable uint8_t crc_work[64]"),
+            # The pointer changes, not the text
+            ([self.added(crc, '\nstatic const char *crc_name = "crc";\n')],
+             "crc.c: variable static const char *crc_name"),
+            ([self.added(crc, "\nstatic void (*crc_done)(void);\n")], "crc.c: variable static void (*crc_done)"),
+            ([self.added(crc, "\nvoid crc_count(\n    void)\n{\n    static int count;\n\n    count++;\n}\n")],
+             "crc.c: variable static int count"),
+            ([self.added(nfrec, "\nextern uint32_t nfrec_files;\n")], "nfrec.h: variable extern uint32_t nfrec_files"),
+            ([self.added(crc, "\nvoid *crc_new(\n    void)\n{\n    return malloc(4);\n}\n")], "crc.c: call of malloc"),
         )
 
     # @verifies nffwfun-calc-1@2

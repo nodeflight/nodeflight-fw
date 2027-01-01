@@ -3,9 +3,10 @@
 # flags of DMA streams, HDLC framing, heartbeats, the format of recordings, the pseudo-random generator, the receive
 # buffer of a serial port, SHA-256, times of issue in scrambled words and string operations. Nothing here allocates
 # memory. Part of every build; the linker drops what a target does not use. The unit tests check permits, clock
-# dividers, counters, CRC-8, CRC-16, CRC-32, flags of DMA streams, heartbeats, the format of recordings, the
-# pseudo-random generator, the receive buffer, SHA-256, times of issue, the splitting of words and the parsing of floats.
+# dividers, counters, CRC-8, CRC-16, CRC-32, flags of DMA streams, the bounds of HDLC frames, heartbeats, the format of
+# recordings, the pseudo-random generator, the receive buffer, SHA-256, times of issue, the splitting of words and the
+# parsing of floats.
 lib.lang.c.mod {
     src = ["${cwd}/arming.c", "${cwd}/clkdiv.c", "${cwd}/crc.c", "${cwd}/crc32.c", "${cwd}/hdlc.c", "${cwd}/heartbeat.c", "${cwd}/nfrec.c", "${cwd}/prng.c", "${cwd}/serial_rx.c", "${cwd}/sha256.c", "${cwd}/stamp.c", "${cwd}/strops.c",];
-    tests = ["${cwd}/test/arming_test.c", "${cwd}/test/clkdiv_test.c", "${cwd}/test/counter_test.c", "${cwd}/test/crc_test.c", "${cwd}/test/crc32_test.c", "${cwd}/test/dma_flags_test.c", "${cwd}/test/heartbeat_test.c", "${cwd}/test/nfrec_test.c", "${cwd}/test/prng_test.c", "${cwd}/test/serial_rx_test.c", "${cwd}/test/sha256_test.c", "${cwd}/test/stamp_test.c", "${cwd}/test/strops_test.c",];
+    tests = ["${cwd}/test/arming_test.c", "${cwd}/test/clkdiv_test.c", "${cwd}/test/counter_test.c", "${cwd}/test/crc_test.c", "${cwd}/test/crc32_test.c", "${cwd}/test/dma_flags_test.c", "${cwd}/test/hdlc_test.c", "${cwd}/test/heartbeat_test.c", "${cwd}/test/nfrec_test.c", "${cwd}/test/prng_test.c", "${cwd}/test/serial_rx_test.c", "${cwd}/test/sha256_test.c", "${cwd}/test/stamp_test.c", "${cwd}/test/strops_test.c",];
 }

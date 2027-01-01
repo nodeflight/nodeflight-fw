@@ -26,6 +26,7 @@
 #include "lib/strops.h"
 
 #include "greatest.h"
+#include "lib/test/test_guard.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -126,6 +127,29 @@ TEST strops_test_too_many(
     PASS();
 }
 
+/*
+ * The line has no free byte, and the words need each place of argv, or more
+ *
+ * @verifies nffwlib-fn-2@1
+ */
+TEST strops_test_bounds(
+    const char *line,
+    int count)
+{
+    TEST_GUARDED(char[sizeof("1 2 3 4 5 6 7 8 9")]) buf;
+    TEST_GUARDED(char * [MAX_ARGS + 1]) argv;
+    const size_t size = strlen(line) + 1;
+
+    TEST_GUARD_SET(buf);
+    TEST_GUARD_SET(argv);
+    memcpy(buf.value, line, size);
+    ASSERT_EQ(count, strops_split_argv(buf.value, argv.value, MAX_ARGS));
+    ASSERT_GUARD(buf);
+    ASSERT(test_guard_is_kept(&buf.value[size], sizeof(buf.value) - size));
+    ASSERT_GUARD(argv);
+    PASS();
+}
+
 SUITE(strops_split_argv_suite)
 {
     RUN_TEST(strops_test_plain);
@@ -134,6 +158,12 @@ SUITE(strops_split_argv_suite)
     RUN_TEST(strops_test_empty_quoted);
     RUN_TEST(strops_test_unterminated);
     RUN_TEST(strops_test_too_many);
+    greatest_set_test_suffix("full");
+    RUN_TESTp(strops_test_bounds, "1 2 3 4 5 6 7 8", MAX_ARGS);
+    greatest_set_test_suffix("too_many");
+    RUN_TESTp(strops_test_bounds, "1 2 3 4 5 6 7 8 9", -1);
+    greatest_set_test_suffix("unterminated");
+    RUN_TESTp(strops_test_bounds, "a \"b c", 2);
 }
 
 typedef struct {

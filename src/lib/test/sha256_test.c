@@ -25,6 +25,7 @@
 #include "lib/sha256.h"
 
 #include "greatest.h"
+#include "lib/test/test_guard.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -67,11 +68,12 @@ static const sha256_test_vector_t sha256_test_vectors[] = {
      "9674d9e078535b7cec43284387a6ee39956188e735a85452b0050b55341cda56"},
 };
 
+/* @verifies nffwlib-fn-2@1 */
 TEST sha256_test_vector(
     const sha256_test_vector_t *vec)
 {
-    sha256_t ctx;
-    uint8_t digest[SHA256_SIZE];
+    TEST_GUARDED(sha256_t) ctx;
+    TEST_GUARDED(uint8_t[SHA256_SIZE]) digest;
     char hex[2 * SHA256_SIZE + 1];
     uint32_t len = strlen(vec->message);
     uint32_t i;
@@ -79,16 +81,20 @@ TEST sha256_test_vector(
     uint32_t step;
 
     /* Fed in uneven pieces, so a piece crosses the end of a block */
-    sha256_init(&ctx);
+    TEST_GUARD_SET(ctx);
+    TEST_GUARD_SET(digest);
+    sha256_init(&ctx.value);
     for (i = 0; i < vec->repeat; i++) {
         for (pos = 0, step = 1; pos < len; pos += step, step = step * 2 + 1) {
-            sha256_update(&ctx, vec->message + pos, (pos + step > len) ? len - pos : step);
+            sha256_update(&ctx.value, vec->message + pos, (pos + step > len) ? len - pos : step);
         }
     }
-    sha256_final(&ctx, digest);
+    sha256_final(&ctx.value, digest.value);
+    ASSERT_GUARD(ctx);
+    ASSERT_GUARD(digest);
 
     for (i = 0; i < SHA256_SIZE; i++) {
-        snprintf(&hex[2 * i], 3, "%02x", digest[i]);
+        snprintf(&hex[2 * i], 3, "%02x", digest.value[i]);
     }
     ASSERT_STR_EQ(vec->digest, hex);
     PASS();

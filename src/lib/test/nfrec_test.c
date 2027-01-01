@@ -25,6 +25,7 @@
 #include "lib/nfrec.h"
 
 #include "greatest.h"
+#include "lib/test/test_guard.h"
 
 #include <string.h>
 
@@ -218,6 +219,32 @@ static const nfrec_test_change_t nfrec_test_sample_changes[] = {
     {"int_any", 16, 4, {0x80, 0, 0, 0}, NFREC_OK},
 };
 
+/*
+ * A sample fills its words and its bytes
+ *
+ * @verifies nffwlib-fn-2@1
+ */
+TEST nfrec_test_sample_bounds(
+    void)
+{
+    TEST_GUARDED(uint8_t[4 * (2 + NFREC_TEST_CHANNEL_COUNT)]) bytes;
+    TEST_GUARDED(nfrec_test_sample_t) sample;
+
+    TEST_GUARD_SET(bytes);
+    TEST_GUARD_SET(sample);
+    ASSERT_EQ(
+        sizeof(bytes.value),
+        nfrec_encode_sample(bytes.value, (const capture_sample_t *) nfrec_test_samples[0], NFREC_TEST_CHANNEL_COUNT));
+    ASSERT_EQ(
+        NFREC_OK,
+        nfrec_decode_sample(
+            bytes.value, nfrec_test_types, NFREC_TEST_CHANNEL_COUNT, (capture_sample_t *) sample.value));
+    ASSERT_MEM_EQ(nfrec_test_samples[0], sample.value, sizeof(sample.value));
+    ASSERT_GUARD(bytes);
+    ASSERT_GUARD(sample);
+    PASS();
+}
+
 TEST nfrec_test_changed_sample(
     const nfrec_test_change_t *change)
 {
@@ -260,15 +287,20 @@ TEST nfrec_test_changed_channel(
     PASS();
 }
 
-/* Names of 64 bytes, the longest, go through both directions */
+/*
+ * Names of 64 bytes, the longest, go through both directions
+ *
+ * @verifies nffwlib-fn-2@1
+ */
 TEST nfrec_test_long_names(
     void)
 {
-    uint8_t buf[NFREC_HEAD_SIZE_MAX];
+    TEST_GUARDED(uint8_t[NFREC_HEAD_SIZE_MAX]) buf;
+    TEST_GUARDED(uint8_t[NFREC_CHANNEL_SIZE_MAX]) entry;
+    TEST_GUARDED(nfrec_head_t) read_head;
+    TEST_GUARDED(nfrec_channel_t) read_channel;
     nfrec_head_t head;
-    nfrec_head_t read_head;
     nfrec_channel_t channel = {.type = LK_TYPE_INT};
-    nfrec_channel_t read_channel;
     char name[NFREC_NAME_MAX + 2];
     uint32_t samples;
     uint32_t used;
@@ -280,16 +312,24 @@ TEST nfrec_test_long_names(
     name[NFREC_NAME_MAX] = '\0';
     ASSERT(nfrec_name_fits(name));
 
+    TEST_GUARD_SET(buf);
+    TEST_GUARD_SET(entry);
+    TEST_GUARD_SET(read_head);
+    TEST_GUARD_SET(read_channel);
     nfrec_test_head_init(&head);
     strcpy(head.schedule, name);
-    ASSERT_EQ(NFREC_HEAD_SIZE_MAX, nfrec_encode_head(buf, &head, 0));
-    ASSERT_EQ(NFREC_OK, nfrec_decode_head(buf, sizeof(buf), &read_head, &used, &samples));
-    ASSERT_STR_EQ(name, read_head.schedule);
+    ASSERT_EQ(NFREC_HEAD_SIZE_MAX, nfrec_encode_head(buf.value, &head, 0));
+    ASSERT_EQ(NFREC_OK, nfrec_decode_head(buf.value, sizeof(buf.value), &read_head.value, &used, &samples));
+    ASSERT_STR_EQ(name, read_head.value.schedule);
 
     strcpy(channel.name, name);
-    ASSERT_EQ(NFREC_CHANNEL_SIZE_MAX, nfrec_encode_channel(buf, &channel));
-    ASSERT_EQ(NFREC_OK, nfrec_decode_channel(buf, NFREC_CHANNEL_SIZE_MAX, &read_channel, &used));
-    ASSERT_STR_EQ(name, read_channel.name);
+    ASSERT_EQ(NFREC_CHANNEL_SIZE_MAX, nfrec_encode_channel(entry.value, &channel));
+    ASSERT_EQ(NFREC_OK, nfrec_decode_channel(entry.value, sizeof(entry.value), &read_channel.value, &used));
+    ASSERT_STR_EQ(name, read_channel.value.name);
+    ASSERT_GUARD(buf);
+    ASSERT_GUARD(entry);
+    ASSERT_GUARD(read_head);
+    ASSERT_GUARD(read_channel);
     PASS();
 }
 
@@ -312,6 +352,7 @@ SUITE(nfrec_suite)
         greatest_set_test_suffix(nfrec_test_sample_changes[i].name);
         RUN_TEST1(nfrec_test_changed_sample, &nfrec_test_sample_changes[i]);
     }
+    RUN_TEST(nfrec_test_sample_bounds);
     RUN_TEST(nfrec_test_long_names);
 }
 

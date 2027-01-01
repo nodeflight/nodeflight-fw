@@ -30,6 +30,7 @@
 #include "model_time_sim.h"
 
 #include "greatest.h"
+#include "lib/test/test_guard.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,8 +61,8 @@ static const stamp_test_step_t stamp_test_steps[] = {
 };
 #define STAMP_TEST_STEPS (sizeof(stamp_test_steps) / sizeof(stamp_test_steps[0]))
 
-static arming_permit_t stamp_test_permit;
-static heartbeat_t stamp_test_heartbeat;
+static TEST_GUARDED(arming_permit_t) stamp_test_permit;
+static TEST_GUARDED(heartbeat_t) stamp_test_heartbeat;
 
 /* Steps that are complete. The reader does not run during a step */
 static volatile uint32_t stamp_test_count;
@@ -82,11 +83,11 @@ static void stamp_test_writer(
 
         model_time_set((model_time_t) {.us = model_time_now().us + ms * UINT64_C(1000)});
         if (step == STAMP_TEST_RENEW) {
-            arming_issue(&stamp_test_permit);
-            heartbeat_issue(&stamp_test_heartbeat);
+            arming_issue(&stamp_test_permit.value);
+            heartbeat_issue(&stamp_test_heartbeat.value);
         } else if (step == STAMP_TEST_REVOKE) {
-            arming_revoke(&stamp_test_permit);
-            heartbeat_revoke(&stamp_test_heartbeat);
+            arming_revoke(&stamp_test_permit.value);
+            heartbeat_revoke(&stamp_test_heartbeat.value);
         }
         stamp_test_count++;
         rtos_delay(1);
@@ -96,19 +97,20 @@ static void stamp_test_writer(
 static bool stamp_test_read_permit(
     void)
 {
-    return arming_is_valid(&stamp_test_permit);
+    return arming_is_valid(&stamp_test_permit.value);
 }
 
 static bool stamp_test_read_heartbeat(
     void)
 {
-    return heartbeat_is_younger(&stamp_test_heartbeat, STAMP_TEST_AGE_MS);
+    return heartbeat_is_younger(&stamp_test_heartbeat.value, STAMP_TEST_AGE_MS);
 }
 
 /**
  * Reads until steps have interrupted enough reads, and compares each result with the states before and after
  *
  * @verifies nffwlib-data-3@1
+ * @verifies nffwlib-fn-2@1
  */
 TEST stamp_test_interrupted_reader(
     bool (*read)(void))
@@ -129,6 +131,8 @@ TEST stamp_test_interrupted_reader(
         }
         ASSERTm("Writer does not run", time(NULL) < end);
     }
+    ASSERT_GUARD(stamp_test_permit);
+    ASSERT_GUARD(stamp_test_heartbeat);
     PASS();
 }
 
@@ -148,6 +152,10 @@ static void stamp_test_task(
     static RTOS_TASK_MEMORY(RTOS_TASK_STACK_WORDS(STAMP_TEST_WRITER_TASK)) writer;
 
     model_time_simulate();
+    TEST_GUARD_SET(stamp_test_permit);
+    TEST_GUARD_SET(stamp_test_heartbeat);
+    arming_revoke(&stamp_test_permit.value);
+    heartbeat_revoke(&stamp_test_heartbeat.value);
     rtos_task_create_system(NULL, &writer.tcb, writer.stack, stamp_test_writer, NULL, STAMP_TEST_WRITER_TASK);
     RUN_SUITE(stamp_suite);
     GREATEST_PRINT_REPORT();
