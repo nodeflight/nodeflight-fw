@@ -24,6 +24,7 @@ the other images is the one under test.
 
 import os
 import sys
+import termios
 import time
 import unittest
 
@@ -120,6 +121,14 @@ class PortTest(unittest.TestCase):
         if self.native:
             self.skipTest("A terminal is always open")
         count = 20000
+        port = nfcp_check.Port(device.log_port(), None)
+        try:
+            # Linux takes DTR back at the close only with HUPCL, which Port clears. A terminal has it by default
+            attr = termios.tcgetattr(port.fd)
+            attr[2] |= termios.HUPCL
+            termios.tcsetattr(port.fd, termios.TCSANOW, attr)
+        finally:
+            port.close()
         res = self.run_module(SEND, count)
         self.assertEqual(res["sent"], count)
         self.assertLess(res["write_us"], WRITE_WAIT * 1000 / 2)
