@@ -30,6 +30,12 @@
      (CLOCK_HFCLKSTAT_SRC_Xtal << CLOCK_HFCLKSTAT_SRC_Pos))
 #define PLATFORM_HFXO_MASK (CLOCK_HFCLKSTAT_STATE_Msk | CLOCK_HFCLKSTAT_SRC_Msk)
 
+/* (CRV + 1) / 32768 s (6.36, page 572): 0.5 s */
+#define PLATFORM_WATCHDOG_RELOAD (32768 / 2 - 1)
+
+/* In GPREGRET, 8 bits that a software reset keeps (5.3.6.8, page 73) */
+#define PLATFORM_WATCHDOG_MARKER UINT32_C(0xd6)
+
 static platform_reset_cause_t platform_reset_cause;
 
 /*
@@ -69,6 +75,22 @@ void platform_init(
     platform_reset_cause = platform_reset_cause_decode(resetreas);
     NRF_POWER->RESETREAS = resetreas;
 
+    /* A reset by the watchdog stays the cause until a power cycle or a reset by the pin */
+    switch (platform_reset_cause) {
+    case PLATFORM_RESET_WATCHDOG:
+        NRF_POWER->GPREGRET = PLATFORM_WATCHDOG_MARKER;
+        break;
+    case PLATFORM_RESET_POWER_ON:
+    case PLATFORM_RESET_PIN:
+        NRF_POWER->GPREGRET = 0;
+        break;
+    default:
+        if (NRF_POWER->GPREGRET == PLATFORM_WATCHDOG_MARKER) {
+            platform_reset_cause = PLATFORM_RESET_WATCHDOG;
+        }
+        break;
+    }
+
     /* Flash has wait states, and the cache is off after a reset (4.3.8, page 26; 4.3.9.11, pages 29-30) */
     NRF_NVMC->ICACHECNF = NVMC_ICACHECNF_CACHEEN_Enabled << NVMC_ICACHECNF_CACHEEN_Pos;
 
@@ -81,14 +103,29 @@ void platform_init(
     }
 }
 
+/*
+ * Starts the watchdog, which resets the chip without an interrupt: one would come 61 us before a reset that always
+ * follows (6.36.3, page 573). It starts the 32.768 kHz RC oscillator itself (page 573).
+ *
+ * A software reset leaves it running, with its configuration locked (5.3.6.8, page 73). The time since the last feed
+ * then includes the start, which takes some milliseconds.
+ */
 void platform_post_init(
     void)
 {
+    if (NRF_WDT->RUNSTATUS == 0) {
+        NRF_WDT->CONFIG = (WDT_CONFIG_SLEEP_Run << WDT_CONFIG_SLEEP_Pos) |
+                          (WDT_CONFIG_HALT_Pause << WDT_CONFIG_HALT_Pos);
+        NRF_WDT->CRV = PLATFORM_WATCHDOG_RELOAD;
+        NRF_WDT->TASKS_START = 1;
+    }
 }
 
+/* RR[0] is the only register that is enabled after a reset (6.36.4.8, page 576) */
 void platform_watchdog_feed(
     void)
 {
+    NRF_WDT->RR[0] = WDT_RR_RR_Reload;
 }
 
 /**
@@ -139,6 +176,8 @@ platform_reset_cause_t platform_get_reset_cause(
 void platform_reset(
     void)
 {
+    /* The watchdog runs on over the reset: its full time for the next start */
+    platform_watchdog_feed();
     NVIC_SystemReset();
 }
 
