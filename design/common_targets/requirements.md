@@ -272,7 +272,7 @@ requirement card-3 rev=1 {
     derived "nffwd-des-8@2" {
         reason "The load waits for the card, and host access that waits for it could not correct the device."
     }
-    test "No card, and a card that is removed during a read and a write." on=board
+    test "A model of a card that is removed, or stays busy, at each byte of the commands of a read and of a write, and at some of the data." on=computer
 }
 requirement card-4 rev=1 {
     title "Another card is a new storage"
@@ -280,7 +280,7 @@ requirement card-4 rev=1 {
     derived "nffwd-des-1@1" {
         reason "The data belongs to the files of the former card, and would damage those of the new one."
     }
-    test "Change of the card during a recording." on=board
+    test "A model of a card that another one replaces at the same bytes, and during writes to a file. The other card stays unchanged." on=computer
 }
 ```
 

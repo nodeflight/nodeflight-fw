@@ -53,6 +53,27 @@ typedef enum sdcard_test_state_e {
     SDCARD_TEST_DATA
 } sdcard_test_state_t;
 
+/* What the line of the card gives */
+typedef enum sdcard_test_line_e {
+    SDCARD_TEST_LINE_CARD = 0,
+    /* No card: the pull-up */
+    SDCARD_TEST_LINE_HIGH,
+    /* A card that is busy for ever, or a line that nothing holds */
+    SDCARD_TEST_LINE_LOW
+} sdcard_test_line_t;
+
+typedef enum sdcard_test_event_e {
+    SDCARD_TEST_REMOVE = 0,
+    SDCARD_TEST_HANG,
+    /* Another card in the place of the first one */
+    SDCARD_TEST_CHANGE
+} sdcard_test_event_t;
+
+/* The time passes in steps, each after some bytes without an answer of a card: fewer than on a bus, so that the waits
+ * end soon */
+#define SDCARD_TEST_STEP_BYTES 100
+#define SDCARD_TEST_STEP_MS    10
+
 typedef struct sdcard_test_card_s {
     /* First, so the interface is the card */
     if_spi_t spi;
@@ -75,7 +96,17 @@ typedef struct sdcard_test_card_s {
     int out_count;
     int out_pos;
 
-    uint8_t blocks[SDCARD_TEST_BLOCKS][SDCARD_TEST_BLOCK];
+    uint8_t (*blocks)[SDCARD_TEST_BLOCK];
+    /* The last byte of the serial number of the card */
+    uint8_t serial;
+    /* After CMD0: a card in the mode of the SD bus takes no other command */
+    bool spi_mode;
+
+    sdcard_test_line_t line;
+    int bytes_silent;
+    /* The bytes up to the event, 0 for none */
+    int event_in;
+    sdcard_test_event_t event;
 
     /* The transfers up to the one that fails, 0 for none, and what a failed one leaves in the rx buffer */
     int fail_in;
@@ -94,9 +125,28 @@ typedef struct sdcard_test_card_s {
 
 #define SDCARD_TEST_BAD_REJECT -1
 
-static sdcard_test_card_t sdcard_test_card;
+static uint8_t sdcard_test_first[SDCARD_TEST_BLOCKS][SDCARD_TEST_BLOCK];
+static uint8_t sdcard_test_second[SDCARD_TEST_BLOCKS][SDCARD_TEST_BLOCK];
+
+static sdcard_test_card_t sdcard_test_card = {.blocks = sdcard_test_first};
 
 static disk_access_t *sdcard_test_disk;
+
+static uint8_t sdcard_test_buffer[2 * SDCARD_TEST_BLOCK];
+static uint8_t sdcard_test_copy[SDCARD_TEST_BLOCKS][SDCARD_TEST_BLOCK];
+
+static bool sdcard_test_second_kept(
+    void)
+{
+    unsigned int i;
+
+    for (i = 0; i < sizeof(sdcard_test_second); i++) {
+        if (((const uint8_t *) sdcard_test_second)[i] != 0x5a) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /**
  * Counts a block, and tells if it is a bad one
@@ -130,12 +180,26 @@ static void sdcard_test_send_block(
     sdcard_test_send(card, (uint8_t[]) {crc >> 8, crc & 0xff}, 2);
 }
 
+/* The checksum of a CID with the end bit */
+static uint8_t sdcard_test_crc7(
+    const uint8_t *data,
+    int size)
+{
+    uint8_t crc = 0;
+    int i;
+
+    for (i = 0; i < 8 * size; i++) {
+        crc = (uint8_t) (crc << 1 ^ (((data[i / 8] << i % 8 ^ crc) & 0x80) ? 0x12 : 0));
+    }
+    return crc | 1;
+}
+
 static void sdcard_test_run_command(
     sdcard_test_card_t *card)
 {
     /* CSD 2.0, blocks of 512 bytes; and a CID with its CRC7 */
     static const uint8_t csd[16] = {0x40, 0, 0, 0, 0, 0x59, 0, 0, 0, 0, 0x7f, 0x80, 0x0a, 0x40, 0, 0};
-    static const uint8_t cid[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    uint8_t cid[16] = {0};
     uint32_t arg = (uint32_t) card->in[1] << 24 | card->in[2] << 16 | card->in[3] << 8 | card->in[4];
     uint8_t command = card->in[0] & 0x3f;
 
@@ -143,7 +207,10 @@ static void sdcard_test_run_command(
     card->out_pos = 0;
     card->state = SDCARD_TEST_COMMAND;
     if (command == 0) {
+        card->spi_mode = true;
         card->idle = true;
+    } else if (!card->spi_mode) {
+        return;
     } else if (command == 41) {
         card->idle = false;
     }
@@ -158,6 +225,8 @@ static void sdcard_test_run_command(
         sdcard_test_send_block(card, csd, sizeof(csd));
         break;
     case 10:
+        cid[14] = card->serial;
+        cid[15] = sdcard_test_crc7(cid, 15);
         sdcard_test_send_block(card, cid, sizeof(cid));
         break;
     case 13:
@@ -206,12 +275,44 @@ static void sdcard_test_end_block(
     card->state = card->multiple ? SDCARD_TEST_TOKEN : SDCARD_TEST_COMMAND;
 }
 
+static void sdcard_test_run_event(
+    sdcard_test_card_t *card)
+{
+    card->state = SDCARD_TEST_COMMAND;
+    card->in_count = 0;
+    card->out_count = 0;
+    card->out_pos = 0;
+    card->spi_mode = false;
+    switch (card->event) {
+    case SDCARD_TEST_REMOVE:
+        card->line = SDCARD_TEST_LINE_HIGH;
+        break;
+    case SDCARD_TEST_HANG:
+        card->line = SDCARD_TEST_LINE_LOW;
+        break;
+    case SDCARD_TEST_CHANGE:
+        card->blocks = sdcard_test_second;
+        card->serial++;
+        break;
+    }
+}
+
 static uint8_t sdcard_test_exchange(
     sdcard_test_card_t *card,
     uint8_t rx)
 {
-    uint8_t tx = card->out_pos < card->out_count ? card->out[card->out_pos++] : 0xff;
+    uint8_t tx;
 
+    if (card->event_in > 0 && --card->event_in == 0) {
+        sdcard_test_run_event(card);
+    }
+    if (card->line != SDCARD_TEST_LINE_CARD) {
+        if (++card->bytes_silent % SDCARD_TEST_STEP_BYTES == 0) {
+            xTaskCatchUpTicks(rtos_ms_to_ticks(SDCARD_TEST_STEP_MS));
+        }
+        return card->line == SDCARD_TEST_LINE_HIGH ? 0xff : 0x00;
+    }
+    tx = card->out_pos < card->out_count ? card->out[card->out_pos++] : 0xff;
     if (card->state == SDCARD_TEST_DATA) {
         card->in[card->in_count++] = rx;
         if (card->in_count == SDCARD_TEST_BLOCK + 2) {
@@ -508,6 +609,179 @@ TEST sdcard_test_include(
     PASS();
 }
 
+/**
+ * Puts the first card back, with nothing due; after a removed one, waits for the time in which no
+ * initialization is tried
+ */
+static void sdcard_test_insert(
+    void)
+{
+    sdcard_test_card.line = SDCARD_TEST_LINE_CARD;
+    sdcard_test_card.event_in = 0;
+    sdcard_test_card.blocks = sdcard_test_first;
+    sdcard_test_card.serial = 0;
+    sdcard_test_card.spi_mode = false;
+    if (sdcard_test_card.event != SDCARD_TEST_CHANGE) {
+        xTaskCatchUpTicks(rtos_ms_to_ticks(4001));
+    }
+    /* A driver that still has the other card finds the change in an access that fails */
+    disk_access_read(sdcard_test_disk, sdcard_test_buffer, 0, 1);
+}
+
+/**
+ * Returns the next byte of an event in an access to two blocks: each one of the commands, tokens and checksums, and some
+ * of the data
+ */
+static int sdcard_test_next(
+    int i)
+{
+    bool data = (i > 40 && i < 480) || (i > 580 && i < 980);
+
+    return data ? i + 61 : i + 1;
+}
+
+/*
+ * Longest times of an access in ms, from the timeouts of sdcard.c. A read: 3 tries of 100 ms, the status after each of
+ * up to 500 ms, and 2 initializations of 1 s. A write: the command or the block, its end, and two times the status
+ */
+#define SDCARD_TEST_READ_MS  (3 * 100 + 3 * 500 + 2 * 1000)
+#define SDCARD_TEST_WRITE_MS (4 * 500)
+#define SDCARD_TEST_INIT_MS  1000
+/* The ticks that each wait rounds up to, and the bytes without a wait */
+#define SDCARD_TEST_SLACK_MS 100
+
+/*
+ * The card stops in turn at each byte of a read and of a write of two blocks, and at some within the data, with each level of the line. The access ends with an
+ * error within its limit, and so does each later one, also with no card from the start. The card works again once it
+ * is back.
+ *
+ * @verifies nffwcom-card-3@1
+ */
+TEST sdcard_test_remove(
+    sdcard_test_event_t event,
+    bool write)
+{
+    const uint32_t limit = write ? SDCARD_TEST_WRITE_MS : SDCARD_TEST_READ_MS;
+    uint32_t start;
+    uint32_t elapsed;
+    uint32_t longest = 0;
+    bool removed;
+    int result;
+    int i;
+
+    for (i = 1;; i = sdcard_test_next(i)) {
+        ASSERT(sdcard_test_ready());
+        sdcard_test_card.event = event;
+        sdcard_test_card.event_in = i;
+        start = rtos_tick_count();
+        result = write ? disk_access_write(sdcard_test_disk, sdcard_test_buffer, 600, 2)
+                       : disk_access_read(sdcard_test_disk, sdcard_test_buffer, 600, 2);
+        elapsed = rtos_ticks_to_ms(rtos_tick_count() - start);
+        removed = sdcard_test_card.event_in == 0;
+        sdcard_test_card.event_in = 0;
+        if (!removed) {
+            break;
+        }
+        longest = elapsed > longest ? elapsed : longest;
+        /*
+         * The data can be complete before the event, as the status after it. A line that stays low from the first byte of
+         * a block on gives zeros with the right checksum, which is 0
+         */
+        ASSERT(result != 0 || i > 2 * SDCARD_TEST_BLOCK || (event == SDCARD_TEST_HANG && !write));
+        ASSERT_FALSE(sdcard_test_card.selected);
+        ASSERT(elapsed <= limit + SDCARD_TEST_SLACK_MS);
+
+        start = rtos_tick_count();
+        ASSERT_EQ(-1, disk_access_read(sdcard_test_disk, sdcard_test_buffer, 600, 1));
+        ASSERT(rtos_ticks_to_ms(rtos_tick_count() - start) <= SDCARD_TEST_READ_MS + SDCARD_TEST_SLACK_MS);
+        start = rtos_tick_count();
+        ASSERT_FALSE(sdcard_test_ready());
+        ASSERT(rtos_ticks_to_ms(rtos_tick_count() - start) <= SDCARD_TEST_INIT_MS + SDCARD_TEST_SLACK_MS);
+        sdcard_test_insert();
+    }
+    ASSERT_EQ(0, result);
+    ASSERT(i > 2 * SDCARD_TEST_BLOCK);
+    printf("%s, event %d: longest %u ms\n", write ? "write" : "read", (int) event, (unsigned) longest);
+    PASS();
+}
+
+/*
+ * Another card takes the place of the first one at the same bytes. The access ends with an error, and the other card keeps its content
+ *
+ * @verifies nffwcom-card-4@1
+ */
+TEST sdcard_test_change(
+    bool write)
+{
+    int i;
+    int result;
+    bool changed;
+
+    memset(sdcard_test_second, 0x5a, sizeof(sdcard_test_second));
+    memset(sdcard_test_first[600], 0xa5, 2 * SDCARD_TEST_BLOCK);
+    for (i = 1;; i = sdcard_test_next(i)) {
+        ASSERT(sdcard_test_ready());
+        memset(sdcard_test_buffer, 0xa5, sizeof(sdcard_test_buffer));
+        sdcard_test_card.event = SDCARD_TEST_CHANGE;
+        sdcard_test_card.event_in = i;
+        result = write ? disk_access_write(sdcard_test_disk, sdcard_test_buffer, 600, 2)
+                       : disk_access_read(sdcard_test_disk, sdcard_test_buffer, 600, 2);
+        changed = sdcard_test_card.event_in == 0;
+        sdcard_test_card.event_in = 0;
+        if (!changed) {
+            break;
+        }
+        ASSERT(result != 0 || i > 2 * SDCARD_TEST_BLOCK);
+        ASSERT(sdcard_test_second_kept());
+        if (!write && result == 0) {
+            ASSERT_MEM_EQ(sdcard_test_first[600], sdcard_test_buffer, 2 * SDCARD_TEST_BLOCK);
+        }
+        sdcard_test_insert();
+    }
+    ASSERT_EQ(0, result);
+    PASS();
+}
+
+/* As the recorder: writes to an open file with a sync from time to time */
+TEST sdcard_test_change_file(
+    void)
+{
+    static BYTE work[FF_MAX_SS];
+    const MKFS_PARM parm = {.fmt = FM_FAT};
+    static FIL fil;
+    UINT written;
+    FRESULT res;
+    int changes = 0;
+    int i;
+    int j;
+
+    ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
+    /* Both cards have a file system, so that FatFs accepts the other one */
+    memcpy(sdcard_test_second, sdcard_test_first, sizeof(sdcard_test_second));
+    memcpy(sdcard_test_copy, sdcard_test_second, sizeof(sdcard_test_copy));
+    for (i = 1;; i += 97) {
+        res = f_open(&fil, "/ext/rec", FA_WRITE | FA_CREATE_ALWAYS);
+        ASSERT_EQ_FMT(FR_OK, res, "%d");
+        sdcard_test_card.event = SDCARD_TEST_CHANGE;
+        sdcard_test_card.event_in = i;
+        for (j = 0; j < 4; j++) {
+            f_write(&fil, sdcard_test_buffer, sizeof(sdcard_test_buffer), &written);
+            f_sync(&fil);
+        }
+        res = f_close(&fil);
+        if (sdcard_test_card.event_in > 0) {
+            break;
+        }
+        changes++;
+        ASSERT_MEM_EQ(sdcard_test_copy, sdcard_test_second, sizeof(sdcard_test_copy));
+        sdcard_test_insert();
+    }
+    sdcard_test_card.event_in = 0;
+    ASSERT_EQ(FR_OK, res);
+    ASSERT(changes > 40);
+    PASS();
+}
+
 SUITE(sdcard_suite)
 {
     /* The first and the last bit of the data and of the checksum */
@@ -531,6 +805,13 @@ SUITE(sdcard_suite)
     RUN_TESTp(sdcard_test_bad_write, 2, 1, SDCARD_TEST_BAD_REJECT);
     RUN_TESTp(sdcard_test_bad_write, 2, 2, SDCARD_TEST_BAD_REJECT);
     RUN_TEST(sdcard_test_include);
+    RUN_TESTp(sdcard_test_remove, SDCARD_TEST_REMOVE, false);
+    RUN_TESTp(sdcard_test_remove, SDCARD_TEST_REMOVE, true);
+    RUN_TESTp(sdcard_test_remove, SDCARD_TEST_HANG, false);
+    RUN_TESTp(sdcard_test_remove, SDCARD_TEST_HANG, true);
+    RUN_TESTp(sdcard_test_change, false);
+    RUN_TESTp(sdcard_test_change, true);
+    RUN_TEST(sdcard_test_change_file);
 }
 
 GREATEST_MAIN_DEFS();
