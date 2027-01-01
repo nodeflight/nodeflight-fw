@@ -75,6 +75,14 @@ requirement drv-6 rev=1 {
     allocated "nffwd-des-20@1"
     test "Transfer of a known sequence at the full rate, and with a reader that is too slow." on=board
 }
+requirement drv-7 rev=1 {
+    title "Burst of pulses as given"
+    text "On a chip whose timers can send bursts, a driver shall send each burst at 300 000 and 600 000 pulses per second with the number, the order and the widths of the pulses that it was given, and leave the line idle after it. No width shall differ by more than 18 % of the time between two pulses, and the mean time between two pulses by no more than 5 %."
+    derived "nffwd-des-23@1" {
+        reason "These are the two rates of the motor outputs. Each pulse is one bit of a command: its width is 37.5 % or 75 % of that time, so a pulse that is wrong by more than 18 % is close to the middle, and the motor controller can read the other bit."
+    }
+    test "Bursts from one output to an input of the same chip, with and without the reception of an answer, and one with a wrong pulse that the measurement has to find. Not several outputs at once, and not a motor controller." on=board
+}
 ```
 
 `drv-4` has no number, and no test measures it. The [convention for drivers](../../docs/implementation/extending.md#interrupts) states the rule.

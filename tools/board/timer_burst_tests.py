@@ -103,6 +103,7 @@ class BurstTest(TimerTest):
         # The counter has 16 bits for four pulses, so the rate has to be above 13184 Hz
         self.check_slow(14000, MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
 
+    # @verifies nffwtgt-drv-7@1
     def test_wrong_pulse(self):
         """The measurement finds a pulse with a width between the two right ones, and only that one."""
         self.set_up_burst(MODE_BURST, 600000, 12)
@@ -113,15 +114,19 @@ class BurstTest(TimerTest):
                 self.assertEqual((res["pulses"], res["other"]), (12, 1), "(pulses, other widths)")
                 self.assertEqual(res["bits"], PATTERN & ~(1 << WRONG_PULSE), "Order of the widths")
 
+    # @verifies nffwtgt-drv-7@1
     def test_rate_300000(self):
         self.check_rate(300000, MODE_BURST)
 
+    # @verifies nffwtgt-drv-7@1
     def test_rate_600000(self):
         self.check_rate(600000, MODE_BURST)
 
+    # @verifies nffwtgt-drv-7@1
     def test_capture_300000(self):
         self.check_rate(300000, MODE_CAPTURE)
 
+    # @verifies nffwtgt-drv-7@1
     def test_capture_600000(self):
         self.check_rate(600000, MODE_CAPTURE)
 
