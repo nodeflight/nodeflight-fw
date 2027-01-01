@@ -413,6 +413,22 @@ class BatchTest(SimTest):
         self.assertEqual(len(record.samples), 100)
         self.assertEqual(value_changes([(s.time_us, *s.values) for s in record.samples]), changes)
 
+    def test_servo_example(self):
+        """The example of the documentation, with a recorded value in place of the servo."""
+        with open(os.path.join(ROOT, "docs", "modules", "receivers_outputs.md"), encoding="utf-8") as file:
+            text = file.read().split("### Servo with a safe value for NaN\n")[1]
+        example = re.search(r"^```\n(.*?)^```$", text, re.DOTALL | re.MULTILINE).group(1)
+        netlist = example.replace("float 0\n", "float 0.25\n").replace("servo pwm_1 control", "sim_out_f control servo")
+        self.assertNotIn("pwm", netlist)
+        image = self.image("begin t 0.1\nsch control 1\nmod - sch_sim control 1000\n"
+                           f"mod position sim_in_f control position\n{netlist}end t\n")
+        values = (-1.0, 0.5, float("nan"), 1.0, float("-inf"), 0.0, float("inf"))
+        path = self.record("in.nfrec", [("position",)], [(1000 * (i > 0), value) for i, value in enumerate(values)])
+        self.assert_done(self.batch(image, 1000 * len(values), SIM_IN=path, SIM_OUT=self.path("out")))
+        samples = nfrec.read(self.path("out", "control.nfrec")).samples
+        self.assertEqual([sample.values for sample in samples],
+                         [(-1.0,), (0.5,), (0.25,), (1.0,), (0.25,), (0.0,), (float("inf"),)])
+
     def test_arming_slow_gate(self):
         """Each period of a gate at 4 Hz is a dropout, longer than the life of a permit: the sequence never arms."""
         netlist = arming_example()[0]

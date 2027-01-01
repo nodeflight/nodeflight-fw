@@ -149,6 +149,28 @@ mod - servo pwm_1 control position.out
 - A powered servo moves to the first value of the configuration. Most servos hold no position without pulses.
 - With a debugger connected, a failed assert stops the core before the fault handler runs, and the pulses continue. See [Fault handlers](../module_structure.md#fault-handlers).
 
+### Servo with a safe value for NaN
+
+A calculation such as 0 divided by 0 gives NaN. Two modules in front of the servo select a safe value in this case:
+
+```
+var position_default float 0
+
+mod position_ok threshold_f control position.out -1000000 0
+mod position_safe select_f control position_ok.out position.out @position_default
+mod - servo pwm_1 control position_safe.out
+```
+
+| `position.out` | Servo |
+| -------------- | ----- |
+| Number | `position.out`, limited to -1 and 1 |
+| NaN, infinity below 0 | `position_default`, in the same run |
+| Infinity above 0 | 1, the upper end |
+
+- The three lines stay in this order, so that the servo gets the choice of the same run.
+- **The example does not cover a stop of the schedule `control`:** the servo repeats its last pulse, whatever the value is.
+- **A motor belongs on [`dshot`](#motors-with-dshot),** which stops it at NaN and without a permit. If its schedule stops, the frames end, and the [ESC](#failsafe-of-the-esc) stops the motor. An ESC on servo pulses has none of these, also with this example.
+
 ## Modules
 
 <!-- moddoc: chapters receiver -->

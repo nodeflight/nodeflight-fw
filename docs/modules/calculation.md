@@ -32,7 +32,7 @@ An invalid number (NaN) or an infinity comes from a division by zero or a faulty
 | `dshot`, `dshot_bidir` | Motor stop |
 | `servo` | **Last pulse**, see [Servos](receivers_outputs.md#servos) |
 
-- `threshold_f` with a level below every valid value tests a number: `mod x_ok threshold_f loop x.out -1000000 0` is false for NaN and for an infinity below 0. With `mod x_safe select_f loop x_ok.out x.out @x_default`, a `servo` gets a safe value in place of NaN.
+- `threshold_f` with a level below every valid value tests a number: `mod x_ok threshold_f loop x.out -1000000 0` is false for NaN and for an infinity below 0. [Servo with a safe value for NaN](receivers_outputs.md#servo-with-a-safe-value-for-nan) uses this.
 
 ## Limits and extremes
 
