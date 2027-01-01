@@ -59,7 +59,7 @@ def connect():
     the result of the test would be for that one."""
     link = nfcp_check.Link(os.environ["NODEFLIGHT_PORT"])
     try:
-        identity = nfcp_check.parse_identity(link.open_session()[3:110])
+        identity = nfcp_check.session_identity(link.open_session())
         found = identity["commit"].hex() if identity["flags"] & HAS_COMMIT else "unknown"
         found += "-dirty" if identity["flags"] & IS_DIRTY else ""
         expected = os.environ["NODEFLIGHT_COMMIT"]

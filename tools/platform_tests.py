@@ -493,11 +493,11 @@ end operation
         firmware = self.build_id(FIRMWARE["fault"])
         result = {}
         for name, link in links.items():
-            identity = nfcp_check.parse_identity(link.info[3:112])
+            identity = nfcp_check.session_identity(link.info)
             result[name] = identity["build_id"] == firmware, identity["config"] == config
         self.assertEqual(result, {"same": (True, True), "value": (True, False), "comment": (True, True),
                                   "connection": (True, False), "firmware": (False, True)})
-        self.assertEqual(nfcp_check.parse_identity(links["firmware"].info[3:112])["build_id"],
+        self.assertEqual(nfcp_check.session_identity(links["firmware"].info)["build_id"],
                          self.build_id(FIRMWARE["native"]))
 
     @staticmethod

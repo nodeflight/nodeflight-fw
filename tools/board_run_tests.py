@@ -130,7 +130,7 @@ class TestDevice(sim_tests.InteractiveTest):
         self.start()
         port = self.path("nfcp.sock")
         link = self.link()
-        identity = nfcp_check.parse_identity(link.info[3:110])
+        identity = nfcp_check.session_identity(link.info)
         link.close()
         commit = identity["commit"].hex() + ("-dirty" if identity["flags"] & device.IS_DIRTY else "")
         with mock.patch.dict(os.environ, {"NODEFLIGHT_PORT": port, "NODEFLIGHT_COMMIT": commit}):

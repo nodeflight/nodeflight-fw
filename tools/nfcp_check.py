@@ -300,20 +300,25 @@ def restart(link):
     for attempt in range(1, 6):
         link = reopen_link(path, baud, 20)
         try:
-            ident = parse_identity(link.open_session()[3:112])
+            ident = session_identity(link.open_session())
             break
         except (ConnectionError, Disconnected):
             # The ended process can take the connection just before its socket closes
             link.port.close()
             if attempt == 5:
                 raise
-    # The load takes a moment; the session information is from the first reply of the new session
+    return link, wait_load(link, ident)
+
+
+def wait_load(link, ident):
+    """Returns the identity of the device once its load has ended, for 5 s at most. File requests are BUSY before."""
+    # The session information is from the first reply of a session
     for _ in range(50):
         if ident["load_state"] != 0:
             break
         time.sleep(0.1)
-        ident = parse_identity(link.open_session()[3:112])
-    return link, ident
+        ident = session_identity(link.open_session())
+    return ident
 
 
 class Link:
@@ -609,7 +614,9 @@ def monitor_stream(link, target, outputs, seconds):
     return 0
 
 
-def parse_identity(block):
+def session_identity(info):
+    """Returns the identity block of the session information."""
+    block = info[3:]
     return {
         "load_state": block[0], "flags": block[1], "version": f"{block[3]}.{block[4]}",
         "build_id": bytes(block[5:5 + block[2]]), "commit": bytes(block[25:45]),
@@ -747,7 +754,7 @@ class Checker:
 
     def check_session(self):
         info = self.link.open_session()
-        ident = parse_identity(info[3:112])
+        ident = session_identity(info)
         self.ident = ident
         if ident["load_state"] != self.state:
             raise CheckError(f"Load state {ident['load_state']}, expected {self.state}")
@@ -1222,7 +1229,7 @@ def selftest():
           ("armed", 2, struct.pack(">I", 0), b"", b"")]
     assert param_digest(kp).hex() == "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
-    ident = parse_identity(bytes([1, 5, 2, 0, 1]) + b"\x10\x11".ljust(20, b"\0") + b"c" * 20 + b"d" * 32 + b"p" * 32)
+    ident = session_identity(bytes([1, 0, 0, 1, 5, 2, 0, 1]) + b"\x10\x11".ljust(20, b"\0") + b"c" * 20 + b"d" * 32 + b"p" * 32)
     assert (ident["version"], ident["build_id"], ident["commit"]) == ("0.1", b"\x10\x11", b"c" * 20)
     assert (ident["config"], ident["param"]) == (b"d" * 32, b"p" * 32)
     # E46: two samples of a float and a bool, the second without a gap
