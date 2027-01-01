@@ -34,7 +34,7 @@ typedef struct allpass_s allpass_t;
 typedef struct allpass_start_s allpass_start_t;
 
 typedef enum allpass_state_e {
-    /* No finite value yet */
+    /* No finite value yet, or none since the state became too large */
     ALLPASS_STATE_START = 0,
     ALLPASS_STATE_RUN
 } allpass_state_t;
@@ -87,8 +87,11 @@ static inline void allpass_start(
 /**
  * Takes the value of a run of a started filter
  *
+ * The state holds for a value that is not finite. A state that becomes too large, after values close to the limit of a
+ * float, would do so again in each run: the next value starts the filter instead.
+ *
  * @param all receives the output of the all-pass
- * @return whether the value and the output are finite; otherwise the state holds
+ * @return whether the value and the output are finite
  */
 static inline bool allpass_run(
     allpass_t *filter,
@@ -103,9 +106,11 @@ static inline bool allpass_run(
     float next1 = coef[FILTER_COEF_ALLPASS_S] * turned + coef[FILTER_COEF_ALLPASS_C] * s1;
     float next2 = coef[FILTER_COEF_ALLPASS_S] * s1 - coef[FILTER_COEF_ALLPASS_C] * turned;
 
-    /* An infinity or a NaN would stay in the state for ever */
-    if (!filter_input_is_finite(in) || !filter_input_is_finite(out) || !filter_input_is_finite(next1) ||
-        !filter_input_is_finite(next2)) {
+    if (!filter_input_is_finite(in)) {
+        return false;
+    }
+    if (!filter_input_is_finite(out) || !filter_input_is_finite(next1) || !filter_input_is_finite(next2)) {
+        filter->state = ALLPASS_STATE_START;
         return false;
     }
     filter->u.run.s1 = next1;

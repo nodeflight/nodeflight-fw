@@ -89,6 +89,7 @@ Close to the highest value, `lowpass` and `highpass` differ from the filter that
 
 - **Start:** the first finite value sets the filter as if it had always been there. `lowpass`, `lowpass2` and `notch` start at the value, `highpass` and `bandpass` at 0. Before the first run, the output is 0.
 - **NaN or infinity at `in`:** the run is skipped. The output and the state hold.
+- **Values close to the limit of a float (3.4e38) at `notch` or `bandpass`:** the state can become too large. The run is skipped, and the next finite value starts the filter again.
 - **NaN or infinity at the frequency:** the last finite frequency holds.
 
 ## Execution time

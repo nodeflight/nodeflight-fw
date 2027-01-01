@@ -32,6 +32,7 @@
 
 #include "greatest.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,18 +42,23 @@
 
 typedef struct {
     const char *name;
-    /* The words after the frequency, for all but the fixed filter with a min of 50 behind */
+    /* The words after the frequency, for all but the fixed filter with the min behind */
     const char *width;
     /* Output for a constant input of 1, from the first run on */
     float constant;
 } filter_test_filter_t;
 
+enum {
+    FILTER_TEST_NOTCH = 3,
+    FILTER_TEST_BANDPASS
+};
+
 static const filter_test_filter_t filter_test_filters[] = {
     {"lowpass", "", 1.0f},
     {"highpass", "", 0.0f},
     {"lowpass2", "", 1.0f},
-    {"notch", " 30", 1.0f},
-    {"bandpass", " 30", 0.0f},
+    [FILTER_TEST_NOTCH] = {"notch", " 30", 1.0f},
+    [FILTER_TEST_BANDPASS] = {"bandpass", " 30", 0.0f},
 };
 #define FILTER_TEST_FILTERS (sizeof(filter_test_filters) / sizeof(filter_test_filters[0]))
 
@@ -89,11 +95,12 @@ static int filter_test_load(
 }
 
 /**
- * Loads the fixed filter at 200 rad/s as `f`, and the pair as `c` and `a`
+ * Loads the fixed filter as `f`, and the pair with a min of a quarter of the frequency, in rad/s, as `c` and `a`
  */
 static int filter_test_load_pair(
     const char *stage,
-    const filter_test_filter_t *filter)
+    const filter_test_filter_t *filter,
+    int frequency)
 {
     char lines[512];
     char name[32];
@@ -102,15 +109,17 @@ static int filter_test_load_pair(
     snprintf(
         lines,
         sizeof(lines),
-        "mod f %s_f %s_s @v 200%s\n"
-        "mod c %s_coef_f %s_s @w%s 50\n"
+        "mod f %s_f %s_s @v %d%s\n"
+        "mod c %s_coef_f %s_s @w%s %d\n"
         "mod a %s_apply_f %s_s @v c.coef\n",
         filter->name,
         stage,
+        frequency,
         filter->width,
         filter->name,
         stage,
         filter->width,
+        frequency / 4,
         filter->name,
         stage);
     if (filter_test_load(stage, lines) < 0) {
@@ -160,7 +169,7 @@ TEST filter_test_same(
     int i;
 
     snprintf(stage, sizeof(stage), "s_%s", filter->name);
-    ASSERT_EQ(0, filter_test_load_pair(stage, filter));
+    ASSERT_EQ(0, filter_test_load_pair(stage, filter, 200));
     ASSERT_EQ(0.0f, *filter_test_fixed);
 
     /* Skipped before the start */
@@ -184,6 +193,35 @@ TEST filter_test_same(
             ASSERT_EQ(held, *filter_test_fixed);
             ASSERT_EQ(held, *filter_test_apply);
         }
+    }
+    PASS();
+}
+
+/**
+ * Values close to the limit of a float make the state of an all-pass too large, as the first value and later. The next
+ * ordinary value starts the filter again
+ */
+TEST filter_test_too_large(
+    const filter_test_filter_t *filter)
+{
+    char stage[16];
+    int first;
+    int i;
+
+    snprintf(stage, sizeof(stage), "l_%s", filter->name);
+    ASSERT_EQ(0, filter_test_load_pair(stage, filter, 8));
+    for (first = 1; first >= 0; first--) {
+        for (i = 0; i < (first ? 1 : 300); i++) {
+            ASSERT(filter_test_run(FLT_MAX, 8.0f));
+        }
+        for (i = 0; i < 3; i++) {
+            ASSERT(filter_test_run(1.0f, 8.0f));
+            ASSERT_IN_RANGE(filter->constant, *filter_test_fixed, 1e-5f);
+            ASSERT_IN_RANGE(filter->constant, *filter_test_apply, 1e-5f);
+        }
+        ASSERT(filter_test_run(2.0f, 8.0f));
+        ASSERT(*filter_test_fixed != filter->constant);
+        ASSERT(*filter_test_apply != filter->constant);
     }
     PASS();
 }
@@ -217,7 +255,7 @@ TEST filter_test_frequency(
     size_t i;
 
     snprintf(stage, sizeof(stage), "f_%s", filter->name);
-    ASSERT_EQ(0, filter_test_load_pair(stage, filter));
+    ASSERT_EQ(0, filter_test_load_pair(stage, filter, 200));
     coef = lk_find("c.coef", &type);
     size = type == LK_TYPE_FLOAT ? 1 : (size_t) (type - LK_TYPE_FLOAT_VECTOR_BASE);
     ASSERT(size <= 4);
@@ -406,6 +444,8 @@ SUITE(filter_test_suite)
         RUN_TESTp(filter_test_same, &filter_test_filters[i]);
         RUN_TESTp(filter_test_frequency, &filter_test_filters[i]);
     }
+    RUN_TESTp(filter_test_too_large, &filter_test_filters[FILTER_TEST_NOTCH]);
+    RUN_TESTp(filter_test_too_large, &filter_test_filters[FILTER_TEST_BANDPASS]);
     RUN_TEST(filter_test_limits_good);
     /* Last: each failed load leaves a schedule that stops every later stage */
     RUN_TEST(filter_test_limits_bad);
