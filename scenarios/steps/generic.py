@@ -160,6 +160,18 @@ def changed(context, output):
     assert len(values) > 1 and same == 0, "Expected a change in each run"
 
 
+@then('the schedule "{schedule}" has not run')
+def has_not_run(context, schedule):
+    lines = [line.split() for line in context.netlist.splitlines()]
+    assert any(words[:2] == ["sch", schedule] for words in lines), "Expected schedule of the test case"
+    # Right after the load, no schedule has run
+    recording = getattr(context.device, "recording", None)
+    assert recording is not None and recording.runs, "Expected recorded runs of another schedule"
+    runs = context.device.runs_of(schedule)
+    context.log("Measured: not in the device" if runs is None else f"Measured: {runs} runs")
+    assert not runs, "Expected no run"
+
+
 @then('the log has the line "{line}"')
 def has_line(context, line):
     lines = context.device.log_with(line)

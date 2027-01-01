@@ -82,7 +82,11 @@ class Device:
 
     def count_runs(self):
         """Returns the runs of the recorded schedule since the load."""
-        return {name: runs for name, runs, _ in nfcp_check.schedules(self.link)}[self.schedule]
+        return self.runs_of(self.schedule)
+
+    def runs_of(self, schedule):
+        """Returns the runs of a schedule since the load, None if the device does not have it."""
+        return {name: runs for name, runs, _ in nfcp_check.schedules(self.link)}.get(schedule)
 
     def expect_runs(self, time_ms):
         """Returns the runs that the recorded schedule has at least in a time, and never none."""
