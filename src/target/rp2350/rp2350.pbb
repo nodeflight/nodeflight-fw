@@ -12,6 +12,7 @@ lib.merge [
             "${cwd}/startup.c",
             "${cwd}/platform.c",
             "${cwd}/systime.c",
+            "${cwd}/task_memory.c",
             "${cwd}/peripheral/gpio.c",
             "${cwd}/peripheral/pwm.c",
             "${cwd}/peripheral/spi.c",

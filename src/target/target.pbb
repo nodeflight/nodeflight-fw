@@ -20,6 +20,11 @@ let
     test = include "${cwd}/native/test/test.pbb" { lib; };
 in
 lib.merge [
+    # Without the protection of integration/gate.h
+    (lib.gate (|self| self.config.arch == "rp2350" || self.config.arch == "native") (lib.lang.c.mod {
+        src = ["${cwd}/ungated/gate.c",];
+        inc = ["${cwd}/ungated",];
+    })),
     cortex_m,
     (lib.gate (|self| self.config.arch == "stm32") stm32),
     (lib.gate (is_family "stm32f4*") stm32f4xx),

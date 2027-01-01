@@ -18,6 +18,7 @@ lib.merge [
             "${cwd}/platform.c",
             "${cwd}/systime.c",
             "${cwd}/tick_end.c",
+            "${cwd}/task_memory.c",
         ];
         inc = ["${cwd}",];
     }),
