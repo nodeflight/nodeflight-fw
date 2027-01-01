@@ -201,6 +201,45 @@ def native_findings(sources, files):
     return found
 
 
+# An integer without a stated size, but not a pointer to a function that returns one
+PLAIN_INTEGER = re.compile(r"(?:(?:const|volatile|signed|unsigned)\s+)*(?:int|long|short|unsigned)\b[^(?]*")
+BIT_FIELD = re.compile(r"[^?]*:\s*\w+")
+PACKED_OR_DOUBLE = re.compile(r"\b(?:double|__packed|__attribute__\s*\(\([^;{]*packed\w*)\b")
+# The functions of math.h that round, and those that are exact but no function here needs
+MATHS = re.compile(r"\b(?:a?(?:sin|cos|tan)h?|atan2|exp[2m]?1?|pow|log(?:2|10|1p|b)?|hypot|cbrt|sqrt|fabs|fmod|remainder|"
+                   r"ceil|floor|l?l?round|trunc|l?l?rint|nearbyint|fma|fmin|fmax|fdim|erfc?|[lt]gamma|ldexp|frexp|modf)"
+                   r"[fl]?\s*\(")
+EXACT = {"sqrtf", "fabsf", "fmodf", "ceilf"}
+# The libraries of the chips and of the computer approximate these differently: one use of each
+APPROXIMATED = {"sinf": "src/fundamentals/math/trigonometry.c", "tanf": "src/fundamentals/filter/filter_coef.c"}
+
+
+def structure_fields(text):
+    """Returns the declarations in the structures and unions of a text, those of inner ones more than once."""
+    fields = []
+    for match in re.finditer(r"\b(?:struct|union)\b[^;{}()=]*\{", text):
+        end, depth = match.end(), 1
+        while depth:
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        fields += [" ".join(field.split()) for field in re.split(r"[;{}]", text[match.end():end - 1])]
+    return fields
+
+
+def result_findings(files):
+    """Shared code has the same sizes and the same rounding on each target (docs/implementation/shared_code.md)."""
+    found = []
+    for path in sorted(files):
+        if path.startswith(SHARED) and path.endswith((".c", ".h")):
+            text = COMMENT.sub("", files[path])
+            found += [f"{path}: field {field}" for field in structure_fields(text)
+                      if PLAIN_INTEGER.fullmatch(field) or BIT_FIELD.fullmatch(field)]
+            found += [f"{path}: {name}" for name in PACKED_OR_DOUBLE.findall(text)]
+            found += [f"{path}: function {name}" for name in (call.rstrip("( \t\n") for call in MATHS.findall(text))
+                      if name not in EXACT and APPROXIMATED.get(name) != path]
+    return found
+
+
 # The nodes of control logic, and what loads, connects and runs them
 CONTROL = ("src/fundamentals/", "src/core/", "src/lib/")
 VENDORS = {"stm32": "ST", "nrf": "Nordic", "rp2": "Raspberry Pi"}
@@ -356,6 +395,20 @@ class StructureTest(unittest.TestCase):
             ([less, self.files], "src/core/scheduler.c is not in the native program"),
             ([{"native": self.sources["native"]}, self.files], "no firmware"),
             ([self.sources, self.added(scheduler, "\n#ifndef __arm__\n#endif\n")], "scheduler.c: condition __arm__"),
+        )
+
+    def test_results(self):
+        add, log = "src/fundamentals/math/arithmetic.c", "src/core/log.h"
+        self.check(
+            result_findings, [self.files],
+            ([self.changed(log, "    uint16_t len;", "    int len;")], "log.h: field int len"),
+            ([self.added(log, "\nunion u {\n    struct {\n        unsigned long all[2];\n    } in;\n};\n")],
+             "log.h: field unsigned long all[2]"),
+            ([self.added(log, "\nstruct b {\n    uint8_t low : 4;\n};\n")], "log.h: field uint8_t low : 4"),
+            ([self.added(log, "\nstruct __attribute__((packed)) p {\n    uint8_t a;\n};\n")], "log.h: __attribute__((packed"),
+            ([self.added(add, "\nfloat f(double x) { return x; }\n")], "arithmetic.c: double"),
+            ([self.added(add, "\nfloat f(float x) { return expf(x); }\n")], "arithmetic.c: function expf"),
+            ([self.added(add, "\nfloat f(float x) { return sinf (x); }\n")], "arithmetic.c: function sinf"),
         )
 
     # @verifies nffw-port-1@1

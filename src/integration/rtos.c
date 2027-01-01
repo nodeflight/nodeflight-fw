@@ -36,6 +36,10 @@ _Static_assert(
     SYS_ALLOCATION_SENSOR_PRIORITY < configMAX_PRIORITIES,
     "priorities of FreeRTOSConfig.h");
 
+/* The shared code relies on both, on each target (docs/implementation/shared_code.md) */
+_Static_assert(sizeof(int) == sizeof(int32_t), "int must have 32 bits");
+_Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the target must be little-endian");
+
 static rtos_out_of_memory_t rtos_out_of_memory;
 /* The load has ended: no request is granted any more */
 static bool rtos_alloc_closed;

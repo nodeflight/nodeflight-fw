@@ -53,6 +53,7 @@ nav:
   - Reference:
       - Task priorities: implementation/task_priorities.md
       - New modules, peripherals and chips: implementation/extending.md
+      - Rules for shared code: implementation/shared_code.md
       - NFCP specification: nfcp-specification.md
       - Module structure: module_structure.md
       - Record format: record_format.md
