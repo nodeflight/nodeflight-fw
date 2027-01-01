@@ -17,7 +17,6 @@
 """The devices that run a scenario. Each has the functions of Native, and a base file with the same names."""
 
 import os
-import re
 import struct
 import subprocess
 import tempfile
@@ -26,27 +25,34 @@ import time
 import nfcp_check
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROGRAM = os.path.join(ROOT, "out", "native", "nodeflight")
 MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
 # Seconds of real time before a device that hangs fails its step
 LIMIT = 30
+# Seconds of real time in which a line of the log arrives: a fault takes up to 0.2 s (nffwplt-rep-1)
+LOG_DELAY = 0.5
 FLOAT, BOOL, INT = (nfcp_check.VTYPE[name] for name in ("float", "bool", "int"))
 # How a value of each type is sent, in 4 bytes
 FORMATS = {FLOAT: ">f", BOOL: ">3x?", INT: ">i"}
 
 
 class Recording(nfcp_check.Stream):
-    """The last run of a recorded schedule, with a value for each output."""
+    """The runs of a recorded schedule, with a value for each output."""
 
     def __init__(self, index, channels):
         super().__init__(index, channels)
         # {output: (place in the run, format)}
         self.outputs = {}
+        self.runs = []
 
-    def last_value(self, output):
+    def add(self, payload, size):
+        super().add(payload, size)
+        for at in range(nfcp_check.M_FRAME_HEAD, len(payload), self.sample_size):
+            self.runs.append(payload[at + 4:at + self.sample_size])
+
+    def values(self, output):
         assert not self.errors and not self.gaps, f"Lost runs: {self.errors} {self.gaps}"
         at, layout = self.outputs[output]
-        return struct.unpack_from(layout, self.last, 4 * at)[0]
+        return [struct.unpack_from(layout, run, 4 * at)[0] for run in self.runs]
 
 
 class Native:
@@ -54,7 +60,9 @@ class Native:
 
     BASE = "scenarios/base/native.nfnet"
 
-    def __init__(self):
+    def __init__(self, program):
+        """`program` is the path of the firmware in the repository."""
+        self.program = program
         self.dir = tempfile.TemporaryDirectory()
         self.process = self.link = self.schedule = None
         self.time_ms = self.runs = 0
@@ -79,10 +87,10 @@ class Native:
             with open(self.path(name), "w", encoding="ascii") as file:
                 file.write(text)
         image = self.path("l1conf.img")
-        subprocess.run([MAKE_IMAGE, "image", "readelf", image, PROGRAM, *map(self.path, files)], check=True)
+        subprocess.run([MAKE_IMAGE, "image", "readelf", image, os.path.join(ROOT, self.program), *map(self.path, files)], check=True)
         environment = {"NODEFLIGHT_L1CONF": image, "NODEFLIGHT_NFCP": self.path("nfcp.sock")}
         with open(self.path("log"), "wb") as log:
-            self.process = subprocess.Popen([PROGRAM], env=environment, stdout=log, stderr=subprocess.STDOUT)
+            self.process = subprocess.Popen([os.path.join(ROOT, self.program)], env=environment, stdout=log, stderr=subprocess.STDOUT)
         result = self.until(self.load_result)
         self.link = nfcp_check.Link(self.path("nfcp.sock"))
         self.link.open_session()
@@ -90,9 +98,25 @@ class Native:
 
     def load_result(self):
         assert self.process.poll() is None, "Program ended"
+        return next((line.removeprefix("load: ") for line in self.log() if line.startswith("load: ")), None)
+
+    def log(self):
+        """Returns the complete lines of the log, without time and task."""
         with open(self.path("log"), encoding="ascii") as log:
-            found = re.search(r": load: (.*)\n", log.read())
-        return found and found[1]
+            return [line.split(": ", 1)[-1] for line in log.read().split("\n")[:-1]]
+
+    def log_with(self, line):
+        """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
+        the line, returns the log after the limit."""
+        end = time.monotonic() + LIMIT
+        while line not in (lines := self.log()) and time.monotonic() < end:
+            time.sleep(0.01)
+        return lines
+
+    def log_at_rest(self):
+        """Returns the log when all lines until now have arrived."""
+        time.sleep(LOG_DELAY)
+        return self.log()
 
     @staticmethod
     def until(condition):
@@ -137,5 +161,6 @@ class Native:
         _, answer = self.link.call(nfcp_check.PARAM, 3, request)
         return struct.unpack_from(FORMATS[kind], answer, 1)[0]
 
-    def last_value(self, output):
-        return self.recording.last_value(output)
+    def values(self, output):
+        """Returns the value of a recorded output in each run until now."""
+        return self.recording.values(output)

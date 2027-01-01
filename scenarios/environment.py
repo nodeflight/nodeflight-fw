@@ -18,8 +18,10 @@
 
 from device import Native
 
+PROGRAM = "out/native/nodeflight"
+
 
 def before_scenario(context, scenario):
     context.log = lambda *lines: context.attach("text/plain", "\n".join(lines))
-    context.device = Native()
+    context.device = Native(PROGRAM)
     context.add_cleanup(context.device.close)

@@ -29,7 +29,7 @@ from behave import given, step, then
 def test_case(context):
     context.netlist = context.text
     lines = context.text.splitlines()
-    context.log(f"Included by {context.device.BASE}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
+    context.log(f"Firmware: {context.device.program}", f"Included by {context.device.BASE}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
 
 
 @given("the device runs the test case")
@@ -81,7 +81,7 @@ def set_bool(context, name, value):
 
 
 def last_value(context, output):
-    value = context.device.last_value(output)
+    value = context.device.values(output)[-1]
     context.log(f"Measured: {str(value).lower() if isinstance(value, bool) else format(value, '.6g')}")
     return value
 
@@ -115,3 +115,26 @@ def equals(context, output, expected):
 @then('"{output}" is between {low:g} and {high:g}')
 def between(context, output, low, high):
     assert low <= last_number(context, output) <= high, f"Expected {low:g} to {high:g}"
+
+
+@then('"{output}" changed in each run')
+def changed(context, output):
+    values = context.device.values(output)
+    same = sum(a == b for a, b in zip(values, values[1:]))
+    context.log(f"Measured: {len(values)} runs, {same} without a change")
+    assert len(values) > 1 and same == 0, "Expected a change in each run"
+
+
+@then('the log has the line "{line}"')
+def has_line(context, line):
+    lines = context.device.log_with(line)
+    context.log(f"Found: {lines.count(line)} of {len(lines)} lines")
+    assert line in lines, "Missing line"
+
+
+@then('the log has no line with "{text}"')
+def has_no_line(context, text):
+    lines = context.device.log_at_rest()
+    found = [line for line in lines if text in line]
+    context.log(f"Found: {len(found)} of {len(lines)} lines", *found)
+    assert lines and not found, "Expected a log without this text"
