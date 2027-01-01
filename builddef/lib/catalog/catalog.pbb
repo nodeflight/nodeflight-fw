@@ -1,4 +1,4 @@
-|{ cwd, pb, ... } { kdl, moddesc, units, version, commit }|
+|{ cwd, pb, ... } { kdl, moddesc, units, version, commit, commit_time }|
 # The language `catalog`: the description files of a deployment and of its
 # target in one directory, which host tooling imports, see docs/catalog.md.
 #
@@ -19,7 +19,9 @@
 # `kdl` is builddef/lib/kdl.py and `moddesc` builddef/lib/moddesc/moddesc.py,
 # which catalog.py imports. `units` is src/core/units.nfunits, `version`
 # src/core/version.h, and `commit` the text of the git commit, an argument of
-# pb (see commit/commit.pbb).
+# pb (see commit/commit.pbb). `commit_time` is the time of that commit in UTC,
+# also an argument of pb, empty without one. It is no time of the build, so one
+# commit gives one catalog.
 #
 # The descriptions are copied from the source tree. The program is an input,
 # and its build validates them first: an invalid description stops the build
@@ -38,6 +40,7 @@ let
     rule_export = pb.rule (|{ input, output, dir, name, target, readelf, elf, root, int, modules, hw, ... }| {
         command = [
             "python3", script, "--dir", dir, "--deployment", name, "--target", target, "--commit", commit,
+            "--commit-time=${commit_time}",
             "--version-header", version, "--readelf", readelf, "--elf", elf,
             "--root", root, "--int", int, "--modules", modules, "--hw", hw,
         ];

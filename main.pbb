@@ -12,6 +12,8 @@
 #              toolchain, which the programs do not contain
 #   commit     The git commit of the work tree, written into the firmware
 #              (docs/identity.md)
+#   commit_time  The time of that commit in UTC, written into the catalogs
+#              (docs/catalog.md). Empty without one
 #   properdocs, mermaid  What builds the documentation site, the target `site`
 #              (builddef/site.pbb). Without them, there is no such target
 #   driver_tests  Any text, by hand or from build.sh: adds `driver_tests`, the

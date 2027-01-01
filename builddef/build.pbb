@@ -15,11 +15,13 @@
 # of them by default. `driver_tests` is there only with the argument of this
 # name.
 {
-    main = |{ arm_clang, arm_clang_path, root_path, commit, properdocs ? null, mermaid ? null, driver_tests ? null }|
+    main = |{
+        arm_clang, arm_clang_path, root_path, commit, commit_time, properdocs ? null, mermaid ? null, driver_tests ? null
+    }|
     let
-        # lead-lib, with the languages of lib/lib.pbb. `commit` is a string
-        # argument of pb (`-A`).
-        lib = include "${cwd}/lib/lib.pbb" { repo; commit; };
+        # lead-lib, with the languages of lib/lib.pbb. `commit` and
+        # `commit_time` are string arguments of pb (`-A`).
+        lib = include "${cwd}/lib/lib.pbb" { repo; commit; commit_time; };
 
         # Where the build of a target goes, as the config of the target: objects
         # to build/<target>/, programs to out/<target>/

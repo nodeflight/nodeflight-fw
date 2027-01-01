@@ -1,4 +1,4 @@
-|{ cwd, include, ... } { repo, commit }|
+|{ cwd, include, ... } { repo, commit, commit_time }|
 # lead-lib, with the languages that nodeflight-fw is built with beside those
 # of its own: the packets of structpack (sp), the images of a program
 # (outfmt, .bin, .hex and .uf2), the internal disk of a deployment (l1conf), the
@@ -13,6 +13,7 @@
 #
 #   repo    The repository, which has lead-lib in vendor/lead-lib
 #   commit  The git commit of the build, a string, see commit/commit.pbb
+#   commit_time  The time of that commit, a string, see catalog/catalog.pbb
 #
 # Returns lead-lib with the languages `lang.sp`, `lang.outfmt`, `lang.l1conf`,
 # `lang.moddesc`, `lang.hwdesc`, `lang.commit` and `lang.catalog` added, and
@@ -41,6 +42,7 @@ in
             units = "${repo}/src/core/units.nfunits";
             version = "${repo}/src/core/version.h";
             commit;
+            commit_time;
         };
     };
 }) // {

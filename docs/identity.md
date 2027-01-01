@@ -35,6 +35,8 @@ The build reads no git state. `configure.sh` computes the commit (`git rev-parse
 
 The commit is part of the image, so it also changes the build ID.
 
+`configure.sh` passes the time of the commit as the argument `commit_time`. Only the [catalog](catalog.md#catalognfcat) of a deployment has it, the image does not.
+
 ## Config digest
 
 The config digest is SHA-256 over the canonical stream of the executed configuration lines:

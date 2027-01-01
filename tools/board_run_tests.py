@@ -110,6 +110,26 @@ class TestRun(unittest.TestCase):
             self.run_program("x = 1")
             self.assertEqual(board_run.work_tree_commit(self.root), head + "-dirty")
 
+    def test_commit_time(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(board_run.__file__)), "commit.sh")
+
+        def commit_time():
+            command = ["bash", "-ec", 'source "$1"; work_tree_commit_time "$2"', "bash", script, self.root]
+            return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+        environment = {
+            "GIT_CEILING_DIRECTORIES": os.path.dirname(self.root),
+            "GIT_COMMITTER_DATE": "2027-01-01T00:32:28+0200",
+            "TZ": "Asia/Tokyo",
+        }
+        with mock.patch.dict(os.environ, environment):
+            self.assertEqual(commit_time(), "\n")
+            git = ["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@localhost"]
+            subprocess.run([*git, "init", "-q"], check=True)
+            self.assertEqual(commit_time(), "\n")
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "a"], check=True)
+            self.assertEqual(commit_time(), "2026-12-31T22:32:28Z\n")
+
     def test_arguments(self):
         script = os.path.join(TOOLS, "board_run.py")
         for program in ("tools/missing.py", "tools/commit.sh", self.program):

@@ -45,7 +45,7 @@ nodeflight-catalog version=1
 deployment nucleo-f746zg
 target stm32f746xg
 format "0.1"
-firmware commit="27393be28749ea84d527971958a15952dc4fb90d" build-id="00873237713c1a90f3b0c4a1d8e25b7690ac41fe"
+firmware commit="27393be28749ea84d527971958a15952dc4fb90d" date="2026-12-31T22:32:28Z" build-id="00873237713c1a90f3b0c4a1d8e25b7690ac41fe"
 ```
 
 Each node occurs once, in this order:
@@ -56,11 +56,12 @@ Each node occurs once, in this order:
 | `deployment`         | Name of the deployment                                   | none                   |
 | `target`             | Target of `builddef/targets.pbb`                         | none                   |
 | `format`             | Version of the configuration syntax, `"<major>.<minor>"`, as in a `begin` line. A string: `"0.10"` and `"0.1"` differ | none |
-| `firmware`           | none                                                     | `commit`, `build-id`   |
+| `firmware`           | none                                                     | `commit`, `date`, `build-id` |
 
 | Property   | Value                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------ |
 | `commit`   | [Git commit](identity.md#git-commit) that the firmware reports: 40 hex digits, with `-dirty` when a tracked file differs from it, or `unknown` |
+| `date`     | Time of that commit in UTC, `YYYY-MM-DDThh:mm:ssZ`, for a host tool to tell which of two catalogs is newer. It is not the time of the build, so one commit gives the same file in each directory. With `-dirty`, the time of the commit that the changes are on. Left out when the commit is `unknown` |
 | `build-id` | [Build ID](identity.md#build-id) of the linked program, 40 lowercase hex digits. A device that reports another one runs another image than the catalog describes |
 
 The log of a device shows the first 16 digits of the build ID.

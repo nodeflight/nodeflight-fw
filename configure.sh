@@ -56,10 +56,11 @@ download_verified \
     assets/ \
     "$ATFE_DIR"
 
-# The commit of the work tree, an argument of the build: the build itself
-# reads no git state (docs/identity.md)
+# The commit of the work tree and its time, arguments of the build: the build
+# itself reads no git state (docs/identity.md)
 source tools/commit.sh
 commit=$(work_tree_commit .)
+commit_time=$(work_tree_commit_time .)
 
 # The results of tests on boards, see tools/board_run.py. It has to exist for
 # ninja to notice the first one
@@ -76,5 +77,5 @@ fi
 # the debug information (docs/identity.md). clang finds its headers through the
 # path without symbolic links.
 pb "${docs_args[@]}" -P arm_clang="$ATFE_DIR" -A commit="$commit" \
-    -A root_path="$PWD" -A arm_clang_path="$(realpath "$ATFE_DIR")" "$@"
+    -A commit_time="$commit_time" -A root_path="$PWD" -A arm_clang_path="$(realpath "$ATFE_DIR")" "$@"
 ninja -t compdb > compile_commands.json

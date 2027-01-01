@@ -14,3 +14,9 @@ work_tree_commit() {
     fi
     echo "$commit"
 }
+
+# Prints the time of the commit that the work tree $1 is on, in UTC, as
+# `2026-12-31T22:32:28Z`. Prints an empty line without one.
+work_tree_commit_time() {
+    TZ=UTC0 git -C "$1" show -s --no-show-signature --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD 2>/dev/null || echo
+}

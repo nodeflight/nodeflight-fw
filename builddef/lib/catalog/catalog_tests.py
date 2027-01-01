@@ -40,6 +40,8 @@ from kdl import format_string, parse_kdl  # noqa: E402
 BUILD_ID = "00873237713c1a90aabbccddeeff001122334455"
 COMMIT = "27393be28749ea84d527971958a15952dc4fb90d-dirty"
 
+COMMIT_TIME = "2026-12-31T22:32:28Z"
+
 VERSION_H = """\
 /* `begin <name> <major>.<minor>` */
 #pragma once
@@ -57,7 +59,7 @@ Displaying notes found in: .note.gnu.build-id
 
 class TestCatalogFile(unittest.TestCase):
     def test_text(self):
-        text = catalog.generate_catalog("nucleo-f746zg", "stm32f746xg", (0, 1), COMMIT, BUILD_ID)
+        text = catalog.generate_catalog("nucleo-f746zg", "stm32f746xg", (0, 1), COMMIT, COMMIT_TIME, BUILD_ID)
         lines = text.splitlines()
         self.assertTrue(lines[0].startswith("// Generated"))
         self.assertEqual(lines[1:], [
@@ -65,14 +67,15 @@ class TestCatalogFile(unittest.TestCase):
             "deployment nucleo-f746zg",
             "target stm32f746xg",
             'format "0.1"',
-            f'firmware commit="{COMMIT}" build-id="{BUILD_ID}"',
+            f'firmware commit="{COMMIT}" date="{COMMIT_TIME}" build-id="{BUILD_ID}"',
         ])
         self.assertTrue(text.endswith("\n"))
 
     def test_parses(self):
         for name in ("native", "4-axis", "true", "inf", "a b", "-1", 'quo"te\\', ""):
             with self.subTest(name=name):
-                nodes = parse_kdl("catalog.nfcat", catalog.generate_catalog(name, name, (0, 10), "unknown", BUILD_ID))
+                text = catalog.generate_catalog(name, name, (0, 10), "unknown", "", BUILD_ID)
+                nodes = parse_kdl("catalog.nfcat", text)
                 self.assertEqual([(n.name, n.args, n.props) for n in nodes], [
                     ("nodeflight-catalog", [], {"version": 1}),
                     ("deployment", [name], {}),
@@ -133,7 +136,7 @@ class TestExport(unittest.TestCase):
 
     def run_catalog(self):
         argv = ["--dir", self.dir, "--deployment", "board", "--target", "chip", "--commit", COMMIT,
-                "--version-header", self.version, "--readelf", self.readelf, "--elf", self.elf]
+                f"--commit-time={COMMIT_TIME}", "--version-header", self.version, "--readelf", self.readelf, "--elf", self.elf]
         for option, files in self.groups.items():
             argv += [option, *files]
         err = io.StringIO()
@@ -160,7 +163,8 @@ class TestExport(unittest.TestCase):
         self.assertEqual(self.read("hw/chips.nfchip"), b"chips\r\n")
         nodes = {n.name: n for n in parse_kdl("catalog.nfcat", self.read("catalog.nfcat").decode())}
         self.assertEqual(nodes["format"].args, ["3.14"])
-        self.assertEqual(nodes["firmware"].props, {"commit": COMMIT, "build-id": BUILD_ID})
+        self.assertEqual(nodes["firmware"].props,
+                         {"commit": COMMIT, "date": COMMIT_TIME, "build-id": BUILD_ID})
 
     def test_removes_strays(self):
         self.run_catalog()
