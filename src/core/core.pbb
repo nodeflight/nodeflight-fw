@@ -7,6 +7,7 @@ lib.merge [
     (include "${cwd}/parameters.pbb" { lib; }),
     (include "${cwd}/schedules.pbb" { lib; }),
     (include "${cwd}/peripherals.pbb" { lib; }),
+    (include "${cwd}/gate.pbb" { lib; }),
     (include "${cwd}/faults.pbb" { lib; }),
     (include "${cwd}/log.pbb" { lib; }),
     (include "${cwd}/fault_monitor.pbb" { lib; }),

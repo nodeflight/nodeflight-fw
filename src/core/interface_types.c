@@ -43,12 +43,32 @@ FAST_CODE void if_gpio_set_value(
     if_gpio_handle_t handle,
     bool value)
 {
+    if (gate_has_kernel_rights()) {
+        if_gpio_set_value_kernel(handle, value);
+        return;
+    }
+    gate_call(GATE_IF_GPIO_SET_VALUE, handle.index, value, 0, 0);
+}
+
+FAST_CODE void if_gpio_set_value_kernel(
+    if_gpio_handle_t handle,
+    bool value)
+{
     if_gpio_t *iface = if_gpio_get(handle);
 
     iface->set_value(iface, value);
 }
 
 FAST_CODE bool if_gpio_get_value(
+    if_gpio_handle_t handle)
+{
+    if (gate_has_kernel_rights()) {
+        return if_gpio_get_value_kernel(handle);
+    }
+    return (bool) gate_call(GATE_IF_GPIO_GET_VALUE, handle.index, 0, 0, 0);
+}
+
+FAST_CODE bool if_gpio_get_value_kernel(
     if_gpio_handle_t handle)
 {
     if_gpio_t *iface = if_gpio_get(handle);
@@ -107,6 +127,18 @@ int if_serial_rx_read(
     int dst_size,
     rtos_tick_t timeout)
 {
+    if (gate_has_kernel_rights()) {
+        return if_serial_rx_read_kernel(handle, dst, dst_size, timeout);
+    }
+    return (int) gate_call(GATE_IF_SERIAL_RX_READ, handle.index, (uintptr_t) dst, (uintptr_t) dst_size, timeout);
+}
+
+int if_serial_rx_read_kernel(
+    if_serial_handle_t handle,
+    uint8_t *dst,
+    int dst_size,
+    rtos_tick_t timeout)
+{
     if_serial_t *iface = if_serial_get(handle);
 
     return task_memory_is_trusted() ? iface->rx_read(iface, dst, dst_size, timeout)
@@ -142,6 +174,17 @@ FAST_CODE void if_pwm_set_width(
     if_pwm_handle_t handle,
     uint32_t width)
 {
+    if (gate_has_kernel_rights()) {
+        if_pwm_set_width_kernel(handle, width);
+        return;
+    }
+    gate_call(GATE_IF_PWM_SET_WIDTH, handle.index, width, 0, 0);
+}
+
+FAST_CODE void if_pwm_set_width_kernel(
+    if_pwm_handle_t handle,
+    uint32_t width)
+{
     if_pwm_t *iface = if_pwm_get(handle);
 
     iface->set_width(iface, width);
@@ -152,12 +195,34 @@ FAST_CODE int if_pwm_send(
     const uint32_t *widths,
     uint16_t count)
 {
+    if (gate_has_kernel_rights()) {
+        return if_pwm_send_kernel(handle, widths, count);
+    }
+    return (int) gate_call(GATE_IF_PWM_SEND, handle.index, (uintptr_t) widths, count, 0);
+}
+
+FAST_CODE int if_pwm_send_kernel(
+    if_pwm_handle_t handle,
+    const uint32_t *widths,
+    uint16_t count)
+{
     if_pwm_t *iface = if_pwm_get(handle);
 
     return iface->send(iface, widths, count);
 }
 
 FAST_CODE int if_pwm_receive(
+    if_pwm_handle_t handle,
+    uint32_t *widths,
+    uint16_t count)
+{
+    if (gate_has_kernel_rights()) {
+        return if_pwm_receive_kernel(handle, widths, count);
+    }
+    return (int) gate_call(GATE_IF_PWM_RECEIVE, handle.index, (uintptr_t) widths, count, 0);
+}
+
+FAST_CODE int if_pwm_receive_kernel(
     if_pwm_handle_t handle,
     uint32_t *widths,
     uint16_t count)
@@ -176,6 +241,16 @@ uint32_t if_spi_get_min_baud_rate(
 }
 
 int if_spi_configure(
+    if_spi_handle_t handle,
+    const if_spi_cf_t *config)
+{
+    if (gate_has_kernel_rights()) {
+        return if_spi_configure_kernel(handle, config);
+    }
+    return (int) gate_call(GATE_IF_SPI_CONFIGURE, handle.index, (uintptr_t) config, 0, 0);
+}
+
+int if_spi_configure_kernel(
     if_spi_handle_t handle,
     const if_spi_cf_t *config)
 {
@@ -210,6 +285,16 @@ FAST_CODE static __attribute__((noinline)) int if_spi_transfer_staged(
 }
 
 FAST_CODE int if_spi_transfer_args(
+    if_spi_handle_t handle,
+    const if_spi_transfer_args_t *args)
+{
+    if (gate_has_kernel_rights()) {
+        return if_spi_transfer_args_kernel(handle, args);
+    }
+    return (int) gate_call(GATE_IF_SPI_TRANSFER_ARGS, handle.index, (uintptr_t) args, 0, 0);
+}
+
+FAST_CODE int if_spi_transfer_args_kernel(
     if_spi_handle_t handle,
     const if_spi_transfer_args_t *args)
 {

@@ -275,16 +275,25 @@ sc_handle_t sc_get_handle(const sc_t *sched);
  */
 void sc_trigger_handle(sc_handle_t handle);
 
+/** sc_trigger_handle() in the kernel, see integration/gate.h */
+void sc_trigger_handle_kernel(sc_handle_t handle);
+
 /**
  * Waits for the first run of a schedule. Halts in a task other than that of the schedule
  */
 void sc_wait_run(sc_handle_t handle);
+
+/** sc_wait_run() in the kernel, see integration/gate.h */
+void sc_wait_run_kernel(sc_handle_t handle);
 
 /**
  * Ends a run, after the clients: runs the observers and the taps, notes the times, triggers the schedules that follow, and
  * waits for the next run. Halts in a task other than that of the schedule
  */
 void sc_next_run(sc_handle_t handle);
+
+/** sc_next_run() in the kernel, see integration/gate.h */
+void sc_next_run_kernel(sc_handle_t handle);
 
 /**
  * Starts the schedules defined since the last start, at the end of a configuration stage

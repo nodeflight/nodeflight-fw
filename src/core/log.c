@@ -119,6 +119,16 @@ static __attribute__((noinline)) void log_send_copy(
 void log_send_line(
     const log_line_t *log_line)
 {
+    if (gate_has_kernel_rights()) {
+        log_send_line_kernel(log_line);
+        return;
+    }
+    gate_call(GATE_LOG_SEND_LINE, (uintptr_t) log_line, 0, 0, 0);
+}
+
+void log_send_line_kernel(
+    const log_line_t *log_line)
+{
     if (task_memory_is_trusted()) {
         log_send_counted(log_line);
     } else {

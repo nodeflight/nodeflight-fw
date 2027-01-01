@@ -112,7 +112,15 @@ void if_gpio_set_value(
     if_gpio_handle_t handle,
     bool value);
 
+/** if_gpio_set_value() in the kernel, see integration/gate.h */
+void if_gpio_set_value_kernel(
+    if_gpio_handle_t handle,
+    bool value);
+
 bool if_gpio_get_value(if_gpio_handle_t handle);
+
+/** if_gpio_get_value() in the kernel, see integration/gate.h */
+bool if_gpio_get_value_kernel(if_gpio_handle_t handle);
 
 typedef struct if_serial_s if_serial_t;
 
@@ -226,6 +234,13 @@ void if_serial_tx_wait_done(
 #define IF_SERIAL_STAGE_READ_MAX 64
 
 int if_serial_rx_read(
+    if_serial_handle_t handle,
+    uint8_t *dst,
+    int dst_size,
+    rtos_tick_t timeout);
+
+/** if_serial_rx_read() in the kernel, see integration/gate.h */
+int if_serial_rx_read_kernel(
     if_serial_handle_t handle,
     uint8_t *dst,
     int dst_size,
@@ -414,12 +429,29 @@ void if_pwm_set_width(
     if_pwm_handle_t handle,
     uint32_t width);
 
+/** if_pwm_set_width() in the kernel, see integration/gate.h */
+void if_pwm_set_width_kernel(
+    if_pwm_handle_t handle,
+    uint32_t width);
+
 int if_pwm_send(
     if_pwm_handle_t handle,
     const uint32_t *widths,
     uint16_t count);
 
+/** if_pwm_send() in the kernel, see integration/gate.h */
+int if_pwm_send_kernel(
+    if_pwm_handle_t handle,
+    const uint32_t *widths,
+    uint16_t count);
+
 int if_pwm_receive(
+    if_pwm_handle_t handle,
+    uint32_t *widths,
+    uint16_t count);
+
+/** if_pwm_receive() in the kernel, see integration/gate.h */
+int if_pwm_receive_kernel(
     if_pwm_handle_t handle,
     uint32_t *widths,
     uint16_t count);
@@ -537,6 +569,11 @@ int if_spi_configure(
     if_spi_handle_t handle,
     const if_spi_cf_t *config);
 
+/** if_spi_configure() in the kernel, see integration/gate.h */
+int if_spi_configure_kernel(
+    if_spi_handle_t handle,
+    const if_spi_cf_t *config);
+
 /**
  * The longest transfer of a task of a stage, in bytes; the call halts for a longer one. The longest in use is a sample of
  * mpu6x00, 15 bytes. A task of the firmware has no limit
@@ -552,6 +589,11 @@ typedef struct if_spi_transfer_args_s {
 } if_spi_transfer_args_t;
 
 __attribute__((warn_unused_result)) int if_spi_transfer_args(
+    if_spi_handle_t handle,
+    const if_spi_transfer_args_t *args);
+
+/** if_spi_transfer_args() in the kernel, see integration/gate.h */
+__attribute__((warn_unused_result)) int if_spi_transfer_args_kernel(
     if_spi_handle_t handle,
     const if_spi_transfer_args_t *args);
 

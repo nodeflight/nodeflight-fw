@@ -64,6 +64,9 @@ void log_init(void);
  */
 void log_send_line(const log_line_t *log_line);
 
+/** log_send_line() in the kernel, see integration/gate.h */
+void log_send_line_kernel(const log_line_t *log_line);
+
 /**
  * Adds an output, whose handler the log task calls for each line from then on
  *

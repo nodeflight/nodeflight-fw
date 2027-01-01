@@ -1,0 +1,7 @@
+|{ cwd, include, ... } { lib, ... }|
+# The table of the calls from a stage into the kernel (integration/gate.h). The unit test makes each call with handles and
+# buffers of another stage.
+lib.lang.c.mod {
+    src = ["${cwd}/gate_functions.c",];
+    tests = ["${cwd}/test/gate_calls_test.c",];
+}

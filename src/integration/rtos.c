@@ -140,10 +140,31 @@ static void rtos_task_create(
 void rtos_delay(
     rtos_tick_t ticks)
 {
+    if (gate_has_kernel_rights()) {
+        rtos_delay_kernel(ticks);
+        return;
+    }
+    gate_call(GATE_RTOS_DELAY, ticks, 0, 0, 0);
+}
+
+void rtos_delay_kernel(
+    rtos_tick_t ticks)
+{
     vTaskDelay(ticks);
 }
 
 FAST_CODE uint64_t rtos_task_notify_take(
+    rtos_notify_t kind,
+    uint32_t clear_on_exit,
+    rtos_tick_t timeout)
+{
+    if (gate_has_kernel_rights()) {
+        return rtos_task_notify_take_kernel(kind, clear_on_exit, timeout);
+    }
+    return gate_call(GATE_RTOS_TASK_NOTIFY_TAKE, kind, clear_on_exit, timeout, 0);
+}
+
+FAST_CODE uint64_t rtos_task_notify_take_kernel(
     rtos_notify_t kind,
     uint32_t clear_on_exit,
     rtos_tick_t timeout)

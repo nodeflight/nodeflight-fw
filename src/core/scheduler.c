@@ -478,6 +478,16 @@ sc_handle_t sc_get_handle(
 FAST_CODE void sc_trigger_handle(
     sc_handle_t handle)
 {
+    if (gate_has_kernel_rights()) {
+        sc_trigger_handle_kernel(handle);
+        return;
+    }
+    gate_call(GATE_SC_TRIGGER_HANDLE, handle.index, 0, 0, 0);
+}
+
+FAST_CODE void sc_trigger_handle_kernel(
+    sc_handle_t handle)
+{
     sc_trigger(kernel_object_get(handle.index, KERNEL_OBJECT_SCHEDULE));
 }
 
@@ -610,7 +620,7 @@ FAST_CODE static void sc_wait_trigger(
     uint32_t triggers;
 
     do {
-        triggers = (uint32_t) rtos_task_notify_take(
+        triggers = (uint32_t) rtos_task_notify_take_kernel(
             RTOS_NOTIFY_EVENT, UINT32_MAX, rtos_ms_to_ticks(SCHEDULER_TIMEOUT_MS));
     } while (triggers == 0 || !sched->started);
     /* One trigger can wait for the end of a run. The run of each further one is lost */
@@ -625,10 +635,30 @@ FAST_CODE static void sc_wait_trigger(
 FAST_CODE void sc_wait_run(
     sc_handle_t handle)
 {
+    if (gate_has_kernel_rights()) {
+        sc_wait_run_kernel(handle);
+        return;
+    }
+    gate_call(GATE_SC_WAIT_RUN, handle.index, 0, 0, 0);
+}
+
+FAST_CODE void sc_wait_run_kernel(
+    sc_handle_t handle)
+{
     sc_wait_trigger(sc_get_of_task(handle));
 }
 
 FAST_CODE void sc_next_run(
+    sc_handle_t handle)
+{
+    if (gate_has_kernel_rights()) {
+        sc_next_run_kernel(handle);
+        return;
+    }
+    gate_call(GATE_SC_NEXT_RUN, handle.index, 0, 0, 0);
+}
+
+FAST_CODE void sc_next_run_kernel(
     sc_handle_t handle)
 {
     sc_t *sched = sc_get_of_task(handle);
@@ -666,8 +696,8 @@ FAST_CODE void sc_next_run(
 }
 
 /*
- * The task only reads the schedule. All that belongs to the kernel is in one call between two runs, since each call takes
- * time.
+ * On a target with gates, the task runs without privilege: it only reads the schedule. All that belongs to the kernel is
+ * in one call between two runs, since each call takes time.
  */
 FAST_CODE void sc_task(
     void *storage)

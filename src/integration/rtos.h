@@ -528,6 +528,12 @@ uint64_t rtos_task_notify_take(
     uint32_t clear_on_exit,
     rtos_tick_t timeout);
 
+/** rtos_task_notify_take() in the kernel, see integration/gate.h */
+uint64_t rtos_task_notify_take_kernel(
+    rtos_notify_t kind,
+    uint32_t clear_on_exit,
+    rtos_tick_t timeout);
+
 /**
  * Waits for the notification of a kind of the calling task to be pending
  *
@@ -599,6 +605,9 @@ static inline uint32_t rtos_ticks_to_ms(
  * Blocks the calling task for a number of ticks
  */
 void rtos_delay(rtos_tick_t ticks);
+
+/** rtos_delay() in the kernel, see integration/gate.h */
+void rtos_delay_kernel(rtos_tick_t ticks);
 
 /**
  * Lets the other ready tasks of the priority of the calling task run first
