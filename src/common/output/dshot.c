@@ -37,9 +37,11 @@
 #define DSHOT_PAUSE_BITS 3
 #define DSHOT_BURST_BITS (DSHOT_FRAME_BITS + DSHOT_PAUSE_BITS)
 
-/* Time from a frame to the end of the answer in dshot_bidir: the ESC starts to answer after about 30 us, and its 21
- * bits take 17 bit times of a frame, or 20 if they are 16 % longer, the limit of dshot_frame_decode_answer() */
-#define DSHOT_BIDIR_DELAY_SEC   35e-6f
+/* Time from the send() of a frame to the end of its answer in dshot_bidir. The driver starts the first bit up to 2 bit
+ * times after the call. The ESC starts to answer about 30 us after the frame, here with 5 us more, and its 21 bits take
+ * 17 bit times of a frame, or 20 if they are 16 % longer, the limit of dshot_frame_decode_answer() */
+#define DSHOT_BIDIR_START_BITS  2
+#define DSHOT_BIDIR_DELAY_US    35
 #define DSHOT_BIDIR_ANSWER_BITS 20
 
 /* Stop frames from the first run on, whatever the permit says: an ESC arms on them. AM32 (c2e7fd7) needs them for 1 s
@@ -91,6 +93,8 @@ struct dshot_s {
 
 struct dshot_bidir_s {
     dshot_t dshot;
+    /* After the last frame was sent; valid after DSHOT_STATE_READY */
+    model_time_t sent;
     /* From the electrical speed to that of the motor */
     float speed_scale;
 
@@ -341,16 +345,25 @@ static void dshot_sched_run(
     if_pwm_send(dshot->pwm, widths);
 }
 
+/**
+ * Returns the time from the send() of a frame until the line is free again, with the longest answer
+ */
+static uint32_t dshot_bidir_get_frame_us(
+    const dshot_t *dshot)
+{
+    const uint32_t bits = DSHOT_BIDIR_START_BITS + DSHOT_FRAME_BITS + DSHOT_BIDIR_ANSWER_BITS;
+
+    /* Rounded up */
+    return (bits * 1000000 + dshot->bit_rate - 1) / dshot->bit_rate + DSHOT_BIDIR_DELAY_US;
+}
+
 static void dshot_bidir_sched_init(
     float period_sec,
     void *storage)
 {
     dshot_bidir_t *bidir = storage;
 
-    dshot_start(
-        &bidir->dshot,
-        period_sec,
-        (DSHOT_FRAME_BITS + DSHOT_BIDIR_ANSWER_BITS) / (float) bidir->dshot.bit_rate + DSHOT_BIDIR_DELAY_SEC);
+    dshot_start(&bidir->dshot, period_sec, (float) dshot_bidir_get_frame_us(&bidir->dshot) * 1e-6f);
 }
 
 static void dshot_bidir_sched_run(
@@ -363,6 +376,8 @@ static void dshot_bidir_sched_run(
     uint32_t widths[DSHOT_FRAME_BITS];
     uint16_t answer;
     float speed;
+    bool early;
+    bool answered;
     bool valid;
     int count;
 
@@ -370,10 +385,13 @@ static void dshot_bidir_sched_run(
         return;
     }
 
+    early = dshot->state != DSHOT_STATE_READY &&
+            model_time_elapsed_us(model_time_now(), bidir->sent) < dshot_bidir_get_frame_us(dshot);
+
     /* The answer to the previous frame; the next burst drops it */
     count = if_pwm_receive(pwm, received);
-    valid = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer) &&
-            dshot_frame_get_speed(answer, &speed);
+    answered = dshot_frame_decode_answer(received, count, dshot->period_ticks, &answer);
+    valid = answered && dshot_frame_get_speed(answer, &speed);
     /* One store for each output: a schedule of higher priority may read them at any time, and must not see the
      * electrical speed */
     if (valid) {
@@ -381,6 +399,15 @@ static void dshot_bidir_sched_run(
     }
     bidir->valid = valid;
 
+    /* Two runs close together, by jitter of the schedule: the ESC may still drive the line, unless its answer is
+     * complete. The time of the last frame stays, so the first run after the limit sends again. */
+    if (early && !answered) {
+        return;
+    }
+
     dshot_frame_get_widths(dshot_frame_encode_bidirectional(dshot_get_value(dshot)), widths, dshot->period_ticks);
-    if_pwm_send(pwm, widths);
+    if (if_pwm_send(pwm, widths) == 0) {
+        /* After the call: a preemption before it would make the next interval look longer than it is */
+        bidir->sent = model_time_now();
+    }
 }

@@ -26,7 +26,7 @@ module dshot_bidir {
         doc "Timer channel of the signal, with a pin and a DMA stream. The other channels of the timer are free or drive `dshot_bidir` too, with the same rate and the same schedule."
     }
     arg schedule kind=scheduler dir=in {
-        doc "Schedule that sends the frames and reads the answers. With a period too short for a frame and its answer, 155 µs at rate 300 and 95 µs at rate 600, only one of several runs sends a frame, and the fault `dshot.rate` occurs at the start."
+        doc "Schedule that sends the frames and reads the answers. With a period too short for a frame and its answer, 162 µs at rate 300 and 99 µs at rate 600, only one of several runs sends a frame, and the fault `dshot.rate` occurs at the start. A run that comes earlier than that after the last frame, by jitter, sends nothing unless the answer is complete."
     }
     arg throttle kind=link type=float quantity="1" min=0.0 max=1.0 {
         doc "Throttle, as for `dshot`: 0 turns the motor at its lowest speed. A NaN stops the motor."

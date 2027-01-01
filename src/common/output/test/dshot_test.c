@@ -52,6 +52,9 @@
 #define DSHOT_TEST_START_MS     3000
 #define DSHOT_TEST_PERIOD_TICKS 360
 #define DSHOT_TEST_BURST_MAX    32
+/* Time between two runs, above that of a frame with its answer at both rates */
+#define DSHOT_TEST_INTERVAL_US 200
+
 /* Returned in place of the value of a frame */
 #define DSHOT_TEST_NO_FRAME  -1
 #define DSHOT_TEST_BAD_FRAME -2
@@ -76,6 +79,13 @@ typedef struct dshot_test_pwm_s {
     /* What receive() gives: a count of widths, 0 or -1 */
     int answer_count;
     uint32_t answer[DSHOT_FRAME_ANSWER_BITS];
+    /* An ESC that answers each burst with esc_count widths of esc_answer, until esc_us after the send(); 0 for none */
+    uint32_t esc_us;
+    int esc_count;
+    uint32_t esc_answer[DSHOT_FRAME_ANSWER_BITS];
+    model_time_t sent_at;
+    /* Bursts that started while the ESC still answered */
+    uint32_t collisions;
 } dshot_test_pwm_t;
 
 static int dshot_test_configure(
@@ -101,6 +111,12 @@ static uint32_t dshot_test_get_period_ticks(
     return DSHOT_TEST_PERIOD_TICKS;
 }
 
+static bool dshot_test_is_answering(
+    const dshot_test_pwm_t *output)
+{
+    return output->sent > 0 && model_time_elapsed_us(model_time_now(), output->sent_at) < output->esc_us;
+}
+
 static int dshot_test_send(
     if_pwm_t *iface,
     const uint32_t *widths)
@@ -111,8 +127,11 @@ static int dshot_test_send(
         return -1;
     }
     memcpy(output->widths, widths, sizeof(uint32_t) * dshot_test_get_burst(output)->pulses_count);
+    output->collisions += dshot_test_is_answering(output);
+    output->sent_at = model_time_now();
     output->sent++;
-    output->answer_count = 0;
+    output->answer_count = output->esc_count;
+    memcpy(output->answer, output->esc_answer, sizeof(uint32_t) * output->esc_count);
     return 0;
 }
 
@@ -123,6 +142,10 @@ static int dshot_test_receive(
     dshot_test_pwm_t *output = (dshot_test_pwm_t *) iface;
     int count = output->answer_count;
 
+    if (dshot_test_is_answering(output)) {
+        /* The edges so far */
+        count /= 2;
+    }
     if (count > 0) {
         memcpy(widths, output->answer, sizeof(uint32_t) * count);
         output->answer_count = 0;
@@ -230,11 +253,27 @@ static int dshot_test_create(
 }
 
 /**
- * Runs the schedule of the module once and returns the value of the frame that it sent, or DSHOT_TEST_NO_FRAME, or
- * DSHOT_TEST_BAD_FRAME for a burst that is not a frame. The permit is not renewed
+ * Lets the model time go on; it stands still otherwise, so a permit does not expire on a busy host
  */
-static int dshot_test_run_only(
-    dshot_test_pwm_t *output)
+static void dshot_test_advance_us(
+    uint64_t us)
+{
+    model_time_set((model_time_t) {.us = model_time_now().us + us});
+}
+
+static void dshot_test_advance(
+    uint32_t ms)
+{
+    dshot_test_advance_us(ms * UINT64_C(1000));
+}
+
+/**
+ * Runs the schedule of the module once, interval_us after the last run, and returns the value of the frame that it
+ * sent, or DSHOT_TEST_NO_FRAME, or DSHOT_TEST_BAD_FRAME for a burst that is not a frame. The permit is not renewed
+ */
+static int dshot_test_run_after(
+    dshot_test_pwm_t *output,
+    uint32_t interval_us)
 {
     uint32_t sent = output->sent;
     uint16_t frame = 0;
@@ -242,6 +281,7 @@ static int dshot_test_run_only(
     uint16_t check = (output->config.mode == PWM_MODE_BURST_CAPTURE) ? 0x0f : 0;
     int i;
 
+    dshot_test_advance_us(interval_us);
     sc_trigger(output->sched);
     rtos_delay(DSHOT_TEST_WAIT_TICKS);
 
@@ -266,13 +306,10 @@ static int dshot_test_run_only(
     return frame >> 5;
 }
 
-/**
- * Lets the model time go on; it stands still otherwise, so a permit does not expire on a busy host
- */
-static void dshot_test_advance(
-    uint32_t ms)
+static int dshot_test_run_only(
+    dshot_test_pwm_t *output)
 {
-    model_time_set((model_time_t) {.us = model_time_now().us + ms * UINT64_C(1000)});
+    return dshot_test_run_after(output, DSHOT_TEST_INTERVAL_US);
 }
 
 /**
@@ -399,7 +436,7 @@ TEST dshot_test_armed(
 
     /* The permit is not renewed: valid at first, then expired */
     ASSERT_EQ(2047, dshot_test_run(output, 1.0f, true));
-    dshot_test_advance(ARMING_LIFETIME_MS - 1);
+    dshot_test_advance_us((ARMING_LIFETIME_MS - 1) * 1000 - 2 * DSHOT_TEST_INTERVAL_US);
     ASSERT_EQ(2047, dshot_test_run_only(output));
     dshot_test_advance(1);
     ASSERT_EQ(0, dshot_test_run_only(output));
@@ -838,6 +875,126 @@ TEST dshot_test_bidir_fast(
     PASS();
 }
 
+static void dshot_test_set_permit(
+    dshot_test_pwm_t *output,
+    bool armed)
+{
+    *output->armed = armed;
+    sc_trigger(output->permit_sched);
+    rtos_delay(DSHOT_TEST_WAIT_TICKS);
+}
+
+/**
+ * Loads a dshot_bidir with an ESC that answers until esc_us after each send(), or never for 0, and runs it until it
+ * sends the throttle 0.5
+ *
+ * @param answer the 12 bits of each answer
+ */
+static enum greatest_test_res dshot_test_start_esc(
+    dshot_test_pwm_t *output,
+    const char *stage,
+    int frequency,
+    int32_t rate,
+    uint32_t esc_us,
+    uint16_t answer)
+{
+    *output = (dshot_test_pwm_t) DSHOT_TEST_PWM;
+    output->esc_us = esc_us;
+    output->esc_count = (esc_us > 0) ? dshot_test_answer(output->esc_answer, answer, -1, 288.0f) : 0;
+    ASSERT_EQ(0, dshot_test_create(output, stage, frequency, true, rate, 7));
+    ASSERT_EQ(0, dshot_test_run(output, 0.5f, true));
+    dshot_test_advance(DSHOT_TEST_START_MS);
+    ASSERT_EQ(1048, dshot_test_run(output, 0.5f, true));
+    PASS();
+}
+
+/**
+ * Runs closer together than a frame with its answer: no frame meets an answer, and one after the end of the answer is
+ * sent
+ *
+ * @verifies nffwcom-out-8@2
+ */
+TEST dshot_test_bidir_jitter(
+    void)
+{
+    dshot_test_pwm_t *output = test_alloc(sizeof(*output));
+    lk_type_t type;
+    const bool *valid;
+
+    /* 8 kHz and a slow ESC: a run that is late, and the next one in time */
+    CHECK_CALL(dshot_test_start_esc(output, "j1", 8000, 600, 92, 100));
+    valid = lk_find("j1.valid", &type);
+    ASSERT_EQ(1048, dshot_test_run_after(output, 125));
+    ASSERT(*valid);
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run_after(output, 85));
+    ASSERT_FALSE(*valid);
+    ASSERT_EQ(1048, dshot_test_run_after(output, 165));
+    ASSERT_EQ(1048, dshot_test_run_after(output, 125));
+    ASSERT(*valid);
+    ASSERT_EQ(0, output->collisions);
+
+    /* 10 kHz and a nominal ESC: the answer is complete before the limit. Also one without a speed */
+    CHECK_CALL(dshot_test_start_esc(output, "j2", 10000, 600, 85, 100));
+    valid = lk_find("j2.valid", &type);
+    ASSERT_EQ(1048, dshot_test_run_after(output, 86));
+    ASSERT(*valid);
+    ASSERT_EQ(0, output->collisions);
+    CHECK_CALL(dshot_test_start_esc(output, "j3", 10000, 600, 85, 0x219));
+    valid = lk_find("j3.valid", &type);
+    ASSERT_EQ(1048, dshot_test_run_after(output, 86));
+    ASSERT_FALSE(*valid);
+    ASSERT_EQ(0, output->collisions);
+    PASS();
+}
+
+/**
+ * Without an answer, the runs before the limit send nothing and do not move it: the first one after it sends, and
+ * sends a stop if the permit has ended meanwhile
+ *
+ * @verifies nffwcom-out-1@1
+ */
+TEST dshot_test_bidir_early_stop(
+    const char *stage,
+    int frequency,
+    int32_t rate,
+    uint32_t limit_us)
+{
+    dshot_test_pwm_t *output = test_alloc(sizeof(*output));
+    int i;
+
+    CHECK_CALL(dshot_test_start_esc(output, stage, frequency, rate, 0, 0));
+    dshot_test_set_permit(output, false);
+    for (i = 0; i < 3; i++) {
+        ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run_after(output, 20));
+    }
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run_after(output, limit_us - 61));
+    ASSERT_EQ(0, dshot_test_run_after(output, 1));
+    PASS();
+}
+
+/**
+ * Two channels of a timer: a late answer of one holds back only its own frame
+ */
+TEST dshot_test_bidir_two_channels(
+    void)
+{
+    dshot_test_pwm_t *slow = test_alloc(sizeof(*slow));
+    dshot_test_pwm_t *nominal = test_alloc(sizeof(*nominal));
+
+    CHECK_CALL(dshot_test_start_esc(slow, "c1", 10000, 600, 92, 100));
+    CHECK_CALL(dshot_test_start_esc(nominal, "c2", 10000, 600, 85, 100));
+    /* The start of the second one was a pause of the first one */
+    ASSERT_EQ(0, dshot_test_run(slow, 0.5f, false));
+    ASSERT_EQ(1048, dshot_test_run(slow, 0.5f, true));
+    ASSERT_EQ(1048, dshot_test_run_after(nominal, 0));
+    ASSERT_EQ(DSHOT_TEST_NO_FRAME, dshot_test_run_after(slow, 88));
+    ASSERT_EQ(1048, dshot_test_run_after(nominal, 0));
+    ASSERT_EQ(1048, dshot_test_run_after(slow, 100));
+    ASSERT_EQ(1048, dshot_test_run_after(nominal, 0));
+    ASSERT_EQ(0, slow->collisions + nominal->collisions);
+    PASS();
+}
+
 /**
  * The lowest number of pole pairs, 1, is in the tests of the period
  *
@@ -878,7 +1035,7 @@ SUITE(dshot_suite)
     RUN_TESTp(dshot_test_period, "p3", 32000, 300, DSHOT_TEST_ONE_WAY, 3);
     RUN_TESTp(dshot_test_period, "p4", 31000, 600, DSHOT_TEST_ONE_WAY, 1);
     RUN_TESTp(dshot_test_period, "p5", 1000000, 600, DSHOT_TEST_ONE_WAY, 32);
-    /* With the answer 155 us, and 95 us */
+    /* With the answer 162 us, and 99 us */
     RUN_TESTp(dshot_test_period, "p6", 6000, 300, 1, 1);
     RUN_TESTp(dshot_test_period, "p7", 7000, 300, 1, 2);
     RUN_TESTp(dshot_test_period, "p8", 13000, 300, 1, 3);
@@ -891,6 +1048,10 @@ SUITE(dshot_suite)
     greatest_set_test_suffix("bidir");
     RUN_TESTp(dshot_test_refuses, 7, 'b');
     RUN_TEST(dshot_test_bidir_fast);
+    RUN_TEST(dshot_test_bidir_jitter);
+    RUN_TESTp(dshot_test_bidir_early_stop, "e1", 10000, 600, 99);
+    RUN_TESTp(dshot_test_bidir_early_stop, "e2", 6000, 300, 162);
+    RUN_TEST(dshot_test_bidir_two_channels);
     RUN_TEST(dshot_test_pole_pairs);
 }
 

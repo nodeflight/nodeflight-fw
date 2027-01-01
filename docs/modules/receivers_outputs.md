@@ -113,7 +113,8 @@ mod m1 dshot_bidir motor_1 motor throttle.out gate.out 600 7
 | ----- | ----- |
 | Pin | STM32, no complementary output (`CHxN`) |
 | Modules on one timer | All `dshot_bidir`, with the same rate and schedule |
-| Shortest time between frames, with the answer | 95 µs at rate 600, 155 µs at rate 300. A schedule of 8 kHz needs rate 600 for a frame on each run |
+| Shortest time between frames, with the answer | 99 µs at rate 600, 162 µs at rate 300. A schedule of 8 kHz needs rate 600 for a frame on each run |
+| Run earlier than that, by jitter | Sends its frame if the answer is complete. Without a valid answer it sends none, as the ESC may still drive the wire, and the next run sends |
 | Missing answer | `valid` is false, `speed` keeps its last value |
 | Checksum | 4 bits. A disturbed answer can pass with a wrong speed, so a filter or controller has to tolerate single wrong values |
 
