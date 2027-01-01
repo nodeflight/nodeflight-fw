@@ -40,6 +40,21 @@
 /* One disk per process */
 static int host_disk_fd = -1;
 
+/* The sectors up to the one at which the power ends, 0 for none. Of the task that writes: FatFs locks the volume */
+static long host_disk_writes_left;
+
+/**
+ * Ends the process before the last sector that it may not write; the disk keeps the sectors before
+ */
+static void host_disk_count_write(
+    void)
+{
+    if (host_disk_writes_left > 0 && --host_disk_writes_left == 0) {
+        dprintf(STDERR_FILENO, "power off at %lu ms\n", (unsigned long) rtos_ticks_to_ms(rtos_tick_count()));
+        _exit(EXIT_SUCCESS);
+    }
+}
+
 static int host_disk_initialize(
     void *storage)
 {
@@ -70,9 +85,19 @@ static int host_disk_write(
     uint32_t sector,
     uint32_t count)
 {
-    size_t size = (size_t) count * DISK_ACCESS_SECTOR_SIZE;
+    uint32_t i;
 
-    return pwrite(host_disk_fd, src, size, (off_t) sector * DISK_ACCESS_SECTOR_SIZE) == (ssize_t) size ? 0 : -1;
+    for (i = 0; i < count; i++) {
+        host_disk_count_write();
+        if (pwrite(
+                host_disk_fd,
+                &src[i * DISK_ACCESS_SECTOR_SIZE],
+                DISK_ACCESS_SECTOR_SIZE,
+                (off_t) (sector + i) * DISK_ACCESS_SECTOR_SIZE) != DISK_ACCESS_SECTOR_SIZE) {
+            return -1;
+        }
+    }
+    return 0;
 }
 
 static int host_disk_sync(
@@ -113,11 +138,13 @@ int host_disk_init(
     void *storage)
 {
     const char *path = getenv("NODEFLIGHT_FAULT_DISK");
+    const char *writes = getenv("NODEFLIGHT_FAULT_DISK_WRITES");
 
     if (name == NULL || path == NULL || host_disk_fd >= 0) {
         cf_error("No name, no file, or second disk");
         return -1;
     }
+    host_disk_writes_left = (writes != NULL) ? strtol(writes, NULL, 10) : 0;
     host_disk_fd = open(path, O_RDWR | O_CLOEXEC);
     if (host_disk_fd < 0) {
         cf_error("Cannot open disk, errno %d", errno);

@@ -91,7 +91,8 @@ requirement file-2 rev=1 {
     derived "nffwd-des-21@1" {
         reason "The device would otherwise have no application until the next successful transfer."
     }
-    test "End of the connection and of the power at several points of a transfer." on=board
+    test "End of the connection after each request of a transfer, and end of the power at each sector that it writes. It does not show what a real card does when it loses power during its own write, such as damage to data that was written before." on=computer
+    open "A loss of power at the rename leaves no application under its name (nodeflight-fw#44ak)."
 }
 requirement file-3 rev=1 {
     title "File in use is protected"
@@ -203,7 +204,7 @@ requirement rec-3 rev=1 {
     derived "nffwd-des-28@1" {
         reason "A recording ends without a warning when the power fails, and its last part shows the cause."
     }
-    test "Power off at several points of a recording." on=board
+    test "End of the power at each of the first sectors that a recording writes, for about 3 s. It does not show what a real card does when it loses power during its own write, such as damage to data that was written before." on=computer
 }
 requirement rec-4 rev=1 {
     title "File with the reported faults"

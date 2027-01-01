@@ -2,5 +2,5 @@
 nodeflight-modules version=2
 
 module host_disk privileged=#true {
-    doc "A writable disk on the file of the host that NODEFLIGHT_FAULT_DISK names, the disk image. Only in the target `fault`, a test build. The name of the instance is the name of the disk."
+    doc "A writable disk on the file of the host that NODEFLIGHT_FAULT_DISK names, the disk image. With a number in NODEFLIGHT_FAULT_DISK_WRITES, the process ends before it writes the sector with this number, as at a loss of power. Only in the target `fault`, a test build. The name of the instance is the name of the disk."
 }

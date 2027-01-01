@@ -325,7 +325,7 @@ requirement mon-7 rev=1 {
     title "Report after the operation"
     text "NodeFlight shall be able to keep the reported faults of each start on a storage, without a host."
     need "That's the main reason for it, to be able to after a flight identify what has happened." from="nodeflight-fw#t52n"
-    test "A device runs without a connection, a fault occurs, and the power is switched off 1 s later. A host reads the fault afterwards." on=board
+    test "A device runs without a connection, a fault occurs, and the power ends 1 s later or more. The file on the card has the fault." on=computer
 }
 ```
 
@@ -336,7 +336,7 @@ requirement mon-4 rev=1 {
     title "Recording without a host"
     text "NodeFlight shall be able to record selected values of the application to a storage, without a host."
     proposal "The device can record values of the application without a host, such as in flight." from="nodeflight-fw#n7hb"
-    test "A device records a control loop without a connection. A host reads the file afterwards." on=board
+    test "A device records values of a schedule without a connection, until the power ends. The file on the card has them." on=computer
 }
 ```
 

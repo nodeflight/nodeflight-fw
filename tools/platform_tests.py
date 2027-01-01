@@ -42,6 +42,8 @@ import config_digest  # noqa: E402
 import fault_tests  # noqa: E402
 import nfcp_check  # noqa: E402
 import nfcp_put  # noqa: E402
+import nfrec  # noqa: E402
+import operation_tests  # noqa: E402
 import sim_tests  # noqa: E402
 
 FIRMWARE = {"fault": fault_tests.PROGRAM, "native": sim_tests.PROGRAM}
@@ -198,6 +200,150 @@ class PlatformTest(fault_tests.FaultTest):
             self.assertIsNone(process.poll())
 
         self.parallel(fail, *((name, *case) for name, case in cases.items()))
+
+    def test_transfer_loses_power(self):
+        """The power ends at each sector that a transfer writes: the card has the former or the new application.
+
+        Not at the rename: FAT has none that replaces a file, so the former one is gone for some sectors. The new one is
+        complete then, under its temporary name. Therefore the test does not verify nffwmgt-file-2 (nodeflight-fw#44ak).
+
+        The sectors before the end are complete here. A real card can lose more when its power ends in a write, such as
+        data that was written before.
+        """
+        old, new = COUNT.encode(), SCALE.encode()
+        number, left = 1, []
+        while None not in left:
+            left += self.parallel(self.transfer_until, *((n,) for n in range(number, number + 12)))
+            number += 12
+        left = left[:left.index(None)]
+        before = [files for files in left if files[0] == old]
+        renaming = [files for files in left if files[0] is None]
+        self.assertEqual(left, before + renaming)
+        self.assertGreater(len(before), 4)
+        self.assertEqual(set(renaming), {(None, new)})
+
+    def test_transfer_loses_connection(self):
+        """The connection ends after each request of a transfer: the former application stays until the rename."""
+        disk = self.disk("link", COUNT)
+        _, log = self.spawn(disk, "link")
+        self.assertIn(": load: complete\n", log)
+
+        class Ends(Exception):
+            pass
+
+        complete, number = False, 1
+        while not complete:
+            link = nfcp_check.Link(self.path("link"))
+            left, exchange = number, link.exchange
+
+            def count(*args):
+                nonlocal left
+                left -= 1
+                if left == 0:
+                    raise Ends
+                return exchange(*args)
+
+            link.exchange = count
+            try:
+                self.deploy(link, SCALE)
+                complete = True
+            except Ends:
+                self.assertEqual(self.read_disk(disk, "nf/main.nfnet"), COUNT.encode())
+            link.port.close()
+            number += 1
+        self.assertGreater(number, 8)
+        self.assertEqual(self.read_disk(disk, "nf/main.nfnet"), SCALE.encode())
+
+    def transfer_until(self, number):
+        """Returns (application, temporary file) after the power has ended at a sector, or None without that."""
+        name = f"cut{number}"
+        disk = self.disk(name, COUNT)
+        process, log = self.spawn(disk, name, FAULT_DISK_WRITES=number)
+        self.assertIn(": load: complete\n", log)
+        link = self.link(self.path(name))
+        try:
+            self.deploy(link, SCALE)
+            return None
+        except (OSError, nfcp_check.CheckError):
+            process.wait(sim_tests.TIMEOUT)
+        return self.read_disk(disk, "nf/main.nfnet"), self.read_disk(disk, "nf/main.tmp")
+
+    @staticmethod
+    def deploy(link, text):
+        """Replaces the application as docs/nfcp-specification.md asks for: a file of another name, then the rename."""
+        nfcp_put.put(nfcp_check, link, text.encode(), "/ext/nf/main.tmp")
+        link.call(nfcp_check.FILE, nfcp_check.F_RENAME, b"\x01/ext/nf/main.tmp\0" + PROJECT.encode())
+
+    @staticmethod
+    def read_disk(disk, path):
+        """Returns the content of a file of a disk image, or None without one."""
+        res = subprocess.run(["mcopy", "-i", disk, "::/" + path, "-"], capture_output=True, check=False)
+        return res.stdout if res.returncode == 0 else None
+
+    # @verifies nffw-mon-4@1
+    # @verifies nffw-mon-7@1
+    # @verifies nffwmgt-rec-3@1
+    def test_recording_loses_power(self):
+        """No host is connected, and the power ends at sectors in turn: the card has the recording and the fault.
+
+        The radio has no signal and triggers the schedule by the clock, 10 times a second. Without a simulated
+        schedule, the times are those of this clock.
+
+        The sectors before the end are complete here. A real card can lose more when its power ends in a write, such as
+        data that was written before.
+        """
+        project = """\
+begin operation 0.1
+per port host_stdio
+var step float 0.5
+sch radio 2
+mod rc crsf port radio 10
+mod dt time_diff_f radio
+mod sum add_f radio dt.out @step
+mod broken report_fault radio 5
+mod - fault_report ext
+mod rec recorder radio ext 3 4096 1 -
+mod - rec_f rec dt.out
+mod - rec_f rec sum.out
+end operation
+"""
+        boot = "begin boot 0.1\n" + HOST + "mod ext host_disk\nend boot\ninc " + PROJECT + "\n"
+        self.boot = self.image(boot, "clock")
+        ends = self.parallel(self.record_until, *((project, number) for number in range(1, 31)))
+        # The power ended before anything is due, and later than 2 s after the start and 1 s after the fault
+        self.assertGreater(ends.count((False, False)), 4)
+        self.assertGreater(ends.count((True, True)), 2)
+
+    def record_until(self, project, number):
+        """Checks the card after the power has ended at a sector; returns whether a recording and a fault are due."""
+        name = f"rec{number}"
+        disk = self.disk(name, project)
+        process, _ = self.spawn(disk, name, FAULT_DISK_WRITES=number)
+        process.wait(sim_tests.TIMEOUT)
+        with open(self.path(name + ".log"), encoding="ascii") as file:
+            log = file.read()
+        end = int(re.search(r"^power off at (\d+) ms$", log, re.MULTILINE)[1])
+        times = {text: (int(m) * 60 + int(s)) * 1000 + int(ms)
+                 for _, m, s, ms, _, text in operation_tests.LINE.findall(log)}
+
+        # 2 s for the requirement, and the samples are later than the end of the load
+        recording = "load: complete" in times and end - times["load: complete"] > 2000
+        if recording:
+            record = nfrec.decode(self.read_disk(disk, "rec/00001.nfrec"))
+            samples = record.samples
+            self.assertEqual([sample.number for sample in samples], list(range(len(samples))))
+            self.assertLess(end - times["load: complete"] - sum(s.time_us for s in samples) / 1000, 2000)
+            for sample in samples[1:]:
+                period, total = sample.values
+                # Both of the same clock, one after the other, and another task can run in between
+                self.assertAlmostEqual(period, sample.time_us / 1e6, delta=0.5)
+                self.assertEqual(total, struct.unpack(">f", struct.pack(">f", period + 0.5))[0])
+
+        reported = [at for text, at in times.items() if text.startswith("[fault]: test.fault broken x")]
+        fault = bool(reported) and end - reported[0] >= 1000
+        if fault:
+            self.assertIn(b"test.fault broken x", self.read_disk(disk, "fault/00001.txt"))
+        return recording, fault
 
     # @verifies nffw-exec-13@1
     def test_memory_in_use(self):

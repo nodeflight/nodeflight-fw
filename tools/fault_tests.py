@@ -185,13 +185,14 @@ class FaultTest(sim_tests.InteractiveTest):
             subprocess.run(command, check=True)
         return path
 
-    def spawn(self, disk, name, fault=None):
+    def spawn(self, disk, name, fault=None, **settings):
         """Starts a process and waits until its load, or itself, has ended; returns the process and the log."""
         log = self.path(name + ".log")
         with open(log, "wb") as out:
             process = subprocess.Popen(
                 [PROGRAM], stdout=out, stderr=subprocess.STDOUT,
-                env=self.environment(L1CONF=self.boot, NFCP=self.path(name), FAULT_DISK=disk, FAULT_ALLOC=fault))
+                env=self.environment(L1CONF=self.boot, NFCP=self.path(name), FAULT_DISK=disk, FAULT_ALLOC=fault,
+                                     **settings))
         self.addCleanup(self.stop, process)
         return process, self.wait_log(process, log, 1)
 
