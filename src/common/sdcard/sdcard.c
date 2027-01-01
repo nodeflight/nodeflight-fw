@@ -46,8 +46,8 @@
 #define SDCARD_INIT_BUDGET_MS 1000
 
 /*
- * A failed initialization takes its whole budget, and FatFs initializes the disk again at each access while it reports
- * STA_NOINIT: without a card, every access would wait SDCARD_INIT_BUDGET_MS. Within this time after a failure, an
+ * A failed initialization takes its whole budget, and FatFs initializes the disk again at each access while it is not
+ * ready: without a card, every access would wait SDCARD_INIT_BUDGET_MS. Within this time after a failure, an
  * initialization fails at once, so at most a fifth of the time goes to initializations without a card, and an
  * inserted card is found at the first access after it
  */
@@ -68,10 +68,10 @@
 
 #define SDCARD_REQUEST_QUEUE_LENGTH 4
 
-/* Notification of the calling task at the end of a job: bit 24, and the result in bits 25 to 31 */
-#define SDCARD_NOTIFY_MASK       0xff000000UL
-#define SDCARD_NOTIFY_DONE       0x01000000UL
-#define SDCARD_NOTIFY_RESULT_POS 25
+/* Notification of the calling task at the end of a job: bit 24, and bit 25 for a failed job */
+#define SDCARD_NOTIFY_MASK   0xff000000UL
+#define SDCARD_NOTIFY_DONE   0x01000000UL
+#define SDCARD_NOTIFY_FAILED 0x02000000UL
 
 /* The only block length of SD card writes (SanDisk SD Card Product Manual v2.2, 5.1) */
 #define SDCARD_BLOCK_SIZE 512
@@ -158,7 +158,8 @@ typedef enum sdcard_job_id_s {
     SDCARD_JOB_ID_STATUS,
     SDCARD_JOB_ID_READ,
     SDCARD_JOB_ID_WRITE,
-    SDCARD_JOB_ID_IOCTL
+    SDCARD_JOB_ID_SYNC,
+    SDCARD_JOB_ID_SECTOR_COUNT
 } sdcard_job_id_t;
 
 /*
@@ -186,25 +187,20 @@ struct sdcard_job_s {
 
     union {
         struct {
-            BYTE *buff;
-            LBA_t sector;
-            UINT count;
+            uint8_t *buff;
+            uint32_t sector;
+            uint32_t count;
         } read;
         struct {
-            const BYTE *buff;
-            LBA_t sector;
-            UINT count;
+            const uint8_t *buff;
+            uint32_t sector;
+            uint32_t count;
         } write;
-        struct {
-            BYTE cmd;
-            void *buff;
-        } ioctl;
+        uint32_t *sector_count;
     } arg;
 };
 
 struct sdcard_s {
-    disk_access_t dacc;
-
     if_spi_handle_t if_spi;
     if_gpio_handle_t if_cs;
 
@@ -275,23 +271,22 @@ static int sdcard_write_data(
 
 static uint32_t sdcard_address(
     const sdcard_t *sdc,
-    LBA_t sector);
+    uint32_t sector);
 
-static DRESULT sdcard_write_blocks(
+static int sdcard_write_blocks(
     sdcard_t *sdc,
     const uint8_t *buff,
-    LBA_t sector,
-    UINT count);
+    uint32_t sector,
+    uint32_t count);
 
 static uint32_t sdcard_csd_bits(
     const uint8_t *csd,
     uint8_t msb,
     uint8_t width);
 
-static DRESULT sdcard_ioctl(
-    sdcard_t *sdc,
-    BYTE cmd,
-    void *buff);
+static int sdcard_sync(sdcard_t *sdc);
+
+static uint32_t sdcard_get_sector_count(const sdcard_t *sdc);
 
 static int sdcard_init_card(
     sdcard_t *sdc,
@@ -305,34 +300,45 @@ static bool sdcard_check_card(sdcard_t *sdc);
 
 static bool sdcard_recover(sdcard_t *sdc);
 
-static DRESULT sdcard_read_blocks(
+static int sdcard_read_blocks(
     sdcard_t *sdc,
     uint8_t *buff,
-    LBA_t sector,
-    UINT count);
+    uint32_t sector,
+    uint32_t count);
 
 static void sdcard_task(void *storage);
 
-static DSTATUS sdcard_dacc_initialize(void *storage);
+static int sdcard_disk_initialize(void *storage);
 
-static DSTATUS sdcard_dacc_status(void *storage);
+static bool sdcard_disk_is_ready(void *storage);
 
-static DRESULT sdcard_dacc_read(
+static int sdcard_disk_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count);
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count);
 
-static DRESULT sdcard_dacc_write(
+static int sdcard_disk_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count);
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count);
 
-static DRESULT sdcard_dacc_ioctl(
+static int sdcard_disk_sync(void *storage);
+
+static int sdcard_disk_get_sector_count(
     void *storage,
-    BYTE cmd,
-    void *buff);
+    uint32_t *count);
+
+static const disk_driver_t sdcard_driver = {
+    .read_only = false,
+    .initialize = sdcard_disk_initialize,
+    .is_ready = sdcard_disk_is_ready,
+    .read = sdcard_disk_read,
+    .write = sdcard_disk_write,
+    .sync = sdcard_disk_sync,
+    .get_sector_count = sdcard_disk_get_sector_count,
+};
 
 MD_STORAGE(sdcard, sdcard_t);
 
@@ -348,7 +354,6 @@ int sdcard_init(
     }
 
     sdcard_t *sdc = storage;
-    disk_access_t *dacc = &sdc->dacc;
 
     sdc->type = SDCARD_TYPE_NONE;
 
@@ -362,19 +367,11 @@ int sdcard_init(
         return -1;
     }
 
-    dacc->name = name;
-    dacc->initialize = sdcard_dacc_initialize;
-    dacc->status = sdcard_dacc_status;
-    dacc->read = sdcard_dacc_read;
-    dacc->write = sdcard_dacc_write;
-    dacc->ioctl = sdcard_dacc_ioctl;
-    dacc->storage = sdc;
-
     /* Before the disk is known: a task that reads the disk waits for this one */
     if (RTOS_TASK_MODULE(SDCARD, name, &sdc->task, &sdc->task_stack, sdcard_task, sdc) < 0) {
         return -1;
     }
-    return disk_access_register(dacc);
+    return disk_access_register(&sdcard_driver, name, sdc);
 }
 
 int sdcard_spi_configure_startup(
@@ -613,7 +610,7 @@ static bool sdcard_is_ready(
 
 uint32_t sdcard_address(
     const sdcard_t *sdc,
-    LBA_t sector)
+    uint32_t sector)
 {
     if (sdc->type == SDCARD_TYPE_BLOCK_ADDRESS) {
         return sector;
@@ -621,14 +618,14 @@ uint32_t sdcard_address(
     return sector * SDCARD_BLOCK_SIZE;
 }
 
-DRESULT sdcard_write_blocks(
+int sdcard_write_blocks(
     sdcard_t *sdc,
     const uint8_t *buff,
-    LBA_t sector,
-    UINT count)
+    uint32_t sector,
+    uint32_t count)
 {
     int res;
-    UINT i;
+    uint32_t i;
     uint8_t status;
     rtos_tick_t deadline = sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS);
 
@@ -667,7 +664,7 @@ DRESULT sdcard_write_blocks(
     }
 
     if_spi_release(sdc->if_spi);
-    return (res == 0 && status == 0x00) ? RES_OK : RES_ERROR;
+    return (res == 0 && status == 0x00) ? 0 : -1;
 }
 
 uint32_t sdcard_csd_bits(
@@ -685,50 +682,30 @@ uint32_t sdcard_csd_bits(
     return value;
 }
 
-DRESULT sdcard_ioctl(
-    sdcard_t *sdc,
-    BYTE cmd,
-    void *buff)
+int sdcard_sync(
+    sdcard_t *sdc)
+{
+    /* Writes end after the busy of the card; this covers a card that still programs */
+    int res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
+
+    if_spi_release(sdc->if_spi);
+    return res;
+}
+
+uint32_t sdcard_get_sector_count(
+    const sdcard_t *sdc)
 {
     const uint8_t *csd = sdc->u.card.csd;
-    int res;
 
-    if (!sdcard_is_ready(sdc)) {
-        return RES_NOTRDY;
+    if (sdcard_csd_bits(csd, 127, 2) == 1) {
+        /* CSD 2.0: C_SIZE [69:48] in units of 512 KiB (SD Physical Layer Specification 3.00, 5.3.3) */
+        return (sdcard_csd_bits(csd, 69, 22) + 1) << 10;
     }
-
-    switch (cmd) {
-    case CTRL_SYNC:
-        /* Writes end after the busy of the card; this covers a card that still programs */
-        res = sdcard_wait_ready(sdc, sdcard_deadline(SDCARD_WRITE_TIMEOUT_MS));
-        if_spi_release(sdc->if_spi);
-        return res == 0 ? RES_OK : RES_ERROR;
-
-    case GET_SECTOR_COUNT:
-        if (sdcard_csd_bits(csd, 127, 2) == 1) {
-            /* CSD 2.0: C_SIZE [69:48] in units of 512 KiB (SD Physical Layer Specification 3.00, 5.3.3) */
-            *(LBA_t *) buff = (sdcard_csd_bits(csd, 69, 22) + 1) << 10;
-        } else {
-            /*
-             * CSD 1.0: (C_SIZE [73:62] + 1) * 2^(C_SIZE_MULT [49:47] + 2) blocks of 2^READ_BL_LEN [83:80] bytes
-             * (SanDisk SD Card Product Manual v2.2, 3.5.3)
-             */
-            *(LBA_t *) buff = (sdcard_csd_bits(csd, 73, 12) + 1)
-                              << (sdcard_csd_bits(csd, 49, 3) + 2 + sdcard_csd_bits(csd, 83, 4) - 9);
-        }
-        return RES_OK;
-
-    case GET_BLOCK_SIZE:
-        /*
-         * Erase sector: SECTOR_SIZE [45:39] + 1 blocks of 2^WRITE_BL_LEN [25:22] bytes, in both CSD versions
-         * (SanDisk SD Card Product Manual v2.2, 3.5.3)
-         */
-        *(DWORD *) buff = (sdcard_csd_bits(csd, 45, 7) + 1) << (sdcard_csd_bits(csd, 25, 4) - 9);
-        return RES_OK;
-
-    default:
-        return RES_PARERR;
-    }
+    /*
+     * CSD 1.0: (C_SIZE [73:62] + 1) * 2^(C_SIZE_MULT [49:47] + 2) blocks of 2^READ_BL_LEN [83:80] bytes
+     * (SanDisk SD Card Product Manual v2.2, 3.5.3)
+     */
+    return (sdcard_csd_bits(csd, 73, 12) + 1) << (sdcard_csd_bits(csd, 49, 3) + 2 + sdcard_csd_bits(csd, 83, 4) - 9);
 }
 
 /**
@@ -823,7 +800,7 @@ int sdcard_init_card(
         goto error;
     }
 
-    /* CSD versions 1.0 and 2.0, with block lengths of at least 512 bytes for the shifts of sdcard_ioctl() */
+    /* CSD versions 1.0 and 2.0, with block lengths of at least 512 bytes for the shifts of sdcard_get_sector_count() */
     if (sdcard_csd_bits(card->csd, 127, 2) > 1 || sdcard_csd_bits(card->csd, 83, 4) < 9 ||
         sdcard_csd_bits(card->csd, 25, 4) < 9) {
         D_ERROR_PRINTLN("sdcard:! invalid CSD");
@@ -885,7 +862,7 @@ uint8_t sdcard_initialize(
 /**
  * Forgets a card that does not accept SEND_STATUS after a failed read or write: removed, replaced by a card in SD bus
  * mode, or still in a read that ran into its timeout, where it rejects all commands (SanDisk SD Card Product Manual
- * v2.2, 5.10.1). The disk then reports STA_NOINIT | STA_NODISK, and the next access of FatFs initializes it again.
+ * v2.2, 5.10.1). The disk is then not ready, and the next access of FatFs initializes it again.
  *
  * A card that accepts it stays: the failure was a single one, such as a CRC error or a rejected block, which a new
  * initialization does not fix.
@@ -936,14 +913,14 @@ bool sdcard_recover(
     return true;
 }
 
-DRESULT sdcard_read_blocks(
+int sdcard_read_blocks(
     sdcard_t *sdc,
     uint8_t *buff,
-    LBA_t sector,
-    UINT count)
+    uint32_t sector,
+    uint32_t count)
 {
     int retries = SDCARD_READ_RETRIES;
-    UINT i = 0;
+    uint32_t i = 0;
 
     while (i < count) {
         if (0 == sdcard_read_block(
@@ -956,12 +933,48 @@ DRESULT sdcard_read_blocks(
             i++;
         } else if (retries-- == 0) {
             sdcard_check_card(sdc);
-            return RES_ERROR;
+            return -1;
         } else if (!sdcard_recover(sdc)) {
-            return RES_ERROR;
+            return -1;
         }
     }
-    return RES_OK;
+    return 0;
+}
+
+/**
+ * Runs a job that needs an initialized card
+ */
+static int sdcard_exec_ready(
+    sdcard_t *sdc,
+    const sdcard_job_t *job)
+{
+    int res = 0;
+
+    switch (job->job_id) {
+    case SDCARD_JOB_ID_READ:
+        res = sdcard_read_blocks(sdc, job->arg.read.buff, job->arg.read.sector, job->arg.read.count);
+        break;
+
+    case SDCARD_JOB_ID_WRITE:
+        res = sdcard_write_blocks(sdc, job->arg.write.buff, job->arg.write.sector, job->arg.write.count);
+        if (res != 0) {
+            sdcard_check_card(sdc);
+        }
+        break;
+
+    case SDCARD_JOB_ID_SYNC:
+        res = sdcard_sync(sdc);
+        break;
+
+    case SDCARD_JOB_ID_SECTOR_COUNT:
+        *job->arg.sector_count = sdcard_get_sector_count(sdc);
+        break;
+
+    case SDCARD_JOB_ID_INITIALIZE:
+    case SDCARD_JOB_ID_STATUS:
+        break;
+    }
+    return res;
 }
 
 void sdcard_task(
@@ -969,58 +982,29 @@ void sdcard_task(
 {
     sdcard_t *sdc = (sdcard_t *) storage;
     sdcard_job_t job;
-    uint8_t result;
+    int res;
 
     for (;;) {
         if (rtos_queue_receive(&sdc->jobs, &job, RTOS_WAIT_FOREVER)) {
-            result = 0;
-            switch (job.job_id) {
-            case SDCARD_JOB_ID_INITIALIZE:
-            {
-                result = sdcard_initialize(sdc);
-            } break;
-
-            case SDCARD_JOB_ID_STATUS:
-            {
-                /* FatFs initializes the disk again only on STA_NOINIT */
-                result = sdcard_is_ready(sdc) ? 0 : STA_NOINIT | STA_NODISK;
-            } break;
-
-            case SDCARD_JOB_ID_READ:
-            {
-                if (!sdcard_is_ready(sdc)) {
-                    result = RES_NOTRDY;
-                } else {
-                    result = sdcard_read_blocks(sdc, job.arg.read.buff, job.arg.read.sector, job.arg.read.count);
-                }
-            } break;
-
-            case SDCARD_JOB_ID_WRITE:
-            {
-                if (!sdcard_is_ready(sdc)) {
-                    result = RES_NOTRDY;
-                } else {
-                    result = sdcard_write_blocks(sdc, job.arg.write.buff, job.arg.write.sector, job.arg.write.count);
-                    if (result != RES_OK) {
-                        sdcard_check_card(sdc);
-                    }
-                }
-            } break;
-
-            case SDCARD_JOB_ID_IOCTL:
-            {
-                result = sdcard_ioctl(sdc, job.arg.ioctl.cmd, job.arg.ioctl.buff);
-            } break;
+            if (job.job_id == SDCARD_JOB_ID_INITIALIZE) {
+                res = sdcard_initialize(sdc);
+            } else if (!sdcard_is_ready(sdc)) {
+                res = -1;
+            } else {
+                res = sdcard_exec_ready(sdc, &job);
             }
             rtos_task_notify(
                 job.calling_task,
                 RTOS_NOTIFY_JOB,
-                SDCARD_NOTIFY_DONE | (((uint32_t) result) << SDCARD_NOTIFY_RESULT_POS));
+                (res == 0) ? SDCARD_NOTIFY_DONE : SDCARD_NOTIFY_DONE | SDCARD_NOTIFY_FAILED);
         }
     }
 }
 
-uint8_t sdcard_dacc_exec_job(
+/**
+ * Lets the task of the card run a job, and waits for its end
+ */
+static int sdcard_exec_job(
     sdcard_t *sdc,
     sdcard_job_t *job)
 {
@@ -1029,7 +1013,7 @@ uint8_t sdcard_dacc_exec_job(
 
     rtos_task_notify_clear(RTOS_NOTIFY_JOB, SDCARD_NOTIFY_MASK);
     if (!rtos_queue_send(&sdc->jobs, job, RTOS_WAIT_FOREVER)) {
-        return 0xff;
+        return -1;
     }
     /*
      * Only the end of the job notifies RTOS_NOTIFY_JOB of the calling task. The loop and the clear above keep any other
@@ -1039,110 +1023,64 @@ uint8_t sdcard_dacc_exec_job(
     do {
         rtos_task_notify_wait(RTOS_NOTIFY_JOB, SDCARD_NOTIFY_MASK, &notify_value, RTOS_WAIT_FOREVER);
     } while ((notify_value & SDCARD_NOTIFY_DONE) == 0);
-    return notify_value >> SDCARD_NOTIFY_RESULT_POS;
+    return (notify_value & SDCARD_NOTIFY_FAILED) ? -1 : 0;
 }
 
-DSTATUS sdcard_dacc_initialize(
+int sdcard_disk_initialize(
     void *storage)
 {
-    D_CALL_PRINTLN("sdcard_dacc_initialize()");
-    uint8_t result = sdcard_dacc_exec_job(
-        (sdcard_t *) storage,
-        &(sdcard_job_t) {
-            .job_id = SDCARD_JOB_ID_INITIALIZE,
-        });
-    if (result == 0) {
-        return 0;
-    } else {
-        return STA_NOINIT | STA_NODISK;
-    }
+    D_CALL_PRINTLN("sdcard_disk_initialize()");
+    return sdcard_exec_job(storage, &(sdcard_job_t) {.job_id = SDCARD_JOB_ID_INITIALIZE});
 }
 
-DSTATUS sdcard_dacc_status(
+bool sdcard_disk_is_ready(
     void *storage)
 {
-    D_CALL_PRINTLN("sdcard_dacc_status()");
-    uint8_t result = sdcard_dacc_exec_job(
-        (sdcard_t *) storage,
-        &(sdcard_job_t) {
-            .job_id = SDCARD_JOB_ID_STATUS,
-        });
-    if (result != 0xff) {
-        return result;
-    } else {
-        return STA_NOINIT | STA_NODISK;
-    }
+    D_CALL_PRINTLN("sdcard_disk_is_ready()");
+    return sdcard_exec_job(storage, &(sdcard_job_t) {.job_id = SDCARD_JOB_ID_STATUS}) == 0;
 }
 
-DRESULT sdcard_dacc_read(
+int sdcard_disk_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
-    D_CALL_PRINTLN("sdcard_dacc_read(%p, %lu, %u)", buff, sector, count);
-    uint8_t result = sdcard_dacc_exec_job(
-        (sdcard_t *) storage,
+    D_CALL_PRINTLN("sdcard_disk_read(%p, %lu, %lu)", dst, (unsigned long) sector, (unsigned long) count);
+    return sdcard_exec_job(
+        storage,
         &(sdcard_job_t) {
             .job_id = SDCARD_JOB_ID_READ,
-            .arg.read =
-                {
-                    .buff = buff,
-                    .sector = sector,
-                    .count = count,
-                },
+            .arg.read = {.buff = dst, .sector = sector, .count = count},
         });
-    if (result == 0xff) {
-        return RES_ERROR;
-    } else {
-        return (DRESULT) result;
-    }
 }
 
-DRESULT sdcard_dacc_write(
+int sdcard_disk_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
-    D_CALL_PRINTLN("sdcard_dacc_write(%p, %lu, %u)", buff, sector, count);
-    uint8_t result = sdcard_dacc_exec_job(
-        (sdcard_t *) storage,
+    D_CALL_PRINTLN("sdcard_disk_write(%p, %lu, %lu)", src, (unsigned long) sector, (unsigned long) count);
+    return sdcard_exec_job(
+        storage,
         &(sdcard_job_t) {
             .job_id = SDCARD_JOB_ID_WRITE,
-            .arg.write =
-                {
-                    .buff = buff,
-                    .sector = sector,
-                    .count = count,
-                },
+            .arg.write = {.buff = src, .sector = sector, .count = count},
         });
-    if (result == 0xff) {
-        return RES_ERROR;
-    } else {
-        return (DRESULT) result;
-    }
 }
 
-DRESULT sdcard_dacc_ioctl(
-    void *storage,
-    BYTE cmd,
-    void *buff)
+int sdcard_disk_sync(
+    void *storage)
 {
-    D_CALL_PRINTLN("sdcard_dacc_ioctl(%u, %p)", cmd, buff);
-    uint8_t result = sdcard_dacc_exec_job(
-        (sdcard_t *) storage,
-        &(sdcard_job_t) {
-            .job_id = SDCARD_JOB_ID_IOCTL,
-            .arg.ioctl =
-                {
-                    .cmd = cmd,
-                    .buff = buff,
-                },
-        });
-    if (result == 0xff) {
-        return RES_ERROR;
-    } else {
-        return (DRESULT) result;
-    }
+    D_CALL_PRINTLN("sdcard_disk_sync()");
+    return sdcard_exec_job(storage, &(sdcard_job_t) {.job_id = SDCARD_JOB_ID_SYNC});
+}
+
+int sdcard_disk_get_sector_count(
+    void *storage,
+    uint32_t *count)
+{
+    D_CALL_PRINTLN("sdcard_disk_get_sector_count()");
+    return sdcard_exec_job(storage, &(sdcard_job_t) {.job_id = SDCARD_JOB_ID_SECTOR_COUNT, .arg.sector_count = count});
 }

@@ -44,7 +44,6 @@
 
 static uint8_t fault_report_test_data[TEST_DISK_SECTORS * FF_MAX_SS];
 static volatile bool fault_report_test_missing;
-static bool fault_report_test_read_only;
 static volatile uint32_t fault_report_test_writes;
 
 static fault_monitor_t *fault_report_test_spi;
@@ -52,46 +51,49 @@ static fault_monitor_t *fault_report_test_spi;
 static char fault_report_test_text[2048];
 static char fault_report_test_log[1024];
 
-static DSTATUS fault_report_test_status(
+static int fault_report_test_initialize(
     void *storage)
 {
-    return fault_report_test_missing ? STA_NOINIT | STA_NODISK : fault_report_test_read_only ? STA_PROTECT : 0;
+    return fault_report_test_missing ? -1 : 0;
 }
 
-static DRESULT fault_report_test_read(
-    void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+static bool fault_report_test_is_ready(
+    void *storage)
 {
-    if (fault_report_test_missing || sector + count > TEST_DISK_SECTORS) {
-        return RES_ERROR;
-    }
-    memcpy(buff, &fault_report_test_data[sector * FF_MAX_SS], count * FF_MAX_SS);
-    return RES_OK;
+    return !fault_report_test_missing;
 }
 
-static DRESULT fault_report_test_write(
+static int fault_report_test_read(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
-    if (fault_report_test_missing || sector + count > TEST_DISK_SECTORS) {
-        return RES_ERROR;
+    return fault_report_test_missing ? -1 : test_disk_read(storage, dst, sector, count);
+}
+
+static int fault_report_test_write(
+    void *storage,
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
+{
+    if (fault_report_test_missing || test_disk_write(storage, src, sector, count) < 0) {
+        return -1;
     }
-    memcpy(&fault_report_test_data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
     fault_report_test_writes++;
-    return RES_OK;
+    return 0;
 }
 
-static disk_access_t fault_report_test_disk = {
-    .name = "ext",
-    .initialize = fault_report_test_status,
-    .status = fault_report_test_status,
+/* Not constant: a test makes it read-only */
+static disk_driver_t fault_report_test_driver = {
+    .read_only = false,
+    .initialize = fault_report_test_initialize,
+    .is_ready = fault_report_test_is_ready,
     .read = fault_report_test_read,
     .write = fault_report_test_write,
-    .ioctl = test_disk_ioctl,
+    .sync = test_disk_sync,
+    .get_sector_count = test_disk_get_sector_count,
 };
 
 static void fault_report_test_log_handler(
@@ -213,8 +215,8 @@ TEST fault_report_test_content(
 TEST fault_report_test_export(
     void)
 {
-    disk_access_allow_export(&fault_report_test_disk);
-    ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(&fault_report_test_disk));
+    disk_access_allow_export(disk_access_get("ext"));
+    ASSERT_EQ(DISK_ACCESS_EXPORT_OK, disk_access_export(disk_access_get("ext")));
     fault_report_test_log[0] = '\0';
     fault_report_test_writes = 0;
     fault_monitor_report(fault_report_test_spi);
@@ -222,7 +224,7 @@ TEST fault_report_test_export(
     ASSERT_EQ(0, fault_report_test_writes);
     ASSERT_STR_EQ("", fault_report_test_log);
 
-    disk_access_reclaim(&fault_report_test_disk);
+    disk_access_reclaim(disk_access_get("ext"));
     fault_report_test_next();
     ASSERT_STR_EQ("", fault_report_test_log);
     ASSERT_STR_EQ(
@@ -239,12 +241,12 @@ TEST fault_report_test_export(
 TEST fault_report_test_rejects(
     void)
 {
-    fault_report_test_read_only = true;
+    fault_report_test_driver.read_only = true;
     ASSERT_EQ(-1, fault_report_test_load("begin a 0.1\nmod - fault_report ext\nend a\n"));
     ASSERT_STR_EQ("Read-only disk ext", identity_get_load_reason());
     ASSERT_EQ(-1, fault_report_test_load("begin a 0.1\nmod - fault_report other\nend a\n"));
     ASSERT_STR_EQ("Unknown disk other", identity_get_load_reason());
-    fault_report_test_read_only = false;
+    fault_report_test_driver.read_only = false;
     ASSERT_EQ(-1, fault_report_test_load("begin a 0.1\nmod - fault_report ext\nend a\n"));
     ASSERT_STR_EQ("Dup fault_report", identity_get_load_reason());
     PASS();
@@ -268,7 +270,7 @@ static bool fault_report_test_set_up(
     const MKFS_PARM parm = {.fmt = FM_FAT};
     FIL fil;
 
-    return test_disk_start() && disk_access_register(&fault_report_test_disk) == 0 &&
+    return test_disk_start() && disk_access_register(&fault_report_test_driver, "ext", fault_report_test_data) == 0 &&
            f_mkfs("/ext", &parm, work, sizeof(work)) == FR_OK && f_mkdir("/ext/fault") == FR_OK &&
            f_open(&fil, "/ext/fault/00041.txt", FA_WRITE | FA_CREATE_NEW) == FR_OK && f_close(&fil) == FR_OK;
 }

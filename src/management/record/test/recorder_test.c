@@ -129,30 +129,26 @@ static void recorder_test_log_handler(
     }
 }
 
-static DRESULT recorder_test_write(
+static int recorder_test_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
     while (recorder_test_write_mode == RECORDER_TEST_WRITE_BLOCK) {
         rtos_delay(1);
     }
     if (recorder_test_write_mode == RECORDER_TEST_WRITE_FAIL) {
-        return RES_ERROR;
+        return -1;
     }
-    return test_disk_write(storage, buff, sector, count);
+    return test_disk_write(storage, src, sector, count);
 }
 
-static DRESULT recorder_test_ioctl(
-    void *storage,
-    BYTE cmd,
-    void *buff)
+static int recorder_test_disk_sync(
+    void *storage)
 {
-    if (cmd == CTRL_SYNC) {
-        recorder_test_syncs++;
-    }
-    return test_disk_ioctl(storage, cmd, buff);
+    recorder_test_syncs++;
+    return 0;
 }
 
 /**
@@ -877,20 +873,11 @@ static enum greatest_test_res recorder_test_reject(
     PASS();
 }
 
-static DSTATUS recorder_test_read_only(
-    void *storage)
-{
-    return STA_PROTECT;
-}
-
 TEST recorder_test_errors(
     void)
 {
-    static disk_access_t read_only = {
-        .name = "ro",
-        .initialize = recorder_test_read_only,
-        .status = recorder_test_read_only,
-    };
+    /* The load does not access the disk */
+    static const disk_driver_t read_only = {.read_only = true};
     char lines[2048];
     int len;
 
@@ -925,7 +912,7 @@ TEST recorder_test_errors(
         RECORDER_TEST_NAME_64);
     ASSERT(len < (int) sizeof(lines));
     CHECK_CALL(recorder_test_reject(lines, "Sch name >64B"));
-    ASSERT_EQ(0, disk_access_register(&read_only));
+    ASSERT_EQ(0, disk_access_register(&read_only, "ro", NULL));
     CHECK_CALL(recorder_test_reject("mod e7 recorder s ro 1 384 1 -\n", "Read-only disk ro"));
     PASS();
 }
@@ -1015,14 +1002,21 @@ GREATEST_MAIN_DEFS();
 static bool recorder_test_start(
     void)
 {
+    static const disk_driver_t driver = {
+        .read_only = false,
+        .initialize = test_disk_initialize,
+        .is_ready = test_disk_is_ready,
+        .read = test_disk_read,
+        .write = recorder_test_write,
+        .sync = recorder_test_disk_sync,
+        .get_sector_count = test_disk_get_sector_count,
+    };
     static log_output_t output;
 
-    if (!test_disk_start()) {
+    if (!test_disk_start_driver(&driver)) {
         return false;
     }
     recorder_test_disk = disk_access_get("int");
-    recorder_test_disk->write = recorder_test_write;
-    recorder_test_disk->ioctl = recorder_test_ioctl;
     disk_access_allow_export(recorder_test_disk);
     log_register(&output, recorder_test_log_handler, NULL);
     if (test_disk_load(recorder_test_cfg, sizeof(recorder_test_cfg) - 1) != 0) {

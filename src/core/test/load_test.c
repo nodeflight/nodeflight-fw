@@ -57,11 +57,11 @@ static int load_test_signals;
 static int load_test_nodes;
 static int load_test_values;
 
-static DRESULT load_test_ext_read(
+static int load_test_ext_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
     sc_t *sched = (load_test_signalled != NULL) ? sc_get(load_test_signalled) : NULL;
     const float *out;
@@ -74,7 +74,7 @@ static DRESULT load_test_ext_read(
         load_test_nodes += out != NULL;
         load_test_values += out != NULL && *out != 0.0f;
     }
-    return test_disk_read(storage, buff, sector, count);
+    return test_disk_read(storage, dst, sector, count);
 }
 
 /**
@@ -83,19 +83,20 @@ static DRESULT load_test_ext_read(
 static bool load_test_ext_start(
     void)
 {
-    static disk_access_t dacc = {
-        .name = "ext",
-        .initialize = test_disk_status,
-        .status = test_disk_status,
+    static const disk_driver_t driver = {
+        .read_only = false,
+        .initialize = test_disk_initialize,
+        .is_ready = test_disk_is_ready,
         .read = load_test_ext_read,
         .write = test_disk_write,
-        .ioctl = test_disk_ioctl,
-        .storage = load_test_ext_data,
+        .sync = test_disk_sync,
+        .get_sector_count = test_disk_get_sector_count,
     };
     static BYTE work[FF_MAX_SS];
     const MKFS_PARM parm = {.fmt = FM_FAT};
 
-    return disk_access_register(&dacc) == 0 && f_mkfs("/ext", &parm, work, sizeof(work)) == FR_OK;
+    return disk_access_register(&driver, "ext", load_test_ext_data) == 0 &&
+           f_mkfs("/ext", &parm, work, sizeof(work)) == FR_OK;
 }
 
 static int load_test_load(

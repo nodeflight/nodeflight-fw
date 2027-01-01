@@ -30,68 +30,81 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define HOST_DISK_SECTOR 512
-
 /* One disk per process */
 static int host_disk_fd = -1;
 
-static DSTATUS host_disk_status(
+static int host_disk_initialize(
     void *storage)
 {
     return 0;
 }
 
+static bool host_disk_is_ready(
+    void *storage)
+{
+    return true;
+}
+
 /* A signal, such as the tick of FreeRTOS, does not interrupt the access to a regular file */
-static DRESULT host_disk_read(
+static int host_disk_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
-    size_t size = (size_t) count * HOST_DISK_SECTOR;
+    size_t size = (size_t) count * DISK_ACCESS_SECTOR_SIZE;
 
-    return pread(host_disk_fd, buff, size, (off_t) sector * HOST_DISK_SECTOR) == (ssize_t) size ? RES_OK : RES_ERROR;
+    return pread(host_disk_fd, dst, size, (off_t) sector * DISK_ACCESS_SECTOR_SIZE) == (ssize_t) size ? 0 : -1;
 }
 
-static DRESULT host_disk_write(
+static int host_disk_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
-    size_t size = (size_t) count * HOST_DISK_SECTOR;
+    size_t size = (size_t) count * DISK_ACCESS_SECTOR_SIZE;
 
-    return pwrite(host_disk_fd, buff, size, (off_t) sector * HOST_DISK_SECTOR) == (ssize_t) size ? RES_OK : RES_ERROR;
+    return pwrite(host_disk_fd, src, size, (off_t) sector * DISK_ACCESS_SECTOR_SIZE) == (ssize_t) size ? 0 : -1;
 }
 
-static DRESULT host_disk_ioctl(
+static int host_disk_sync(
+    void *storage)
+{
+    return 0;
+}
+
+static int host_disk_get_sector_count(
     void *storage,
-    BYTE cmd,
-    void *buff)
+    uint32_t *count)
 {
     struct stat st;
 
-    switch (cmd) {
-    case CTRL_SYNC:
-        return RES_OK;
-    case GET_SECTOR_COUNT:
-        if (fstat(host_disk_fd, &st) != 0) {
-            return RES_ERROR;
-        }
-        *(LBA_t *) buff = (LBA_t) (st.st_size / HOST_DISK_SECTOR);
-        return RES_OK;
-    default:
-        return RES_PARERR;
+    if (fstat(host_disk_fd, &st) != 0) {
+        return -1;
     }
+    *count = (uint32_t) (st.st_size / DISK_ACCESS_SECTOR_SIZE);
+    return 0;
 }
 
-MD_STORAGE(host_disk, disk_access_t);
+static const disk_driver_t host_disk_driver = {
+    .read_only = false,
+    .initialize = host_disk_initialize,
+    .is_ready = host_disk_is_ready,
+    .read = host_disk_read,
+    .write = host_disk_write,
+    .sync = host_disk_sync,
+    .get_sector_count = host_disk_get_sector_count,
+};
+
+MD_NO_STORAGE(host_disk);
 
 int host_disk_init(
     const md_decl_t *md,
@@ -100,23 +113,15 @@ int host_disk_init(
     void *storage)
 {
     const char *path = getenv("NODEFLIGHT_FAULT_DISK");
-    disk_access_t *dacc = storage;
 
     if (name == NULL || path == NULL || host_disk_fd >= 0) {
         cf_error("No name, no file, or second disk");
         return -1;
     }
-    dacc->name = name;
-    dacc->initialize = host_disk_status;
-    dacc->status = host_disk_status;
-    dacc->read = host_disk_read;
-    dacc->write = host_disk_write;
-    dacc->ioctl = host_disk_ioctl;
-
     host_disk_fd = open(path, O_RDWR | O_CLOEXEC);
     if (host_disk_fd < 0) {
         cf_error("Cannot open disk, errno %d", errno);
         return -1;
     }
-    return disk_access_register(dacc);
+    return disk_access_register(&host_disk_driver, name, NULL);
 }

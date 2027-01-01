@@ -21,40 +21,47 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* A registered disk; only disk_access.c knows its content */
 typedef struct disk_access_s disk_access_t;
 
-#include "ff.h"
-#include "diskio.h"
+/* The sectors of every disk, in bytes */
+#define DISK_ACCESS_SECTOR_SIZE 512
 
-struct disk_access_s {
-    /* Written by disk_access_register() */
-    FATFS fs;
+/**
+ * What the driver of a disk gives: one constant table per driver. storage is that of disk_access_register()
+ *
+ * The functions may wait for the disk, and run in any task but those of the schedules. Those that return int return 0,
+ * or -1 for a failure.
+ */
+typedef struct disk_driver_s {
+    bool read_only;
 
-    const char *name;
+    int (*initialize)(void *storage);
 
-    DSTATUS (*initialize)(void *storage);
+    /* false before the first initialization, and without a medium: the next access of FatFs initializes the disk */
+    bool (*is_ready)(void *storage);
 
-    DSTATUS (*status)(void *storage);
-
-    DRESULT (*read)(
+    int (*read)(
         void *storage,
-        BYTE *buff,
-        LBA_t sector,
-        UINT count);
+        uint8_t *dst,
+        uint32_t sector,
+        uint32_t count);
 
-    DRESULT (*write)(
+    /* Never called for a read-only disk */
+    int (*write)(
         void *storage,
-        const BYTE *buff,
-        LBA_t sector,
-        UINT count);
+        const uint8_t *src,
+        uint32_t sector,
+        uint32_t count);
 
-    DRESULT (*ioctl)(
+    /* Waits until everything written is on the medium */
+    int (*sync)(void *storage);
+
+    /* The size of the disk in sectors */
+    int (*get_sector_count)(
         void *storage,
-        BYTE cmd,
-        void *buff);
-
-    void *storage;
-};
+        uint32_t *count);
+} disk_driver_t;
 
 /**
  * Owner of a registered disk: who may access its blocks
@@ -80,7 +87,17 @@ typedef enum disk_access_export_s {
 
 void disk_access_init(void);
 
-int disk_access_register(disk_access_t *dacc);
+/**
+ * Registers a disk, which FatFs mounts as /<name> at its first access. Only the loader calls it
+ *
+ * @param name     kept, not copied
+ * @param storage  for the functions of the driver
+ * @return 0, or -1 after reporting a used name, too many disks or too little memory
+ */
+int disk_access_register(
+    const disk_driver_t *driver,
+    const char *name,
+    void *storage);
 
 /**
  * Finds a registered disk
@@ -96,8 +113,10 @@ disk_access_t *disk_access_get(const char *name);
  */
 disk_access_t *disk_access_get_by_index(uint16_t index);
 
+const char *disk_access_get_name(const disk_access_t *dacc);
+
 /**
- * Returns true for a disk that cannot be written: its status has STA_PROTECT
+ * Returns true for a disk that cannot be written
  */
 bool disk_access_is_read_only(const disk_access_t *dacc);
 
@@ -142,3 +161,26 @@ disk_access_export_t disk_access_export(const disk_access_t *dacc);
  * Called from the USB task only, between the commands of the host, so that no access of the host runs.
  */
 void disk_access_reclaim(const disk_access_t *dacc);
+
+/*
+ * The sectors of a disk, past FatFs. Only the function that exports the disk uses these, while the host owns it: it
+ * checks the owner before each call. They return as the functions of the driver.
+ */
+
+bool disk_access_is_ready(const disk_access_t *dacc);
+
+int disk_access_read(
+    const disk_access_t *dacc,
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count);
+
+int disk_access_write(
+    const disk_access_t *dacc,
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count);
+
+int disk_access_get_sector_count(
+    const disk_access_t *dacc,
+    uint32_t *count);

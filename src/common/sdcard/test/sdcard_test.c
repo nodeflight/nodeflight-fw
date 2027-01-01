@@ -29,6 +29,9 @@
 #include "lib/crc.h"
 #include "common/sdcard/sdcard_md.h"
 
+#include "ff.h"
+#include "diskio.h"
+
 #include "greatest.h"
 #include "integration/test/test_alloc.h"
 
@@ -291,12 +294,11 @@ static void sdcard_test_cs(
     }
 }
 
-/* As FatFs, which initializes a disk again after STA_NOINIT */
+/* As FatFs, which initializes a disk again when it is not ready; the card is volume 0 */
 static bool sdcard_test_ready(
     void)
 {
-    return (sdcard_test_disk->status(sdcard_test_disk->storage) & STA_NOINIT) == 0 ||
-           sdcard_test_disk->initialize(sdcard_test_disk->storage) == 0;
+    return disk_access_is_ready(sdcard_test_disk) || (disk_initialize(0) & STA_NOINIT) == 0;
 }
 
 static void sdcard_test_fill(
@@ -316,6 +318,7 @@ TEST sdcard_test_create(
 {
     const md_decl_t *decl = &sdcard_md_sdcard;
     md_arg_t args[2];
+    uint32_t sectors;
 
     sdcard_test_card.spi.configure = sdcard_test_spi_configure;
     sdcard_test_card.spi.transfer = sdcard_test_spi_transfer;
@@ -336,6 +339,9 @@ TEST sdcard_test_create(
     /* At least 74 clocks before CMD0; and the card is free after each job */
     ASSERT(sdcard_test_card.clocks_off >= 74);
     ASSERT_FALSE(sdcard_test_card.selected);
+    /* C_SIZE of the CSD is 0: one unit of 512 KiB */
+    ASSERT_EQ(0, disk_access_get_sector_count(sdcard_test_disk, &sectors));
+    ASSERT_EQ(1024, sectors);
     PASS();
 }
 
@@ -348,7 +354,7 @@ TEST sdcard_test_write(
     uint8_t fill)
 {
     uint8_t data[2 * SDCARD_TEST_BLOCK];
-    DRESULT result;
+    int result;
     int failed = 0;
     int left;
     int i;
@@ -358,21 +364,21 @@ TEST sdcard_test_write(
         ASSERT(sdcard_test_ready());
         sdcard_test_fill(data, sizeof(data), (uint8_t) i);
         sdcard_test_card.fail_in = i;
-        result = sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count);
+        result = disk_access_write(sdcard_test_disk, data, 2, count);
         left = sdcard_test_card.fail_in;
         sdcard_test_card.fail_in = 0;
         ASSERT_FALSE(sdcard_test_card.selected);
         if (left > 0) {
             break;
         }
-        ASSERT_EQ_FMT(RES_ERROR, result, "%d");
+        ASSERT_EQ_FMT(-1, result, "%d");
         failed++;
 
         ASSERT(sdcard_test_ready());
-        ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count), "%d");
+        ASSERT_EQ_FMT(0, disk_access_write(sdcard_test_disk, data, 2, count), "%d");
         ASSERT_MEM_EQ(data, sdcard_test_card.blocks[2], count * SDCARD_TEST_BLOCK);
     }
-    ASSERT_EQ_FMT(RES_OK, result, "%d");
+    ASSERT_EQ_FMT(0, result, "%d");
     /* The command, the block in four transfers and the status at least */
     ASSERT(failed > 6);
     PASS();
@@ -392,7 +398,7 @@ TEST sdcard_test_read(
         sdcard_test_fill(sdcard_test_card.blocks[4], sizeof(data), (uint8_t) i);
         memset(data, 0, sizeof(data));
         sdcard_test_card.fail_in = i;
-        ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+        ASSERT_EQ_FMT(0, disk_access_read(sdcard_test_disk, data, 4, 2), "%d");
         left = sdcard_test_card.fail_in;
         sdcard_test_card.fail_in = 0;
         ASSERT_MEM_EQ(sdcard_test_card.blocks[4], data, sizeof(data));
@@ -438,11 +444,11 @@ TEST sdcard_test_bad_write(
     memcpy(before, sdcard_test_card.blocks[2 + bad - 1], sizeof(before));
     ASSERT(memcmp(before, &data[(bad - 1) * SDCARD_TEST_BLOCK], sizeof(before)) != 0);
     sdcard_test_set_bad(bad, bad, bit);
-    ASSERT_EQ_FMT(RES_ERROR, sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count), "%d");
+    ASSERT_EQ_FMT(-1, disk_access_write(sdcard_test_disk, data, 2, count), "%d");
     ASSERT_MEM_EQ(before, sdcard_test_card.blocks[2 + bad - 1], sizeof(before));
 
     sdcard_test_set_bad(0, 0, 0);
-    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->write(sdcard_test_disk->storage, data, 2, count), "%d");
+    ASSERT_EQ_FMT(0, disk_access_write(sdcard_test_disk, data, 2, count), "%d");
     ASSERT_MEM_EQ(data, sdcard_test_card.blocks[2], count * SDCARD_TEST_BLOCK);
     PASS();
 }
@@ -462,14 +468,14 @@ TEST sdcard_test_bad_read(
     sdcard_test_fill(sdcard_test_card.blocks[4], sizeof(data), (uint8_t) (bit + 5));
     memset(data, 0, sizeof(data));
     sdcard_test_set_bad(2, 2, bit);
-    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    ASSERT_EQ_FMT(0, disk_access_read(sdcard_test_disk, data, 4, 2), "%d");
     ASSERT_MEM_EQ(sdcard_test_card.blocks[4], data, sizeof(data));
     ASSERT_EQ(3, sdcard_test_card.block_count);
 
     sdcard_test_set_bad(2, 1000, bit);
-    ASSERT_EQ_FMT(RES_ERROR, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    ASSERT_EQ_FMT(-1, disk_access_read(sdcard_test_disk, data, 4, 2), "%d");
     sdcard_test_set_bad(0, 0, 0);
-    ASSERT_EQ_FMT(RES_OK, sdcard_test_disk->read(sdcard_test_disk->storage, data, 4, 2), "%d");
+    ASSERT_EQ_FMT(0, disk_access_read(sdcard_test_disk, data, 4, 2), "%d");
     ASSERT_MEM_EQ(sdcard_test_card.blocks[4], data, sizeof(data));
     PASS();
 }

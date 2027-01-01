@@ -21,7 +21,7 @@
  *
  * Each `mod - usb_msc <disk>` line exports the registered disk `<disk>` as the next LUN of the one MSC interface, up to
  * USB_MSC_MAX_LUNS. The first line registers the function; each later line reconnects the device, since the host reads
- * the number of LUNs only at enumeration. A disk is writable over USB unless its status has STA_PROTECT.
+ * the number of LUNs only at enumeration. A disk is writable over USB unless it is read-only.
  *
  * The host accesses a disk only while it owns it (core/disk_access.h): NFCP `FILE EXPORT` hands it over, and a
  * START STOP UNIT with eject, the unconfiguration or suspension of the device, or a restart hands it back. While the
@@ -48,8 +48,8 @@
 #include <stdint.h>
 #include <string.h>
 
-/* FatFs is built for 512 B sectors, and CFG_TUD_MSC_EP_BUFSIZE holds one */
-#define USB_MSC_BLOCK_SIZE 512
+/* CFG_TUD_MSC_EP_BUFSIZE holds one */
+#define USB_MSC_BLOCK_SIZE DISK_ACCESS_SECTOR_SIZE
 #define USB_MSC_EP_SIZE    64
 
 /* One per volume of today's targets: `int` and `ext` */
@@ -114,7 +114,7 @@ int usb_msc_init(
 
     for (lun = 0; lun < USB_MSC_MAX_LUNS && usb_msc_luns[lun].disk != NULL; lun++) {
         if (usb_msc_luns[lun].disk == disk) {
-            cf_error("Dup disk %s", disk->name);
+            cf_error("Dup disk %s", disk_access_get_name(disk));
             return -1;
         }
     }
@@ -202,7 +202,7 @@ bool tud_msc_test_unit_ready_cb(
 {
     disk_access_t *disk = usb_msc_get_host_disk(lun);
 
-    if (disk == NULL || (disk->status(disk->storage) & (STA_NOINIT | STA_NODISK)) != 0) {
+    if (disk == NULL || !disk_access_is_ready(disk)) {
         if (lun < USB_MSC_MAX_LUNS) {
             usb_msc_luns[lun].medium = USB_MSC_MEDIUM_ABSENT;
         }
@@ -224,11 +224,11 @@ void tud_msc_capacity_cb(
     uint16_t *block_size)
 {
     disk_access_t *disk = usb_msc_get_host_disk(lun);
-    /* Unchanged by a failed ioctl, a LUN that does not exist or a disk of the target: no medium */
-    LBA_t count = 0;
+    uint32_t count;
 
-    if (disk != NULL) {
-        disk->ioctl(disk->storage, GET_SECTOR_COUNT, &count);
+    /* No medium: a LUN that does not exist, a disk of the target, or a failure of the disk */
+    if (disk == NULL || disk_access_get_sector_count(disk, &count) < 0) {
+        count = 0;
     }
     *block_count = count;
     *block_size = USB_MSC_BLOCK_SIZE;
@@ -254,7 +254,7 @@ bool tud_msc_is_writable_cb(
     uint8_t lun)
 {
     disk_access_t *disk = usb_msc_get_disk(lun);
-    return disk != NULL && !(disk->status(disk->storage) & STA_PROTECT);
+    return disk != NULL && !disk_access_is_read_only(disk);
 }
 
 /*
@@ -271,7 +271,7 @@ int32_t tud_msc_read10_cb(
 {
     disk_access_t *disk = usb_msc_get_host_disk(lun);
 
-    if (disk == NULL || RES_OK != disk->read(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
+    if (disk == NULL || disk_access_read(disk, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE) < 0) {
         return -1;
     }
     return (int32_t) bufsize;
@@ -286,7 +286,7 @@ int32_t tud_msc_write10_cb(
 {
     disk_access_t *disk = usb_msc_get_host_disk(lun);
 
-    if (disk == NULL || RES_OK != disk->write(disk->storage, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE)) {
+    if (disk == NULL || disk_access_write(disk, buffer, lba, bufsize / USB_MSC_BLOCK_SIZE) < 0) {
         return -1;
     }
     return (int32_t) bufsize;

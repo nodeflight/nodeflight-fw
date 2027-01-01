@@ -19,96 +19,73 @@
 #include "core/disk_int.h"
 #include "core/disk_access.h"
 
-#include "ff.h"
-#include "diskio.h"
-
-#include "integration/rtos.h"
-
 #include <string.h>
 
 extern const uint8_t __l1conf_start[];
 extern const uint8_t __l1conf_end[];
 
-static DSTATUS disk_int_initialize(void *storage);
+static int disk_int_initialize(
+    void *storage)
+{
+    return 0;
+}
 
-static DSTATUS disk_int_status(void *storage);
+static bool disk_int_is_ready(
+    void *storage)
+{
+    return true;
+}
 
-static DRESULT disk_int_read(
+static int disk_int_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count);
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
+{
+    const uint8_t *src = __l1conf_start + DISK_ACCESS_SECTOR_SIZE * sector;
 
-static DRESULT disk_int_write(
-    void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count);
+    if (src + DISK_ACCESS_SECTOR_SIZE * count > __l1conf_end) {
+        return -1;
+    }
+    memcpy(dst, src, DISK_ACCESS_SECTOR_SIZE * count);
+    return 0;
+}
 
-static DRESULT disk_int_ioctl(
+static int disk_int_write(
     void *storage,
-    BYTE cmd,
-    void *buff);
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
+{
+    return -1;
+}
+
+static int disk_int_sync(
+    void *storage)
+{
+    return 0;
+}
+
+static int disk_int_get_sector_count(
+    void *storage,
+    uint32_t *count)
+{
+    *count = (uint32_t) (__l1conf_end - __l1conf_start) / DISK_ACCESS_SECTOR_SIZE;
+    return 0;
+}
+
+static const disk_driver_t disk_int_driver = {
+    .read_only = true,
+    .initialize = disk_int_initialize,
+    .is_ready = disk_int_is_ready,
+    .read = disk_int_read,
+    .write = disk_int_write,
+    .sync = disk_int_sync,
+    .get_sector_count = disk_int_get_sector_count,
+};
 
 int disk_int_init(
     void)
 {
-    static disk_access_t dacc_int;
-
-    dacc_int.name = "int";
-    dacc_int.initialize = disk_int_initialize;
-    dacc_int.status = disk_int_status;
-    dacc_int.read = disk_int_read;
-    dacc_int.write = disk_int_write;
-    dacc_int.ioctl = disk_int_ioctl;
-    if (0 != disk_access_register(&dacc_int)) {
-        return -1;
-    }
-    return 0;
-}
-
-DSTATUS disk_int_initialize(
-    void *storage)
-{
-    return STA_PROTECT;
-}
-
-DSTATUS disk_int_status(
-    void *storage)
-{
-    return STA_PROTECT;
-}
-
-DRESULT disk_int_read(
-    void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
-{
-    if (__l1conf_start + 512 * sector + 512 * count > __l1conf_end) {
-        return RES_ERROR;
-    }
-    memcpy(buff, __l1conf_start + 512 * sector, 512 * count);
-    return RES_OK;
-}
-
-DRESULT disk_int_write(
-    void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
-{
-    return RES_WRPRT;
-}
-
-DRESULT disk_int_ioctl(
-    void *storage,
-    BYTE cmd,
-    void *buff)
-{
-    if (cmd == GET_SECTOR_COUNT) {
-        *(LBA_t *) buff = (LBA_t) (__l1conf_end - __l1conf_start) / 512;
-        return RES_OK;
-    }
-    return RES_PARERR;
+    return disk_access_register(&disk_int_driver, "int", NULL);
 }

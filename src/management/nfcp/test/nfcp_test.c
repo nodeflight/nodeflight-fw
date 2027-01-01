@@ -1803,88 +1803,86 @@ TEST nfcp_test_get_peripheral(
 
 typedef struct {
     uint8_t data[NFCP_TEST_DISK_SECTORS * FF_MAX_SS];
-    bool read_only;
 } nfcp_test_disk_t;
 
 static nfcp_test_disk_t nfcp_test_disk_ext;
 static nfcp_test_disk_t nfcp_test_disk_int;
 
-static DSTATUS nfcp_test_disk_status(
+static int nfcp_test_disk_initialize(
     void *storage)
 {
-    return ((nfcp_test_disk_t *) storage)->read_only ? STA_PROTECT : 0;
+    return 0;
 }
 
-static DRESULT nfcp_test_disk_read(
+static bool nfcp_test_disk_is_ready(
+    void *storage)
+{
+    return true;
+}
+
+static int nfcp_test_disk_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
     nfcp_test_disk_t *disk = storage;
 
     if (sector + count > NFCP_TEST_DISK_SECTORS) {
-        return RES_PARERR;
+        return -1;
     }
-    memcpy(buff, &disk->data[sector * FF_MAX_SS], count * FF_MAX_SS);
-    return RES_OK;
+    memcpy(dst, &disk->data[sector * FF_MAX_SS], count * FF_MAX_SS);
+    return 0;
 }
 
-static DRESULT nfcp_test_disk_write(
+static int nfcp_test_disk_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
     nfcp_test_disk_t *disk = storage;
 
-    if (disk->read_only) {
-        return RES_WRPRT;
-    }
     if (sector + count > NFCP_TEST_DISK_SECTORS) {
-        return RES_PARERR;
+        return -1;
     }
-    memcpy(&disk->data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
-    return RES_OK;
+    memcpy(&disk->data[sector * FF_MAX_SS], src, count * FF_MAX_SS);
+    return 0;
 }
 
-static DRESULT nfcp_test_disk_ioctl(
-    void *storage,
-    BYTE cmd,
-    void *buff)
+static int nfcp_test_disk_sync(
+    void *storage)
 {
-    switch (cmd) {
-    case CTRL_SYNC:
-        return RES_OK;
-    case GET_SECTOR_COUNT:
-        *(LBA_t *) buff = NFCP_TEST_DISK_SECTORS;
-        return RES_OK;
-    case GET_BLOCK_SIZE:
-        *(DWORD *) buff = 1;
-        return RES_OK;
-    default:
-        return RES_PARERR;
-    }
+    return 0;
 }
 
-static disk_access_t nfcp_test_dacc_ext = {
-    .name = "ext",
-    .initialize = nfcp_test_disk_status,
-    .status = nfcp_test_disk_status,
+static int nfcp_test_disk_get_sector_count(
+    void *storage,
+    uint32_t *count)
+{
+    *count = NFCP_TEST_DISK_SECTORS;
+    return 0;
+}
+
+static const disk_driver_t nfcp_test_driver_ext = {
+    .read_only = false,
+    .initialize = nfcp_test_disk_initialize,
+    .is_ready = nfcp_test_disk_is_ready,
     .read = nfcp_test_disk_read,
     .write = nfcp_test_disk_write,
-    .ioctl = nfcp_test_disk_ioctl,
-    .storage = &nfcp_test_disk_ext,
+    .sync = nfcp_test_disk_sync,
+    .get_sector_count = nfcp_test_disk_get_sector_count,
 };
 
-static disk_access_t nfcp_test_dacc_int = {
-    .name = "int",
-    .initialize = nfcp_test_disk_status,
-    .status = nfcp_test_disk_status,
+/* Not constant: read-only once the test has written its files */
+static disk_driver_t nfcp_test_driver_int = {
+    .read_only = false,
+    .initialize = nfcp_test_disk_initialize,
+    .is_ready = nfcp_test_disk_is_ready,
     .read = nfcp_test_disk_read,
     .write = nfcp_test_disk_write,
-    .ioctl = nfcp_test_disk_ioctl,
-    .storage = &nfcp_test_disk_int,
+    .sync = nfcp_test_disk_sync,
+    .get_sector_count = nfcp_test_disk_get_sector_count,
 };
 
 /**
@@ -2200,16 +2198,16 @@ TEST nfcp_test_file_format(
 
     disk_access_init();
     disk_file_init();
-    ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_ext));
-    ASSERT_EQ(0, disk_access_register(&nfcp_test_dacc_int));
+    ASSERT_EQ(0, disk_access_register(&nfcp_test_driver_ext, "ext", &nfcp_test_disk_ext));
+    ASSERT_EQ(0, disk_access_register(&nfcp_test_driver_int, "int", &nfcp_test_disk_int));
     /* `ext` has a USB disk, `int` none */
-    disk_access_allow_export(&nfcp_test_dacc_ext);
+    disk_access_allow_export(disk_access_get("ext"));
     ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
     ASSERT_EQ(FR_OK, f_mkfs("/int", &parm, work, sizeof(work)));
     ASSERT_EQ(FR_OK, f_open(&fil, "/int/boot.nfnet", FA_WRITE | FA_CREATE_NEW));
     ASSERT_EQ(FR_OK, f_write(&fil, nfcp_test_boot_cfg, sizeof(nfcp_test_boot_cfg) - 1, &written));
     ASSERT_EQ(FR_OK, f_close(&fil));
-    nfcp_test_disk_int.read_only = true;
+    nfcp_test_driver_int.read_only = true;
 
     for (i = 0; i < NFCP_TEST_BIG_LEN; i++) {
         nfcp_test_big[i] = (uint8_t) (i * 7 % 251);
@@ -2612,15 +2610,15 @@ TEST nfcp_test_file_export(
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_READ, "/ext/e.bin", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_BUSY));
     CHECK_CALL(nfcp_test_file_close());
-    ASSERT_EQ(DISK_ACCESS_OWNER_TARGET, disk_access_get_owner(&nfcp_test_dacc_ext));
+    ASSERT_EQ(DISK_ACCESS_OWNER_TARGET, disk_access_get_owner(disk_access_get("ext")));
 
     /* The DIR of LIST stays open across the handover */
     CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
     CHECK_CALL(nfcp_test_handle_hex(nfcp_test_example("E36")->packet, nfcp_test_example("E37")->packet));
-    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(&nfcp_test_dacc_ext));
+    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(disk_access_get("ext")));
     /* Again: no change */
     CHECK_CALL(nfcp_test_file_export_name("ext", NFCP_STATUS_OK));
-    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(&nfcp_test_dacc_ext));
+    ASSERT_EQ(DISK_ACCESS_OWNER_HOST, disk_access_get_owner(disk_access_get("ext")));
 
     /* The volume is the host's; the root and the other volumes stay */
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext", NFCP_STATUS_BUSY));
@@ -2638,7 +2636,7 @@ TEST nfcp_test_file_export(
 
     /* The host removes e.bin, and ejects the disk */
     memcpy(nfcp_test_disk_ext.data, image, sizeof(image));
-    disk_access_reclaim(&nfcp_test_dacc_ext);
+    disk_access_reclaim(disk_access_get("ext"));
 
     /* The volume as the host left it; LIST continues after the export */
     CHECK_CALL(nfcp_test_file_path(NFCP_CLS_FILE_OP_STAT, "/ext/e.bin", NFCP_STATUS_NOT_FOUND));

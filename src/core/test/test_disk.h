@@ -47,74 +47,76 @@ static uint8_t test_disk_data[TEST_DISK_SECTORS * FF_MAX_SS];
 
 /* The storage of a disk is its data, TEST_DISK_SECTORS sectors */
 
-static inline DSTATUS test_disk_status(
+static inline int test_disk_initialize(
     void *storage)
 {
     return 0;
 }
 
-static inline DRESULT test_disk_read(
-    void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+static inline bool test_disk_is_ready(
+    void *storage)
 {
-    if (sector + count > TEST_DISK_SECTORS) {
-        return RES_PARERR;
-    }
-    memcpy(buff, (const uint8_t *) storage + sector * FF_MAX_SS, count * FF_MAX_SS);
-    return RES_OK;
+    return true;
 }
 
-static inline DRESULT test_disk_write(
+static inline int test_disk_read(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
     if (sector + count > TEST_DISK_SECTORS) {
-        return RES_PARERR;
+        return -1;
     }
-    memcpy((uint8_t *) storage + sector * FF_MAX_SS, buff, count * FF_MAX_SS);
-    return RES_OK;
+    memcpy(dst, (const uint8_t *) storage + sector * FF_MAX_SS, count * FF_MAX_SS);
+    return 0;
 }
 
-static inline DRESULT test_disk_ioctl(
+static inline int test_disk_write(
     void *storage,
-    BYTE cmd,
-    void *buff)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
-    switch (cmd) {
-    case CTRL_SYNC:
-        return RES_OK;
-    case GET_SECTOR_COUNT:
-        *(LBA_t *) buff = TEST_DISK_SECTORS;
-        return RES_OK;
-    case GET_BLOCK_SIZE:
-        *(DWORD *) buff = 1;
-        return RES_OK;
-    default:
-        return RES_PARERR;
+    if (sector + count > TEST_DISK_SECTORS) {
+        return -1;
     }
+    memcpy((uint8_t *) storage + sector * FF_MAX_SS, src, count * FF_MAX_SS);
+    return 0;
 }
+
+static inline int test_disk_sync(
+    void *storage)
+{
+    return 0;
+}
+
+static inline int test_disk_get_sector_count(
+    void *storage,
+    uint32_t *count)
+{
+    *count = TEST_DISK_SECTORS;
+    return 0;
+}
+
+static const disk_driver_t test_disk_driver = {
+    .read_only = false,
+    .initialize = test_disk_initialize,
+    .is_ready = test_disk_is_ready,
+    .read = test_disk_read,
+    .write = test_disk_write,
+    .sync = test_disk_sync,
+    .get_sector_count = test_disk_get_sector_count,
+};
 
 /**
  * Starts the log and the identity, as main_task() does, and mounts the disk
  *
- * Runs in a task of the RTOS, with sc_init() done.
+ * Runs in a task of the RTOS, with sc_init() done. The storage of the driver is test_disk_data.
  */
-static inline bool test_disk_start(
-    void)
+static inline bool test_disk_start_driver(
+    const disk_driver_t *driver)
 {
-    static disk_access_t dacc = {
-        .name = "int",
-        .initialize = test_disk_status,
-        .status = test_disk_status,
-        .read = test_disk_read,
-        .write = test_disk_write,
-        .ioctl = test_disk_ioctl,
-        .storage = test_disk_data,
-    };
     static BYTE work[FF_MAX_SS];
     const MKFS_PARM parm = {.fmt = FM_FAT};
 
@@ -122,7 +124,14 @@ static inline bool test_disk_start(
     identity_init();
     disk_access_init();
     disk_file_init();
-    return disk_access_register(&dacc) == 0 && f_mkfs("/int", &parm, work, sizeof(work)) == FR_OK;
+    return disk_access_register(driver, "int", test_disk_data) == 0 &&
+           f_mkfs("/int", &parm, work, sizeof(work)) == FR_OK;
+}
+
+static inline bool test_disk_start(
+    void)
+{
+    return test_disk_start_driver(&test_disk_driver);
 }
 
 /**

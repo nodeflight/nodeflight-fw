@@ -456,7 +456,7 @@ static int nfcp_cls_file_list_build(
         if (vol != NULL) {
             entry.type = NFCP_CLS_FILE_TYPE_DIR;
             entry.flags = disk_access_is_read_only(vol) ? NFCP_CLS_FILE_FLAG_READ_ONLY : 0;
-            name = vol->name;
+            name = disk_access_get_name(vol);
         }
     } else {
         status = nfcp_cls_file_readdir(file, path, lreq.index, &fno);

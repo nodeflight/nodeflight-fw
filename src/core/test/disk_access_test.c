@@ -137,20 +137,15 @@ TEST disk_access_test_refused(
 TEST disk_access_test_dup_name(
     void)
 {
-    static disk_access_t same = {.name = "int"};
-    static disk_access_t other_case = {.name = "InT"};
-    static disk_access_t prefix = {.name = "in", .status = test_disk_status};
-    static disk_access_t longer = {.name = "int2", .status = test_disk_status};
-
     /* cf_error() reports the line of a load */
     ASSERT_EQ(0, test_disk_load("", 0));
-    ASSERT_EQ(-1, disk_access_register(&same));
-    ASSERT_EQ(-1, disk_access_register(&other_case));
+    ASSERT_EQ(-1, disk_access_register(&test_disk_driver, "int", NULL));
+    ASSERT_EQ(-1, disk_access_register(&test_disk_driver, "InT", NULL));
     ASSERT_EQ(NULL, disk_access_get_by_index(1));
-    ASSERT_EQ(0, disk_access_register(&prefix));
-    ASSERT_EQ(0, disk_access_register(&longer));
-    ASSERT_EQ(&prefix, disk_access_get_by_index(1));
-    ASSERT_EQ(&longer, disk_access_get_by_index(2));
+    ASSERT_EQ(0, disk_access_register(&test_disk_driver, "in", NULL));
+    ASSERT_EQ(0, disk_access_register(&test_disk_driver, "int2", NULL));
+    ASSERT_STR_EQ("in", disk_access_get_name(disk_access_get_by_index(1)));
+    ASSERT_STR_EQ("int2", disk_access_get_name(disk_access_get_by_index(2)));
     PASS();
 }
 
@@ -172,13 +167,11 @@ TEST disk_access_test_full(
     void)
 {
     static log_output_t output;
-    static disk_access_t last = {.name = "last", .status = test_disk_status};
-    static disk_access_t over = {.name = "over", .status = test_disk_status};
 
     log_register(&output, disk_access_test_full_log, NULL);
-    ASSERT_EQ(0, disk_access_register(&last));
-    ASSERT_EQ(-1, disk_access_register(&over));
-    ASSERT_EQ(&last, disk_access_get_by_index(FF_VOLUMES - 1));
+    ASSERT_EQ(0, disk_access_register(&test_disk_driver, "last", NULL));
+    ASSERT_EQ(-1, disk_access_register(&test_disk_driver, "over", NULL));
+    ASSERT_STR_EQ("last", disk_access_get_name(disk_access_get_by_index(FF_VOLUMES - 1)));
     ASSERT_EQ(NULL, disk_access_get("over"));
     rtos_delay(20);
     ASSERT_EQ(1, disk_access_test_full_logs);

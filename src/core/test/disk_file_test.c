@@ -38,42 +38,38 @@ static uint8_t disk_file_test_ex_data[DISK_FILE_TEST_EX_SECTORS * FF_MAX_SS];
 /* Makes the reads of `ex` fail */
 static bool disk_file_test_fail;
 
-static DRESULT disk_file_test_read(
+static int disk_file_test_read(
     void *storage,
-    BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    uint8_t *dst,
+    uint32_t sector,
+    uint32_t count)
 {
     if (disk_file_test_fail || sector + count > DISK_FILE_TEST_EX_SECTORS) {
-        return RES_ERROR;
+        return -1;
     }
-    memcpy(buff, &disk_file_test_ex_data[sector * FF_MAX_SS], count * FF_MAX_SS);
-    return RES_OK;
+    memcpy(dst, &disk_file_test_ex_data[sector * FF_MAX_SS], count * FF_MAX_SS);
+    return 0;
 }
 
-static DRESULT disk_file_test_write(
+static int disk_file_test_write(
     void *storage,
-    const BYTE *buff,
-    LBA_t sector,
-    UINT count)
+    const uint8_t *src,
+    uint32_t sector,
+    uint32_t count)
 {
     if (sector + count > DISK_FILE_TEST_EX_SECTORS) {
-        return RES_ERROR;
+        return -1;
     }
-    memcpy(&disk_file_test_ex_data[sector * FF_MAX_SS], buff, count * FF_MAX_SS);
-    return RES_OK;
+    memcpy(&disk_file_test_ex_data[sector * FF_MAX_SS], src, count * FF_MAX_SS);
+    return 0;
 }
 
-static DRESULT disk_file_test_ioctl(
+static int disk_file_test_get_sector_count(
     void *storage,
-    BYTE cmd,
-    void *buff)
+    uint32_t *count)
 {
-    if (cmd == GET_SECTOR_COUNT) {
-        *(LBA_t *) buff = DISK_FILE_TEST_EX_SECTORS;
-        return RES_OK;
-    }
-    return test_disk_ioctl(storage, cmd, buff);
+    *count = DISK_FILE_TEST_EX_SECTORS;
+    return 0;
 }
 
 /**
@@ -231,18 +227,20 @@ GREATEST_MAIN_DEFS();
 static bool disk_file_test_start(
     void)
 {
-    static disk_access_t dacc = {
-        .name = "ex",
-        .initialize = test_disk_status,
-        .status = test_disk_status,
+    static const disk_driver_t driver = {
+        .read_only = false,
+        .initialize = test_disk_initialize,
+        .is_ready = test_disk_is_ready,
         .read = disk_file_test_read,
         .write = disk_file_test_write,
-        .ioctl = disk_file_test_ioctl,
+        .sync = test_disk_sync,
+        .get_sector_count = disk_file_test_get_sector_count,
     };
     static BYTE work[4 * FF_MAX_SS];
     const MKFS_PARM parm = {.fmt = FM_EXFAT};
 
-    return test_disk_start() && disk_access_register(&dacc) == 0 && f_mkfs("/ex", &parm, work, sizeof(work)) == FR_OK;
+    return test_disk_start() && disk_access_register(&driver, "ex", NULL) == 0 &&
+           f_mkfs("/ex", &parm, work, sizeof(work)) == FR_OK;
 }
 
 static void disk_file_test_task(

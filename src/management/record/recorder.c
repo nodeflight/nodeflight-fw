@@ -188,7 +188,7 @@ static bool recorder_check_args(
         return false;
     }
     if (disk_access_is_read_only(dacc)) {
-        cf_error("Read-only disk %s", dacc->name);
+        cf_error("Read-only disk %s", disk_access_get_name(dacc));
         return false;
     }
     if (channels < 1 || channels > UINT8_MAX) {
@@ -241,7 +241,7 @@ int recorder_init(
     if (capture_buffer_init(&rec->capture, channels, (uint32_t) args[RECORDER_ARG_BUFFER].const_int) < 0 ||
         rtos_alloc((void **) &rec->names, channels * sizeof(char *)) < 0 ||
         rtos_alloc((void **) &rec->chunk, RECORDER_CHUNK + part_size) < 0 ||
-        disk_numbered_init(&rec->files, dacc->name, RECORDER_DIR, RECORDER_SUFFIX) < 0) {
+        disk_numbered_init(&rec->files, disk_access_get_name(dacc), RECORDER_DIR, RECORDER_SUFFIX) < 0) {
         return -1;
     }
 
@@ -650,7 +650,7 @@ static void recorder_log_error(
 {
     switch (res) {
     case FR_LOCKED:
-        log_println("[recorder error]: Disk exported %s", rec->dacc->name);
+        log_println("[recorder error]: Disk exported %s", disk_access_get_name(rec->dacc));
         break;
     case FR_EXIST:
         log_println("[recorder error]: No number left %s", disk_numbered_get_path(&rec->files));

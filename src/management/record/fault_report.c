@@ -84,7 +84,7 @@ int fault_report_init(
         cf_error("Read-only disk %s", disk);
         return -1;
     }
-    if (disk_numbered_init(&report->files, report->dacc->name, "fault", ".txt") < 0) {
+    if (disk_numbered_init(&report->files, disk, "fault", ".txt") < 0) {
         return -1;
     }
     if (!fault_monitor_set_writer(fault_report_write, report)) {

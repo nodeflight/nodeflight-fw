@@ -274,6 +274,13 @@ class FaultTest(sim_tests.InteractiveTest):
                 self.assertEqual(sorted(set(lines) - {0}), expected)
                 print(f"{name}: {len(lines)} allocations, {sum(line > 0 for line in lines)} in the project")
 
+    def test_internal_disk(self):
+        """The first allocation is the internal disk, before the first line: the load stops, and nothing starts."""
+        _, log = self.spawn(self.disk("internal", SMALL), "internal", 1)
+        self.assertRegex(log, r"\[config error\]: /int/boot\.nfnet:0: Out of memory: \d+ B, left \d+ B\n")
+        self.assertNotIn(": loaded stage: ", log)
+        self.assertNotIn("[assert error]", log)
+
     def test_after_load(self):
         """Each request after the load fails and leaves the memory as it is, also after a load that stopped."""
         for name, project, load in (("complete", LATE, "load: complete"),
