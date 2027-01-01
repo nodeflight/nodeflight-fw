@@ -192,6 +192,10 @@ int spi_configure(
     spi_if_t *spi = (spi_if_t *) iface;
     if_rs_t *rscs = spi->header.header.rscs;
 
+    if (config->max_baud_rate < spi_get_min_baud_rate(iface)) {
+        cf_error("Baud rate too low");
+        return -1;
+    }
     if (spi_select_configure(&spi->select, config) < 0) {
         return -1;
     }

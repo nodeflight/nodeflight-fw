@@ -100,7 +100,7 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Edge inputs >8` | `mod`: nRF52840: 8 other pins hold the edge interrupt channels |
 | `Cannot init <name>` | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
 | `Need both dma or none` | `mod`: STM32, RP2350: the `per` line of an `spi` has only one of its two DMA resources |
-| `Baud rate too low` | `mod`: nRF52840, RP2350: the `spi` has no clock as slow as the module needs |
+| `Baud rate too low` | `mod`: the `spi` has no clock as slow as the module needs |
 | `Cannot configure serial port` | `crsf`, `fport`: the [serial port](peripherals.md#serial-ports) refuses the settings. A line before it in the log gives the reason |
 | `Socket path in use` | `host_socket`: a process listens on the path, or the file is not a socket |
 | `Socket path >107B` | `host_socket`: path longer than 107 bytes |
