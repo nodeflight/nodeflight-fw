@@ -155,6 +155,9 @@ class UsbTest(unittest.TestCase):
             replies += data.count(nfcp_check.FLAG)
         print(f"Replies not read: {len(received)} of {count} lines, {sent} requests, {replies} replies kept",
               flush=True)
+        # The firmware counts the lines that found its queue full
+        for report in re.findall(rb"[^\r\n]*dropped \d+ messages[^\r\n]*", bytes(line.received)):
+            print(report.decode(errors="replace"), flush=True)
         self.assertLess(replies, sent, "The port of NFCP was never full")
         self.assertEqual(received, list(range(count)))
         # NFCP works on
