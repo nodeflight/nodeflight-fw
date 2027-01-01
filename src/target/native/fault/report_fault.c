@@ -17,7 +17,7 @@
  */
 
 /*
- * report_fault - reports the fault "test.fault" of its name, for the tests of the target `fault`
+ * report_fault - reports the fault "test.fault" of its name, for the tests of the target `fault` and on boards
  *
  *   mod <name> report_fault <schedule> <every>
  */

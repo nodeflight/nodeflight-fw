@@ -7,4 +7,6 @@
 #   boards  The boards that the test has to pass on, each the name of a
 #           deployment
 [
+    { name = "tools/board/serial_line_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
+    { name = "tools/board/serial_loop_tests"; boards = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",]; },
 ]

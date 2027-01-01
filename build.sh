@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# Full build: configure, build the default targets and run the unit tests.
+# Full build: configure, build the default targets and the driver
+# tests of the boards, and run the unit tests.
 #
 # Exits with 0 if everything built and no test failed, 1 otherwise. Arguments
 # are passed on to pb, as with ./configure.sh.
@@ -11,7 +12,7 @@ TEST_REPORT=test_report.log
 
 status=0
 
-./configure.sh "$@" || exit 1
+./configure.sh -A driver_tests=1 "$@" || exit 1
 
 # Remove the old report, so a broken build can't be mistaken for passed tests
 rm -f "$TEST_REPORT"

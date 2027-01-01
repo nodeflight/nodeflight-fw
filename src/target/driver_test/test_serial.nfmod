@@ -1,0 +1,60 @@
+// Module descriptions of test_serial.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_serial {
+    doc "Transfers a known sequence on a serial port, for tools/board/serial_*_tests.py. Only in the driver tests, a test build. A run starts when the parameter `run` gets another number than the output `done`."
+    arg serial kind=peripheral type=serial {
+        doc "Port under test."
+    }
+    arg schedule kind=scheduler dir=out rate=100.0 {
+        doc "Schedule for a monitor of the outputs. Triggered every 10 ms between the runs, and once when a run is ready. The outputs do not change while it runs."
+    }
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the run. The other parameters are read when it changes."
+    }
+    arg mode kind=link type=int quantity="1" {
+        doc "1 sends, 2 receives, 3 does both at once. Without reception, the port is configured without an RX buffer."
+    }
+    arg rate kind=link type=int quantity="1/time" {
+        doc "Baud rate."
+    }
+    arg flags kind=link type=int quantity="1" {
+        doc "Flags of the configuration, IF_SERIAL_* of core/interface_types.h. The delimiter is a line feed."
+    }
+    arg bytes kind=link type=int quantity="1" {
+        doc "Bytes to send. A reception ends after a pause of 200 ms, or after 2 s without a byte."
+    }
+    arg wait kind=link type=int quantity="1" {
+        doc "Milliseconds from the output `ready` to the first transfer, for a reader that is too slow."
+    }
+    output ready type=int quantity="1" {
+        doc "Number of the run that is ready to receive."
+    }
+    output done type=int quantity="1" {
+        doc "Number of the last run that has ended. The outputs below are those of this run."
+    }
+    output status type=int quantity="1" {
+        doc "Result of the configuration: 0, or -1 if the port refused it. The transfer takes place in both cases."
+    }
+    output sent type=int quantity="1" {
+        doc "Bytes written to the port."
+    }
+    output received type=int quantity="1" {
+        doc "Bytes read from the port."
+    }
+    output wrong type=int quantity="1" {
+        doc "Place of the first received byte that differs from the sequence, -1 without one."
+    }
+    output bad_reads type=int quantity="1" {
+        doc "Reads that went on after a delimiter, with the flag for a delimiter."
+    }
+    output time_us type=int quantity="1" {
+        doc "Microseconds from the first write, or without one from the first read with data, to the last byte."
+    }
+    output write_us type=int quantity="1" {
+        doc "Longest write of up to 200 bytes, in microseconds."
+    }
+    output read_us type=int quantity="1" {
+        doc "Longest read without a timeout, in microseconds. 0 if the run did not send and receive at once."
+    }
+}

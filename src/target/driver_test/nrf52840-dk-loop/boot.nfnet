@@ -1,0 +1,32 @@
+# Driver tests on the loop of the nRF52840-DK: NFCP, the log, and the
+# ports under test, for tools/board/serial_*_tests.py.
+
+# Alone in their stage: a fault in a later stage leaves them running, so the
+# firmware can be updated over USB.
+
+begin boot 0.1
+
+per ser_usb usb_vcp
+var nfcp_lock bool false
+mod - nfcp ser_usb @nfcp_lock
+
+per usb_log usb_vcp2
+mod - stdout usb_log
+end boot
+
+begin serial 0.1
+
+# The loop: one wire from P1.09 to P1.00. Sends by interrupt
+
+per loop_port uart0 pin_1_09 pin_1_00
+sch loop_sch 1
+var loop_run int 0
+var loop_mode int 0 0 3
+var loop_rate int 115200 0 2000000000
+var loop_flags int 0 0 15
+var loop_bytes int 0 0 1000000
+var loop_wait int 0 0 10000
+mod loop test_serial loop_port loop_sch @loop_run @loop_mode @loop_rate @loop_flags @loop_bytes @loop_wait
+mod loop_mon monitor 10 2048
+
+end serial

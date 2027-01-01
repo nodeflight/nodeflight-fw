@@ -1,0 +1,17 @@
+// Hardware description of the host in the driver tests, see docs/hardware_descriptions.md
+nodeflight-hardware version=1
+
+// The ports of the native target, and three terminals: the port to the computer, the loop, and the log
+family native memory=host {
+    host_stdio host_stdio
+    host_socket host_socket
+    host_tty host_tty_line
+    host_tty host_tty_loop
+    host_tty host_tty_log
+}
+
+chip native family=native {
+    with host_stdio host_stdio
+    with host_socket host_socket
+    with host_tty host_tty_line host_tty_loop host_tty_log
+}

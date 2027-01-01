@@ -1,0 +1,56 @@
+|{ include, pb, ... } { repo, lib, firmware_mods }|
+# The firmware of the driver tests, in out/driver-tests/<board>/: that of the
+# target of the board with the modules of src/target/driver_test/, with report_fault
+# of the target `fault`, and, as the
+# only file of its internal disk, the netlist <board>/boot.nfnet there. For a
+# chip `flash.hex`, to flash in one write; for `native` the program `nodeflight`
+# and `l1conf.img`, which a test on the build machine runs.
+#
+# The drivers are the same sources as in the firmware of the target. They are
+# compiled again, to build/driver-tests/<board>/: the table of the module types
+# is part of each object directory.
+#
+# Returns `boards`, the outputs of all boards, and `native`, those of the
+# native target.
+let
+    dir = repo / "src" / "target" / "driver_test";
+    modules = lib.merge [
+        (include (dir / "driver_test.pbb") { lib; }),
+        (include (repo / "src" / "target" / "native" / "fault" / "report_fault.pbb") { lib; }),
+    ];
+
+    app = |target board|
+    let
+        outdir = pb.lock (repo / "out" / "driver-tests" / board);
+    in
+    lib.combine (firmware_mods target ++ [
+        modules,
+        lib.lang.config.mod {
+            # Selects the hardware description of the driver tests. A chip keeps its
+            # variant, by which its drivers are selected
+            variant = switch (target == "native") {
+                true => "driver_test";
+                false => target;
+            };
+            objbasedir = pb.lock (repo / "build" / "driver-tests" / board);
+            outdir = outdir;
+        },
+        lib.lang.l1conf.mod {
+            files = [dir / board / "boot.nfnet",];
+            outdir = outdir;
+        },
+    ]);
+
+    boards = [
+        ("nucleo-f746zg", "stm32f746xg"),
+        ("nucleo-f722ze", "stm32f722xe"),
+        ("nrf52840-dk", "nrf52840"),
+        ("nrf52840-dk-loop", "nrf52840"),
+    ];
+
+    native = app "native" "native";
+in
+{
+    boards = lib.tk.flatten [ |(board, target)| (app target board).l1conf.hex for boards ];
+    native = native.common.out ++ native.l1conf.img;
+}

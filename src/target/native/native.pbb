@@ -22,7 +22,8 @@ lib.merge [
         inc = ["${cwd}",];
     }),
     (lib.lang.moddesc.mod { dir = cwd; peripherals = ["host_pins.nfperiph", "host_socket.nfperiph", "host_stdio.nfperiph", "host_unusable.nfperiph",]; }),
-    (lib.lang.hwdesc.mod { src = "${cwd}/native.nfchip"; chip = "native"; }),
+    # The driver tests have a description of their own (../driver_test/)
+    (lib.gate (|self| self.config.variant != "driver_test") (lib.lang.hwdesc.mod { src = "${cwd}/native.nfchip"; chip = "native"; })),
     (lib.lang.c.config {
         # A log call that waits, in another task than the loader, ends the program (core/log.c)
         defines = { LOG_WAIT_CHECK = "1"; };

@@ -1,0 +1,7 @@
+|{ cwd, ... } { lib, ... }|
+# A fault on request, for the target `fault` and for the driver tests of each
+# target (../../driver_test/).
+lib.merge [
+    (lib.lang.c.mod { src = ["${cwd}/report_fault.c",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["report_fault.nfmod",]; }),
+]

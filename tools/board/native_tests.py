@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Checks the driver tests without a board: runs each script against the native
+program out/driver-tests/native/nodeflight, whose ports are terminals of this
+computer, and with errors on the line, which the script has to find.
+
+Run from the root of the repository, after a build, with:
+    python3 -I tools/board/native_tests.py
+"""
+
+import contextlib
+import os
+import pty
+import re
+import select
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tty
+import unittest
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(TOOLS))
+OUT = os.path.join(ROOT, "out", "driver-tests", "native")
+sys.path.insert(0, TOOLS)
+import driver_test  # noqa: E402
+
+# Seconds before a program that hangs fails its test
+TIMEOUT = 120
+
+
+def same(data, _start):
+    return data
+
+
+def flip_byte(at):
+    """Returns a change of the byte at a place of the stream, counted from its start."""
+    def change(data, start):
+        if start <= at < start + len(data):
+            data = bytearray(data)
+            data[at - start] ^= 0x10
+        return bytes(data)
+    return change
+
+
+def drop_byte(at):
+    def change(data, start):
+        return data[:max(at - start, 0)] + data[max(at - start + 1, 0):] if at < start + len(data) else data
+    return change
+
+
+class Wires:
+    """Terminals, and the wires between them."""
+
+    def __init__(self):
+        self.fds = []
+        self.ended = threading.Event()
+        self.threads = []
+
+    def terminal(self):
+        """Returns the end of this process and the path of the other, which stays open here, so it never hangs up."""
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        self.fds += [master, slave]
+        return master, os.ttyname(slave)
+
+    def connect(self, source, target, change=same):
+        """Copies from one end to another in a thread."""
+        def copy():
+            count = 0
+            while not self.ended.is_set():
+                if select.select([source], [], [], 0.05)[0]:
+                    data = os.read(source, 4096)
+                    os.write(target, change(data, count))
+                    count += len(data)
+        self.threads.append(threading.Thread(target=copy))
+        self.threads[-1].start()
+
+    def close(self):
+        self.ended.set()
+        for thread in self.threads:
+            thread.join()
+        for fd in self.fds:
+            os.close(fd)
+
+
+class NativeTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = temp.name
+
+    def read_log(self):
+        with open(os.path.join(self.dir, "log"), "rb") as file:
+            return file.read()
+
+    def run_script(self, script, to_device=same, loop=same):
+        """Runs a script against a new process, and returns its exit status and its output."""
+        sock = os.path.join(self.dir, "nfcp.sock")
+        with contextlib.closing(Wires()) as cables:
+            device, device_path = cables.terminal()
+            line, line_path = cables.terminal()
+            cables.connect(device, line)
+            cables.connect(line, device, to_device)
+            echo, loop_path = cables.terminal()
+            cables.connect(echo, echo, loop)
+            log_device, log_device_path = cables.terminal()
+            log, log_path = cables.terminal()
+            cables.connect(log_device, log)
+            env = {"PATH": os.environ.get("PATH", ""), "NODEFLIGHT_L1CONF": os.path.join(OUT, "l1conf.img"),
+                   "NODEFLIGHT_NFCP": sock, "host_tty_line": device_path, "host_tty_loop": loop_path,
+                   "host_tty_log": log_device_path}
+            # The log of a program that ends with an error
+            with open(os.path.join(self.dir, "log"), "wb") as own_log, subprocess.Popen(
+                    [os.path.join(OUT, "nodeflight")], env=env, stdout=own_log, stderr=subprocess.STDOUT) as process:
+                try:
+                    end = time.monotonic() + 10
+                    # Of the program, not of the work tree, which can have changed since the build
+                    while not (commit := re.search(rb"build: \w+ (\S+)\n.*load: complete", self.read_log(), re.DOTALL)):
+                        self.assertIsNone(process.poll(), "Program ended")
+                        self.assertLess(time.monotonic(), end, "Load not complete")
+                        time.sleep(0.01)
+                    res = subprocess.run(
+                        [sys.executable, "-I", os.path.join(TOOLS, script), "-v"], timeout=TIMEOUT, check=False, text=True,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        env={"NODEFLIGHT_BOARD": "native", "NODEFLIGHT_PORT": sock, "NODEFLIGHT_LOG_PORT": log_path,
+                             "NODEFLIGHT_DEBUG_PORT": line_path, "NODEFLIGHT_COMMIT": commit[1].decode()})
+                    self.assertIsNone(process.poll(), self.read_log().decode())
+                finally:
+                    process.kill()
+        return res.returncode, res.stdout
+
+    @staticmethod
+    def failed(output):
+        """Returns the names of the cases that failed."""
+        return set(re.findall(r"^(?:FAIL|ERROR): (\w+)", output, re.MULTILINE))
+
+    def check_passed(self, script, cases, skipped):
+        status, output = self.run_script(script)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(set(re.findall(r"^(\w+) \(.*\.\.\. (?!skipped)", output, re.MULTILINE)), cases, output)
+        self.assertEqual(set(re.findall(r"^(\w+) \(.*\.\.\. skipped", output, re.MULTILINE)), skipped, output)
+
+    def test_serial_line(self):
+        self.check_passed(
+            "serial_line_tests.py",
+            {"test_send", "test_receive", "test_both_directions", "test_delimiter", "test_wake_on_idle",
+             "test_rate_out_of_range"},
+            {"test_slow_reader"})
+
+    def test_serial_loop(self):
+        status, output = self.run_script("serial_loop_tests.py")
+        self.assertEqual(status, 0, output)
+        self.assertIn("OK (skipped=1)", output)
+
+    def test_serial_line_error(self):
+        """One wrong byte fails its case only, and the others run."""
+        status, output = self.run_script("serial_line_tests.py", to_device=flip_byte(100))
+        self.assertEqual(status, 1, output)
+        self.assertEqual(self.failed(output), {"test_both_directions"}, output)
+        self.assertIn("Ran 7 tests", output)
+
+    def test_serial_loop_error(self):
+        status, output = self.run_script("serial_loop_tests.py", loop=drop_byte(100))
+        self.assertEqual(status, 1, output)
+        self.assertEqual(self.failed(output), {"test_full_rate"}, output)
+
+    def test_fault_count(self):
+        text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"
+                "0:11 [fault]: serial.lost uart2 x5\n")
+        self.assertEqual(driver_test.fault_count(text, "serial.lost", "uart3"), 15)
+
+
+if __name__ == "__main__":
+    unittest.main()

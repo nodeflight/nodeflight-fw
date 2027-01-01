@@ -8,11 +8,13 @@
 # Returns `main args`, a function giving `all`, the firmware of every built
 # target, the outputs of every deployment and the documentation; `docs`, the
 # documentation; `site`, the documentation as a site, if configure.sh has found
-# ProperDocs; `test`, the report of the unit tests; and the firmware by
+# ProperDocs; `driver_tests`, the firmware that tests the drivers on a board;
+# `test`, the report of the unit tests; and the firmware by
 # the name of each target, as a target of ninja of its own. ninja builds all
-# of them by default.
+# of them by default. `driver_tests` is there only with the argument of this
+# name.
 {
-    main = |{ arm_clang, arm_clang_path, root_path, commit, properdocs ? null, mermaid ? null }|
+    main = |{ arm_clang, arm_clang_path, root_path, commit, properdocs ? null, mermaid ? null, driver_tests ? null }|
     let
         # lead-lib, with the languages of lib/lib.pbb. `commit` is a string
         # argument of pb (`-A`).
@@ -111,6 +113,9 @@
             false => app.l1conf.img ++ app.l1conf.hex ++ app.l1conf.uf2;
         };
 
+        # The firmware that tests the drivers on a board
+        drivers = include "${cwd}/driver_tests.pbb" { repo; lib; firmware_mods; };
+
         # The targets that are built: every target of targets.pbb but test,
         # whose objects only the unit tests link, and fault, a program that only
         # a test runs
@@ -135,6 +140,7 @@
             repo;
             lib;
             fault = firmware "fault";
+            driver_tests = drivers.native;
             programs = lib.tk.flatten [ |t| firmware t for built ];
             sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
             stm32_peripherals = unique_paths (lib.tk.flatten [
@@ -239,7 +245,10 @@
         } // {
             |t| (t, firmware t)
             for built
-        } // site;
+        } // site // switch (driver_tests == null) {
+            true => {};
+            false => { driver_tests = drivers.boards; };
+        };
     in
     outputs;
 }

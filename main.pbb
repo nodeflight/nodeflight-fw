@@ -14,6 +14,8 @@
 #              (docs/identity.md)
 #   properdocs, mermaid  What builds the documentation site, the target `site`
 #              (builddef/site.pbb). Without them, there is no such target
+#   driver_tests  Any text, by hand or from build.sh: adds `driver_tests`, the
+#              firmware that tests the drivers on a board
 #
 # See builddef/ for how it is put together.
 (include "${cwd}/builddef/build.pbb" { repo = cwd; }).main args
