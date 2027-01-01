@@ -101,7 +101,7 @@ design des-5 rev=1 {
     text "Sensor drivers have the highest priority, then schedules, receivers, host access and storage, and diagnostics. A task with a higher priority interrupts the others at once. The integrator sets the order of the schedules."
     meets "nffw-exec-8@3"
     meets "nffw-exec-9@2"
-    open "The permitted time with interrupts or task switches off, and the processor time for each part, are not defined. The longest times measured on an STM32F7 are 8 us with interrupts off and 14 us with task switches off. No test enforces them."
+    open "The permitted time with task switches off, and the processor time for each part, are not defined. The longest time measured on an STM32F7 with task switches off is 14 us. No test enforces it."
 }
 design des-6 rev=1 {
     title "Log has a queue"
@@ -140,7 +140,7 @@ design des-30 rev=2 {
     title "Time that does not repeat"
     text "The model time does not repeat within 24 days. A shorter counter serves only for differences that are much shorter than its range. For each other counter that repeats within 50 years, and for the model time itself, the documentation states what happens then."
     meets "nffw-exec-15@1"
-    meets "nffw-exec-16@1"
+    meets "nffw-exec-16@2"
 }
 ```
 
@@ -201,7 +201,6 @@ use-case uc-6 rev=1 {
     title "Evaluate a configuration"
     actor "Integrator"
     goal "The configuration and the documentation show the state of each output after each failure."
-    serves "nffw-safe-5@1"
     serves "nffw-mon-1@1"
 }
 ```
@@ -273,7 +272,6 @@ design des-17 rev=1 {
     title "Heartbeat and monitor"
     text "A schedule issues a heartbeat in each run. A monitor in another schedule reports when the heartbeat is too old. Both are nodes in the configuration, and no monitor acts unseen."
     meets "nffw-mon-1@1"
-    meets "nffw-safe-5@1"
 }
 ```
 
@@ -581,7 +579,7 @@ use-case uc-10 rev=1 {
     title "Test an application without its hardware"
     actor "Integrator"
     goal "A fault in the control logic shows on a computer, before a test on the device."
-    serves "nffw-sim-1@1"
+    serves "nffw-sim-1@2"
 }
 ```
 
@@ -605,12 +603,12 @@ flowchart LR
 design des-24 rev=1 {
     title "Same code on the computer"
     text "The firmware also builds as a program for a computer, with the same loader, schedules and calculation nodes. Nodes of the Simulation take the place of those for devices."
-    meets "nffw-sim-1@1"
+    meets "nffw-sim-1@2"
 }
 design des-25 rev=1 {
     title "Calculations use the model time"
     text "Each time in a calculation comes from the model time. On a device it follows the clock. In a simulation it advances from run to run, so the speed of the computer has no effect."
-    meets "nffw-sim-1@1"
+    meets "nffw-sim-1@2"
 }
 assumption asm-4 rev=2 {
     title "Correct compilers"
@@ -641,4 +639,5 @@ assumption asm-4 rev=2 {
 | `des-13`, `des-14`, `nffwplt-mem-3`, `nffwplt-mem-4`, `nffwplt-flt-1`, `nffwplt-flt-4` | Every fault stops the whole firmware, and a stage can write to all memory. In work: nodeflight-fw#kfgm |
 | `nffwplt-flt-3` | Except on the RP2350, the kernel checks the stack only at a task switch, after other data can have changed. Planned: nodeflight-fw#p3tp |
 | `nffwfun-calc-3` | The time of `sin_f` depends on its input, and that of `print_f` on the text that it writes. The [measured times](../../docs/modules/calculation.md#execution-time) are no proven limit |
+| `nffwtgt-drv-4` | Some interrupts, and some sections with the interrupts off, have a loop: over channels or pins, over the bytes of a FIFO, or until the DMA has stopped. The USB driver is from TinyUSB, and has loops and waits |
 | `nffw-host-4`, `nffwmgt-ctl-2`, `nffwtgt-chip-3` | The RP2350 has a boot loader for USB, but the firmware does not start it. The STM32 does. Planned: nodeflight-fw#8hqj |

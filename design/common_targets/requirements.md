@@ -37,12 +37,7 @@ flowchart LR
 ## All devices
 
 ```kdl {nfreq}
-requirement dev-1 rev=1 {
-    title "Device, not product"
-    text "A node for a device shall contain no constant that belongs to one product."
-    allocated "nffwd-des-3@1"
-    inspection "Constants and arguments of each node."
-}
+removed dev-1
 requirement dev-2 rev=1 {
     title "Same node on all chips"
     text "A node for a device shall use a peripheral only through its interface in the Platform."

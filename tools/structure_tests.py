@@ -681,6 +681,7 @@ class StructureTest(unittest.TestCase):
         )
 
     # @verifies nffw-port-1@1
+    # @verifies nffwfun-calc-2@2
     def test_boards(self):
         add, arithmetic = "src/fundamentals/math/arithmetic.c", "src/fundamentals/math/arithmetic.nfmod"
         less = {**self.sources, "nrf52840": self.sources["nrf52840"] - {add}}

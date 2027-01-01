@@ -49,11 +49,11 @@ requirement calc-1 rev=2 {
     allocated "nffwd-des-3@1"
     test "Each function in the table has a node." on=computer
 }
-requirement calc-2 rev=1 {
-    title "No knowledge of a product"
-    text "A node of Fundamentals shall use no peripheral, and no constant that belongs to one device or product."
+requirement calc-2 rev=2 {
+    title "No peripheral"
+    text "A node of Fundamentals shall use no peripheral."
     allocated "nffwd-des-3@1"
-    inspection "Dependencies and constants of each node."
+    test "No node has a peripheral as an argument, and none includes a file of a chip." on=computer
 }
 requirement calc-3 rev=1 {
     title "Upper limit of the execution time"

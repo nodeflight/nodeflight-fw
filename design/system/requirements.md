@@ -168,11 +168,12 @@ requirement exec-15 rev=1 {
     need "An system maximum on time is 24 days" from="nodeflight-fw#p3vg"
     test "The firmware runs with its clocks set to shortly before each counter repeats that does so within 24 days." on=simulation
 }
-requirement exec-16 rev=1 {
-    title "Later limits are documented"
-    text "The documentation shall state each known limitation that appears in less than 50 years of operation without a restart."
+requirement exec-16 rev=2 {
+    title "Counters that start again"
+    text "NodeFlight shall continue to work when one of its counters or times starts again, except for the effects that the documentation lists."
     need "Any known limitations that will break at at runtimes less than 50 years should be documented." from="nodeflight-fw#p3vg"
-    inspection "Each counter and time in the code, with the time until it repeats or loses precision."
+    proposal "NodeFlight shall continue to work when one of its counters or times starts again, except for the effects that the documentation lists." from="nodeflight-fw#n4n7"
+    test "Each counter and time starts again while the part that uses it runs. Only the documented effects appear." on=computer
 }
 ```
 
@@ -240,12 +241,7 @@ requirement safe-4 rev=3 {
     need "The normal handling of servos would be rudders, which are not safety critical." from="nodeflight-fw#d0m2"
     test "Each output driver, after each of the three failures, with a measurement at the pin." on=board
 }
-requirement safe-5 rev=1 {
-    title "Reaction to a failure is visible"
-    text "Each reaction to a failure shall be visible in the configuration or stated in the documentation."
-    need "It should be possible to evaluate the system configuration to determine if it is safe. That means, safety monitors should be explicit, and trustworthy." from="nodeflight-fw#kfgm"
-    inspection "Each failure in the safety concept is followed from its detection to the outputs."
-}
+removed safe-5
 ```
 
 The safe state can be the last value, such as for the servo of a rudder. The design of the driver then says so.
@@ -397,11 +393,12 @@ requirement port-1 rev=1 {
 ## Simulation
 
 ```kdl {nfreq}
-requirement sim-1 rev=1 {
+requirement sim-1 rev=2 {
     title "Simulation matches the device"
-    text "For the same inputs, the control logic shall give the same outputs in the simulation as on the device."
+    text "For the same inputs, the control logic shall give the same outputs in the simulation as on the device, except for the rounding of the last digits."
     need "An application should give the same result on a computer as on the device, so faults can be found before a test on hardware." from="docs/system/time.md"
-    test "Recorded inputs and outputs of a device are compared with a simulation of the same inputs." on=board
+    proposal "The same outputs, except for the rounding of the last digits." from="nodeflight-fw#n4n7"
+    test "Recorded inputs and outputs of a device are compared with a simulation of the same inputs. The last digits can differ." on=board
 }
 ```
 

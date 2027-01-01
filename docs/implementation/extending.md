@@ -57,6 +57,16 @@ lib.merge [
 
 A description in the wrong list fails with `Missing nodeflight-peripherals version=1 first`, or the same for `nodeflight-modules`.
 
+### Interrupts
+
+An interrupt is limited in time, with a bounded worst case execution. It has no loop and no iterator, and only these steps:
+
+- Read the registers.
+- Reset the interrupt.
+- Trigger a task or a schedule, which does the rest.
+
+A section with the interrupts off has no loop either. This is a convention: no test measures the time.
+
 ## Chip
 
 1. Add a target to `builddef/targets.pbb`, named as the chip.

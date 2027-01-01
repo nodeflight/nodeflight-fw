@@ -53,12 +53,13 @@ requirement drv-3 rev=2 {
     allocated "nffwd-des-18@1"
     test "Longest time of each function, with the device and without it. Not with the answer of an ESC to a burst." on=board
 }
-requirement drv-4 rev=1 {
-    title "Interrupts are short"
-    text "A target shall switch the interrupts off, or stay in an interrupt, only for a time with an upper limit."
+requirement drv-4 rev=2 {
+    title "Interrupts are bounded"
+    text "An interrupt, and a section with the interrupts off, shall be limited in time with a bounded worst case execution, without a loop. An interrupt shall only read registers, trigger a task and reset the interrupt."
+    need "shall be limited in time with a bounded worst case execution." from="nodeflight-fw#n4n7"
+    need "the goal is that it should contain basically only read register, trigger task, reset interrupt, close, and it should be enforced by convention rather than actual timing tests." from="nodeflight-fw#n4n7"
     allocated "nffwd-des-5@1"
-    test "Longest measured time under the load of all drivers." on=board
-    open "The limit is not defined. It is part of the open point in nffwd-des-5."
+    inspection "Each interrupt and each section with the interrupts off, by the convention for drivers."
 }
 requirement drv-5 rev=3 {
     title "No node in an interrupt"
@@ -75,6 +76,8 @@ requirement drv-6 rev=1 {
     test "Transfer of a known sequence at the full rate, and with a reader that is too slow." on=board
 }
 ```
+
+`drv-4` has no number, and no test measures it. The [convention for drivers](../../docs/implementation/extending.md#interrupts) states the rule.
 
 The exception of `drv-2` for inverted levels is also one from `nffwcom-dev-5`.
 
