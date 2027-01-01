@@ -1,0 +1,27 @@
+// Module descriptions of test_clock.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_clock {
+    doc "Measures the runs of a schedule by the model time, for tools/board/clock_tests.py. Only in the driver tests, a test build."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule to measure."
+    }
+    arg active kind=link type=int quantity="1" {
+        doc "Number of the measurement, from `test_time`. 0 keeps the outputs as they are, and another number starts them anew."
+    }
+    output period type=float quantity="time" {
+        doc "Nominal period that the schedule gives to its modules, in seconds."
+    }
+    output runs type=int quantity="1" {
+        doc "Runs in the measurement."
+    }
+    output time_us type=int quantity="1" {
+        doc "Microseconds from the first run to the last one."
+    }
+    output shortest_us type=int quantity="1" {
+        doc "Shortest time between two runs, in microseconds. Negative if the time went back."
+    }
+    output longest_us type=int quantity="1" {
+        doc "Longest time between two runs, in microseconds."
+    }
+}

@@ -118,3 +118,36 @@ var usb_run int 0
 mod - test_usb @usb_run
 
 end usb
+
+begin clock 0.1
+
+# The time, and timers that start a schedule, without a pin. The interrupts are off at times: never with an ESC
+
+sch time_sch 1
+var time_run int 0
+var time_duration int 0 0 600000
+var time_off int 0 0 1000
+mod time test_time time_sch @time_run @time_duration @time_off
+mod time_mon monitor 29 4096
+
+per clock_1_timer tim2_ch1 pin_none dma_none
+sch clock_1_sch 7
+mod - sch_timer clock_1_timer clock_1_sch 7000
+mod clock_1 test_clock clock_1_sch time.active
+
+per clock_2_timer tim4_ch1 pin_none dma_none
+sch clock_2_sch 6
+mod - sch_timer clock_2_timer clock_2_sch 333
+mod clock_2 test_clock clock_2_sch time.active
+
+per clock_3_timer tim5_ch1 pin_none dma_none
+sch clock_3_sch 5
+mod - sch_timer clock_3_timer clock_3_sch 50
+mod clock_3 test_clock clock_3_sch time.active
+
+per clock_4_timer tim3_ch1 pin_none dma_none
+sch clock_4_sch 4
+mod - sch_timer clock_4_timer clock_4_sch 1
+mod clock_4 test_clock clock_4_sch time.active
+
+end clock

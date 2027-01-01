@@ -197,6 +197,7 @@ in
         pythonpath = "${repo}/tools/board";
         deps = [
             "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/board/clock_tests.py",
             "${repo}/tools/board/driver_test.py",
             "${repo}/tools/board/serial_port.py",
             "${repo}/tools/board/serial_line_tests.py",

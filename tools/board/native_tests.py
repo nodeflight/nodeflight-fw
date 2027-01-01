@@ -41,6 +41,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
 OUT = os.path.join(ROOT, "out", "driver-tests", "native")
 sys.path.insert(0, TOOLS)
+import clock_tests  # noqa: E402
 import driver_test  # noqa: E402
 
 # Seconds before a program that hangs fails its test
@@ -221,6 +222,25 @@ class NativeTest(unittest.TestCase):
         status, output = self.run_script("usb_port_tests.py", to_device=drop_byte(100), log_is_line=True)
         self.assertEqual(status, 1, output)
         self.assertEqual(self.failed(output), {"test_both_directions"}, output)
+
+    def test_clock(self):
+        # Missing runs
+        self.check_passed("clock_tests.py", 6, 1)
+
+    def test_clock_speed(self):
+        """The time of a board that is 300 ppm fast, goes over the end of its 32 bits, and comes with delays."""
+        samples = [(100 + i * 0.01 + (0.0005 if i % 100 == 7 else 0.004), (4290000000 + round(i * 10003)) % (1 << 32))
+                   for i in range(6000)]
+        self.assertAlmostEqual(clock_tests.speed(samples, 5), 1.0003, delta=1e-6)
+        # A jump by an overflow of a counter of 16 bits that was lost, and by one that was counted twice
+        for jump in (-65536, 65536):
+            changed = samples[:3000] + [(host, (us + jump) % (1 << 32)) for host, us in samples[3000:]]
+            self.assertGreater(abs(clock_tests.speed(changed, 5) - 1.0003), clock_tests.TIME_TOLERANCE)
+
+    def test_clock_missing_runs(self):
+        clock = {"period": 1 / 7000, "time_us": 60000000, "runs": 420001}
+        self.assertAlmostEqual(clock_tests.missing_runs(clock), 0, delta=0.01)
+        self.assertAlmostEqual(clock_tests.missing_runs(clock | {"runs": 420000}), 1, delta=0.01)
 
     def test_fault_count(self):
         text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"

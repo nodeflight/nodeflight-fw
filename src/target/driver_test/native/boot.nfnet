@@ -130,3 +130,26 @@ var lines_pause int 0 0 1000
 mod - test_log @lines_run @lines_count @lines_pause
 
 end usb
+
+begin clock 0.1
+
+# The time, and timers that start a schedule
+
+sch time_sch 1
+var time_run int 0
+var time_duration int 0 0 600000
+var time_off int 0 0 1000
+mod time test_time time_sch @time_run @time_duration @time_off
+mod time_mon monitor 29 4096
+
+per clock_1_timer host_timer_1
+sch clock_1_sch 7
+mod - sch_timer clock_1_timer clock_1_sch 100
+mod clock_1 test_clock clock_1_sch time.active
+
+per clock_2_timer host_timer_2
+sch clock_2_sch 6
+mod - sch_timer clock_2_timer clock_2_sch 5
+mod clock_2 test_clock clock_2_sch time.active
+
+end clock

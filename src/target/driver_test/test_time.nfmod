@@ -1,0 +1,42 @@
+// Module descriptions of test_time.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_time privileged=#true {
+    doc "Reads the model time over and over, also with all interrupts off, for tools/board/clock_tests.py. Only in the driver tests, a test build, and never on a board with an actuator: no output is served while the interrupts are off."
+    arg schedule kind=scheduler dir=out rate=100.0 {
+        doc "Schedule for a monitor of the outputs, and of those of `test_clock`. Triggered every 10 ms."
+    }
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the run, not 0. The other parameters are read when it changes."
+    }
+    arg duration kind=link type=int quantity="1" {
+        doc "Milliseconds of the run."
+    }
+    arg off kind=link type=int quantity="1" {
+        doc "Microseconds with all interrupts off, every 10 ms. 0 leaves them on."
+    }
+    output active type=int quantity="1" {
+        doc "Number of the run while it lasts, and 0 otherwise. For `test_clock`."
+    }
+    output done type=int quantity="1" {
+        doc "Number of the last run that has ended."
+    }
+    output now_us type=int quantity="1" {
+        doc "Lower 32 bits of the model time in microseconds, at the trigger of the schedule."
+    }
+    output backs type=int quantity="1" {
+        doc "Reads that gave an earlier time than the one before."
+    }
+    output step_us type=int quantity="1" {
+        doc "Longest step between two reads with the interrupts on, in microseconds. The pauses by other tasks are part of it."
+    }
+    output step_off_us type=int quantity="1" {
+        doc "Longest step between two reads with the interrupts off, in microseconds."
+    }
+    output offs type=int quantity="1" {
+        doc "Series of reads with the interrupts off."
+    }
+    output stops type=int quantity="1" {
+        doc "Those in which the time stood still."
+    }
+}

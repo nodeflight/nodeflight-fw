@@ -56,6 +56,11 @@
         writes_card = true;
     },
     {
+        name = "tools/board/clock_tests";
+        images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",];
+        writes_card = false;
+    },
+    {
         name = "tools/board/usb_functions_tests";
         images = ["nucleo-f746zg", "nucleo-f722ze", "nrf52840-dk",];
         writes_card = false;

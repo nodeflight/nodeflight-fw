@@ -1,0 +1,6 @@
+// Peripheral type of host_timer.c, see docs/peripheral_descriptions.md
+nodeflight-peripherals version=1
+
+peripheral host_timer type=pwm {
+    doc "Timer that starts a schedule, without hardware. Only in the driver tests, a test build."
+}
