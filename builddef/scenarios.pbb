@@ -14,7 +14,15 @@
 # the list of board_tests.pbb.
 let
     boards = ["fundamentals/filter", "system/monitoring",];
-    computer = [];
+    computer = [
+        "fundamentals/arithmetic",
+        "fundamentals/derivative",
+        "fundamentals/filter_limits",
+        "fundamentals/heartbeat",
+        "fundamentals/integral",
+        "fundamentals/schedule",
+        "fundamentals/start_values",
+    ];
 
     dir = repo / "scenarios";
 
