@@ -123,42 +123,44 @@ A frame has no start boundary: the boundary of the previous frame, or the abort 
 
 ### 4.1 CRC
 
-CRC-16/XMODEM, also known as CRC-16-CCITT with initial value 0:
+CRC-16/IBM-3740, also known as CRC-16-CCITT with initial value 0xffff:
 
 | Parameter     | Value                     |
 | ------------- | ------------------------- |
 | Width         | 16 bits                   |
 | Polynomial    | 0x1021                    |
-| Initial value | 0x0000                    |
+| Initial value | 0xffff                    |
 | Reflection    | None (MSB first)          |
 | Final XOR     | 0x0000                    |
-| Check value   | 0x31c3 over ASCII `123456789` |
+| Check value   | 0x29b1 over ASCII `123456789` |
 
 Computed over the unstuffed packet: header and payload.
 
 ```
-uint16_t crc = 0;
+uint16_t crc = 0xffff;
 for each byte b:
     crc ^= b << 8;
     repeat 8 times:
         crc = (crc & 0x8000) ? (crc << 1) ^ 0x1021 : (crc << 1);   /* 16 bits */
 ```
 
+The CRC over a packet and its own CRC is 0. With an initial value of 0, a frame without the boundary before the next one, and `0x00` bytes before a frame, would pass the check. The initial value 0xffff detects both.
+
 Worked example, packet `04 7d 7e 03 17 19 08`:
 
 | Byte | CRC after the byte |
 | ---- | ------------------ |
-| 04   | 0x4084             |
-| 7d   | 0x63fe             |
-| 7e   | 0x3d9c             |
-| 03   | 0x4b9d             |
-| 17   | 0x0679             |
-| 19   | 0x9ade             |
-| 08   | 0x7dfb             |
+| 04   | 0xa174             |
+| 7d   | 0x7ef1             |
+| 7e   | 0xf100             |
+| 03   | 0xcf5d             |
+| 17   | 0x1775             |
+| 19   | 0x94ce             |
+| 08   | 0x8c35             |
 
 ```
 Packet:           04 7d 7e 03 17 19 08
-Packet with CRC:  04 7d 7e 03 17 19 08 7d fb
+Packet with CRC:  04 7d 7e 03 17 19 08 8c 35
 ```
 
 ### 4.2 Byte stuffing
@@ -173,8 +175,8 @@ Packet with CRC:  04 7d 7e 03 17 19 08 7d fb
 A sender replaces each of these four bytes, in the packet and in the CRC, by `0x7d` followed by the byte XOR `0x20`. A sender escapes no other byte. A receiver replaces `0x7d` and the byte after it by that byte XOR `0x20`, for any byte after `0x7d` but `0x7e`.
 
 ```
-Packet with CRC:  04 7d    7e    03 17    19    08 7d    fb
-Frame:            04 7d 5d 7d 5e 03 7d 37 7d 39 08 7d 5d fb 7e
+Packet with CRC:  04 7d    7e    03 17    19    08 8c 35
+Frame:            04 7d 5d 7d 5e 03 7d 37 7d 39 08 8c 35 7e
 ```
 
 ### 4.3 Abort sequence
@@ -1618,14 +1620,12 @@ Each example gives the packet, its CRC and the frame, in hexadecimal. They share
 
 #### E1. MGMT SESSION_ID request, seq 1, session 0x1234abcd
 
-The CRC `ec 7d` contains `7d`, stuffed as `7d 5d`.
-
 ```
 Packet:
 02 00 01 12 34 ab cd
-CRC: ec 7d
+CRC: 1d b3
 Frame:
-02 00 01 12 34 ab cd ec 7d 5d 7e
+02 00 01 12 34 ab cd 1d b3 7e
 ```
 
 #### E2. MGMT SESSION_ID response, first reply of the session
@@ -1642,7 +1642,7 @@ a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e 3a be
 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9
 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8
 55
-CRC: 86 02
+CRC: 07 9d
 Frame:
 03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16
 7d 37 18 7d 39 1a 1b 1c 1d 1e 1f 20 21 22 23 e9
@@ -1651,7 +1651,7 @@ c3 15 a1 6b b4 0b ca 02 25 c9 a3 8b a6 ab c1 9e
 3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd
 62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99
 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78
-52 b8 55 86 02 7e
+52 b8 55 07 9d 7e
 ```
 
 A device sends the abort sequence `7d 7e` before this frame.
@@ -1661,9 +1661,9 @@ A device sends the abort sequence `7d 7e` before this frame.
 ```
 Packet:
 02 00 02 12 34 ab cd
-CRC: 02 af
+CRC: f3 61
 Frame:
-02 00 02 12 34 ab cd 02 af 7e
+02 00 02 12 34 ab cd f3 61 7e
 ```
 
 #### E4. MGMT SESSION_ID response, refresh
@@ -1671,9 +1671,9 @@ Frame:
 ```
 Packet:
 03 00 02
-CRC: 79 12
+CRC: b5 8e
 Frame:
-03 00 02 79 12 7e
+03 00 02 b5 8e 7e
 ```
 
 #### E5. MGMT SESSION_ID request, seq 3, session 0 (end)
@@ -1681,9 +1681,9 @@ Frame:
 ```
 Packet:
 02 00 03 00 00 00 00
-CRC: 8e 31
+CRC: 7f ff
 Frame:
-02 00 03 00 00 00 00 8e 31 7e
+02 00 03 00 00 00 00 7f ff 7e
 ```
 
 #### E6. MGMT SESSION_ID response, end
@@ -1691,9 +1691,9 @@ Frame:
 ```
 Packet:
 03 00 03
-CRC: 69 33
+CRC: a5 af
 Frame:
-03 00 03 69 33 7e
+03 00 03 a5 af 7e
 ```
 
 #### E7. MGMT LOG_MESSAGE information packet
@@ -1704,10 +1704,10 @@ Context 0, text `main`, tab, `load: complete`.
 Packet:
 00 01 00 6d 61 69 6e 09 6c 6f 61 64 3a 20 63 6f
 6d 70 6c 65 74 65
-CRC: a4 b1
+CRC: 3b 05
 Frame:
 00 01 00 6d 61 69 6e 09 6c 6f 61 64 3a 20 63 6f
-6d 70 6c 65 74 65 a4 b1 7e
+6d 70 6c 65 74 65 3b 05 7e
 ```
 
 #### E8. Request of class 63, op 0, seq 4
@@ -1715,9 +1715,9 @@ Frame:
 ```
 Packet:
 fe 00 04
-CRC: b8 d7
+CRC: 74 4b
 Frame:
-fe 00 04 b8 d7 7e
+fe 00 04 74 4b 7e
 ```
 
 #### E9. MGMT INVALID_CLASS information packet, the reply to E8
@@ -1725,9 +1725,9 @@ fe 00 04 b8 d7 7e
 ```
 Packet:
 00 02 fe 00 04
-CRC: 55 bf
+CRC: 44 b3
 Frame:
-00 02 fe 00 04 55 bf 7e
+00 02 fe 00 04 44 b3 7e
 ```
 
 #### E10. CAP GET_INFO request, seq 5
@@ -1735,9 +1735,9 @@ Frame:
 ```
 Packet:
 06 00 05
-CRC: e2 05
+CRC: 2e 99
 Frame:
-06 00 05 e2 05 7e
+06 00 05 2e 99 7e
 ```
 
 #### E11. CAP GET_INFO response
@@ -1749,11 +1749,11 @@ Packet:
 07 00 05 00 a2 00 bf 00 0f 00 d8 6e 6f 64 65 66
 6c 69 67 68 74 2d 73 74 6d 33 32 66 37 32 32 78
 65
-CRC: 4a a5
+CRC: f9 9b
 Frame:
 07 00 05 00 a2 00 bf 00 0f 00 d8 6e 6f 64 65 66
 6c 69 67 68 74 2d 73 74 6d 33 32 66 37 32 32 78
-65 4a a5 7e
+65 f9 9b 7e
 ```
 
 #### E12. CAP GET_MODULE request, seq 6, module 2, field 1 (argument), index 0
@@ -1761,9 +1761,9 @@ Frame:
 ```
 Packet:
 06 03 06 00 02 01 00 00
-CRC: 0f f0
+CRC: 3e ce
 Frame:
-06 03 06 00 02 01 00 00 0f f0 7e
+06 03 06 00 02 01 00 00 3e ce 7e
 ```
 
 #### E13. CAP GET_MODULE response: argument `serial`, required, peripheral of type serial
@@ -1774,10 +1774,10 @@ Module 2 is `fport` on this device.
 Packet:
 07 03 06 00 02 01 00 00 00 00 02 73 65 72 69 61
 6c
-CRC: 2b f9
+CRC: ec 15
 Frame:
 07 03 06 00 02 01 00 00 00 00 02 73 65 72 69 61
-6c 2b f9 7e
+6c ec 15 7e
 ```
 
 #### E14. STATE GET_LOAD request, seq 7
@@ -1785,25 +1785,27 @@ Frame:
 ```
 Packet:
 12 01 07
-CRC: 6e d5
+CRC: a2 49
 Frame:
-12 01 07 6e d5 7e
+12 01 07 a2 49 7e
 ```
 
 #### E15. STATE GET_LOAD response: stopped at /ext/nf/main.nfnet line 12
 
 Status `OK`, state 2, line 12, `/ext/nf/main.nfnet`, 0x00, `Unknown type foo`.
 
+The CRC `7e 76` contains `7e`, stuffed as `7d 5e`.
+
 ```
 Packet:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
 6f 77 6e 20 74 79 70 65 20 66 6f 6f
-CRC: e4 0e
+CRC: 7e 76
 Frame:
 13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66
 2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e
-6f 77 6e 20 74 79 70 65 20 66 6f 6f e4 0e 7e
+6f 77 6e 20 74 79 70 65 20 66 6f 6f 7d 5e 76 7e
 ```
 
 #### E16. STATE GET_SCHEDULE request, seq 8, index 0
@@ -1811,9 +1813,9 @@ Frame:
 ```
 Packet:
 12 03 08 00 00
-CRC: 72 a4
+CRC: 63 a8
 Frame:
-12 03 08 00 00 72 a4 7e
+12 03 08 00 00 63 a8 7e
 ```
 
 #### E17. STATE GET_SCHEDULE response: schedule `ctrl`
@@ -1824,10 +1826,10 @@ Frame:
 Packet:
 13 03 08 00 00 01 00 00 0f a0 00 00 03 e8 00 00
 03 f4 00 00 00 25 00 00 00 34 63 74 72 6c
-CRC: b1 f3
+CRC: 9b b6
 Frame:
 13 03 08 00 00 01 00 00 0f a0 00 00 03 e8 00 00
-03 f4 00 00 00 25 00 00 00 34 63 74 72 6c b1 f3
+03 f4 00 00 00 25 00 00 00 34 63 74 72 6c 9b b6
 7e
 ```
 
@@ -1837,10 +1839,10 @@ Frame:
 Packet:
 0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
 6e 65 74
-CRC: 57 8b
+CRC: e4 ea
 Frame:
 0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6e 65 74 57 8b 7e
+6e 65 74 e4 ea 7e
 ```
 
 #### E19. FILE OPEN response: 75 bytes
@@ -1848,9 +1850,9 @@ Frame:
 ```
 Packet:
 0b 02 09 00 00 00 00 4b
-CRC: 07 01
+CRC: 36 3f
 Frame:
-0b 02 09 00 00 00 00 4b 07 01 7e
+0b 02 09 00 00 00 00 4b 36 3f 7e
 ```
 
 #### E20. FILE READ request, seq 10, offset 0, length 112
@@ -1858,9 +1860,9 @@ Frame:
 ```
 Packet:
 0a 03 0a 00 00 00 00 00 70
-CRC: aa 34
+CRC: b2 46
 Frame:
-0a 03 0a 00 00 00 00 00 70 aa 34 7e
+0a 03 0a 00 00 00 00 00 70 b2 46 7e
 ```
 
 #### E21. FILE READ response: 75 bytes, the end of the file
@@ -1875,14 +1877,14 @@ Packet:
 61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20
 73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f
 63 6b 0a
-CRC: 76 3b
+CRC: 1e 88
 Frame:
 0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f
 75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20
 6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66
 61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20
 73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f
-63 6b 0a 76 3b 7e
+63 6b 0a 1e 88 7e
 ```
 
 #### E22. FILE WRITE request, seq 11, offset 0, data `sch ctrl 1\n`
@@ -1891,10 +1893,10 @@ Frame:
 Packet:
 0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63
 74 72 6c 20 31 0a
-CRC: 9d 09
+CRC: 02 bd
 Frame:
 0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63
-74 72 6c 20 31 0a 9d 09 7e
+74 72 6c 20 31 0a 02 bd 7e
 ```
 
 #### E23. FILE WRITE response
@@ -1902,9 +1904,9 @@ Frame:
 ```
 Packet:
 0b 04 0b 00
-CRC: 1e 25
+CRC: 9a e5
 Frame:
-0b 04 0b 00 1e 25 7e
+0b 04 0b 00 9a e5 7e
 ```
 
 #### E24. FILE RENAME request, seq 12, /ext/nf/main.tmp to /ext/nf/main.nfnet, replacing it
@@ -1914,11 +1916,11 @@ Packet:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
 6e 2e 6e 66 6e 65 74
-CRC: cf 37
+CRC: 39 3d
 Frame:
 0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e
 2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69
-6e 2e 6e 66 6e 65 74 cf 37 7e
+6e 2e 6e 66 6e 65 74 39 3d 7e
 ```
 
 #### E25. FILE OPEN request, seq 13, write /int/boot.nfnet
@@ -1927,10 +1929,10 @@ Frame:
 Packet:
 0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
 6e 65 74
-CRC: bc 27
+CRC: 0f 46
 Frame:
 0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66
-6e 65 74 bc 27 7e
+6e 65 74 0f 46 7e
 ```
 
 #### E26. FILE OPEN response: READ_ONLY
@@ -1938,9 +1940,9 @@ Frame:
 ```
 Packet:
 0b 02 0d 04
-CRC: 46 a7
+CRC: c2 67
 Frame:
-0b 02 0d 04 46 a7 7e
+0b 02 0d 04 c2 67 7e
 ```
 
 #### E27. PARAM SET request, seq 14, `kp` float 1.5
@@ -1948,9 +1950,9 @@ Frame:
 ```
 Packet:
 16 03 0e 01 3f c0 00 00 6b 70
-CRC: 9c 6d
+CRC: 7d 54
 Frame:
-16 03 0e 01 3f c0 00 00 6b 70 9c 6d 7e
+16 03 0e 01 3f c0 00 00 6b 70 7d 5d 54 7e
 ```
 
 #### E28. PARAM SET response: `kp` is 1.5
@@ -1960,9 +1962,9 @@ Byte 0 of a `PARAM` response is 0x17, stuffed as `7d 37`.
 ```
 Packet:
 17 03 0e 00 01 3f c0 00 00
-CRC: 6c 09
+CRC: 74 7b
 Frame:
-7d 37 03 0e 00 01 3f c0 00 00 6c 09 7e
+7d 37 03 0e 00 01 3f c0 00 00 74 7b 7e
 ```
 
 #### E29. PARAM SET request, seq 15, `count` int −7
@@ -1970,9 +1972,9 @@ Frame:
 ```
 Packet:
 16 03 0f 03 ff ff ff f9 63 6f 75 6e 74
-CRC: 9d 1d
+CRC: b5 11
 Frame:
-16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 9d 1d 7e
+16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 b5 11 7e
 ```
 
 #### E30. PARAM SET response: RANGE
@@ -1980,9 +1982,9 @@ Frame:
 ```
 Packet:
 17 03 0f 08
-CRC: 82 ec
+CRC: 06 2c
 Frame:
-7d 37 03 0f 08 82 ec 7e
+7d 37 03 0f 08 06 2c 7e
 ```
 
 #### E31. MGMT RESET request, seq 16
@@ -1990,9 +1992,9 @@ Frame:
 ```
 Packet:
 02 04 10
-CRC: b0 95
+CRC: 7c 09
 Frame:
-02 04 10 b0 95 7e
+02 04 10 7c 09 7e
 ```
 
 #### E32. MGMT RESET response: the device restarts
@@ -2000,9 +2002,9 @@ Frame:
 ```
 Packet:
 03 04 10 00
-CRC: 44 6f
+CRC: c0 af
 Frame:
-03 04 10 00 44 6f 7e
+03 04 10 00 c0 af 7e
 ```
 
 #### E33. MGMT RESET response: no session
@@ -2012,9 +2014,9 @@ The reply to E31 outside a session.
 ```
 Packet:
 03 04 10 01
-CRC: 54 4e
+CRC: d0 8e
 Frame:
-03 04 10 01 54 4e 7e
+03 04 10 01 d0 8e 7e
 ```
 
 #### E34. FILE CHECKSUM request, seq 17, offset 0, length 65536, /int/boot.nfnet
@@ -2023,10 +2025,10 @@ Frame:
 Packet:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
 62 6f 6f 74 2e 6e 66 6e 65 74
-CRC: b8 62
+CRC: 88 2c
 Frame:
 0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f
-62 6f 6f 74 2e 6e 66 6e 65 74 b8 62 7e
+62 6f 6f 74 2e 6e 66 6e 65 74 88 2c 7e
 ```
 
 #### E35. FILE CHECKSUM response: 75 bytes covered, the whole file
@@ -2036,9 +2038,9 @@ The file of E21: CRC-32 `92ff9233` of its 75 bytes.
 ```
 Packet:
 0b 09 11 00 00 00 00 4b 92 ff 92 33
-CRC: fe 99
+CRC: 7a 60
 Frame:
-0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e
+0b 09 11 00 00 00 00 4b 92 ff 92 33 7a 60 7e
 ```
 
 #### E36. FILE EXPORT request, seq 18, volume ext
@@ -2046,9 +2048,9 @@ Frame:
 ```
 Packet:
 0a 0a 12 65 78 74
-CRC: f9 1b
+CRC: f7 0b
 Frame:
-0a 0a 12 65 78 74 f9 1b 7e
+0a 0a 12 65 78 74 f7 0b 7e
 ```
 
 #### E37. FILE EXPORT response
@@ -2056,9 +2058,9 @@ Frame:
 ```
 Packet:
 0b 0a 12 00
-CRC: bc cf
+CRC: 38 0f
 Frame:
-0b 0a 12 00 bc cf 7e
+0b 0a 12 00 38 0f 7e
 ```
 
 #### E38. MONITOR LIST request, seq 19, index 0
@@ -2066,9 +2068,9 @@ Frame:
 ```
 Packet:
 0e 00 13 00
-CRC: f4 7a
+CRC: 70 ba
 Frame:
-0e 00 13 00 f4 7a 7e
+0e 00 13 00 70 ba 7e
 ```
 
 #### E39. MONITOR LIST response: `mon_fast`, free
@@ -2079,10 +2081,10 @@ Monitor 0 of 2: 16 channels, 8192 bytes.
 Packet:
 0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66
 61 73 74
-CRC: 58 04
+CRC: eb 65
 Frame:
 0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66
-61 73 74 58 04 7e
+61 73 74 eb 65 7e
 ```
 
 #### E40. MONITOR OPEN request, seq 20, monitor 0, every 2nd run of `fast`
@@ -2090,9 +2092,9 @@ Frame:
 ```
 Packet:
 0e 01 14 00 00 02 66 61 73 74
-CRC: 15 84
+CRC: f4 bd
 Frame:
-0e 01 14 00 00 02 66 61 73 74 15 84 7e
+0e 01 14 00 00 02 66 61 73 74 f4 bd 7e
 ```
 
 #### E41. MONITOR OPEN response: 8 kHz
@@ -2102,9 +2104,9 @@ The nominal period is 0.000125 s, before the decimation of 2.
 ```
 Packet:
 0f 01 14 00 39 03 12 6f
-CRC: 03 10
+CRC: 32 2e
 Frame:
-0f 01 14 00 39 03 12 6f 03 10 7e
+0f 01 14 00 39 03 12 6f 32 2e 7e
 ```
 
 #### E42. MONITOR SET_CHANNEL request, seq 21, monitor 0, channel 0, `gyro.gyro_x`
@@ -2112,10 +2114,10 @@ Frame:
 ```
 Packet:
 0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78
-CRC: 5f 0b
+CRC: 35 01
 Frame:
 0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78
-5f 0b 7e
+35 01 7e
 ```
 
 #### E43. MONITOR SET_CHANNEL response: float
@@ -2123,9 +2125,9 @@ Frame:
 ```
 Packet:
 0f 02 15 00 01
-CRC: 30 23
+CRC: 21 2f
 Frame:
-0f 02 15 00 01 30 23 7e
+0f 02 15 00 01 21 2f 7e
 ```
 
 #### E44. MONITOR START request, seq 23, monitor 0, 2 channels
@@ -2133,9 +2135,9 @@ Frame:
 ```
 Packet:
 0e 03 17 00 02
-CRC: b2 c5
+CRC: a3 c9
 Frame:
-0e 03 7d 37 00 02 b2 c5 7e
+0e 03 7d 37 00 02 a3 c9 7e
 ```
 
 #### E45. MONITOR START response
@@ -2143,9 +2145,9 @@ Frame:
 ```
 Packet:
 0f 03 17 00
-CRC: 17 5a
+CRC: 93 9a
 Frame:
-0f 03 7d 37 00 7d 37 5a 7e
+0f 03 7d 37 00 93 9a 7e
 ```
 
 #### E46. MONITOR FRAME information packet: samples 1000 and 1001 of monitor 0
@@ -2156,11 +2158,11 @@ Two channels, a float and a bool. Sample 1000: 250 µs after the one before, 1.5
 Packet:
 0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00
 00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00
-CRC: 5d 00
+CRC: 9d 28
 Frame:
 0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00
-00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 5d
-00 7e
+00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 9d
+28 7e
 ```
 
 #### E47. MONITOR STOP request, seq 24, monitor 0
@@ -2168,9 +2170,9 @@ Frame:
 ```
 Packet:
 0e 04 18 00
-CRC: f4 40
+CRC: 70 80
 Frame:
-0e 04 18 00 f4 40 7e
+0e 04 18 00 70 80 7e
 ```
 
 #### E48. MONITOR STOP response
@@ -2178,9 +2180,9 @@ Frame:
 ```
 Packet:
 0f 04 18 00
-CRC: 82 f4
+CRC: 06 34
 Frame:
-0f 04 18 00 82 f4 7e
+0f 04 18 00 06 34 7e
 ```
 
 #### E49. SIM SET_INPUT request, seq 25, `setpoint` 1.0
@@ -2188,10 +2190,10 @@ Frame:
 ```
 Packet:
 1a 02 19 3f 80 00 00 73 65 74 70 6f 69 6e 74
-CRC: 3b 6f
+CRC: 75 ac
 Frame:
 1a 02 7d 39 3f 80 00 00 73 65 74 70 6f 69 6e 74
-3b 6f 7e
+75 ac 7e
 ```
 
 #### E50. SIM SET_INPUT response
@@ -2199,9 +2201,9 @@ Frame:
 ```
 Packet:
 1b 02 19 00
-CRC: d2 33
+CRC: 56 f3
 Frame:
-1b 02 7d 39 00 d2 33 7e
+1b 02 7d 39 00 56 f3 7e
 ```
 
 #### E51. SIM RUN_UNTIL request, seq 26, to 2.5 s
@@ -2209,9 +2211,9 @@ Frame:
 ```
 Packet:
 1a 01 1a 00 00 00 00 00 26 25 a0
-CRC: fc bc
+CRC: 28 b3
 Frame:
-1a 01 1a 00 00 00 00 00 26 25 a0 fc bc 7e
+1a 01 1a 00 00 00 00 00 26 25 a0 28 b3 7e
 ```
 
 #### E52. SIM RUN_UNTIL response: the simulation runs
@@ -2219,9 +2221,9 @@ Frame:
 ```
 Packet:
 1b 01 1a 00
-CRC: de 30
+CRC: 5a f0
 Frame:
-1b 01 1a 00 de 30 7e
+1b 01 1a 00 5a f0 7e
 ```
 
 #### E53. SIM REACHED information packet: 2.5 s
@@ -2229,9 +2231,9 @@ Frame:
 ```
 Packet:
 18 03 00 00 00 00 00 26 25 a0
-CRC: 8b 06
+CRC: 6a 3f
 Frame:
-18 03 00 00 00 00 00 26 25 a0 8b 06 7e
+18 03 00 00 00 00 00 26 25 a0 6a 3f 7e
 ```
 
 #### E54. SIM GET_STATE request, seq 27
@@ -2239,9 +2241,9 @@ Frame:
 ```
 Packet:
 1a 00 1b
-CRC: 27 f8
+CRC: eb 64
 Frame:
-1a 00 1b 27 f8 7e
+1a 00 1b eb 64 7e
 ```
 
 #### E55. SIM GET_STATE response: 2.5 s, not running
@@ -2249,9 +2251,9 @@ Frame:
 ```
 Packet:
 1b 00 1b 00 00 00 00 00 00 26 25 a0 00
-CRC: 3d 9d
+CRC: 15 91
 Frame:
-1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e
+1b 00 1b 00 00 00 00 00 00 26 25 a0 00 15 91 7e
 ```
 
 #### E56. MGMT BOOTLOADER request, seq 28
@@ -2259,9 +2261,9 @@ Frame:
 ```
 Packet:
 02 05 1c
-CRC: 42 28
+CRC: 8e b4
 Frame:
-02 05 1c 42 28 7e
+02 05 1c 8e b4 7e
 ```
 
 #### E57. MGMT BOOTLOADER response: the boot loader starts
@@ -2269,9 +2271,9 @@ Frame:
 ```
 Packet:
 03 05 1c 00
-CRC: 36 32
+CRC: b2 f2
 Frame:
-03 05 1c 00 36 32 7e
+03 05 1c 00 b2 f2 7e
 ```
 
 #### E58. MGMT BOOTLOADER response: not supported
@@ -2281,9 +2283,9 @@ The reply to E56 of a device without a way into a boot loader.
 ```
 Packet:
 03 05 1c 03
-CRC: 06 51
+CRC: 82 91
 Frame:
-03 05 1c 03 06 51 7e
+03 05 1c 03 82 91 7e
 ```
 
 #### E59. MGMT INVALID_OPERATION information packet, the reply of an older firmware to E56
@@ -2291,9 +2293,9 @@ Frame:
 ```
 Packet:
 00 03 02 05 1c
-CRC: d9 f4
+CRC: c8 f8
 Frame:
-00 03 02 05 1c d9 f4 7e
+00 03 02 05 1c c8 f8 7e
 ```
 
 #### E60. SIM SET_INPUT_BOOL request, seq 29, `arm` true
@@ -2301,9 +2303,9 @@ Frame:
 ```
 Packet:
 1a 04 1d 00 00 00 01 61 72 6d
-CRC: fe b7
+CRC: 1f 8e
 Frame:
-1a 04 1d 00 00 00 01 61 72 6d fe b7 7e
+1a 04 1d 00 00 00 01 61 72 6d 1f 8e 7e
 ```
 
 #### E61. SIM SET_INPUT_BOOL response
@@ -2311,9 +2313,9 @@ Frame:
 ```
 Packet:
 1b 04 1d 00
-CRC: ac 57
+CRC: 28 97
 Frame:
-1b 04 1d 00 ac 57 7e
+1b 04 1d 00 28 97 7e
 ```
 
 ## 11. Status in the firmware

@@ -920,7 +920,7 @@ static int nfcp_test_e59(
 }
 
 static const nfcp_test_example_t nfcp_test_examples[] = {
-    {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd ec 7d 5d 7e", nfcp_test_e1},
+    {"E1", "02 00 01 12 34 ab cd", "02 00 01 12 34 ab cd 1d b3 7e", nfcp_test_e1},
     {"E2",
      "03 00 01 01 00 80 01 05 14 10 11 12 13 14 15 16\n"
      "17 18 19 1a 1b 1c 1d 1e 1f 20 21 22 23 e9 b8 b8\n"
@@ -937,61 +937,61 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "3a be 1b f9 94 36 1b f2 de a0 45 f8 af 24 c9 cd\n"
      "62 1a 0f e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99\n"
      "6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78\n"
-     "52 b8 55 86 02 7e",
+     "52 b8 55 07 9d 7e",
      nfcp_test_e2},
-    {"E3", "02 00 02 12 34 ab cd", "02 00 02 12 34 ab cd 02 af 7e", nfcp_test_e3},
-    {"E4", "03 00 02", "03 00 02 79 12 7e", nfcp_test_e4},
-    {"E5", "02 00 03 00 00 00 00", "02 00 03 00 00 00 00 8e 31 7e", nfcp_test_e5},
-    {"E6", "03 00 03", "03 00 03 69 33 7e", nfcp_test_e6},
+    {"E3", "02 00 02 12 34 ab cd", "02 00 02 12 34 ab cd f3 61 7e", nfcp_test_e3},
+    {"E4", "03 00 02", "03 00 02 b5 8e 7e", nfcp_test_e4},
+    {"E5", "02 00 03 00 00 00 00", "02 00 03 00 00 00 00 7f ff 7e", nfcp_test_e5},
+    {"E6", "03 00 03", "03 00 03 a5 af 7e", nfcp_test_e6},
     {"E7",
      "00 01 00 6d 61 69 6e 09 6c 6f 61 64 3a 20 63 6f\n"
      "6d 70 6c 65 74 65",
      "00 01 00 6d 61 69 6e 09 6c 6f 61 64 3a 20 63 6f\n"
-     "6d 70 6c 65 74 65 a4 b1 7e",
+     "6d 70 6c 65 74 65 3b 05 7e",
      nfcp_test_e7},
-    {"E8", "fe 00 04", "fe 00 04 b8 d7 7e", nfcp_test_e8},
-    {"E9", "00 02 fe 00 04", "00 02 fe 00 04 55 bf 7e", nfcp_test_e9},
-    {"E10", "06 00 05", "06 00 05 e2 05 7e", nfcp_test_e10},
+    {"E8", "fe 00 04", "fe 00 04 74 4b 7e", nfcp_test_e8},
+    {"E9", "00 02 fe 00 04", "00 02 fe 00 04 44 b3 7e", nfcp_test_e9},
+    {"E10", "06 00 05", "06 00 05 2e 99 7e", nfcp_test_e10},
     {"E11",
      "07 00 05 00 a2 00 bf 00 0f 00 d8 6e 6f 64 65 66\n"
      "6c 69 67 68 74 2d 73 74 6d 33 32 66 37 32 32 78\n"
      "65",
      "07 00 05 00 a2 00 bf 00 0f 00 d8 6e 6f 64 65 66\n"
      "6c 69 67 68 74 2d 73 74 6d 33 32 66 37 32 32 78\n"
-     "65 4a a5 7e",
+     "65 f9 9b 7e",
      nfcp_test_e11},
-    {"E12", "06 03 06 00 02 01 00 00", "06 03 06 00 02 01 00 00 0f f0 7e", nfcp_test_e12},
+    {"E12", "06 03 06 00 02 01 00 00", "06 03 06 00 02 01 00 00 3e ce 7e", nfcp_test_e12},
     {"E13",
      "07 03 06 00 02 01 00 00 00 00 02 73 65 72 69 61\n"
      "6c",
      "07 03 06 00 02 01 00 00 00 00 02 73 65 72 69 61\n"
-     "6c 2b f9 7e",
+     "6c ec 15 7e",
      nfcp_test_e13},
-    {"E14", "12 01 07", "12 01 07 6e d5 7e", nfcp_test_e14},
+    {"E14", "12 01 07", "12 01 07 a2 49 7e", nfcp_test_e14},
     {"E15",
      "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
      "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
      "6f 77 6e 20 74 79 70 65 20 66 6f 6f",
      "13 01 07 00 02 00 00 00 0c 2f 65 78 74 2f 6e 66\n"
      "2f 6d 61 69 6e 2e 6e 66 6e 65 74 00 55 6e 6b 6e\n"
-     "6f 77 6e 20 74 79 70 65 20 66 6f 6f e4 0e 7e",
+     "6f 77 6e 20 74 79 70 65 20 66 6f 6f 7d 5e 76 7e",
      nfcp_test_e15},
-    {"E16", "12 03 08 00 00", "12 03 08 00 00 72 a4 7e", nfcp_test_e16},
+    {"E16", "12 03 08 00 00", "12 03 08 00 00 63 a8 7e", nfcp_test_e16},
     {"E17",
      "13 03 08 00 00 01 00 00 0f a0 00 00 03 e8 00 00\n"
      "03 f4 00 00 00 25 00 00 00 34 63 74 72 6c",
      "13 03 08 00 00 01 00 00 0f a0 00 00 03 e8 00 00\n"
-     "03 f4 00 00 00 25 00 00 00 34 63 74 72 6c b1 f3\n"
+     "03 f4 00 00 00 25 00 00 00 34 63 74 72 6c 9b b6\n"
      "7e",
      nfcp_test_e17},
     {"E18",
      "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
      "6e 65 74",
      "0a 02 09 00 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6e 65 74 57 8b 7e",
+     "6e 65 74 e4 ea 7e",
      nfcp_test_e18},
-    {"E19", "0b 02 09 00 00 00 00 4b", "0b 02 09 00 00 00 00 4b 07 01 7e", nfcp_test_e19},
-    {"E20", "0a 03 0a 00 00 00 00 00 70", "0a 03 0a 00 00 00 00 00 70 aa 34 7e", nfcp_test_e20},
+    {"E19", "0b 02 09 00 00 00 00 4b", "0b 02 09 00 00 00 00 4b 36 3f 7e", nfcp_test_e19},
+    {"E20", "0a 03 0a 00 00 00 00 00 70", "0a 03 0a 00 00 00 00 00 70 b2 46 7e", nfcp_test_e20},
     {"E21",
      "0b 03 0a 00 92 ff 92 33 70 65 72 20 73 65 72 5f\n"
      "75 73 62 20 75 73 62 5f 76 63 70 0a 76 61 72 20\n"
@@ -1004,89 +1004,89 @@ static const nfcp_test_example_t nfcp_test_examples[] = {
      "6e 66 63 70 5f 6c 6f 63 6b 20 62 6f 6f 6c 20 66\n"
      "61 6c 73 65 0a 6d 6f 64 20 2d 20 6e 66 63 70 20\n"
      "73 65 72 5f 75 73 62 20 40 6e 66 63 70 5f 6c 6f\n"
-     "63 6b 0a 76 3b 7e",
+     "63 6b 0a 1e 88 7e",
      nfcp_test_e21},
     {"E22",
      "0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63\n"
      "74 72 6c 20 31 0a",
      "0a 04 0b 00 00 00 00 ee 90 31 70 73 63 68 20 63\n"
-     "74 72 6c 20 31 0a 9d 09 7e",
+     "74 72 6c 20 31 0a 02 bd 7e",
      nfcp_test_e22},
-    {"E23", "0b 04 0b 00", "0b 04 0b 00 1e 25 7e", nfcp_test_e23},
+    {"E23", "0b 04 0b 00", "0b 04 0b 00 9a e5 7e", nfcp_test_e23},
     {"E24",
      "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
      "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
      "6e 2e 6e 66 6e 65 74",
      "0a 06 0c 01 2f 65 78 74 2f 6e 66 2f 6d 61 69 6e\n"
      "2e 74 6d 70 00 2f 65 78 74 2f 6e 66 2f 6d 61 69\n"
-     "6e 2e 6e 66 6e 65 74 cf 37 7e",
+     "6e 2e 6e 66 6e 65 74 39 3d 7e",
      nfcp_test_e24},
     {"E25",
      "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
      "6e 65 74",
      "0a 02 0d 01 2f 69 6e 74 2f 62 6f 6f 74 2e 6e 66\n"
-     "6e 65 74 bc 27 7e",
+     "6e 65 74 0f 46 7e",
      nfcp_test_e25},
-    {"E26", "0b 02 0d 04", "0b 02 0d 04 46 a7 7e", nfcp_test_e26},
-    {"E27", "16 03 0e 01 3f c0 00 00 6b 70", "16 03 0e 01 3f c0 00 00 6b 70 9c 6d 7e", nfcp_test_e27},
-    {"E28", "17 03 0e 00 01 3f c0 00 00", "7d 37 03 0e 00 01 3f c0 00 00 6c 09 7e", nfcp_test_e28},
-    {"E29", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 9d 1d 7e", nfcp_test_e29},
-    {"E30", "17 03 0f 08", "7d 37 03 0f 08 82 ec 7e", nfcp_test_e30},
-    {"E31", "02 04 10", "02 04 10 b0 95 7e", nfcp_test_e31},
-    {"E32", "03 04 10 00", "03 04 10 00 44 6f 7e", nfcp_test_e32},
-    {"E33", "03 04 10 01", "03 04 10 01 54 4e 7e", nfcp_test_e33},
+    {"E26", "0b 02 0d 04", "0b 02 0d 04 c2 67 7e", nfcp_test_e26},
+    {"E27", "16 03 0e 01 3f c0 00 00 6b 70", "16 03 0e 01 3f c0 00 00 6b 70 7d 5d 54 7e", nfcp_test_e27},
+    {"E28", "17 03 0e 00 01 3f c0 00 00", "7d 37 03 0e 00 01 3f c0 00 00 74 7b 7e", nfcp_test_e28},
+    {"E29", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74", "16 03 0f 03 ff ff ff f9 63 6f 75 6e 74 b5 11 7e", nfcp_test_e29},
+    {"E30", "17 03 0f 08", "7d 37 03 0f 08 06 2c 7e", nfcp_test_e30},
+    {"E31", "02 04 10", "02 04 10 7c 09 7e", nfcp_test_e31},
+    {"E32", "03 04 10 00", "03 04 10 00 c0 af 7e", nfcp_test_e32},
+    {"E33", "03 04 10 01", "03 04 10 01 d0 8e 7e", nfcp_test_e33},
     {"E34",
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
      "62 6f 6f 74 2e 6e 66 6e 65 74",
      "0a 09 11 00 00 00 00 00 01 00 00 2f 69 6e 74 2f\n"
-     "62 6f 6f 74 2e 6e 66 6e 65 74 b8 62 7e",
+     "62 6f 6f 74 2e 6e 66 6e 65 74 88 2c 7e",
      nfcp_test_e34},
-    {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 fe 99 7e", nfcp_test_e35},
-    {"E36", "0a 0a 12 65 78 74", "0a 0a 12 65 78 74 f9 1b 7e", nfcp_test_e36},
-    {"E37", "0b 0a 12 00", "0b 0a 12 00 bc cf 7e", nfcp_test_e37},
-    {"E38", "0e 00 13 00", "0e 00 13 00 f4 7a 7e", nfcp_test_e38},
+    {"E35", "0b 09 11 00 00 00 00 4b 92 ff 92 33", "0b 09 11 00 00 00 00 4b 92 ff 92 33 7a 60 7e", nfcp_test_e35},
+    {"E36", "0a 0a 12 65 78 74", "0a 0a 12 65 78 74 f7 0b 7e", nfcp_test_e36},
+    {"E37", "0b 0a 12 00", "0b 0a 12 00 38 0f 7e", nfcp_test_e37},
+    {"E38", "0e 00 13 00", "0e 00 13 00 70 ba 7e", nfcp_test_e38},
     {"E39",
      "0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66\n"
      "61 73 74",
      "0f 00 13 00 02 10 00 00 20 00 00 6d 6f 6e 5f 66\n"
-     "61 73 74 58 04 7e",
+     "61 73 74 eb 65 7e",
      nfcp_test_e39},
-    {"E40", "0e 01 14 00 00 02 66 61 73 74", "0e 01 14 00 00 02 66 61 73 74 15 84 7e", nfcp_test_e40},
-    {"E41", "0f 01 14 00 39 03 12 6f", "0f 01 14 00 39 03 12 6f 03 10 7e", nfcp_test_e41},
+    {"E40", "0e 01 14 00 00 02 66 61 73 74", "0e 01 14 00 00 02 66 61 73 74 f4 bd 7e", nfcp_test_e40},
+    {"E41", "0f 01 14 00 39 03 12 6f", "0f 01 14 00 39 03 12 6f 32 2e 7e", nfcp_test_e41},
     {"E42",
      "0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78",
      "0e 02 15 00 00 67 79 72 6f 2e 67 79 72 6f 5f 78\n"
-     "5f 0b 7e",
+     "35 01 7e",
      nfcp_test_e42},
-    {"E43", "0f 02 15 00 01", "0f 02 15 00 01 30 23 7e", nfcp_test_e43},
-    {"E44", "0e 03 17 00 02", "0e 03 7d 37 00 02 b2 c5 7e", nfcp_test_e44},
-    {"E45", "0f 03 17 00", "0f 03 7d 37 00 7d 37 5a 7e", nfcp_test_e45},
+    {"E43", "0f 02 15 00 01", "0f 02 15 00 01 21 2f 7e", nfcp_test_e43},
+    {"E44", "0e 03 17 00 02", "0e 03 7d 37 00 02 a3 c9 7e", nfcp_test_e44},
+    {"E45", "0f 03 17 00", "0f 03 7d 37 00 93 9a 7e", nfcp_test_e45},
     {"E46",
      "0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00\n"
      "00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00",
      "0c 05 00 00 00 03 e8 00 00 00 fa 3f c0 00 00 00\n"
-     "00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 5d\n"
-     "00 7e",
+     "00 00 01 00 00 00 fb bf 00 00 00 00 00 00 00 9d\n"
+     "28 7e",
      nfcp_test_e46},
-    {"E47", "0e 04 18 00", "0e 04 18 00 f4 40 7e", nfcp_test_e47},
-    {"E48", "0f 04 18 00", "0f 04 18 00 82 f4 7e", nfcp_test_e48},
+    {"E47", "0e 04 18 00", "0e 04 18 00 70 80 7e", nfcp_test_e47},
+    {"E48", "0f 04 18 00", "0f 04 18 00 06 34 7e", nfcp_test_e48},
     {"E49",
      "1a 02 19 3f 80 00 00 73 65 74 70 6f 69 6e 74",
      "1a 02 7d 39 3f 80 00 00 73 65 74 70 6f 69 6e 74\n"
-     "3b 6f 7e",
+     "75 ac 7e",
      nfcp_test_e49},
-    {"E50", "1b 02 19 00", "1b 02 7d 39 00 d2 33 7e", nfcp_test_e50},
-    {"E51", "1a 01 1a 00 00 00 00 00 26 25 a0", "1a 01 1a 00 00 00 00 00 26 25 a0 fc bc 7e", nfcp_test_e51},
-    {"E52", "1b 01 1a 00", "1b 01 1a 00 de 30 7e", nfcp_test_e52},
-    {"E53", "18 03 00 00 00 00 00 26 25 a0", "18 03 00 00 00 00 00 26 25 a0 8b 06 7e", nfcp_test_e53},
-    {"E54", "1a 00 1b", "1a 00 1b 27 f8 7e", nfcp_test_e54},
-    {"E55", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00 3d 9d 7e", nfcp_test_e55},
-    {"E56", "02 05 1c", "02 05 1c 42 28 7e", nfcp_test_e56},
-    {"E57", "03 05 1c 00", "03 05 1c 00 36 32 7e", nfcp_test_e57},
-    {"E58", "03 05 1c 03", "03 05 1c 03 06 51 7e", nfcp_test_e58},
-    {"E59", "00 03 02 05 1c", "00 03 02 05 1c d9 f4 7e", nfcp_test_e59},
-    {"E60", "1a 04 1d 00 00 00 01 61 72 6d", "1a 04 1d 00 00 00 01 61 72 6d fe b7 7e", nfcp_test_e60},
-    {"E61", "1b 04 1d 00", "1b 04 1d 00 ac 57 7e", nfcp_test_e61},
+    {"E50", "1b 02 19 00", "1b 02 7d 39 00 56 f3 7e", nfcp_test_e50},
+    {"E51", "1a 01 1a 00 00 00 00 00 26 25 a0", "1a 01 1a 00 00 00 00 00 26 25 a0 28 b3 7e", nfcp_test_e51},
+    {"E52", "1b 01 1a 00", "1b 01 1a 00 5a f0 7e", nfcp_test_e52},
+    {"E53", "18 03 00 00 00 00 00 26 25 a0", "18 03 00 00 00 00 00 26 25 a0 6a 3f 7e", nfcp_test_e53},
+    {"E54", "1a 00 1b", "1a 00 1b eb 64 7e", nfcp_test_e54},
+    {"E55", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00", "1b 00 1b 00 00 00 00 00 00 26 25 a0 00 15 91 7e", nfcp_test_e55},
+    {"E56", "02 05 1c", "02 05 1c 8e b4 7e", nfcp_test_e56},
+    {"E57", "03 05 1c 00", "03 05 1c 00 b2 f2 7e", nfcp_test_e57},
+    {"E58", "03 05 1c 03", "03 05 1c 03 82 91 7e", nfcp_test_e58},
+    {"E59", "00 03 02 05 1c", "00 03 02 05 1c c8 f8 7e", nfcp_test_e59},
+    {"E60", "1a 04 1d 00 00 00 01 61 72 6d", "1a 04 1d 00 00 00 01 61 72 6d 1f 8e 7e", nfcp_test_e60},
+    {"E61", "1b 04 1d 00", "1b 04 1d 00 28 97 7e", nfcp_test_e61},
 };
 
 /**
@@ -1109,8 +1109,8 @@ static const nfcp_test_example_t *nfcp_test_example(
 TEST nfcp_test_crc_check_value(
     void)
 {
-    /* The check value of CRC-16/XMODEM, section 4.1 */
-    ASSERT_EQ_FMT(0x31c3, crc16((const uint8_t *) "123456789", 9, 0, CRC16_POLY_CCITT), "0x%04x");
+    /* The check value of CRC-16/IBM-3740, section 4.1 */
+    ASSERT_EQ_FMT(0x29b1, crc16((const uint8_t *) "123456789", 9, 0xffff, CRC16_POLY_CCITT), "0x%04x");
     PASS();
 }
 
@@ -1186,11 +1186,15 @@ typedef struct {
 /* Frames that the receiver drops */
 static const nfcp_test_drop_t nfcp_test_drops[] = {
     {"empty", "7e"},
-    {"abort", "02 00 01 12 34 ab cd ec 7d 7e"},  /* E1 cut by the abort sequence */
-    {"crc", "02 00 01 12 34 ab cd ec 7d 5c 7e"}, /* E1 with a wrong CRC */
-    {"short", "03 7e"},                          /* Shorter than the CRC */
+    {"abort", "02 00 01 12 34 ab cd 1d 7d 7e"},                 /* E1 cut by the abort sequence */
+    {"crc", "02 00 01 12 34 ab cd 1d b2 7e"},                   /* E1 with a wrong CRC */
+    {"start_0", "02 00 01 12 34 ab cd ec 7d 5d 7e"},            /* E1 with the CRC of the initial value 0 */
+    {"short", "03 7e"},                                         /* Shorter than the CRC */
+    {"merged", "02 00 01 12 34 ab cd 1d b3 03 00 02 b5 8e 7e"}, /* E1 without its boundary, then E4 */
+    {"zeros", "00 00 02 00 01 12 34 ab cd 1d b3 7e"},           /* E1 after a break of the line */
 };
 
+/* @verifies nffwmgt-nfcp-2@1 */
 TEST nfcp_test_drop(
     const nfcp_test_drop_t *drop)
 {

@@ -286,6 +286,7 @@ static enum greatest_test_res nfcp_link_test_damaged(
     PASS();
 }
 
+/* @verifies nffwmgt-nfcp-2@1 */
 TEST nfcp_link_test_wrong_bit(
     void)
 {
@@ -306,9 +307,11 @@ TEST nfcp_link_test_wrong_bit(
 }
 
 /**
- * Each byte missing alone but the frame boundary, and each number of bytes missing at the start and before the boundary
+ * Each byte missing alone, and each number of bytes missing at the start and before the boundary
  *
- * Without the boundary, the frame and the next one have a valid CRC as one frame (nodeflight-fw#w9fb).
+ * Without the boundary, the frame and the next one arrive as one frame.
+ *
+ * @verifies nffwmgt-nfcp-2@1
  */
 TEST nfcp_link_test_missing_bytes(
     void)
@@ -322,7 +325,7 @@ TEST nfcp_link_test_missing_bytes(
     nfcp_link_test_prepare(link, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, NFCP_LINK_TEST_SET_KP);
     len = link->request_len;
     memcpy(whole, link->request, (size_t) len);
-    for (i = 0; i < len - 1; i++) {
+    for (i = 0; i < len; i++) {
         memcpy(frame, whole, (size_t) i);
         memcpy(&frame[i], &whole[i + 1], (size_t) (len - i - 1));
         CHECK_CALL(nfcp_link_test_damaged(frame, len - 1));
@@ -337,8 +340,36 @@ TEST nfcp_link_test_missing_bytes(
 }
 
 /**
+ * 0x00 before a frame, as a break of the line gives. The frame is lost, and the next one acts. nfcp_test.c checks that
+ * the CRC detects it: NFCP ignores such a packet also with a valid CRC.
+ *
+ * @verifies nffwmgt-nfcp-2@1
+ */
+TEST nfcp_link_test_zeros(
+    void)
+{
+    enum {
+        ZEROS = 16
+    };
+    nfcp_link_test_t *link = &nfcp_link_test_a;
+    uint8_t frame[ZEROS + NFCP_PACKET_BUFFER_SIZE] = {0};
+    int len;
+    int n;
+
+    nfcp_link_test_prepare(link, NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, NFCP_LINK_TEST_SET_KP);
+    len = link->request_len;
+    memcpy(&frame[ZEROS], link->request, (size_t) len);
+    for (n = 1; n <= ZEROS; n++) {
+        CHECK_CALL(nfcp_link_test_damaged(&frame[ZEROS - n], n + len));
+    }
+    PASS();
+}
+
+/**
  * Noise of up to three receive buffers, ended by the abort sequence that a host sends before its first request; then
  * the undamaged request acts
+ *
+ * @verifies nffwmgt-nfcp-2@1
  */
 TEST nfcp_link_test_noise(
     void)
@@ -575,6 +606,7 @@ SUITE(nfcp_link_test_suite)
 {
     RUN_TEST(nfcp_link_test_wrong_bit);
     RUN_TEST(nfcp_link_test_missing_bytes);
+    RUN_TEST(nfcp_link_test_zeros);
     RUN_TEST(nfcp_link_test_noise);
     RUN_TEST(nfcp_link_test_repeat);
     RUN_TEST(nfcp_link_test_silence);

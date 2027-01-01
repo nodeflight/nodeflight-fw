@@ -21,7 +21,7 @@
 #include <stdint.h>
 
 /*
- * The framing of NFCP on byte streams, docs/nfcp-specification.md section 4: the CRC-16/XMODEM of the packet,
+ * The framing of NFCP on byte streams, docs/nfcp-specification.md section 4: the CRC-16/IBM-3740 of the packet,
  * appended MSB first, byte stuffing, and the frame boundary at the end.
  */
 

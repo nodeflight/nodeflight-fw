@@ -110,8 +110,8 @@ class CheckError(Exception):
 
 
 def crc16(data):
-    """CRC-16/XMODEM of section 4.1."""
-    return binascii.crc_hqx(data, 0)
+    """CRC-16/IBM-3740 of section 4.1."""
+    return binascii.crc_hqx(data, 0xFFFF)
 
 
 def frame(pkt):
@@ -1191,11 +1191,11 @@ class Checker:
 
 def selftest():
     """Checks the codecs against the examples of the specification (E1, E2 header, E31, E34, E46)."""
-    assert crc16(b"123456789") == 0x31C3
+    assert crc16(b"123456789") == 0x29B1
     assert crc32(b"123456789") == 0xCBF43926
-    assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39087d5dfb7e")
-    assert frame(bytes.fromhex("02000112" "34abcd")) == bytes.fromhex("02000112" "34abcdec7d5d7e")
-    assert unframe(bytes.fromhex("047d5d7d5e037d377d39087d5dfb")) == bytes.fromhex("047d7e03171908")
+    assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39088c357e")
+    assert frame(bytes.fromhex("02000112" "34abcd")) == bytes.fromhex("02000112" "34abcd1db37e")
+    assert unframe(bytes.fromhex("047d5d7d5e037d377d39088c35")) == bytes.fromhex("047d7e03171908")
     assert unframe(bytes.fromhex("0200017d7e")) is None
     assert request_header(MGMT, 0, 1) + struct.pack(">I", 0x1234ABCD) == bytes.fromhex("02000112" "34abcd")
     assert request_header(FILE, 9, 17) == bytes.fromhex("0a0911")
@@ -1204,7 +1204,7 @@ def selftest():
     assert param_digest(kp).hex() == "e5e9f8ebae8be7563acab214e4591eb48e4381c646f8253764198a8274f3585b"
     assert param_digest([]).hex() == hashlib.sha256(b"").hexdigest()
     # E46: two samples of a float and a bool, the second without a gap
-    pkt = unframe(bytes.fromhex("0c0500000003e8000000fa3fc0000000000001000000fbbf000000000000005d00"))
+    pkt = unframe(bytes.fromhex("0c0500000003e8000000fa3fc0000000000001000000fbbf000000000000009d28"))
     stream = Stream(0, 2)
     stream.next = 1000
     stream.add(pkt[2:], 34)

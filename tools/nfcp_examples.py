@@ -31,7 +31,7 @@ STUFFED = (0x7E, 0x7D, 0x17, 0x19)
 
 
 def crc16(data):
-    crc = 0
+    crc = 0xFFFF
     for b in data:
         crc ^= b << 8
         for _ in range(8):
@@ -231,9 +231,9 @@ def wrap(b, width=16):
 
 
 def main():
-    assert crc16(b"123456789") == 0x31C3
+    assert crc16(b"123456789") == 0x29B1
     assert zlib.crc32(b"123456789") == 0xCBF43926
-    assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39087d5dfb7e")
+    assert frame(bytes.fromhex("047d7e03171908")) == bytes.fromhex("047d5d7d5e037d377d39088c357e")
     if "--c" in sys.argv:
         for name, desc, pkt in EXAMPLES:
             fr = frame(pkt)

@@ -1028,7 +1028,7 @@ class InteractiveTest(SimTest):
             sock.connect(self.path("nfcp.sock"))
             sock.settimeout(5)
             # E1 of the specification, without an abort sequence before it
-            sock.sendall(bytes.fromhex("0200011234abcdec7d5d7e"))
+            sock.sendall(bytes.fromhex("0200011234abcd1db37e"))
             # An abort sequence can arrive before the response, and follows every 5 s if the request was lost
             data = b""
             limit = time.monotonic() + 4
