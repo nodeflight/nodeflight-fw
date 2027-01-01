@@ -416,13 +416,20 @@ Every response of the classes `FILE`, `MONITOR`, `STATE`, `PARAM` and `SIM` star
 | 11   | `IO`         | Storage error                                                                                 |
 | 12   | `FULL`       | Storage full                                                                                  |
 | 13   | `NO_SESSION` | The operation needs a session                                                                 |
-| 14   | `BLOCKED`    | Refused while the prohibit-write input of the device is true                                  |
+| 14   | `BLOCKED`    | Refused by the write protection below                                                         |
 
 Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 
-**Prohibit-write input.** Control loops must stay deterministic in flight. The NFCP module has the required link input `prohibit_write` (bool), driven by the configuration, for example by the armed state. While it reads true, the device refuses the requests that change what the loops run with:
+**Write protection.** Control loops must stay deterministic in flight. Two sources block the requests that change what the loops run with, and one of them is enough:
 
-| Request           | While `prohibit_write` is true             |
+| Source                                  | Blocks while                                | Applies to |
+| --------------------------------------- | ------------------------------------------- | ---------- |
+| Required input `prohibit_write` of `nfcp`, bool | It reads true. Until its link resolves at the end of the load, and after a load that stops before, it reads as true | This NFCP port |
+| Node `nfcp_armed`, with the permit of an arming gate | The permit is valid. Not before the link of the node resolves, and not if its stage does not load | All NFCP ports |
+
+The permit ends 200 ms after its source stops, so a stopped gate does not keep the host out. [Arming](system/arming.md#permit) describes permits.
+
+| Request           | While blocked                              |
 | ----------------- | ------------------------------------------ |
 | `PARAM SET`       | Status `BLOCKED`, the value is not written |
 | `MGMT RESET`      | Result 2, the device does not restart      |
@@ -431,7 +438,7 @@ Codes 15 to 255 are reserved. A host treats an unknown code as a failure.
 | `SIM`             | Not blocked: it exists on the native target only, which does not fly |
 | Reads             | Not blocked                                |
 
-The set is fixed: a configuration cannot change it. The device reads the input at each request. Until its link resolves at the end of the load, and after a load that stops before, the input reads as true.
+The set is fixed: a configuration cannot change it. The device checks both sources at each request.
 
 ## 7. Classes
 
@@ -521,7 +528,7 @@ Response:
 | -------- | -------------------------------------------------------------- |
 | 0        | The device restarts                                            |
 | 1        | No session, nothing done                                       |
-| 2        | Blocked by the prohibit-write input (section 6), nothing done  |
+| 2        | Blocked by the write protection (section 6), nothing done      |
 | 3 to 255 | Reserved; a host treats them as a failure                      |
 
 After result 0, the device ends the session (section 5.5), waits until the response has left its transmitter, and restarts as after power-on: it loads its configuration again. A USB CDC port disappears during the restart; the host opens it again and opens a new session.
@@ -544,7 +551,7 @@ Response:
 | -------- | --------------------------------------------------------------------------- | ------- |
 | 0        | The device restarts in the boot loader                                      |         |
 | 1        | No session, nothing done                                                    | First   |
-| 2        | Blocked by the prohibit-write input (section 6), nothing done. The request works once the input is false | Third |
+| 2        | Blocked by the write protection (section 6), nothing done. The request works once the block ends | Third |
 | 3        | Not supported: the device has no way into a boot loader, nothing done       | Second  |
 | 4 to 255 | Reserved; a host treats them as a failure                                   |         |
 
@@ -2340,13 +2347,13 @@ The NodeFlight firmware (`src/management/nfcp/`) implements, as of this version 
 | `PARAM`                      | All ops                                                                |
 | `MONITOR`                    | All ops, on the `monitor` lines of the configuration                   |
 | `SIM`                        | All ops, on the native target only                                     |
-| `BLOCKED`                    | Implemented: `PARAM SET`, `MGMT RESET` and `MGMT BOOTLOADER` (prohibit-write input) |
+| `BLOCKED`                    | Implemented: `PARAM SET`, `MGMT RESET` and `MGMT BOOTLOADER` (write protection) |
 
 The device sends the abort sequence at start, and every 5 s while no session is open. Each time, it clears the stored reply.
 
 | Test                                           | Checks                                                                                     |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `src/management/nfcp/test/nfcp_test.c`         | Examples E1 to E61 against codecs and framing. Handlers of `STATE`, `FILE`, `PARAM`, `RESET` and `BOOTLOADER`, the prohibit-write input, and the stored reply |
+| `src/management/nfcp/test/nfcp_test.c`         | Examples E1 to E61 against codecs and framing. Handlers of `STATE`, `FILE`, `PARAM`, `RESET` and `BOOTLOADER`, the write protection, and the stored reply |
 | `src/management/nfcp/test/nfcp_monitor_test.c` | `MONITOR` on two links: every status of section 7.4, values, times, gaps, the end of a stream |
 | `src/management/nfcp/test/nfcp_sim_test.c`     | `SIM`: every status of section 7.7, and a repeated `RUN_UNTIL`                             |
 | `tools/sim_tests.py`                           | A client on the socket of a process                                                        |

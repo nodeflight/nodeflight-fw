@@ -77,13 +77,22 @@ sequenceDiagram
 
 ## Write protection
 
-A gain change or a restart in flight can cause a crash. The protocol module therefore has an input that blocks these requests:
+A gain change or a restart in flight can cause a crash. The device therefore refuses these requests while it is armed, if the configuration says so:
 
 | Request | While blocked |
 | ------- | ------------- |
 | Parameter write, restart, boot loader start | Refused |
 | File access and all reads | Allowed |
 
-The configuration connects the input, for example to the armed state. The protocol has no authentication: everyone with access to the connection has full access.
+Two sources block, and one of them is enough:
+
+| Source | Use | Applies to |
+| ------ | --- | ---------- |
+| `nfcp_armed`, which takes the [permit](arming.md#permit) of the arming gate | Armed state | All connections |
+| Input of the protocol module, a bool | Lock by hand, with a parameter | One connection |
+
+The block by a permit ends with the permit, also when the gate stops. The host then has access again, and the motors have stopped. An output without a permit input can still move in this case. A configuration without one of the two sources accepts all requests at any time.
+
+The protocol has no authentication: everyone with access to the connection has full access. The boot button, the reset pin and a debugger are outside of this protection.
 
 [NFCP specification](../nfcp-specification.md) defines all packets.

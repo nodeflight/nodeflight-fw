@@ -41,8 +41,9 @@ A sample that finds the buffer full is dropped, and the host sees the gap. An id
 One USB connector carries up to two serial ports and two disks. STM32F4, STM32F7, nRF52840 and RP2350 have it.
 
 ```
+var nfcp_lock bool false
 per ser_usb usb_vcp
-mod - nfcp ser_usb
+mod - nfcp ser_usb @nfcp_lock
 per usb_log usb_vcp2
 mod - stdout usb_log
 ```

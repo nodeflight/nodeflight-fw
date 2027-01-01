@@ -42,6 +42,25 @@ mod gate arming_gate radio sw_pre.out sw_arm.out thr_low.out link_ok.out
 
 A monitor or a recorder shows a permit only through `arming_to_bool`.
 
+## Host requests while armed
+
+One line in the stage of the gate blocks parameter writes, the restart and the boot loader start on every NFCP port while the permit is valid:
+
+```
+mod - nfcp_armed gate.out
+```
+
+| Situation | Requests |
+| --------- | -------- |
+| Gate disarms | Accepted from the next request on |
+| Schedule of the gate stops | Refused for up to 200 ms, until the permit ends |
+| Stage of the gate does not load | Accepted |
+| Line is missing | Accepted, also while armed |
+| Permit from `arming_always` | Always refused. A restart needs the reset pin or the power |
+| Several lines | Refused while one of the permits is valid |
+
+Files stay open to the host: a change of the configuration applies at the next start. [Write protection](../system/host_access.md#write-protection) lists the other source of a block.
+
 ## Permits without a sequence
 
 `arming_always` and `arming_from_bool` issue permits without the sequence. Motors can start as soon as the netlist is loaded or a switch is on. They suit a test bench, or a device that cannot hurt anyone. Both are of the class `dangerous` and write a line to the log at the load.
