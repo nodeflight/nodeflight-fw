@@ -26,6 +26,7 @@ let
         "fundamentals/schedule",
         "fundamentals/start_values",
         "libraries/permit",
+        "platform/schedules",
         "simulation/input",
         "simulation/time",
     ];
