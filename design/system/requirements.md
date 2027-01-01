@@ -2,7 +2,7 @@
 
 NodeFlight runs control systems that an integrator describes as a diagram of nodes. The requirements state what the firmware does for the integrator and for the person who operates the device, not how it does it.
 
-A `need` is quoted from the maintainer, or from a document that the maintainer approved. A `proposal` was written by the author, and the maintainer approved it. The [format](../format.md) defines the blocks. Each verification is an outline, and no test refers to it yet.
+A `need` is quoted from the maintainer, or from a document that the maintainer approved. A `proposal` was written by the author, and the maintainer approved it. The [format](../format.md) defines the blocks. Each verification is an outline, and a test names the requirements that it verifies.
 
 ```kdl {nfreq}
 part nodeflight prefix=nffw
