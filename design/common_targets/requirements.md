@@ -171,6 +171,14 @@ requirement rcv-4 rev=1 {
     }
     test "Runs of the schedule from the start without a signal, and after a loss." on=computer
 }
+requirement rcv-5 rev=1 {
+    title "Failsafe of the receiver is reported"
+    text "A receiver whose protocol marks channel values as those of a failsafe shall report the failsafe together with these values."
+    derived "nffwd-des-3@1" {
+        reason "The marked values do not come from the pilot, but they arrive in time and with the right checksum. No other node can tell them from real ones."
+    }
+    test "The same channel values with and without the mark, for each protocol that has one." on=computer
+}
 ```
 
 The channels keep their last values during a loss. CRSF also has a command to disarm at once, which its node gives as an output.

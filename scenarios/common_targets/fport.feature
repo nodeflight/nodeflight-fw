@@ -30,7 +30,7 @@ Feature: FPort receiver
     And 500 ms pass
     Then "permit.out" is false
 
-  @nffwfun-arm-3:1 @real_time
+  @nffwcom-rcv-5:1 @nffwfun-arm-3:1 @real_time
   Scenario: A failsafe that the FPort receiver reports ends the permit
     Given the test case
       """
