@@ -47,6 +47,7 @@ After that, single parts build faster:
 | `ninja stm32f722xe` | One target |
 | `ninja test` | The tests and their report |
 | `ninja docs` | The [documentation](#documentation) |
+| `ninja requirements` | The [report of the requirements](#report-of-the-requirements) |
 
 ### Commit in the firmware
 
@@ -62,6 +63,7 @@ The firmware holds the git commit of the work tree, see [Git commit](identity.md
 | `out/native/nodeflight` | Program of the [native target](native_target.md) |
 | `out/<deployment>/` | Images of a board with its configuration, see [Deployments](deployments.md#output) |
 | `out/docs/`, `out/site/` | [Documentation](#documentation) |
+| `out/requirements/` | [Report of the requirements](#report-of-the-requirements) |
 | `test_report.log` | [Test report](implementation/tests.md#report) |
 | `build/<target>/` | Objects and generated sources |
 
@@ -80,6 +82,26 @@ ninja site
 ```
 
 Open `out/site/index.html`. A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
+
+## Report of the requirements
+
+The report shows which requirements of `design/` are verified, and the tree how they fit together. With the submodules checked out:
+
+```
+./configure.sh
+ninja requirements
+```
+
+| Page | Content |
+| ---- | ------- |
+| `out/requirements/report.html` | State of each requirement, its tests, and what is missing |
+| `out/requirements/tree.html` | Requirements on the system, the design decisions that meet them, and the requirements below |
+
+Both open in a browser from the file, without a server or a network. The report needs the result of every test, so the first run builds nearly everything: about 3 minutes with 6 jobs. `ninja` and `./build.sh` write the pages as well.
+
+The pages name the commit of the last `./configure.sh`. Results of [tests on a board](implementation/board_tests.md) count only for exactly this commit, from `board_results/`. Without them, the build succeeds, and a requirement that lacks only such a result "waits for a board".
+
+[Format of requirements and designs](../design/format.md#tools) describes the states and the tools.
 
 ## Build on GitHub
 

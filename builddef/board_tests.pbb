@@ -1,8 +1,8 @@
 |{ ... }|
 # The tests that need a board. The build does not run them: tools/board_suite.py
 # does, or tools/board_run.py for a single board. The build takes the results for
-# its commit from board_results/, see design/format.md. A test without such a
-# result is "not tested" in the report.
+# its commit from board_results/, see design/format.md. A requirement that
+# lacks only such a result "waits for a board" in the report.
 #
 #   name         Path of the program in the repository, without `.py`
 #   images       The firmware that the program runs with, each a directory of
