@@ -237,6 +237,19 @@ class TestPage(unittest.TestCase):
         self.assertEqual(text.count("<pre>one run</pre>"), 1)
         self.assertIn("Log of <code>a_test</code> on computer outside of its test cases</summary>", text)
 
+    def test_scenario_shows_its_text(self):
+        """Before the tests in code, and also without a run."""
+        on = Environment("simulation")
+        for result, log, line in (("pass", "ok", '<details class="log"><summary>Scenario on simulation, passed, for @1: '
+                                                 "s.feature:4</summary><pre>ok</pre></details>"),
+                                  ("none", "", "Scenario on simulation, not run, for @1: s.feature:4")):
+            with self.subTest(result=result):
+                scenario = Evidence("It stops", result, on, 1, "s.feature:4", text="Scenario: It stops\n  Given <a>", log=log)
+                text = self.entry_of(page(evidence={"nffwlib-low-1": [case(1), scenario]}), "nffwlib-low-1")
+                shown = f'<pre class="scenario">Scenario: It stops\n  Given &lt;a&gt;</pre>{line}</div>'
+                self.assertIn(shown, text)
+                self.assertLess(text.index(shown), text.index("Test case on computer"))
+
     def test_case_without_a_run_has_no_word_about_a_log(self):
         text = page(evidence={"nffwlib-low-1": [case(1, "none", "board")]})
         self.assertNotIn("no log", text)

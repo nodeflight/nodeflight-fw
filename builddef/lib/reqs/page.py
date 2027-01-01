@@ -61,6 +61,8 @@ summary b,li b,td b,section b{font-weight:600;font-size:.82rem;white-space:nowra
 b.open,p.open,b.outdated{color:var(--warn)}b.failed,td.failed{color:var(--bad)}b.verified{color:var(--good)}
 details:target>summary{background:var(--track)}
 details.log{margin:0}details.log>summary{padding:0}
+.scenario{margin:.5rem 0 .2rem;padding:.6rem .8rem;border-left:3px solid var(--fill);background:var(--track);
+color:var(--ink);font-size:.82rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 details.log>pre{max-height:24rem;margin:.3rem 0 .6rem 1.2rem;padding:.5rem .7rem;overflow:auto;background:var(--track);
 color:var(--ink);font-size:.8rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:40rem){.name{min-width:0}.wide{display:none}}

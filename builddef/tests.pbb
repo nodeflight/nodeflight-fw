@@ -84,6 +84,7 @@ in
             "${bl}/reqs/report_tests.py",
             "${bl}/reqs/tree_tests.py",
             "${bl}/reqs/cases_tests.py",
+            "${bl}/reqs/features_tests.py",
             "${bl}/reqs/board_cases_tests.py",
             "${bl}/reqs/verify_tests.py",
         ];
@@ -100,6 +101,7 @@ in
             "${bl}/reqs/tree.py",
             "${bl}/reqs/cases.py",
             "${bl}/reqs/board_cases.py",
+            "${bl}/reqs/features.py",
             "${bl}/reqs/verify.py",
             "${bl}/reqs/view.py",
             "${bl}/testresult.py",

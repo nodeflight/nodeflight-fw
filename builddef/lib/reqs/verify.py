@@ -82,7 +82,7 @@ class ProgramLog:
     text: str
 
     def node(self) -> Node:
-        return Node("program-log", [self.program], self.where.props(), _log_nodes(self.text), 0)
+        return Node("program-log", [self.program], self.where.props(), _text_nodes("log", self.text), 0)
 
 
 @dataclass(frozen=True)
@@ -95,6 +95,8 @@ class Evidence:
     where: Environment
     checked: int
     place: str
+    # What a scenario says, empty for a case in code
+    text: str = field(default="", kw_only=True)
     log: str = field(default="", kw_only=True)
     program_log: ProgramLog | None = field(default=None, kw_only=True)
 
@@ -105,7 +107,8 @@ class Evidence:
     def node(self) -> Node:
         earlier = [self.outcome.node()] if isinstance(self.outcome, EarlierRun) else []
         props: Dict[str, Value] = {"result": self.result, **self.where.props(), "checked": self.checked, "at": self.place}
-        return Node("evidence", [self.case], props, earlier + _log_nodes(self.log), 0)
+        texts = _text_nodes("text", self.text) + _text_nodes("log", self.log)
+        return Node("evidence", [self.case], props, earlier + texts, 0)
 
 
 @dataclass(frozen=True)
@@ -139,7 +142,7 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
         links = [n for n in program.children if n.name == "verifies"]
         cases = [n for n in program.children if n.name not in ("verifies", "log")]
         name = str(program.args[0])
-        rest = _log_of(path, program)
+        rest = _text_of(path, program, "log")
         program_log = ProgramLog(name, where, rest) if rest else None
         outcomes: List[str | EarlierRun] = []
         for case in cases:
@@ -148,33 +151,33 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
                 raise FileError(path, case.line, "Invalid case, expected name, `result` and `at`")
             place = str(case.props["at"])
             outcomes.append(_outcome(path, case))
-            log = _log_of(path, case)
+            text, log = _text_of(path, case, "text"), _text_of(path, case, "log")
             for link in case.children:
-                if link.name not in ("earlier", "log"):
+                if link.name not in ("earlier", "text", "log"):
                     evidence, rev = linked(link, place)
                     evidence.append(Evidence(str(case.args[0]), outcomes[-1], where, rev, place,
-                                             log=log, program_log=program_log))
+                                             text=text, log=log, program_log=program_log))
         for link in links:
             if not cases or "at" not in link.props:
                 raise FileError(path, link.line, "Invalid link of program, expected cases and `at`")
             place = str(link.props["at"])
             evidence, rev = linked(link, place)
-            log = "\n".join(text for text in (_log_of(path, case) for case in cases) if text)
+            log = "\n".join(text for text in (_text_of(path, case, "log") for case in cases) if text)
             evidence.append(ProgramEvidence(name, _of_all(outcomes), where, rev, place, count=len(cases),
                                             log=log, program_log=program_log))
     return found
 
 
-def _log_of(path: str, node: Node) -> str:
-    """Returns the log of a program or a case in a test report, empty without one."""
-    logs = [n for n in node.children if n.name == "log"]
-    if len(logs) > 1 or any(len(n.args) != 1 for n in logs):
-        raise FileError(path, node.line, "Invalid log, expected one text")
-    return str(logs[0].args[0]) if logs else ""
+def _text_of(path: str, node: Node, name: str) -> str:
+    """Returns the `log` or the `text` of a program or a case in a test report, empty without one."""
+    found = [n for n in node.children if n.name == name]
+    if len(found) > 1 or any(len(n.args) != 1 for n in found):
+        raise FileError(path, node.line, f"Invalid {name}, expected one text")
+    return str(found[0].args[0]) if found else ""
 
 
-def _log_nodes(text: str) -> List[Node]:
-    return [Node("log", [text], {}, [], 0)] if text else []
+def _text_nodes(name: str, text: str) -> List[Node]:
+    return [Node(name, [text], {}, [], 0)] if text else []
 
 
 def _outcome(path: str, case: Node) -> str | EarlierRun:

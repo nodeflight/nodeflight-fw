@@ -376,6 +376,12 @@ program-log "a_test" on=computer {
         both = read_report(self.write("r.kdl", marked), {"nffw-sys-1": 2, "nffwlib-low-1": 1})["nffw-sys-1"]
         self.assertEqual([e.log for e in both], ['a\n"b"'] * 2)
 
+    def test_text_of_scenario(self):
+        text = REPORT.replace(
+            '        verifies "nffw-sys-1@2"\n', '        verifies "nffw-sys-1@2"\n        text "Given"\n        log "passed"\n')
+        found = read_report(self.write("r.kdl", text), {"nffw-sys-1": 2, "nffwlib-low-1": 1})["nffw-sys-1"]
+        self.assertEqual([(n.name, n.args) for n in found[0].node().children], [("text", ["Given"]), ("log", ["passed"])])
+
     def test_earlier_run(self):
         def read(*earlier):
             cases = "".join(

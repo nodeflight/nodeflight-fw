@@ -102,6 +102,25 @@ def with_log(line: str, node: Node) -> str:
     return f'<details class="log"><summary>{line}</summary><pre>{esc(logs[0].args[0])}</pre></details>'
 
 
+def with_text(line: str, node: Node) -> str:
+    """Returns the line for a node, with the text of its scenario above if it has one."""
+    texts = [n for n in node.children if n.name == "text"]
+    return "".join(f'<pre class="scenario">{esc(n.args[0])}</pre>' for n in texts) + line
+
+
+def _is_scenario(node: Node) -> bool:
+    return any(n.name == "text" for n in node.children)
+
+
+def _test(node: Node) -> str:
+    """Returns what a piece of evidence is, where it ran, and its name. The text of a scenario has the name already."""
+    if _is_scenario(node):
+        return f"Scenario{where(node)}"
+    if "cases" in node.props:
+        return f"All {node.props['cases']} cases{where(node)} of {code(str(node.args[0]))}"
+    return f"Test case{where(node)} {code(str(node.args[0]))}"
+
+
 def is_by_inspection(entry: Entry) -> bool:
     """Returns whether only an inspection can verify the entry. It stays open, as no result is stored."""
     return bool(entry.children("inspection")) and not entry.children("test", "analysis")
@@ -235,14 +254,13 @@ class Summary:
                    and n.props.get("on") == node.props.get("on")]
             for reason in own[:1]:
                 note(mark("open", f"Missing: {REASONS[str(reason.props['reason'])]}"))
-        for node in entry.children("evidence"):
-            cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
-            of = " of" if "cases" in node.props else ""
+        # A scenario says what it shows, so it comes before the tests in code
+        for node in sorted(entry.children("evidence"), key=lambda n: not _is_scenario(n)):
             # Without this word, a test that says nothing about its run would look like one of another kind
             silent = node.props["result"] != "none" and not any(n.name == "log" for n in node.children)
-            note(with_log(
-                f"{cases}{where(node)}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}{earlier(node)}, "
-                f"for @{node.props['checked']}: {esc(node.props['at'])}{', no log' if silent else ''}", node))
+            note(with_text(with_log(
+                f"{_test(node)}, {RESULTS[str(node.props['result'])]}{earlier(node)}, "
+                f"for @{node.props['checked']}: {esc(node.props['at'])}{', no log' if silent else ''}", node), node))
         for node in entry.children("program-log"):
             note(with_log(f"Log of {code(str(node.args[0]))}{where(node)} outside of its test cases", node))
         for node in entry.children("argument"):

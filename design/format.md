@@ -118,6 +118,8 @@ TEST dshot_test_armed(
 
 In Python, the comment is `# @verifies <identifier>@<revision>`. A test with several requirements has one mark for each.
 
+In a file of scenarios, the tag `@<identifier>:<revision>` in a line directly above the scenario has the same meaning. The character differs, as behave finds no tag by its name that has a second `@`.
+
 When all cases of a program together show the requirement, one mark in a comment before the first case is enough:
 
 ```
@@ -212,6 +214,7 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | ---- | ----- | ------ |
 | Collect, `collect.py` | Blocks in `design/` | `out/requirements/master.kdl` |
 | Cases, `cases.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
+| Scenarios, `features.py` | File of scenarios, result of its run in `out/test/results/` | The same report. Without behave, each scenario has the result `none` |
 | Cases on a board, `board_cases.py` | Source of one test program, result of its run in `board_results/` | The same report, in `out/requirements/board/<board>/` |
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
 | Report, `report.py` | Verification summary | `out/requirements/report.html`, the state of the requirements |
@@ -259,7 +262,7 @@ The summary has everything of the master file, and the result for each requireme
 | `gap` | What leaves the design undefined, with the `reason`: `no-decision` for the requirement itself, `open-point` for the requirement or a decision with an `open`, `lower` for a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
 | `missing` | A verification method without passed evidence, with its text and the `reason`, see below. A test on boards has, in place of the text, one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
-| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names. Its `log` is that of the test report |
+| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names. Its `text` and `log` are those of the test report |
 | `program-log` | The `log` of a program outside of its test cases, once for each program and environment with evidence |
 
 | State | Condition |
@@ -349,6 +352,18 @@ program "tools/board/clock_tests" on=board board=nucleo-f746zg {
     case "ClockTest.test_load" result=fail at="tools/board/clock_tests.py:90" {
         verifies "nffwtgt-drv-1@1"
         log "test_load (__main__.ClockTest.test_load) ... FAIL\nAssertionError: 71 % of the time"
+    }
+}
+```
+
+`text` has the text of a scenario, which the pages always show:
+
+```
+program "scenarios/fundamentals/filter" on=simulation {
+    case "A filter continues" result=pass at="scenarios/fundamentals/filter.feature:4" {
+        verifies "nffwfun-calc-6@1"
+        text "Scenario: A filter continues\n  Given the test case"
+        log "Scenario: A filter continues\n  passed    Given the test case\nResult: passed"
     }
 }
 ```

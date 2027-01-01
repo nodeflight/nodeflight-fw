@@ -91,6 +91,13 @@ class Case:
 
 
 @dataclass(frozen=True)
+class Scenario(Case):
+    """A case whose source is a text for the reader, see features.py."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Log:
     """What a program printed: the part of each case that printed more than its name and result,
     and the rest, which belongs to no single case. Any reader of results can make one."""
@@ -216,7 +223,7 @@ def c_log(output: str, cases: Sequence[Case]) -> Log:
         start, end = end, output.find("\n", match.end()) + 1 or len(output)
         printed = output[start:match.start()] + output[match.end():end].lstrip(":")
         parts.append((_c_name(match[2], cases), output[start:end], bool(printed.strip())))
-    return _log([*parts, ("", output[end:], True)], cases)
+    return make_log([*parts, ("", output[end:], True)], cases)
 
 
 def py_results(output: str, cases: Sequence[Case]) -> Dict[str, List[str]]:
@@ -262,10 +269,10 @@ def py_log(output: str, cases: Sequence[Case]) -> Log:
     for text in details:
         heading = _PY_DETAILS.match(text)
         parts.append((_py_name(heading) if heading else "", text, True))
-    return _log([*parts, ("", late, True)], cases)
+    return make_log([*parts, ("", late, True)], cases)
 
 
-def _log(parts: Sequence[Tuple[str, str, bool]], cases: Sequence[Case]) -> Log:
+def make_log(parts: Sequence[Tuple[str, str, bool]], cases: Sequence[Case]) -> Log:
     """Joins the parts of a log: name of the case, text, and whether the text says more than the
     name and the result."""
     known = {c.name for c in cases}
@@ -282,6 +289,11 @@ def _log(parts: Sequence[Tuple[str, str, bool]], cases: Sequence[Case]) -> Log:
     return Log({name: text for name, text in joined.items() if name}, joined.get("", ""))
 
 
+def clean_output(output: bytes, root: str) -> str:
+    """Returns the text of an output. The place of the checkout says nothing about the test."""
+    return output.decode("utf-8", "replace").replace(os.path.join(os.path.abspath(root), ""), "")
+
+
 def program_log(path: str, source: Source, output: str) -> Log:
     return (py_log if path.endswith(".py") else c_log)(output, source.cases)
 
@@ -289,7 +301,11 @@ def program_log(path: str, source: Source, output: str) -> Log:
 def case_results(path: str, source: Source, status: int, output: str) -> Dict[str, str]:
     """Returns the result of each case of a program with this exit status and output. A case that
     a program without an error did not run is left out."""
-    results = (py_results if path.endswith(".py") else c_results)(output, source.cases)
+    return outcomes(source, status, (py_results if path.endswith(".py") else c_results)(output, source.cases))
+
+
+def outcomes(source: Source, status: int, results: Mapping[str, Sequence[str]]) -> Dict[str, str]:
+    """Returns one result for each case from all results in the output of a program."""
     # A program that ends without a failed case has crashed, or failed outside of its cases, and
     # proves nothing
     crashed = status != 0 and not any("fail" in found for found in results.values())
@@ -314,6 +330,8 @@ def report_nodes(path: str, source: Source, where: Dict[str, Value],
     for case in source.cases:
         if case.name in results:
             links = [Node("verifies", [link], {}, [], 0) for link in case.links]
+            if isinstance(case, Scenario):
+                links.append(Node("text", [case.text], {}, [], 0))
             result = results[case.name]
             if isinstance(result, EarlierRun):
                 links.append(result.node())
@@ -353,8 +371,7 @@ def main() -> int:
         return 1
     path = os.path.relpath(source, args.root)
     result = read_result(args.result)
-    # The place of the checkout says nothing about the test
-    output = result.output.decode("utf-8", "replace").replace(os.path.join(os.path.abspath(args.root), ""), "")
+    output = clean_output(result.output, args.root)
     try:
         with open(source, encoding="utf-8") as f:
             nodes = report(path, args.on, read_source(path, f.read()), result.status, output)
