@@ -369,7 +369,11 @@ TEST arming_gate_test_refused(
     PASS();
 }
 
-/* arm_criteria counts only in the run in which arm turns on */
+/**
+ * arm_criteria counts only in the run in which arm turns on, and pre_arm not after it
+ *
+ * @verifies nffwfun-arm-7@1
+ */
 TEST arming_gate_test_arm_criteria(
     const arming_gate_test_t *test)
 {

@@ -296,3 +296,33 @@ Feature: Arming gate
     Then the log has the line "[arming warning]: Permit at all times: always"
     And the log has the line "[arming warning]: Permit without sequence: direct"
     And the log has no line with ": gate"
+
+  @nffwfun-arm-7:1
+  Scenario: The start condition and the first switch do not end a permit
+    Given the test case
+      """
+      begin start_inputs_case 0.1
+      var pre_arm bool false
+      var arm bool false
+      var throttle_low bool true
+      var good bool true
+      sch gating 3
+      mod - sch_decim slow gating 1
+      mod gate arming_gate gating @pre_arm @arm @throttle_low @good
+      mod permit arming_to_bool gating gate.out
+      end start_inputs_case
+      """
+    And the device runs the test case
+    And "permit.out" is recorded in each run of "gating"
+    And 100 ms pass
+    And the variable "pre_arm" is set to true
+    And 100 ms pass
+    And the variable "arm" is set to true
+    And 100 ms pass
+    Then "permit.out" is true
+    When the variable "throttle_low" is set to false
+    And 300 ms pass
+    Then "permit.out" is true
+    When the variable "pre_arm" is set to false
+    And 300 ms pass
+    Then "permit.out" is true

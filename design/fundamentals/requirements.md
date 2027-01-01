@@ -160,6 +160,14 @@ requirement arm-6 rev=1 {
     allocated "nffwd-des-12@1"
     test "The log after the load of each such node." on=computer
 }
+requirement arm-7 rev=1 {
+    title "Start inputs have no effect on a permit"
+    text "Once a permit has started, the arming gate shall not end it because of the first switch or the start condition."
+    derived "nffwd-des-11@1" {
+        reason "The start condition is often false in normal operation, such as a low throttle. A gate that still checked it would stop the motors when the throttle goes up."
+    }
+    test "With a valid permit, the first switch turns off and the start condition turns false, alone and together. The permit stays valid." on=computer
+}
 ```
 
 ## Heartbeat and monitor
