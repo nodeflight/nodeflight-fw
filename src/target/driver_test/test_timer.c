@@ -23,8 +23,8 @@
  * the input. The script sets the parameters of the run and then its number, which starts it. A driver can keep the
  * first mode of an output until a restart, so the output is set up in a run, not in the load, and only once.
  *
- * The input is measured in one of two ways. A task takes the time of each edge interrupt, which is late by the time to
- * start the task: for pulses of 50 us and more. A loop with interrupts off reads the level, for faster bursts.
+ * The input is measured in one of two ways. An interrupt at each edge starts a task, which takes the time of the edge
+ * from edge_time.h: for pulses of 50 us and more. A loop with interrupts off reads the level, for faster bursts.
  *
  *   mod <name> test_timer <pwm> <input> <pin> <schedule> <run> <action> <mode> <rate> <pulses> <width> <width2> \
  *       <pattern> <tolerance> <edge> <time>
@@ -39,6 +39,7 @@
 #include "integration/rtos_time.h"
 #include "target/driver_test/burst_setup.h"
 #include "target/driver_test/call_time.h"
+#include "target/driver_test/edge_time.h"
 #include "target/driver_test/pulse_check.h"
 #include "target/driver_test/test_timer_md.h"
 
@@ -47,7 +48,7 @@
 #include <stdint.h>
 
 /* Not in integration/sys_allocation.h, which has the tasks of the firmware. The task of the edges is above all others:
- * its delay is an error of the measurement */
+ * its delay is an error of the measurement, or loses an edge where the hardware stores the time */
 #define SYS_ALLOCATION_MD_TEST_TIMER      "test_timer", 256, 7
 #define SYS_ALLOCATION_MD_TEST_TIMER_EDGE "test_edge", 256, SYS_ALLOCATION_SENSOR_PRIORITY
 
@@ -232,7 +233,7 @@ static void test_timer_edge_task(
 
     for (;;) {
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, TEST_TIMER_NOTIFY_EDGE, NULL, RTOS_WAIT_FOREVER);
-        time_us = rtos_time_us();
+        time_us = edge_time_us();
         level = if_gpio_get_value(test->input);
         if (test->recording && test->record_count < TEST_TIMER_EDGES_MAX) {
             test->record[test->record_count] = (pulse_check_edge_t) {
@@ -346,6 +347,7 @@ static int test_timer_record_start(
             }) != 0) {
         return -1;
     }
+    edge_time_start(test->input);
     test->recording = true;
     return 0;
 }

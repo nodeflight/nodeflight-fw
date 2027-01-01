@@ -41,8 +41,9 @@ RISING, FALLING, BOTH = 0, 1, 2
 # The output refused
 REFUSED_SEND, REFUSED_SECOND_SEND, REFUSED_RECEIVE = 1, 2, 4
 
-# Difference of a pulse from its width in ns, by the delay of the task that takes the time of an edge
-TOLERANCE = 20000
+# Difference of a pulse from its width in ns. On the nRF52840, the hardware takes the time of an edge, in whole
+# microseconds. Elsewhere, a task takes it, with a delay
+TOLERANCES = {"nucleo-f746zg": 20000, "nucleo-f722ze": 20000, "nrf52840-dk": 2000, "native": 20000}
 
 # Timers that have bursts. The native program has no exact times
 BURSTS = {"nucleo-f746zg": True, "nucleo-f722ze": True, "nrf52840-dk": False, "native": False}
@@ -57,6 +58,7 @@ class TimerTest(unittest.TestCase):
             self.skipTest("Board did not return after a restart")
         self.hardware = device.board() != "native"
         self.bursts = BURSTS[device.board()]
+        self.tolerance = TOLERANCES[device.board()]
         self.restart()
 
     def restart(self):
@@ -76,7 +78,7 @@ class TimerTest(unittest.TestCase):
 
     def run_module(self, action, **params):
         values = {"action": action, "mode": MODE_CYCLIC, "rate": 50, "pulses": 0, "width": 0, "width2": 0, "pattern": 0,
-                  "tolerance": TOLERANCE, "edge": BOTH, "time": 0} | params
+                  "tolerance": self.tolerance, "edge": BOTH, "time": 0} | params
         start = time.monotonic()
         res = self.module.run(30, **values)
         print(f"{self.id().rpartition('.')[2]}, {values['rate']} Hz: "

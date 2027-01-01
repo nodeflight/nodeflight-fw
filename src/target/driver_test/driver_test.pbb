@@ -12,6 +12,9 @@ lib.merge [
     # Only the timers of the STM32 have bursts
     (lib.gate (|self| self.config.arch == "stm32") (lib.lang.c.mod { src = ["${cwd}/stm32f/burst_setup.c",]; })),
     (lib.gate (|self| self.config.arch != "stm32") (lib.lang.c.mod { src = ["${cwd}/no_backup/burst_setup.c",]; })),
+    # The nRF52 stores the time of an edge in hardware
+    (lib.gate (|self| self.config.arch == "nrf52") (lib.lang.c.mod { src = ["${cwd}/nrf52/edge_time.c",]; })),
+    (lib.gate (|self| self.config.arch != "nrf52") (lib.lang.c.mod { src = ["${cwd}/edge_time.c",]; })),
     # The program for the computer has no USB
     (lib.gate (|self| self.config.arch != "native") (lib.merge [
         (lib.lang.c.mod { src = ["${cwd}/test_usb.c",]; }),

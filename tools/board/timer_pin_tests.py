@@ -78,8 +78,8 @@ class CyclicTest(TimerTest):
                     self.assertEqual((res["first"], res["other"]), (res["pulses"], 0), "(right pulses, other ones)")
                     self.assertAlmostEqual(res["pulses"], rate, delta=2)
                     self.assertAlmostEqual(res["period_mean"], res["period_ns"], delta=res["period_ns"] * 0.001)
-                    self.assertGreater(res["period_min"], res["period_ns"] - 2 * 20000)
-                    self.assertLess(res["period_max"], res["period_ns"] + 2 * 20000)
+                    self.assertGreater(res["period_min"], res["period_ns"] - 2 * self.tolerance)
+                    self.assertLess(res["period_max"], res["period_ns"] + 2 * self.tolerance)
         for width, expected in ((1000, 1), (1500, 1), (0, 0)):
             with self.subTest(width=width):
                 res = self.run_module(CYCLIC, rate=rate, width=width, time=200)
@@ -106,8 +106,8 @@ class CyclicTest(TimerTest):
         if self.hardware:
             self.assertEqual(res["other"], 0, "Pulses with another width")
             self.assertGreater(min(res["first"], res["second"]), 100, "Pulses with each width")
-            self.assertGreater(res["period_min"], res["period_ns"] - 2 * 20000)
-            self.assertLess(res["period_max"], res["period_ns"] + 2 * 20000)
+            self.assertGreater(res["period_min"], res["period_ns"] - 2 * self.tolerance)
+            self.assertLess(res["period_max"], res["period_ns"] + 2 * self.tolerance)
         else:
             self.assertGreater(res["pulses"], 0)
 
