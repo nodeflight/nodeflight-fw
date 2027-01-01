@@ -43,39 +43,45 @@ class BurstTest(TimerTest):
         return self.run_module(BURST_SAMPLES, mode=mode, rate=rate, pulses=pulses, width=SHORT, width2=LONG,
                                pattern=PATTERN, tolerance=int(1e9 / rate * 0.18))
 
-    def check_rate(self, rate, mode, refused):
-        """Ten bursts, each with a second one during it, which leaves it whole."""
+    def check_rate(self, rate, mode):
+        """Ten bursts, without another call while they run: it would delay the first sample."""
         for i in range(10):
             with self.subTest(burst=i):
                 res = self.send(rate, mode)
                 self.check_burst(res, 12)
-                self.assertEqual(res["refused"], refused)
+                self.assertEqual(res["refused"], 0)
                 self.assertAlmostEqual(res["period_mean"], 1e9 / rate, delta=1e9 / rate * 0.05)
                 if mode == MODE_CAPTURE:
                     self.assertEqual((res["received"], level(res, 0)), (0, 1), "(widths without an answer, idle level)")
                 else:
                     self.assertEqual(level(res, 0), 0, "Idle level")
 
-    def test_widths(self):
-        """The widths of a slow burst, to the delay of an interrupt."""
-        res = self.run_module(BURST_EDGES, mode=MODE_BURST, rate=5000, pulses=16, width=SHORT, width2=LONG,
+    def check_slow(self, mode, refused):
+        """The widths to the delay of an interrupt. The calls during the burst are refused, and leave it whole."""
+        res = self.run_module(BURST_EDGES, mode=mode, rate=5000, pulses=16, width=SHORT, width2=LONG,
                               pattern=PATTERN, time=20)
         self.check_burst(res, 16)
         self.assertEqual(res["edges"], 32)
-        self.assertEqual(res["refused"], REFUSED_SECOND_SEND)
+        self.assertEqual(res["refused"], refused)
         self.assertAlmostEqual(res["period_mean"], 200000, delta=2000)
 
+    def test_slow(self):
+        self.check_slow(MODE_BURST, REFUSED_SECOND_SEND)
+
+    def test_capture_slow(self):
+        self.check_slow(MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
+
     def test_rate_300000(self):
-        self.check_rate(300000, MODE_BURST, REFUSED_SECOND_SEND)
+        self.check_rate(300000, MODE_BURST)
 
     def test_rate_600000(self):
-        self.check_rate(600000, MODE_BURST, REFUSED_SECOND_SEND)
+        self.check_rate(600000, MODE_BURST)
 
     def test_capture_300000(self):
-        self.check_rate(300000, MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
+        self.check_rate(300000, MODE_CAPTURE)
 
     def test_capture_600000(self):
-        self.check_rate(600000, MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
+        self.check_rate(600000, MODE_CAPTURE)
 
     def check_longest_call(self, mode):
         res = self.run_module(LONGEST, mode=mode, rate=600000, pulses=16, width=SHORT, width2=LONG, pattern=PATTERN)

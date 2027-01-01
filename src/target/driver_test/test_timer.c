@@ -454,15 +454,20 @@ static void test_timer_hold(
     test_timer_record_stop(test);
 }
 
-/* Starts a burst, and makes the calls that have to fail while it runs */
 static void test_timer_send(
+    test_timer_t *test)
+{
+    if (if_pwm_send(test->pwm, test->widths) != 0) {
+        test->refused |= TEST_TIMER_REFUSED_SEND;
+    }
+}
+
+/* Makes the calls that have to fail while a burst runs */
+static void test_timer_send_during_burst(
     test_timer_t *test)
 {
     uint32_t received[TEST_TIMER_PULSES_MAX];
 
-    if (if_pwm_send(test->pwm, test->widths) != 0) {
-        test->refused |= TEST_TIMER_REFUSED_SEND;
-    }
     if (if_pwm_send(test->pwm, test->widths) != 0) {
         test->refused |= TEST_TIMER_REFUSED_SECOND_SEND;
     }
@@ -486,6 +491,7 @@ static void test_timer_sample(
 
     rtos_critical_enter();
     last = input->get_value(input);
+    /* No other call before the first sample: the first pulse of a fast burst can start 2 us after it */
     test_timer_send(test);
     start = rtos_time_us();
     do {
@@ -526,6 +532,7 @@ static void test_timer_burst(
         rtos_delay(2);
         test->status = test_timer_record_start(test);
         test_timer_send(test);
+        test_timer_send_during_burst(test);
         rtos_delay(rtos_ms_to_ticks((uint32_t) *test->time));
         test_timer_record_stop(test);
     }
