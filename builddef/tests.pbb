@@ -81,7 +81,7 @@ in
             "${bl}/reqs/compare_tests.py",
             "${bl}/reqs/docs_hook_tests.py",
             "${bl}/reqs/report_tests.py",
-            "${bl}/reqs/run_test_tests.py",
+            "${bl}/reqs/cases_tests.py",
             "${bl}/reqs/verify_tests.py",
         ];
         pythonpath = "${bl}/reqs";
@@ -92,7 +92,7 @@ in
             "${bl}/reqs/docs_hook.py",
             "${bl}/reqs/entries.py",
             "${bl}/reqs/report.py",
-            "${bl}/reqs/run_test.py",
+            "${bl}/reqs/cases.py",
             "${bl}/reqs/verify.py",
             "${bl}/reqs/view.py",
             "${bl}/testresult.py",

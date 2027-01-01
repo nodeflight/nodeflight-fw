@@ -25,7 +25,7 @@ without passed evidence, and the evidence. design/format.md has the format and
 the rules. The summary has no layout, and a later tool calculates none of this
 again.
 
-The evidence comes from the reports of run_test.py. A failed
+The evidence comes from the reports of cases.py. A failed
 test does not fail this program, so that the report can show it. A report that
 names an unknown requirement does.
 """

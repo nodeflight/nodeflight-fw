@@ -210,7 +210,7 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | Tool | Reads | Writes |
 | ---- | ----- | ------ |
 | Collect, `collect.py` | Blocks in `design/` | `out/requirements/master.kdl` |
-| Run, `run_test.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
+| Cases, `cases.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
 | Report, `report.py` | Verification summary | `out/requirements/report.html`, one page that needs no network |
 | Compare, `compare.py` | Two verification summaries | A comparison, which Report shows as a section |

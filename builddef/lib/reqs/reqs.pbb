@@ -5,7 +5,7 @@
 #   collect { outdir; }   Checks the blocks and links of design/, and returns
 #                         `<outdir>/master.kdl`, the requirements with their
 #                         places
-#   run_test { outdir; result; name; on; }
+#   cases { outdir; result; name; on; }
 #                         Returns the report of a test program,
 #                         `<outdir>/tests/<name>.kdl`, from its source and
 #                         `result`, the result of its run. `name` is the path of
@@ -19,7 +19,7 @@
 #                         Returns `<outdir>/report.html`, the page of a summary
 #
 # `kdl` is builddef/lib/kdl.py, which the tools import, and `testresult` is
-# builddef/lib/testresult.py, which run_test.py imports.
+# builddef/lib/testresult.py, which cases.py imports.
 let
     src = repo / "design";
 
@@ -34,7 +34,7 @@ let
         restat = "1";
     });
 
-    rule_run_test = pb.rule (|{ input, output, result, source, on, ... }| {
+    rule_cases = pb.rule (|{ input, output, result, source, on, ... }| {
         command = [
             "python3", input, "--root", repo, "--result", result, "--source", source, "--on", on, "--out", output,
         ];
@@ -65,8 +65,8 @@ in
         deps = ["${cwd}/blocks.py",] ++ lib;
     };
 
-    run_test = |{ outdir, result, name, on }| rule_run_test {
-        input = "${cwd}/run_test.py";
+    cases = |{ outdir, result, name, on }| rule_cases {
+        input = "${cwd}/cases.py";
         output = outdir / "tests" / "${name}.kdl";
         result; on;
         source = repo / name;

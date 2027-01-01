@@ -16,11 +16,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for run_test.py: the marks in the source of a test, and the results in
+Tests for cases.py: the marks in the source of a test, and the results in
 the output of the program.
 
 Run with:
-    python3 -I builddef/lib/reqs/run_test_tests.py
+    python3 -I builddef/lib/reqs/cases_tests.py
 """
 
 import os
@@ -32,9 +32,9 @@ import unittest
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
+from cases import read_source, report  # noqa: E402
 from entries import FileError  # noqa: E402
 from kdl import format_nodes  # noqa: E402
-from run_test import read_source, report  # noqa: E402
 from testresult import Result, write_result  # noqa: E402
 
 # The mark in two parts, so that this file has none
@@ -231,7 +231,7 @@ unittest.main()
             result = os.path.join(root, "result")
             write_result(result, Result(program, run.returncode, 0, run.stdout))
             out = os.path.join(root, "out", "r.kdl")
-            command = [sys.executable, "-I", os.path.join(_HERE, "run_test.py"), "--root", root, "--result", result]
+            command = [sys.executable, "-I", os.path.join(_HERE, "cases.py"), "--root", root, "--result", result]
             process = subprocess.run(
                 [*command, "--source", program, "--on", "simulation", "--out", out], capture_output=True, text=True
             )

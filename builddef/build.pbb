@@ -194,7 +194,7 @@
             master = reqs.collect { outdir; };
             # A test in the simulation runs the program of the target native or fault
             reports = [
-                |{ name, result }| reqs.run_test {
+                |{ name, result }| reqs.cases {
                     outdir; name; result;
                     on = switch (name == "tools/sim_tests" || name == "tools/operation_tests") {
                         true => "simulation";

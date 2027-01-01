@@ -17,7 +17,7 @@
 
 """Writes the report of a test program from the result of its run.
 
-    run_test.py --root <repo> --result <result> --source <path without extension>
+    cases.py --root <repo> --result <result> --source <path without extension>
                 --on <environment> --out <report.kdl>
 
 A case names a requirement with the mark `@verifies <identifier>@<revision>` in
