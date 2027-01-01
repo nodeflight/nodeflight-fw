@@ -117,12 +117,14 @@ def interface_findings(files):
 
 
 TASK_CALL = re.compile(r"\b(xTaskCreate\w*|vTaskPrioritySet|rtos_task_create_\w+)\s*\(")
-# The bands of nffwplt-sch-6, highest first
-BANDS = ("sensor", "schedule", "receiver", "host", "load")
+# The bands of nffwplt-sch-6, highest first. Between two of them the task that feeds the watchdog: a loop in a receiver
+# has to stop it, and a long host access must not
+BANDS = ("sensor", "schedule", "receiver", "watchdog", "host", "load")
 TASKS = {
     "MD_MPU6X00": "sensor",
     "SC": "schedule",
     "MD_FPORT": "receiver", "MD_CRSF": "receiver",
+    "TASK_WATCHDOG": "watchdog",
     "TASK_USB": "host", "TASK_LOG": "host", "TASK_FAULT_MONITOR": "host",
     "MD_NFCP": "host", "MD_MONITOR": "host", "MD_RECORDER": "host", "MD_SDCARD": "host",
     "TASK_MAIN": "load",
@@ -398,12 +400,14 @@ class StructureTest(unittest.TestCase):
             ([self.changed(PERIPHERALS, "    PP_GPIO,", "    PP_GPIO,\n    PP_ADC,")], "if_adc_"),
         )
 
-    # @verifies nffwplt-sch-6@1
+    # @verifies nffwplt-sch-6@2
     def test_priorities(self):
         self.check(
             priority_findings, [self.files],
             ([self.changed(PRIORITIES, '"crsf", 256, 7', '"crsf", 256, 8')], "SC: not above MD_CRSF"),
             ([self.changed(PRIORITIES, '"recorder", 592, 3', '"recorder", 592, 7')], "not above MD_RECORDER"),
+            ([self.changed(PRIORITIES, '"sys watchdog", 128, 5', '"sys watchdog", 128, 4')],
+             "TASK_WATCHDOG: not above TASK_USB"),
             ([self.changed(PRIORITIES, '"sys log", 128, 2', '"sys log", 128, 1')], "TASK_LOG: not above TASK_MAIN"),
             ([self.changed(PRIORITIES, '"mpu6x00", 256, SYS_ALLOCATION_SENSOR_PRIORITY', '"mpu6x00", 256, 15')],
              "MD_MPU6X00: not above SC"),

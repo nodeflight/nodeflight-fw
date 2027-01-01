@@ -86,6 +86,11 @@ void platform_post_init(
 {
 }
 
+void platform_watchdog_feed(
+    void)
+{
+}
+
 /**
  * Get a random number
  *

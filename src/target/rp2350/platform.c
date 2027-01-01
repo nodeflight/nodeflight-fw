@@ -139,6 +139,11 @@ void platform_post_init(
 {
 }
 
+void platform_watchdog_feed(
+    void)
+{
+}
+
 /*
  * Waits for (*reg & mask) == value, and stops at a breakpoint after PLATFORM_CLOCK_POLLS polls: a missing crystal or a
  * failed PLL stops here instead of hanging silently. Without a debugger the breakpoint escalates to a HardFault. A

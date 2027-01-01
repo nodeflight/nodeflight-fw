@@ -82,6 +82,12 @@ void platform_post_init(
     log_register(&output, platform_log_handler, NULL);
 }
 
+/* No watchdog: a busy host can stop a process for longer than its time. Weak: a unit test counts the calls */
+__attribute__((weak)) void platform_watchdog_feed(
+    void)
+{
+}
+
 /**
  * Writes a line of the log to the standard output, in the format of the module stdout
  */
@@ -176,7 +182,7 @@ uint8_t platform_get_chip_id(
     return 0;
 }
 
-/* Weak: the unit test of NFCP has its own. A process has no reset to tell the cause of */
+/* Weak: the unit tests of NFCP and of the start have their own. A process has no reset to tell the cause of */
 __attribute__((weak)) platform_reset_cause_t platform_get_reset_cause(
     void)
 {

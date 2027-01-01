@@ -178,6 +178,11 @@ void platform_post_init(
 {
 }
 
+void platform_watchdog_feed(
+    void)
+{
+}
+
 /*
  * Sets the clocks in the order of RM0390 rev 9, 5.1.4, pages 96-97, which the F405 and F411 also follow: voltage
  * scale, PLL on, over-drive (F446) while the PLL locks, flash wait states and bus prescalers, then SYSCLK from the

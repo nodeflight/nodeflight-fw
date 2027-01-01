@@ -37,6 +37,8 @@
 #define SYS_ALLOCATION_TASK_FAULT_MONITOR "sys fault", 592, 2
 /* Above the log, below the tasks of the control loop */
 #define SYS_ALLOCATION_TASK_USB "sys usb", 256, 4
+/* Below the receivers, schedules and sensors, so an endless loop there stops it. The tasks below may use the time */
+#define SYS_ALLOCATION_TASK_WATCHDOG "sys watchdog", 128, 5
 /* The driver of a simulation (native only), below every other task but main: it runs once they all wait */
 #define SYS_ALLOCATION_TASK_SIM "sys sim", 256, 1
 

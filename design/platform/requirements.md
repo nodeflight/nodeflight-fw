@@ -174,9 +174,9 @@ requirement sch-5 rev=1 {
     test "Time from the signal to the first node of a fast schedule, while a slow one calculates." on=board
     open "The permitted time from the signal to the first node is not defined."
 }
-requirement sch-6 rev=1 {
+requirement sch-6 rev=2 {
     title "Order of the other tasks"
-    text "The Platform shall give each task a priority in this order, highest first: sensor drivers, schedules, receivers, host access with log and storage, load and diagnostics."
+    text "The Platform shall give each task a priority in this order, highest first: sensor drivers, schedules, receivers, the task of the watchdog, host access with log and storage, load and diagnostics."
     allocated "nffwd-des-5@1"
     test "The table of all tasks is compared with this order, and a task without a place in it is an error." on=computer
 }
@@ -313,11 +313,18 @@ requirement flt-5 rev=1 {
     allocated "nffwd-des-15@1"
     test "A fault in each of the three places. No task and no interrupt runs afterwards." on=board
 }
-requirement flt-6 rev=1 {
+requirement flt-6 rev=2 {
     title "No restart by itself"
-    text "After a fault, the Platform shall restart neither a stage nor the device."
-    allocated "nffwd-des-16@1"
+    text "After a fault, the Platform shall restart neither a stage nor the device, except by the watchdog."
+    allocated "nffwd-des-16@2"
     test "The device stays in the same state for one minute after each kind of fault." on=board
+}
+requirement flt-7 rev=1 {
+    title "Stopped after a watchdog reset"
+    text "After a reset by the watchdog, the Platform shall start no stage until a power cycle or a reset by the pin."
+    allocated "nffwd-des-16@2"
+    test "A start with this reset cause loads nothing, and the same configuration starts after another reset." on=computer
+    test "After a reset by the watchdog, no stage starts, also after a software reset. After a power cycle and after a reset by the pin, each stage starts." on=board
 }
 ```
 

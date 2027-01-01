@@ -45,9 +45,21 @@ void platform_init(void);
 /**
  * Finish the platform in the main task, right after the log starts
  *
- * May register log handlers
+ * Starts the watchdog, whose feeding task runs already. May register log handlers
  */
 void platform_post_init(void);
+
+/**
+ * Restarts the time of the watchdog, about 0.5 s
+ *
+ * Without a call for that time, the platform halts as after a fault, or resets the chip. Only for the task "sys
+ * watchdog" (core/main.c) and the halt after a fault: a feed from any other place hides an endless loop.
+ *
+ * No code may stall the core for milliseconds: the interrupt that extends the time on an STM32 would not run, and the
+ * chip resets 38 ms after the last feed. An erase of the flash that the core runs from takes longer, so the firmware
+ * neither erases nor writes it.
+ */
+void platform_watchdog_feed(void);
 
 /**
  * Get a random number
@@ -65,6 +77,8 @@ uint8_t platform_get_chip_id(const uint8_t **id);
 
 /**
  * Returns the cause of the reset before this start, after platform_init()
+ *
+ * PLATFORM_RESET_WATCHDOG stays the cause over later software resets, until a power cycle or a reset by the pin.
  */
 platform_reset_cause_t platform_get_reset_cause(void);
 

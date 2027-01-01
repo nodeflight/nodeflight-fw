@@ -36,6 +36,7 @@
  */
 
 #include "core/fault.h"
+#include "core/platform.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -81,8 +82,13 @@ static volatile struct {
 __attribute__((noreturn)) static void fault_irq_halt(
     void)
 {
-    fault_run_handlers();
+    /*
+     * The watchdog cannot be stopped on every chip. The first feed comes before the handlers, which then have its full
+     * time. Each of them runs once.
+     */
     for (;;) {
+        platform_watchdog_feed();
+        fault_run_handlers();
     }
 }
 

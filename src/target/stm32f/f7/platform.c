@@ -106,6 +106,11 @@ void platform_post_init(
 {
 }
 
+void platform_watchdog_feed(
+    void)
+{
+}
+
 /*
  * Sets the MPU and enables the L1 caches. The I-cache and the D-cache serve the code and the constants in flash, which
  * the CPU reads on the AXIM interface without the ART accelerator. The SRAM is not cacheable: the drivers hand buffers

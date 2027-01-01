@@ -1,7 +1,8 @@
 |{ cwd, include, ... } { lib, ... }|
 # Start: the load sequence (main.c), the identity of the device with the git commit of the build (identity_commit,
 # generated), and random numbers. main() (main_entry.c) is left out of the target `test`, whose tests each have a
-# main() of their own, and of the targets `gate-test-<chip>`, which have one too.
+# main() of their own, and of the targets `gate-test-<chip>`, which have one too. The unit test checks the start after
+# a reset by the watchdog.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -9,6 +10,7 @@ lib.merge [
             "${cwd}/main.c",
             "${cwd}/random.c",
         ];
+        tests = ["${cwd}/test/main_test.c",];
     }),
     (lib.gate (|self| self.config.variant != "test" && !(self.config.has_feature "gate-test")) (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
     (lib.lang.commit.mod { name = "identity_commit"; }),

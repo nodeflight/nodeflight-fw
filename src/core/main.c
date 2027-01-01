@@ -43,6 +43,9 @@
 
 #define MAIN_BOOT_PATH "/int/boot.nfnet"
 
+/* Half of the shortest time of a watchdog between two interrupts, 38 ms (target/stm32f/watchdog.c) */
+#define MAIN_WATCHDOG_PERIOD_MS 20
+
 static void print_boot_message(
     void)
 {
@@ -78,6 +81,15 @@ static void main_stop(
     }
 }
 
+static void main_watchdog_task(
+    void *storage)
+{
+    for (;;) {
+        platform_watchdog_feed();
+        rtos_delay(rtos_ms_to_ticks(MAIN_WATCHDOG_PERIOD_MS));
+    }
+}
+
 void main_task(
     void *storage)
 {
@@ -85,6 +97,8 @@ void main_task(
 
     log_init();
     fault_monitor_init();
+    /* Before the start of the watchdog */
+    RTOS_TASK_SYSTEM(WATCHDOG, NULL, main_watchdog_task, NULL);
     platform_post_init();
 
     random_init();
@@ -96,6 +110,11 @@ void main_task(
     identity_init();
     file_init();
     status = cf_begin(MAIN_BOOT_PATH);
+    /* The configuration would start the endless loop again, while the device may be in motion */
+    if (status == 0 && platform_get_reset_cause() == PLATFORM_RESET_WATCHDOG) {
+        cf_error("Watchdog reset");
+        status = -1;
+    }
 
     disk_access_init();
     if (status == 0) {

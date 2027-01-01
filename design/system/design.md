@@ -259,9 +259,9 @@ design des-15 rev=1 {
     text "The kernel and the drivers can write to all memory, so all data is uncertain after a fault in them. The firmware sets all outputs to their safe state and halts."
     meets "nffw-safe-7@1"
 }
-design des-16 rev=1 {
+design des-16 rev=2 {
     title "No restart by itself"
-    text "The firmware restarts neither a stage nor the device after a fault, since a restart in motion is not a safe state."
+    text "The firmware restarts neither a stage nor the device after a fault, except by the watchdog, since a restart in motion is not a safe state. After a reset by the watchdog, the device starts no stage."
     meets "nffw-safe-8@1"
 }
 design des-17 rev=1 {
