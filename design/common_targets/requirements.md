@@ -256,7 +256,7 @@ requirement card-1 rev=1 {
     title "Card is a storage"
     text "A memory card shall be a storage of the Platform with the name of its node."
     allocated "nffwd-des-1@1"
-    test "The first file includes a file on the card." on=board
+    test "The first file includes a file on the card." on=computer
 }
 requirement card-2 rev=1 {
     title "Damaged data is an error"

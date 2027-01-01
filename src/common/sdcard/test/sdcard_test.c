@@ -22,8 +22,10 @@
  */
 
 #include "core/disk_access.h"
+#include "core/file.h"
 #include "core/interface_types.h"
 #include "core/module.h"
+#include "core/test/test_disk.h"
 #include "core/test/test_interface.h"
 #include "integration/rtos.h"
 #include "lib/crc.h"
@@ -40,8 +42,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SDCARD_TEST_BLOCK  512
-#define SDCARD_TEST_BLOCKS 8
+#define SDCARD_TEST_BLOCK 512
+/* The size of the card: one unit of C_SIZE of the CSD */
+#define SDCARD_TEST_BLOCKS 1024
 
 typedef enum sdcard_test_state_e {
     SDCARD_TEST_COMMAND = 0,
@@ -294,11 +297,11 @@ static void sdcard_test_cs(
     }
 }
 
-/* As FatFs, which initializes a disk again when it is not ready; the card is volume 0 */
+/* As FatFs, which initializes a disk again when it is not ready; the card is volume 1, after int */
 static bool sdcard_test_ready(
     void)
 {
-    return disk_access_is_ready(sdcard_test_disk) || (disk_initialize(0) & STA_NOINIT) == 0;
+    return disk_access_is_ready(sdcard_test_disk) || (disk_initialize(1) & STA_NOINIT) == 0;
 }
 
 static void sdcard_test_fill(
@@ -341,7 +344,7 @@ TEST sdcard_test_create(
     ASSERT_FALSE(sdcard_test_card.selected);
     /* C_SIZE of the CSD is 0: one unit of 512 KiB */
     ASSERT_EQ(0, disk_access_get_sector_count(sdcard_test_disk, &sectors));
-    ASSERT_EQ(1024, sectors);
+    ASSERT_EQ(SDCARD_TEST_BLOCKS, sectors);
     PASS();
 }
 
@@ -480,6 +483,31 @@ TEST sdcard_test_bad_read(
     PASS();
 }
 
+/*
+ * The first file includes a file on the card, by the name of the node, and the load executes it
+ *
+ * @verifies nffwcom-card-1@1
+ */
+TEST sdcard_test_include(
+    void)
+{
+    static const char boot[] = "begin b 0.1\nvar first float 1\nend b\ninc /ext/app/main.nfnet\n";
+    static const char app[] = "begin a 0.1\nvar second float 2\nend a\n";
+    static BYTE work[FF_MAX_SS];
+    const MKFS_PARM parm = {.fmt = FM_FAT};
+    const float *value;
+    lk_type_t type;
+
+    ASSERT_EQ(FR_OK, f_mkfs("/ext", &parm, work, sizeof(work)));
+    ASSERT_EQ(FR_OK, f_mkdir("/ext/app"));
+    ASSERT_EQ(0, test_disk_file("/ext/app/main.nfnet", app, sizeof(app) - 1));
+    ASSERT_EQ_FMT(0, test_disk_load(boot, sizeof(boot) - 1), "%d");
+    value = lk_find("@second", &type);
+    ASSERT(value != NULL);
+    ASSERT_EQ(2.0f, *value);
+    PASS();
+}
+
 SUITE(sdcard_suite)
 {
     /* The first and the last bit of the data and of the checksum */
@@ -502,6 +530,7 @@ SUITE(sdcard_suite)
     RUN_TESTp(sdcard_test_bad_write, 1, 1, SDCARD_TEST_BAD_REJECT);
     RUN_TESTp(sdcard_test_bad_write, 2, 1, SDCARD_TEST_BAD_REJECT);
     RUN_TESTp(sdcard_test_bad_write, 2, 2, SDCARD_TEST_BAD_REJECT);
+    RUN_TEST(sdcard_test_include);
 }
 
 GREATEST_MAIN_DEFS();
@@ -509,7 +538,10 @@ GREATEST_MAIN_DEFS();
 static void sdcard_test_task(
     void *storage)
 {
-    disk_access_init();
+    if (!test_disk_start()) {
+        fprintf(stderr, "[test error]: Cannot set up\n");
+        exit(EXIT_FAILURE);
+    }
     RUN_SUITE(sdcard_suite);
     GREATEST_PRINT_REPORT();
     exit(greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);
@@ -522,6 +554,7 @@ int main(
     GREATEST_MAIN_BEGIN();
 
     rtos_init();
+    sc_init();
     RTOS_TASK_SYSTEM(MAIN, NULL, sdcard_test_task, NULL);
     rtos_start();
     fprintf(stderr, "[rtos error]: Cannot start scheduler\n");

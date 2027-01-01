@@ -4,8 +4,8 @@
 # at a task other than the loader during the load, the module host_disk is a
 # writable disk on a file of the host, the module late_alloc requests memory after the
 # load, the module report_fault reports a fault, and the clock starts at the
-# time that clock_start.c reads (CLOCK_START). tools/fault_tests.py and
-# tools/operation_tests.py run it.
+# time that clock_start.c reads (CLOCK_START). tools/fault_tests.py,
+# tools/operation_tests.py and tools/platform_tests.py run it.
 lib.merge [
     (lib.lang.c.mod { src = ["${cwd}/clock_start.c", "${cwd}/heap_fault.c", "${cwd}/host_disk.c", "${cwd}/late_alloc.c", "${cwd}/report_fault.c",]; }),
     (lib.lang.c.config { defines = { CLOCK_START = "1"; HEAP_FAULT = "1"; }; }),

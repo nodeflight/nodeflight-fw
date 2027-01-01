@@ -72,20 +72,20 @@ requirement exec-4 rev=1 {
     text "NodeFlight shall run an application that is defined by text files only, without a change of the firmware image."
     need "It is driven by its configuration." from="nodeflight-fw#43sk"
     need "The configuration is stored as text, and is intended to be updated without updating NodeFlight." from="README.md of 2020-05-18"
-    test "One firmware image runs two different applications." on=board
+    test "One firmware image runs two different applications." on=computer
 }
 requirement exec-5 rev=1 {
     title "Start from the internal storage"
     text "NodeFlight shall start an application from the internal storage alone."
     need "It reads configuration from storage." from="nodeflight-fw#43sk"
     need "No dependency on external peripherals" from="README.md"
-    test "A board without a memory card runs an application." on=board
+    test "A device without a memory card runs an application." on=computer
 }
 requirement exec-6 rev=1 {
     title "Start from a memory card"
     text "NodeFlight shall load the configuration of the application from a memory card when the configuration in the internal storage names it."
     need "Stored preferably on an SD card, but can vary dependent on board." from="README.md of 2020-05-18"
-    test "A new file on the card changes the application at the next start." on=board
+    test "A new file on the card changes the application at the next start." on=computer
 }
 ```
 
@@ -141,13 +141,13 @@ requirement exec-12 rev=1 {
     title "Failed stage keeps earlier ones"
     text "An error in the configuration of a stage, including a lack of memory, shall not stop a stage that has started before."
     need "What I would like to protect against is a later stage halting the CPU due to memory full, so not even USB interaction works." from="nodeflight-fw#g2f7"
-    test "The second stage has an unknown module, a busy resource, or too much memory use. The host access of the first stage works in each case." on=board
+    test "The last stage has an error of each kind: an unknown module, a missing argument, an unknown input, a busy peripheral, a busy resource, a schedule of another stage, or too much memory use. The host access and the schedules of the stages before work in each case." on=computer
 }
 requirement exec-13 rev=1 {
     title "Memory is reserved at the start"
     text "A stage that has started shall not fail from a lack of memory later."
     need "No allocation should happen from modules outside stage load, which would make it safe." from="nodeflight-fw#g2f7"
-    test "The memory use after the start stays the same while all functions of the configuration are in use." on=board
+    test "The memory use after the start stays the same while every module that the computer has, a recording, a reported fault, and every function of the host access are in use." on=computer
 }
 requirement exec-14 rev=1 {
     title "Incompatible stage does not start"
@@ -347,7 +347,7 @@ requirement mon-3 rev=1 {
     title "Host identifies what runs"
     text "A host shall be able to find out whether a device runs a given firmware and a given configuration."
     proposal "A host can find out whether a device runs a given firmware and configuration." from="nodeflight-fw#dk0d"
-    test "A host compares its files with a device that has the same files, and with devices that have one changed line or another firmware." on=board
+    test "A host compares its files with a device that has the same files, and with devices that have one changed line or another firmware." on=computer
 }
 ```
 
@@ -358,7 +358,7 @@ requirement host-1 rev=1 {
     title "Host replaces the application"
     text "A host shall be able to replace the configuration of the application over a serial or USB connection."
     need "For practical reasons, it is recommended to have an SD card slot for configuration storage and logging, and a UART for configuration." from="README.md"
-    test "A host writes a new file and restarts the device, once for each type of connection." on=board
+    test "A host writes a new file and restarts the device, over a port that receives a few bytes at a time, as a serial one, and over one that receives packets, as USB." on=computer
 }
 requirement host-2 rev=1 {
     title "Host changes parameters"
