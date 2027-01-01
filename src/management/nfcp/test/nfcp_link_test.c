@@ -23,11 +23,13 @@
  */
 
 #include "management/nfcp/nfcp.h"
+#include "management/nfcp/nfcp_cls_cap.h"
 #include "management/nfcp/nfcp_cls_file.h"
 #include "management/nfcp/nfcp_cls_mgmt.h"
 #include "management/nfcp/nfcp_cls_monitor.h"
 #include "management/nfcp/nfcp_cls_param.h"
 #include "management/nfcp/nfcp_cls_sim.h"
+#include "management/nfcp/nfcp_cls_state.h"
 #include "management/nfcp/nfcp_frame.h"
 #include "management/nfcp/nfcp_md.h"
 #include "core/disk_access.h"
@@ -74,6 +76,8 @@ typedef struct {
     uint8_t rx[NFCP_LINK_TEST_RX_SIZE];
     volatile uint32_t rx_written;
     volatile uint32_t rx_read;
+    /* The most bytes that a read returns: 1 as a serial port that is read faster than it receives, or a USB packet */
+    int rx_part;
     /* The last reply of the device, and the numbers of replies, of frames of MONITOR and of REACHED of SIM */
     uint8_t reply[NFCP_PACKET_BUFFER_SIZE];
     volatile int reply_len;
@@ -146,7 +150,7 @@ static int nfcp_link_test_rx_read(
         }
         rtos_delay(1);
     }
-    while (len < dst_size && link->rx_read != link->rx_written) {
+    while (len < dst_size && len < link->rx_part && link->rx_read != link->rx_written) {
         dst[len] = link->rx[link->rx_read % NFCP_LINK_TEST_RX_SIZE];
         link->rx_read++;
         if (dst[len++] == 0x7e) {
@@ -601,6 +605,167 @@ TEST nfcp_link_test_silence(
     PASS();
 }
 
+/* A chunk of a file that has every byte with a meaning in the framing, longer than a packet of USB */
+#define NFCP_LINK_TEST_CHUNK 96
+
+typedef struct {
+    uint8_t cls;
+    uint8_t op;
+    const void *payload;
+    int payload_len;
+    /* The first byte of the reply: the status, the result of a restart, or 0 as the upper byte of a count of CAP */
+    uint8_t first;
+    /* Bytes of the reply that depend on the time or on the requests before, from mask_at on */
+    uint8_t mask_at;
+    uint8_t mask_len;
+} nfcp_link_test_case_t;
+
+static uint8_t nfcp_link_test_chunk[8 + NFCP_LINK_TEST_CHUNK];
+
+/*
+ * Each operation that a host can request, with a reply that says more than an error where the program of the test has
+ * one. Together they leave the device as it was, so the same requests can follow over the other port.
+ */
+static const nfcp_link_test_case_t nfcp_link_test_cases[] = {
+    /* The operations of CAP, 0 to 3 */
+    {NFCP_CLS_CAP, 0, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+    {NFCP_CLS_CAP, 1, NFCP_LINK_TEST_TEXT("\0\0\0\0\0"), 0, 0, 0},
+    {NFCP_CLS_CAP, 2, NFCP_LINK_TEST_TEXT("\0\0\0\0\0"), 0, 0, 0},
+    {NFCP_CLS_CAP, 3, NFCP_LINK_TEST_TEXT("\0\0\0\0\0"), 0, 0, 0},
+    {NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_IDENTITY, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+    {NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_LOAD, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+    /* The time since the start */
+    {NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_HEALTH, NFCP_LINK_TEST_TEXT(""), 0, 1, 4},
+    {NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_SCHEDULE, NFCP_LINK_TEST_TEXT("\0\0"), 0, 0, 0},
+    {NFCP_CLS_STATE, NFCP_CLS_STATE_OP_GET_CHIP_ID, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_MKDIR, NFCP_LINK_TEST_TEXT("/int/p"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_OPEN, NFCP_LINK_TEST_TEXT("\x01/int/p/a"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_WRITE, nfcp_link_test_chunk, sizeof(nfcp_link_test_chunk), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_READ, NFCP_LINK_TEST_TEXT("\0\0\0\0\0\x60"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CLOSE, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_RENAME, NFCP_LINK_TEST_TEXT("\0/int/p/a\0/int/p/b"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_STAT, NFCP_LINK_TEST_TEXT("/int/p/b"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_LIST, NFCP_LINK_TEST_TEXT("\0\0/int/p"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_CHECKSUM, NFCP_LINK_TEST_TEXT("\0\0\0\0\0\0\x01\0/int/p/b"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_REMOVE, NFCP_LINK_TEST_TEXT("/int/p/b"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_REMOVE, NFCP_LINK_TEST_TEXT("/int/p"), 0, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_STAT, NFCP_LINK_TEST_TEXT("/int/p"), NFCP_STATUS_NOT_FOUND, 0, 0},
+
+    {NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_LIST, NFCP_LINK_TEST_TEXT("\0\0"), 0, 0, 0},
+    {NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_SET, NFCP_LINK_TEST_SET_KP, 0, 0, 0},
+    {NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_GET, NFCP_LINK_TEST_TEXT("kp"), 0, 0, 0},
+    /* The count of changes */
+    {NFCP_CLS_PARAM, NFCP_CLS_PARAM_OP_GET_DIGEST, NFCP_LINK_TEST_TEXT(""), 0, 3, 4},
+
+    {NFCP_CLS_MONITOR,
+     NFCP_CLS_MONITOR_OP_OPEN,
+     NFCP_LINK_TEST_TEXT(
+         "\0\0\x01"
+         "fast"),
+     0,
+     0,
+     0},
+    {NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_LIST, NFCP_LINK_TEST_TEXT("\0"), 0, 0, 0},
+    {NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_SET_CHANNEL, NFCP_LINK_TEST_TEXT("\0\0@kp"), 0, 0, 0},
+    {NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_START, NFCP_LINK_TEST_TEXT("\0\x01"), 0, 0, 0},
+    {NFCP_CLS_MONITOR, NFCP_CLS_MONITOR_OP_STOP, NFCP_LINK_TEST_TEXT("\0"), 0, 0, 0},
+
+    {NFCP_CLS_SIM, NFCP_CLS_SIM_OP_GET_STATE, NFCP_LINK_TEST_TEXT(""), 0, 0, 0},
+    {NFCP_CLS_SIM, NFCP_CLS_SIM_OP_SET_INPUT, NFCP_LINK_TEST_TEXT("\x3f\x80\0\0setpoint"), 0, 0, 0},
+    {NFCP_CLS_SIM,
+     NFCP_CLS_SIM_OP_SET_INPUT_BOOL,
+     NFCP_LINK_TEST_TEXT(
+         "\0\0\0\x01"
+         "arm"),
+     0,
+     0,
+     0},
+    /* The time has passed */
+    {NFCP_CLS_SIM, NFCP_CLS_SIM_OP_RUN_UNTIL, NFCP_LINK_TEST_TEXT("\0\0\0\0\0\0\0\x01"), NFCP_STATUS_RANGE, 0, 0},
+
+    /* Refused by the input of the node, so the program does not restart */
+    {NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_RESET, NFCP_LINK_TEST_TEXT(""), NFCP_CLS_MGMT_RESET_BLOCKED, 0, 0},
+    {NFCP_CLS_MGMT, NFCP_CLS_MGMT_OP_BOOTLOADER, NFCP_LINK_TEST_TEXT(""), NFCP_CLS_MGMT_RESET_UNSUPPORTED, 0, 0},
+    {NFCP_CLS_FILE, NFCP_CLS_FILE_OP_EXPORT, NFCP_LINK_TEST_TEXT("int"), 0, 0, 0},
+};
+
+#define NFCP_LINK_TEST_CASES ((int) (sizeof(nfcp_link_test_cases) / sizeof(nfcp_link_test_cases[0])))
+
+/* The replies over one port, a length and the bytes of each */
+typedef struct {
+    int len;
+    uint8_t bytes[NFCP_PACKET_BUFFER_SIZE];
+} nfcp_link_test_reply_t;
+
+/**
+ * Sends each request over a port, and stores the replies
+ */
+static enum greatest_test_res nfcp_link_test_all(
+    nfcp_link_test_t *link,
+    nfcp_link_test_reply_t *replies)
+{
+    bool *block = (bool *) lk_find("@block", &(lk_type_t) {0});
+    int i;
+
+    CHECK_CALL(nfcp_link_test_session(link, 3, true));
+    for (i = 0; i < NFCP_LINK_TEST_CASES; i++) {
+        const nfcp_link_test_case_t *item = &nfcp_link_test_cases[i];
+
+        *block = item->cls == NFCP_CLS_MGMT;
+        nfcp_link_test_prepare(link, item->cls, item->op, item->payload, item->payload_len);
+        CHECK_CALL(nfcp_link_test_exchange(link));
+        ASSERT_EQ_FMT(item->cls << 8 | item->op, link->reply[0] >> 2 << 8 | link->reply[1], "%#x");
+        replies[i].len = link->reply_len - NFCP_PKT_HDR_CALL_LEN;
+        ASSERT(replies[i].len > 0);
+        memcpy(replies[i].bytes, &link->reply[NFCP_PKT_HDR_CALL_LEN], (size_t) replies[i].len);
+        memset(&replies[i].bytes[item->mask_at], 0, item->mask_len);
+        ASSERT_EQ_FMT((unsigned) item->first, (unsigned) replies[i].bytes[0], "%u");
+    }
+    *block = false;
+    disk_access_reclaim(disk_access_get("int"));
+    CHECK_CALL(nfcp_link_test_session(link, 0, false));
+    PASS();
+}
+
+/**
+ * The same requests over a port that receives byte by byte, as a slow serial port, and over one that receives packets
+ * of 64 bytes, as USB, give the same replies
+ *
+ * @verifies nffwmgt-nfcp-1@1
+ */
+TEST nfcp_link_test_ports(
+    void)
+{
+    static nfcp_link_test_reply_t serial[NFCP_LINK_TEST_CASES];
+    static nfcp_link_test_reply_t usb[NFCP_LINK_TEST_CASES];
+    nfcp_link_test_t *a = &nfcp_link_test_a;
+    nfcp_link_test_t *b = &nfcp_link_test_b;
+    uint8_t *data = &nfcp_link_test_chunk[8];
+    uint32_t crc;
+    int i;
+
+    for (i = 0; i < NFCP_LINK_TEST_CHUNK; i++) {
+        data[i] = (uint8_t) (i % 4 == 0 ? 0x7e : i % 4 == 1 ? 0x7d : i);
+    }
+    crc = crc32_update(0, data, NFCP_LINK_TEST_CHUNK);
+    for (i = 0; i < 4; i++) {
+        nfcp_link_test_chunk[4 + i] = (uint8_t) (crc >> (24 - 8 * i));
+    }
+
+    a->rx_part = 1;
+    b->rx_part = 64;
+    CHECK_CALL(nfcp_link_test_all(a, serial));
+    CHECK_CALL(nfcp_link_test_all(b, usb));
+    a->rx_part = NFCP_LINK_TEST_RX_SIZE;
+    b->rx_part = NFCP_LINK_TEST_RX_SIZE;
+    for (i = 0; i < NFCP_LINK_TEST_CASES; i++) {
+        ASSERT_EQ_FMT(serial[i].len, usb[i].len, "%d");
+        ASSERT_MEM_EQ(serial[i].bytes, usb[i].bytes, (size_t) serial[i].len);
+    }
+    PASS();
+}
+
 /* The bad link runs first: nfcp_link_test_noise() changes kp */
 SUITE(nfcp_link_test_suite)
 {
@@ -610,6 +775,7 @@ SUITE(nfcp_link_test_suite)
     RUN_TEST(nfcp_link_test_noise);
     RUN_TEST(nfcp_link_test_repeat);
     RUN_TEST(nfcp_link_test_silence);
+    RUN_TEST(nfcp_link_test_ports);
 }
 
 GREATEST_MAIN_DEFS();
@@ -628,6 +794,7 @@ static int nfcp_link_test_start(
     link->serial.tx_write = nfcp_link_test_tx_write;
     link->serial.tx_wait_done = nfcp_link_test_tx_wait_done;
     link->serial.rx_read = nfcp_link_test_rx_read;
+    link->rx_part = NFCP_LINK_TEST_RX_SIZE;
     return nfcp_init(NULL, name, args, test_alloc(nfcp_storage_size));
 }
 

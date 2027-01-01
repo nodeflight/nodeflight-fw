@@ -50,7 +50,7 @@ requirement nfcp-1 rev=1 {
     title "Same protocol on each connection"
     text "NFCP shall offer the same requests over USB and over a serial port."
     allocated "nffwd-des-20@1"
-    test "The same requests over both connections give the same replies." on=board
+    test "Each request over a port that receives byte by byte, as a serial one, and over one that receives packets, as USB, gives the same reply." on=computer
 }
 requirement nfcp-2 rev=1 {
     title "Damaged packet is dropped"
