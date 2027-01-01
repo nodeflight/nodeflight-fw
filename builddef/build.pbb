@@ -152,13 +152,31 @@
             outdir = pb.lock (repo / "out" / "docs");
         });
 
-        # The programs of the unit tests, as lib.test_report builds them
+        # The programs of the unit tests, as lib.test_report builds them: `name`,
+        # the path of the source in the repository without extension, and `run`,
+        # which runs the program with a time limit, so that a hang is a failed
+        # test. The longest test takes about 20 s; a busy computer has a margin
         test_mods = [targets.test, vendor, src,] ++ py_tests;
         test_programs =
         let
             self = lib.combine (test_mods ++ (lib.combine test_mods).tests.test_mods);
         in
-        [ |test| test self for self.tests.tests ];
+        [
+            |test|
+            let
+                program = test self;
+                name = pb.rebase { path = program; base = repo / "out" / "test" / "testcases"; };
+            in
+            {
+                name;
+                run = lib.testlimit {
+                    program;
+                    output = pb.lock (repo / "out" / "test" / "limited") / name;
+                    seconds = "300";
+                };
+            }
+            for self.tests.tests
+        ];
 
         # The requirements of design/ in out/requirements/. An error in their
         # blocks or links stops the build, and a failed test does not. A test that
@@ -170,12 +188,9 @@
             master = reqs.collect { outdir; };
             # A test in the simulation runs the program of the target native or fault
             reports = [
-                |program|
-                let
-                    name = pb.rebase { path = program; base = repo / "out" / "test" / "testcases"; };
-                in
-                reqs.run_test {
-                    outdir; program; name;
+                |{ name, run }| reqs.run_test {
+                    outdir; name;
+                    program = run;
                     on = switch (name == "tools/sim_tests" || name == "tools/operation_tests") {
                         true => "simulation";
                         false => "computer";
@@ -199,8 +214,11 @@
         # its own, linked with every object of the target test, which is the
         # native build without main() (out/test/testcases/). The report is
         # written to the root, where build.sh reads it, also when a test fails. The
-        # tests in Python of tests.pbb are programs of the report as well.
-        test = lib.test_report (repo / "test_report.log") test_mods;
+        # tests in Python of tests.pbb are programs of the report as well. The
+        # report names the executable with the time limit, in out/test/limited/.
+        test = lib.test_report (repo / "test_report.log") [
+            |_| { tests = { tests = [ |{ run, ... }| |_| run for test_programs ]; }; },
+        ];
 
         outputs = {
             test = test;

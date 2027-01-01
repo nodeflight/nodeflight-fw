@@ -28,6 +28,7 @@
 
 #include "core/task_trace.h"
 #include "integration/rtos_time.h"
+#include "tick_end.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -73,6 +74,7 @@
 #define configGENERATE_RUN_TIME_STATS        1
 #define configUSE_TRACE_FACILITY             1
 #define traceTASK_CREATE(task)               task_trace_task_created(task)
+#define traceSTARTING_SCHEDULER(idle_tasks)  tick_end_at_exit()
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
 #define configRUN_TIME_COUNTER_TYPE          uint32_t
 

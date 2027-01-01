@@ -17,6 +17,7 @@ lib.merge [
             "${cwd}/model_time.c",
             "${cwd}/platform.c",
             "${cwd}/systime.c",
+            "${cwd}/tick_end.c",
         ];
         inc = ["${cwd}",];
     }),

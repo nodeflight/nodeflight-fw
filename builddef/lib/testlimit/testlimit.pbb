@@ -1,0 +1,16 @@
+|{ cwd, pb, ... }|
+# A test program with a time limit, as an executable `output` for the test
+# report: a program that runs longer than `seconds` is killed and fails
+# (testlimit.py).
+let
+    script = "${cwd}/testlimit.sh";
+    rule_limit = pb.rule (|{ input, output, seconds, ... }| {
+        command = [script, output, seconds, input];
+        description = "LIMIT ${input}";
+    });
+in
+|{ program, output, seconds }| rule_limit {
+    input = program;
+    output; seconds;
+    deps = [script, "${cwd}/testlimit.py"];
+}
