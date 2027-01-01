@@ -39,6 +39,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
@@ -891,6 +892,28 @@ class InteractiveTest(SimTest):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("ok: repeated SESSION_ID\n", res.stdout)
         self.assertIn("ok: SIM: 1000000 us, 1000 samples of control", res.stdout)
+
+    def test_restart_meets_ended_process(self):
+        """The first connection after a reset can go to the process that ends, which closes it."""
+        self.start()
+        reopen = nfcp_check.reopen_link
+        ended = []
+
+        def reopen_link(*args):
+            link = reopen(*args)
+            if not ended:
+                ended.append(True)
+                link.port.sock.close()
+                link.port.sock, other = socket.socketpair()
+                other.close()
+            return link
+
+        link = self.link()
+        with mock.patch.object(nfcp_check, "reopen_link", reopen_link):
+            link, identity = nfcp_check.restart(link)
+        self.addCleanup(link.port.close)
+        self.assertEqual(ended, [True])
+        self.assertEqual(identity["load_state"], nfcp_check.LOAD_COMPLETE)
 
     # @verifies nffwfun-calc-4@1
     # @verifies nffwsim-ctl-1@1

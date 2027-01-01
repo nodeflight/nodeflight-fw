@@ -109,6 +109,10 @@ class CheckError(Exception):
     pass
 
 
+class Disconnected(CheckError):
+    pass
+
+
 def crc16(data):
     """CRC-16/IBM-3740 of section 4.1."""
     return binascii.crc_hqx(data, 0xFFFF)
@@ -250,7 +254,7 @@ class SocketPort:
             return b""
         data = self.sock.recv(65536)
         if not data:
-            raise CheckError("Socket closed by device")
+            raise Disconnected("Socket closed by device")
         return data
 
     def close_restart(self):
@@ -282,6 +286,34 @@ def reopen_link(path, baud, timeout):
         except (ConnectionError, FileNotFoundError):
             # The socket file of the ended process stays until the new one listens
             time.sleep(0.05)
+
+
+def restart(link):
+    """Resets the device of a link. Returns a new link with an open session, and the identity after the load."""
+    rsp = link.request(MGMT, 4)
+    if rsp[:1] != b"\x00":
+        raise CheckError(f"Result {rsp[0] if rsp else 'none'}")
+    link.port.close_restart()
+    if isinstance(link.port, Port) and wait_port(link.path, False, 20):
+        time.sleep(0.5)
+    path, baud = link.path, link.baud
+    for attempt in range(1, 6):
+        link = reopen_link(path, baud, 20)
+        try:
+            ident = parse_identity(link.open_session()[3:112])
+            break
+        except (ConnectionError, Disconnected):
+            # The ended process can take the connection just before its socket closes
+            link.port.close()
+            if attempt == 5:
+                raise
+    # The load takes a moment; the session information is from the first reply of the new session
+    for _ in range(50):
+        if ident["load_state"] != 0:
+            break
+        time.sleep(0.1)
+        ident = parse_identity(link.open_session()[3:112])
+    return link, ident
 
 
 class Link:
@@ -1120,22 +1152,7 @@ class Checker:
         return "MKDIR, RENAME, REMOVE"
 
     def check_reset(self):
-        link = self.link
-        rsp = link.request(MGMT, 4)
-        if rsp[:1] != b"\x00":
-            raise CheckError(f"Result {rsp[0] if rsp else 'none'}")
-        link.port.close_restart()
-        if isinstance(link.port, Port) and wait_port(link.path, False, 20):
-            time.sleep(0.5)
-        self.link = reopen_link(link.path, link.baud, 20)
-        info = self.link.open_session()
-        ident = parse_identity(info[3:112])
-        # The load takes a moment; the session information is from the first reply of the new session
-        for _ in range(50):
-            if ident["load_state"] != 0:
-                break
-            time.sleep(0.1)
-            ident = parse_identity(self.link.open_session()[3:112])
+        self.link, ident = restart(self.link)
         if ident["load_state"] != self.state:
             raise CheckError(f"Load state {ident['load_state']} after reset, expected {self.state}")
         _, rsp = self.link.call(STATE, 2)
