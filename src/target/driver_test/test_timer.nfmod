@@ -102,4 +102,10 @@ module test_timer privileged=#true {
     output longest_us type=int quantity="1" {
         doc "Longest call of a function for schedules, in microseconds."
     }
+    output lost type=int quantity="1" {
+        doc "1 if the measurement of a fast burst missed an edge. The other outputs then say nothing about the pulses."
+    }
+    output width_error type=int quantity="1" {
+        doc "Largest difference of a pulse from the closer one of the two widths, in ns."
+    }
 }

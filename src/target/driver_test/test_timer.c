@@ -24,7 +24,8 @@
  * first mode of an output until a restart, so the output is set up in a run, not in the load, and only once.
  *
  * The input is measured in one of two ways. An interrupt at each edge starts a task, which takes the time of the edge
- * from edge_time.h: for pulses of 50 us and more. A loop with interrupts off reads the level, for faster bursts.
+ * from edge_time.h: for edges that are 15 us apart or more. For faster bursts, edge_capture.h takes the times that the
+ * hardware has stored, with interrupts off.
  *
  *   mod <name> test_timer <pwm> <input> <pin> <schedule> <run> <action> <mode> <rate> <pulses> <width> <width2> \
  *       <pattern> <tolerance> <edge> <time>
@@ -33,12 +34,14 @@
 #include "core/config.h"
 #include "core/interface_types.h"
 #include "core/link.h"
+#include "core/log.h"
 #include "core/module.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 #include "integration/rtos_time.h"
 #include "target/driver_test/burst_setup.h"
 #include "target/driver_test/call_time.h"
+#include "target/driver_test/edge_capture.h"
 #include "target/driver_test/edge_time.h"
 #include "target/driver_test/pulse_check.h"
 #include "target/driver_test/test_timer_md.h"
@@ -63,8 +66,11 @@
 /* Ticks of a period, for a resolution of the width of 0.1 % */
 #define TEST_TIMER_PERIOD_TICKS_MIN 1000
 
-/* Longest time with interrupts off */
-#define TEST_TIMER_SAMPLE_US 60
+/* Longest time with interrupts off, from the start of the burst */
+#define TEST_TIMER_CAPTURE_US 60
+
+/* The pulse that TEST_TIMER_ACTION_BURST_WRONG changes */
+#define TEST_TIMER_WRONG_PULSE 5
 
 #define TEST_TIMER_CALLS 1000
 
@@ -83,10 +89,13 @@ typedef enum test_timer_action_e {
     TEST_TIMER_ACTION_HOLD,
     /* Levels: the input at the end */
     TEST_TIMER_ACTION_BURST,
-    TEST_TIMER_ACTION_BURST_SAMPLES,
+    TEST_TIMER_ACTION_BURST_CAPTURE,
     TEST_TIMER_ACTION_LONGEST,
     /* Stores the setup of a burst for the next start. The output is not set up */
-    TEST_TIMER_ACTION_STORE
+    TEST_TIMER_ACTION_STORE,
+    /* As TEST_TIMER_ACTION_BURST_CAPTURE, with one pulse in the middle between both widths: the measurement has to find
+     * it */
+    TEST_TIMER_ACTION_BURST_WRONG
 } test_timer_action_t;
 
 /* The bits of the output refused */
@@ -135,6 +144,8 @@ typedef struct test_timer_s {
     int32_t refused;
     int32_t received;
     int32_t longest_us;
+    int32_t lost;
+    int32_t width_error_ns;
 
     bool configured;
     uint32_t widths[TEST_TIMER_PULSES_MAX];
@@ -197,7 +208,9 @@ int test_timer_init(
             &test->period_mean_ns,
             &test->refused,
             &test->received,
-            &test->longest_us) < 0) {
+            &test->longest_us,
+            &test->lost,
+            &test->width_error_ns) < 0) {
         return -1;
     }
     if (lk_request(args[TEST_TIMER_ARG_RUN].name, LK_TYPE_INT, (const void **) &test->run) < 0 ||
@@ -378,6 +391,7 @@ static void test_timer_record_stop(
     test->period_min_ns = (int32_t) result.period_min_ns;
     test->period_max_ns = (int32_t) result.period_max_ns;
     test->period_mean_ns = (int32_t) result.period_mean_ns;
+    test->width_error_ns = (int32_t) result.width_error_ns;
 }
 
 static void test_timer_add_level(
@@ -520,58 +534,40 @@ static void test_timer_send_during_burst(
     }
 }
 
-/* Reads the level until the time is over. Times by the number of the sample: a look at the clock takes longer */
-static void test_timer_sample(
+/* Sends a burst and takes the times of its edges from the hardware */
+static void test_timer_capture(
     test_timer_t *test)
 {
-    if_gpio_t *input = if_gpio_get(test->input);
-    pulse_check_edge_t *record = test->record;
-    int32_t count = 0;
-    uint32_t samples = 0;
-    uint32_t start;
-    uint32_t elapsed_us;
-    bool last;
-    int32_t i;
+    edge_capture_result_t result = {.count = 0, .lost = true};
 
     rtos_critical_enter();
-    last = input->get_value(input);
-    /* No other call before the first sample: the first pulse of a fast burst can start 2 us after it */
-    test_timer_send(test);
-    start = rtos_time_us();
-    do {
-        for (i = 0; i < 16; i++) {
-            bool level = input->get_value(input);
-
-            if (level != last && count < TEST_TIMER_EDGES_MAX) {
-                record[count].time_ns = samples;
-                record[count].active = level != test->inverted;
-                count++;
-            }
-            last = level;
-            samples++;
-        }
-        elapsed_us = rtos_time_us() - start;
-    } while (elapsed_us < TEST_TIMER_SAMPLE_US);
+    /* A line that is not idle would swap the pulses and the gaps */
+    test->status = if_gpio_get_value(test->input) == test->inverted ? edge_capture_start(test->input) : -1;
+    if (test->status == 0) {
+        test_timer_send(test);
+        result = edge_capture_take(test->record, TEST_TIMER_EDGES_MAX, TEST_TIMER_CAPTURE_US);
+    }
     rtos_critical_exit();
 
-    for (i = 0; i < count; i++) {
-        record[i].time_ns = (uint32_t) ((uint64_t) record[i].time_ns * elapsed_us * 1000 / samples);
-    }
-    test->record_count = count;
+    test->lost = result.lost;
+    test->record_count = result.count;
     test_timer_record_stop(test);
 }
 
 static void test_timer_burst(
     test_timer_t *test,
-    bool sample)
+    bool capture)
 {
     uint32_t received[TEST_TIMER_PULSES_MAX];
 
-    if (sample) {
+    if (capture) {
         test->status = test_timer_configure_input(test, GPIO_PULL_NONE);
+        if (test->status != 0) {
+            return;
+        }
         /* The idle level of the first setup */
         rtos_delay(2);
-        test_timer_sample(test);
+        test_timer_capture(test);
     } else {
         rtos_delay(2);
         test->status = test_timer_record_start(test);
@@ -631,6 +627,8 @@ static void test_timer_clear(
     test->refused = 0;
     test->received = 0;
     test->longest_us = 0;
+    test->lost = 0;
+    test->width_error_ns = 0;
 }
 
 static void test_timer_run(
@@ -668,6 +666,13 @@ static void test_timer_run(
         test->widths[i] = test_timer_ticks(test, second ? *test->width2 : *test->width);
     }
 
+    if (action == TEST_TIMER_ACTION_BURST_WRONG) {
+        /* Rounded up, as the ticks of both widths are rounded down */
+        test->widths[TEST_TIMER_WRONG_PULSE] = (test_timer_ticks(test, *test->width) +
+                                                test_timer_ticks(test, *test->width2) + 1) /
+                                               2;
+    }
+
     switch (action) {
     case TEST_TIMER_ACTION_PULL:
     case TEST_TIMER_ACTION_PIN:
@@ -685,7 +690,8 @@ static void test_timer_run(
     case TEST_TIMER_ACTION_BURST:
         test_timer_burst(test, false);
         break;
-    case TEST_TIMER_ACTION_BURST_SAMPLES:
+    case TEST_TIMER_ACTION_BURST_CAPTURE:
+    case TEST_TIMER_ACTION_BURST_WRONG:
         test_timer_burst(test, true);
         break;
     case TEST_TIMER_ACTION_LONGEST:
@@ -704,6 +710,8 @@ static void test_timer_task(
         run = *test->run;
         if (run != test->done) {
             test_timer_run(test);
+            /* Shows the script that it reads the log, which may be empty else */
+            log_println("[test timer]: Run %ld", (long) run);
             test->done = run;
         }
         /* Only here: a monitor of the schedule sees no output that changes */

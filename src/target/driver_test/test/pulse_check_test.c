@@ -47,6 +47,7 @@ TEST pulse_check_widths_and_order(
     ASSERT_EQ(1000, result.period_min_ns);
     ASSERT_EQ(1010, result.period_max_ns);
     ASSERT_EQ(1005, result.period_mean_ns);
+    ASSERT_EQ(10, result.width_error_ns);
     PASS();
 }
 
@@ -59,6 +60,7 @@ TEST pulse_check_cut_pulse(
     pulse_check_compare(edges, PULSE_CHECK_TEST_COUNT(edges), &pulse_check_test_widths, &result);
     ASSERT_EQ(2, result.pulses);
     ASSERT_EQ(2, result.other);
+    ASSERT_EQ(21, result.width_error_ns);
     PASS();
 }
 

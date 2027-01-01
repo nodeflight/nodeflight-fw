@@ -26,14 +26,26 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import driver_test  # noqa: E402
-from timer_output import (BURST_EDGES, BURST_SAMPLES, LONGEST, MODE_BURST, MODE_CAPTURE, REFUSED_RECEIVE,  # noqa: E402
-                          REFUSED_SECOND_SEND, TimerTest, level)
+from timer_output import (BURST_CAPTURE, BURST_EDGES, BURST_WRONG, LONGEST, MODE_BURST, MODE_CAPTURE,  # noqa: E402
+                          REFUSED_RECEIVE, REFUSED_SECOND_SEND, TimerTest, level)
 
 # Widths of a DShot frame in 1/1000 of a period, and the first pulses, with no symmetry
 SHORT, LONG, PATTERN = 374, 748, 0b1101_0011_0010
+# TEST_TIMER_WRONG_PULSE of test_timer.c, a long one
+WRONG_PULSE = 5
 
 
 class BurstTest(TimerTest):
+    log = None
+
+    def run_module(self, action, **params):
+        """Also waits for the line of the run in the log: an empty log would hide an error."""
+        res = super().run_module(action, **params)
+        if self.log:
+            line = f"[test timer]: Run {res['done']}"
+            self.assertTrue(self.log.wait(lambda text: line in text, 2), "No line of the run in the log")
+        return res
+
     def set_up_burst(self, mode, rate, pulses):
         super().set_up_burst(mode, rate, pulses)
         self.log = driver_test.Log(self.link)
@@ -46,18 +58,22 @@ class BurstTest(TimerTest):
         print("".join(f"log: {line}\n" for line in text.splitlines()), end="", flush=True)
         self.assertNotIn("[memory error]", text, "Request for memory after the load")
 
-    def check_burst(self, res, count):
+    def check_measured(self, res):
         self.assertEqual(res["status"], 0)
+        self.assertEqual(res["lost"], 0, "Measurement missed an edge, no result for the pulses")
+
+    def check_burst(self, res, count):
+        self.check_measured(res)
         self.assertEqual((res["pulses"], res["other"]), (count, 0), "(pulses, other widths)")
         self.assertEqual(res["bits"], PATTERN, "Order of the widths")
 
-    def send(self, rate, mode, pulses=12):
+    def send(self, rate, mode, action=BURST_CAPTURE, pulses=12):
         # Half of the difference of the widths, without the ends
-        return self.run_module(BURST_SAMPLES, mode=mode, rate=rate, pulses=pulses, width=SHORT, width2=LONG,
-                               pattern=PATTERN, tolerance=int(1e9 / rate * 0.18))
+        return self.run_module(action, mode=mode, rate=rate, pulses=pulses, width=SHORT, width2=LONG, pattern=PATTERN,
+                               tolerance=int(1e9 / rate * 0.18))
 
     def check_rate(self, rate, mode):
-        """Ten bursts, without another call while they run: it would delay the first sample."""
+        """Ten bursts, without another call while they run: it could miss an edge."""
         self.set_up_burst(mode, rate, 12)
         for i in range(10):
             with self.subTest(burst=i):
@@ -70,21 +86,32 @@ class BurstTest(TimerTest):
                 else:
                     self.assertEqual(level(res, 0), 0, "Idle level")
 
-    def check_slow(self, mode, refused):
+    def check_slow(self, rate, mode, refused):
         """The widths to the delay of an interrupt. The calls during the burst are refused, and leave it whole."""
-        self.set_up_burst(mode, 5000, 16)
-        res = self.run_module(BURST_EDGES, mode=mode, rate=5000, pulses=16, width=SHORT, width2=LONG,
-                              pattern=PATTERN, time=20)
+        self.set_up_burst(mode, rate, 16)
+        res = self.run_module(BURST_EDGES, mode=mode, rate=rate, pulses=16, width=SHORT, width2=LONG,
+                              pattern=PATTERN, tolerance=min(self.tolerance, int(1e9 / rate * 0.18)), time=20)
         self.check_burst(res, 16)
         self.assertEqual(res["edges"], 32)
         self.assertEqual(res["refused"], refused)
-        self.assertAlmostEqual(res["period_mean"], 200000, delta=2000)
+        self.assertAlmostEqual(res["period_mean"], 1e9 / rate, delta=1e9 / rate * 0.01)
 
     def test_slow(self):
-        self.check_slow(MODE_BURST, REFUSED_SECOND_SEND)
+        self.check_slow(5000, MODE_BURST, REFUSED_SECOND_SEND)
 
     def test_capture_slow(self):
-        self.check_slow(MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
+        # The counter has 16 bits for four pulses, so the rate has to be above 13184 Hz
+        self.check_slow(14000, MODE_CAPTURE, REFUSED_SECOND_SEND | REFUSED_RECEIVE)
+
+    def test_wrong_pulse(self):
+        """The measurement finds a pulse with a width between the two right ones, and only that one."""
+        self.set_up_burst(MODE_BURST, 600000, 12)
+        for i in range(10):
+            with self.subTest(burst=i):
+                res = self.send(600000, MODE_BURST, BURST_WRONG)
+                self.check_measured(res)
+                self.assertEqual((res["pulses"], res["other"]), (12, 1), "(pulses, other widths)")
+                self.assertEqual(res["bits"], PATTERN & ~(1 << WRONG_PULSE), "Order of the widths")
 
     def test_rate_300000(self):
         self.check_rate(300000, MODE_BURST)

@@ -75,7 +75,7 @@ per timer_in gpio_b15 pin_b15
 per timer_pin gpio_b07 pin_b07
 sch timer_sch 1
 var timer_run int 0
-var timer_action int 0 0 8
+var timer_action int 0 0 9
 var timer_mode int 0 0 3
 var timer_rate int 50 0 2000000000
 var timer_pulses int 0 0 1000
@@ -86,7 +86,7 @@ var timer_tolerance int 0 0 1000000000
 var timer_edge int 2 0 2
 var timer_time int 0 0 10000
 mod timer test_timer timer_out timer_in timer_pin timer_sch @timer_run @timer_action @timer_mode @timer_rate @timer_pulses @timer_width @timer_width2 @timer_pattern @timer_tolerance @timer_edge @timer_time
-mod timer_mon monitor 18 4096
+mod timer_mon monitor 20 4096
 
 end timer
 

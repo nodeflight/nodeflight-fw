@@ -18,14 +18,11 @@
 
 #include "target/driver_test/pulse_check.h"
 
-static bool pulse_check_is_near(
+static uint32_t pulse_check_difference(
     uint32_t width_ns,
-    uint32_t expected_ns,
-    uint32_t tolerance_ns)
+    uint32_t expected_ns)
 {
-    uint32_t difference_ns = width_ns > expected_ns ? width_ns - expected_ns : expected_ns - width_ns;
-
-    return difference_ns <= tolerance_ns;
+    return width_ns > expected_ns ? width_ns - expected_ns : expected_ns - width_ns;
 }
 
 static void pulse_check_add_pulse(
@@ -33,9 +30,16 @@ static void pulse_check_add_pulse(
     uint32_t width_ns,
     const pulse_check_widths_t *widths)
 {
-    if (pulse_check_is_near(width_ns, widths->first_ns, widths->tolerance_ns)) {
+    uint32_t first_ns = pulse_check_difference(width_ns, widths->first_ns);
+    uint32_t second_ns = pulse_check_difference(width_ns, widths->second_ns);
+    uint32_t error_ns = first_ns < second_ns ? first_ns : second_ns;
+
+    if (error_ns > result->width_error_ns) {
+        result->width_error_ns = error_ns;
+    }
+    if (first_ns <= widths->tolerance_ns) {
         result->first++;
-    } else if (pulse_check_is_near(width_ns, widths->second_ns, widths->tolerance_ns)) {
+    } else if (second_ns <= widths->tolerance_ns) {
         result->second++;
         if (result->pulses < 32) {
             result->bits |= UINT32_C(1) << result->pulses;

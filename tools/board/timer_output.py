@@ -31,10 +31,11 @@ import device  # noqa: E402
 import driver_test  # noqa: E402
 
 OUTPUTS = ("done", "status", "period_ticks", "period_ns", "levels", "edges", "rises", "pulses", "first", "second",
-           "other", "bits", "period_min", "period_max", "period_mean", "refused", "received", "longest_us")
+           "other", "bits", "period_min", "period_max", "period_mean", "refused", "received", "longest_us", "lost",
+           "width_error")
 
 # test_timer_action_t of test_timer.c
-PULL, PIN, CYCLIC, CHANGES, HOLD, BURST_EDGES, BURST_SAMPLES, LONGEST, STORE = range(9)
+PULL, PIN, CYCLIC, CHANGES, HOLD, BURST_EDGES, BURST_CAPTURE, LONGEST, STORE, BURST_WRONG = range(10)
 # if_pwm_mode_t and if_gpio_edge_t of core/interface_types.h
 MODE_CYCLIC, MODE_BURST, MODE_CAPTURE = 0, 2, 3
 RISING, FALLING, BOTH = 0, 1, 2

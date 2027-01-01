@@ -48,6 +48,8 @@ typedef struct pulse_check_result_s {
     uint32_t period_min_ns;
     uint32_t period_max_ns;
     uint32_t period_mean_ns;
+    /* Largest difference of a pulse from the closer one of the two widths */
+    uint32_t width_error_ns;
 } pulse_check_result_t;
 
 /**

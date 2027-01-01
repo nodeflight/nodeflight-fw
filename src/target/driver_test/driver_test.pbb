@@ -10,8 +10,8 @@ lib.merge [
     (lib.lang.c.mod { src = ["${cwd}/call_time.c", "${cwd}/test_clock.c", "${cwd}/test_interval.c", "${cwd}/test_log.c", "${cwd}/test_serial.c", "${cwd}/test_spi.c", "${cwd}/test_time.c", "${cwd}/test_timer.c",]; }),
     (lib.lang.moddesc.mod { dir = cwd; src = ["test_clock.nfmod", "test_interval.nfmod", "test_log.nfmod", "test_serial.nfmod", "test_spi.nfmod", "test_time.nfmod", "test_timer.nfmod",]; }),
     # Only the timers of the STM32 have bursts
-    (lib.gate (|self| self.config.arch == "stm32") (lib.lang.c.mod { src = ["${cwd}/stm32f/burst_setup.c",]; })),
-    (lib.gate (|self| self.config.arch != "stm32") (lib.lang.c.mod { src = ["${cwd}/no_backup/burst_setup.c",]; })),
+    (lib.gate (|self| self.config.arch == "stm32") (lib.lang.c.mod { src = ["${cwd}/stm32f/burst_setup.c", "${cwd}/stm32f/edge_capture.c",]; })),
+    (lib.gate (|self| self.config.arch != "stm32") (lib.lang.c.mod { src = ["${cwd}/no_backup/burst_setup.c", "${cwd}/no_backup/edge_capture.c",]; })),
     # The nRF52 stores the time of an edge in hardware
     (lib.gate (|self| self.config.arch == "nrf52") (lib.lang.c.mod { src = ["${cwd}/nrf52/edge_time.c",]; })),
     (lib.gate (|self| self.config.arch != "nrf52") (lib.lang.c.mod { src = ["${cwd}/edge_time.c",]; })),

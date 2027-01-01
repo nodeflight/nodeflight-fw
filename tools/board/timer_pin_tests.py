@@ -26,7 +26,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import driver_test  # noqa: E402
-from timer_output import (BOTH, BURST_SAMPLES, CHANGES, CYCLIC, FALLING, HOLD, LONGEST, MODE_BURST, PIN,  # noqa: E402
+from timer_output import (BOTH, BURST_CAPTURE, CHANGES, CYCLIC, FALLING, HOLD, LONGEST, MODE_BURST, PIN,  # noqa: E402
                           PULL, RISING, TimerTest, level)
 
 
@@ -135,7 +135,7 @@ class CyclicTest(TimerTest):
             self.set_up_burst(MODE_BURST, 300000, 12)
         log = driver_test.Log(self.link)
         self.addCleanup(log.close)
-        res = self.run_module(BURST_SAMPLES, mode=MODE_BURST, rate=300000, pulses=12, width=374, width2=748)
+        res = self.run_module(BURST_CAPTURE, mode=MODE_BURST, rate=300000, pulses=12, width=374, width2=748)
         self.assertEqual(res["status"], 0 if self.bursts else -1)
         if self.hardware and not self.bursts:
             self.assertTrue(log.wait(lambda text: "[pwm error]: No bursts" in text, 2), "No error in the log")
