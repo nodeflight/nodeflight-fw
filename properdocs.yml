@@ -33,13 +33,16 @@ nav:
       - Description files: system/descriptions.md
   - Use:
       - Compilation and installation: install.md
+      - Deployments: deployments.md
+      - Flashing: flashing.md
+      - Tools for a connected board: board_tools.md
       - Configuration: configuration.md
       - Load errors: load_errors.md
       - Timing and faults in the log: runtime_log.md
       - Peripherals of the chips: peripherals.md
+      - Native target: native_target.md
       - Simulation: simulation.md
       - Device identity and load status: identity.md
-      - Deployments: deployments.md
   - Modules:
       - Module list and units: module_descriptions.md
       - Motion sensors: modules/sensors.md
@@ -54,6 +57,9 @@ nav:
       - Task priorities: implementation/task_priorities.md
       - New modules, peripherals and chips: implementation/extending.md
       - Rules for shared code: implementation/shared_code.md
+      - Packet definitions: implementation/packet_definitions.md
+      - Tests: implementation/tests.md
+      - Tests on a board: implementation/board_tests.md
       - NFCP specification: nfcp-specification.md
       - Module structure: module_structure.md
       - Record format: record_format.md

@@ -62,7 +62,7 @@ load: stop /int/boot.nfnet:7: Dup source rx
 
 Lines of a driver or a module before the `[config error]` line can give details.
 
-**The log shows lines only after a `stdout` module has loaded**, so this module belongs at the start of the first stage. The [native target](install.md#native-target) shows all lines on its standard output.
+**The log shows lines only after a `stdout` module has loaded**, so this module belongs at the start of the first stage. The [native target](native_target.md) shows all lines on its standard output.
 
 ## Messages
 

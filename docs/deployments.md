@@ -18,7 +18,9 @@ flowchart LR
 
 *Deployment parts. The application can also be part of the deployment*
 
-The directory `deployments/` contains examples. [Deployment build](install.md#deployments) describes their files and outputs. [Target platforms](index.md#target-platforms) lists the test status for each chip.
+## Examples
+
+The directory `deployments/` contains examples. [Target platforms](index.md#target-platforms) lists the test status for each chip.
 
 | Example | CPU family | Purpose | Status |
 | ------- | ---------- | ------- | ------ |
@@ -30,3 +32,46 @@ The directory `deployments/` contains examples. [Deployment build](install.md#de
 | `pico2` | RP2350 | Development board, see [Raspberry Pi Pico 2](pico2.md) | Builds, not run on hardware |
 | `native` | Computer | Minimal program, prints the log | Runs |
 | `native-sim` | Computer | Control loop in [simulated time](simulation.md) | Runs |
+
+## Files
+
+A deployment is a directory `deployments/<name>/`. `deployments/deployments.pbb` lists the names.
+
+| File | Content |
+| ---- | ------- |
+| `<name>.pbb` | [Definition](#definition) for the build |
+| `boot.nfnet` | [Configuration](configuration.md) that the firmware loads first |
+| Further `.nfnet` files | Files that `boot.nfnet` includes |
+| `board.nfboard` | [Board metadata](board_metadata.md), optional |
+
+### Definition
+
+`<name>.pbb` has these fields:
+
+| Field | Content |
+| ----- | ------- |
+| `target` | Target of `builddef/targets.pbb` that the deployment runs |
+| `files` | Files for the root of the internal disk, `/int`. **A file that is not listed is not on the disk** |
+| `board` | `true` for a deployment with a `board.nfboard`. The build then compares it with `boot.nfnet` and the target, and fails on a difference |
+
+## Output
+
+The default build writes to `out/<name>/`. A change of a listed file, a module description or the program builds these files again.
+
+| File | Content | Written for |
+| ---- | ------- | ----------- |
+| `l1conf.img` | Image of the [internal disk](#internal-disk) | All |
+| `flash.hex` | The program and the internal disk, for [flashing](flashing.md) | Target of a chip |
+| `flash.uf2` | The same as a UF2 file | Target with a UF2 family ID |
+| `catalog/` | Description files of the deployment and its target, for host tools, see [Deployment catalog](catalog.md) | All |
+| `board.stamp` | Mark of a passed comparison of `board.nfboard` | `board = true;` |
+
+### Internal disk
+
+The image is a FAT file system with the label `NFL1CONF`. It holds:
+
+- The files of `files`
+- `modules/`: the module descriptions of the target
+- `modules/build.id`: the [build ID](identity.md#build-id) of the program that they belong to
+
+The image fills the region `__l1conf_start` to `__l1conf_end` of the program. On a chip this is the region `FLASH_L1CONF`: the last flash sector, or the sectors of `l1conf` in the [hardware description](hardware_descriptions.md#memory).

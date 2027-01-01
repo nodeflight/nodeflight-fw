@@ -1,6 +1,6 @@
 # Simulation
 
-A simulation runs a configuration on the build machine in simulated time. The modules, schedules and links are those of the firmware; the program is the [native target](install.md#native-target). [Simulated time](system/time.md#simulated-time) describes the concept and its limits.
+A simulation runs a configuration on the build machine in simulated time. The modules, schedules and links are those of the firmware; the program is the [native target](native_target.md). [Simulated time](system/time.md#simulated-time) describes the concept and its limits.
 
 Two modes exist:
 
