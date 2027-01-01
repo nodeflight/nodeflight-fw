@@ -218,12 +218,13 @@ Another task can change a value between two nodes of a run. Such a value is the 
 ## USB
 
 ```kdl {nfreq}
-requirement usb-1 rev=1 {
+requirement usb-1 rev=2 {
     title "Functions are independent"
-    text "The USB functions of a device shall work at the same time on one connector, and none shall wait for another one."
+    text "The USB functions of a device shall work at the same time on one connector, and none shall stop another one. The log may wait for another function, and lose lines whose number it reports."
     derived "nffwd-des-20@1" {
         reason "The log and the disk use the same connector as NFCP, which must stay reachable."
     }
-    test "File transfer over NFCP while the host does not read the log, and the reverse." on=board
+    proposal "The USB functions of a device shall work at the same time on one connector, and none shall stop another one. The log may wait for another function, and lose lines whose number it reports." from="nodeflight-fw#ew8w"
+    test "File transfer over NFCP while the host does not read the log. Log while the host does not read NFCP: missing lines are reported." on=board
 }
 ```

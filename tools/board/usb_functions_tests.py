@@ -108,7 +108,7 @@ class UsbTest(unittest.TestCase):
             longest = max(longest, self.check_file())
         return longest
 
-    # @verifies nffwmgt-usb-1@1
+    # @verifies nffwmgt-usb-1@2
     def test_log_not_read(self):
         """Files can be read while nobody reads the log, and all its buffers are full."""
         log = nfcp_check.Port(device.log_port(), None)
@@ -134,7 +134,7 @@ class UsbTest(unittest.TestCase):
         self.wait_lines(numbers, line, 20, 5)
         self.assertEqual(numbers(line.received), list(range(20)))
 
-    # @verifies nffwmgt-usb-1@1
+    # @verifies nffwmgt-usb-1@2
     def test_replies_not_read(self):
         """The log goes on while this computer sends requests and does not read the replies, and NFCP works afterwards.
 
@@ -172,7 +172,7 @@ class UsbTest(unittest.TestCase):
         self.link.open_session()
         self.check_file()
 
-    # @verifies nffwmgt-usb-1@1
+    # @verifies nffwmgt-usb-1@2
     def test_both_used(self):
         """Both functions transfer at the same time, and both are complete."""
         count = 1000
