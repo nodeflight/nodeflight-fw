@@ -36,6 +36,7 @@ let
         feature = dir / "${name}.feature";
         deps = [
             dir / "${name}.feature",
+            dir / "base" / "disk.nfnet",
             dir / "base" / "native.nfnet",
             dir / "base" / "native_real_time.nfnet",
             dir / "board_device.py",
@@ -44,6 +45,7 @@ let
             dir / "review_log.py",
             dir / "steps" / "generic.py",
             repo / "tools" / "nfcp_check.py",
+            repo / "tools" / "nfrec.py",
             repo / "builddef" / "lib" / "l1conf" / "l1conf.sh",
         ] ++ sim;
     };

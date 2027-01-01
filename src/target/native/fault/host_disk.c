@@ -17,7 +17,7 @@
  */
 
 /*
- * host_disk - a writable disk on a file of the host, for the tests of the target `fault`
+ * host_disk - a writable disk on a file of the host, for the target `fault` and the native driver tests
  *
  *   mod ext host_disk
  */

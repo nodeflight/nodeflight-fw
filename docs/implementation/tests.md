@@ -54,6 +54,7 @@ The scenarios of `scenarios/` describe a test in sentences that can be read with
 
 - **Requirement:** a tag directly above the scenario, `@nffwfun-calc-6:1`, with the revision behind the colon.
 - **Fixture:** the tag `@fixture` runs the scenario with the firmware of the [driver tests](board_tests.md), a test build. It has two nodes for a scenario, which a variable commands: `test_schedule` stops a schedule, and `test_fault` reports a fault. No firmware of a target has them. The log of each scenario names its firmware.
+- **Disk:** the tag `@disk` gives the firmware of `@fixture` an empty writable disk `/ext`. It can stand beside `@real_time`.
 - **Real time:** the tag `@real_time` runs the scenario with the firmware of `@fixture` and without simulated time, for what measures in the time of the RTOS, such as the loss of a receiver. Other faults can be in the log then, such as a lost run on a busy computer, so a check of the log names its fault.
 - **Boards:** the tag `@board` runs the scenario on the boards as well, see [Scenarios on a board](board_tests.md#scenarios-on-a-board). Without it, the scenario runs on this computer only, and the report waits for no board.
 - **Test case:** a netlist of about 10 lines in the scenario. It is a file of its own on the device, `/int/testcase.nfnet`, so a load error has the line of the text. Its schedules follow `fast` or `slow` with `sch_decim`.

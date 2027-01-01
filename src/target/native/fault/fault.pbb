@@ -8,9 +8,10 @@
 # (CLOCK_START). tools/fault_tests.py, tools/load_error_tests.py,
 # tools/operation_tests.py and tools/platform_tests.py run it.
 lib.merge [
+    (include "${cwd}/host_disk.pbb" { lib; }),
     (include "${cwd}/report_fault.pbb" { lib; }),
     busy_task,
-    (lib.lang.c.mod { src = ["${cwd}/clock_start.c", "${cwd}/heap_fault.c", "${cwd}/host_disk.c", "${cwd}/late_alloc.c",]; }),
+    (lib.lang.c.mod { src = ["${cwd}/clock_start.c", "${cwd}/heap_fault.c", "${cwd}/late_alloc.c",]; }),
     (lib.lang.c.config { defines = { CLOCK_START = "1"; HEAP_FAULT = "1"; }; }),
-    (lib.lang.moddesc.mod { dir = cwd; src = ["host_disk.nfmod", "late_alloc.nfmod",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["late_alloc.nfmod",]; }),
 ]

@@ -31,7 +31,7 @@ class Board(RealTime):
     """The firmware on a board."""
 
     def __init__(self):
-        self.BASE = f"scenarios/base/{board.board()}/boot.nfnet"
+        self.bases = [f"scenarios/base/{board.board()}/boot.nfnet"]
         self.program = f"out/driver-tests/{board.board()}-scenarios"
         self.port = None
         self.text = ""

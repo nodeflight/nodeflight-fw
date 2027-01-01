@@ -1,0 +1,7 @@
+# The disk of a scenario with the tag @disk, in front of native.nfnet: /ext on an
+# empty disk image
+
+begin disk 0.1
+mod ext host_disk
+end disk
+

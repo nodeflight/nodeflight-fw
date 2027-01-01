@@ -1,0 +1,7 @@
+|{ cwd, ... } { lib, ... }|
+# A writable disk on a file of the host, for the target `fault` and for the
+# driver tests of the native target (../../driver_test/).
+lib.merge [
+    (lib.lang.c.mod { src = ["${cwd}/host_disk.c",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["host_disk.nfmod",]; }),
+]

@@ -31,8 +31,14 @@ def new_device(scenario):
         from board_device import Board
         return Board()
     if "real_time" in scenario.tags:
-        return NativeRealTime(FIXTURE)
-    return Native(FIXTURE if "fixture" in scenario.tags else PROGRAM)
+        device = NativeRealTime(FIXTURE)
+    elif "fixture" in scenario.tags or "disk" in scenario.tags:
+        device = Native(FIXTURE)
+    else:
+        device = Native(PROGRAM)
+    if "disk" in scenario.tags:
+        device.add_disk()
+    return device
 
 
 def before_scenario(context, scenario):

@@ -1,7 +1,7 @@
 |{ include, pb, ... } { repo, lib, firmware_mods, board_check, testcases }|
 # The firmware of the driver tests, in out/driver-tests/<directory>/: that of the
 # target of the board with the modules of src/target/driver_test/ and report_fault
-# of the target `fault`. Its internal disk has the netlist <directory>/boot.nfnet
+# of the target `fault`, for `native` also its host_disk. Its internal disk has the netlist <directory>/boot.nfnet
 # of there and, for a chip, the board.nfboard of the board, which the build
 # checks against the netlist. For a chip, the outputs are `flash.hex`, to flash
 # in one write, and `catalog/`, which an update over USB needs; for `native` the
@@ -20,6 +20,9 @@ let
     modules = lib.merge [
         (include (dir / "driver_test.pbb") { lib; }),
         (include (repo / "src" / "target" / "native" / "fault" / "report_fault.pbb") { lib; }),
+        (lib.gate (|self| self.config.arch == "native") (
+            include (repo / "src" / "target" / "native" / "fault" / "host_disk.pbb") { lib; }
+        )),
     ];
 
     app = |target directory base files board_files checks|

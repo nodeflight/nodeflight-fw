@@ -23,6 +23,7 @@ import tempfile
 import time
 
 import nfcp_check
+import nfrec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
@@ -98,6 +99,13 @@ class Device:
         """Returns the value of a recorded output in each run until now."""
         return self.recording.values(output)
 
+    def read_recording(self, path):
+        """Returns the content of a recording on the device."""
+        sizes = {name: size for name, _, size in nfcp_check.list_dir(self.link, os.path.dirname(path))}
+        name = os.path.basename(path)
+        assert name in sizes, f"Missing file, found {' '.join(sizes) or 'none'}"
+        return nfrec.decode(nfcp_check.read_file(self.link, path, sizes[name]))
+
     def log_with(self, line):
         """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
         the line, returns the log after the limit."""
@@ -138,12 +146,15 @@ class Native(Device):
     """The firmware as a program of this computer, in simulated time."""
 
     BASE = "scenarios/base/native.nfnet"
+    DISK = "scenarios/base/disk.nfnet"
 
     def __init__(self, program):
         """`program` is the path of the firmware in the repository."""
         self.program = program
         self.dir = tempfile.TemporaryDirectory()
         self.process = None
+        self.bases = [self.BASE]
+        self.environment = {}
         self.time_ms = self.runs = 0
 
     def path(self, name):
@@ -157,17 +168,27 @@ class Native(Device):
             self.process.wait()
         self.dir.cleanup()
 
+    def add_disk(self):
+        """Gives the device an empty writable disk as /ext, before the load."""
+        disk = self.path("ext.disk")
+        subprocess.run(["mformat", "-C", "-i", disk, "-T", "8192", "-h", "2", "-s", "32", "::"], check=True)
+        self.bases.insert(0, self.DISK)
+        self.environment["NODEFLIGHT_FAULT_DISK"] = disk
+
     def load(self, netlist):
         """Starts the firmware with a test case, and returns the result of the load. The test case is a file of its own,
         so that the device counts its lines as the scenario does."""
-        with open(os.path.join(ROOT, self.BASE), encoding="ascii") as file:
-            files = {"boot.nfnet": file.read(), "testcase.nfnet": netlist + "\n"}
+        base = ""
+        for name in self.bases:
+            with open(os.path.join(ROOT, name), encoding="ascii") as file:
+                base += file.read()
+        files = {"boot.nfnet": base, "testcase.nfnet": netlist + "\n"}
         for name, text in files.items():
             with open(self.path(name), "w", encoding="ascii") as file:
                 file.write(text)
         image = self.path("l1conf.img")
         subprocess.run([MAKE_IMAGE, "image", "readelf", image, os.path.join(ROOT, self.program), *map(self.path, files)], check=True)
-        environment = {"NODEFLIGHT_L1CONF": image, "NODEFLIGHT_NFCP": self.path("nfcp.sock")}
+        environment = {"NODEFLIGHT_L1CONF": image, "NODEFLIGHT_NFCP": self.path("nfcp.sock"), **self.environment}
         with open(self.path("log"), "wb") as log:
             self.process = subprocess.Popen([os.path.join(ROOT, self.program)], env=environment, stdout=log, stderr=subprocess.STDOUT)
         result = self.until(self.load_result)

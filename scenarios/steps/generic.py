@@ -29,7 +29,7 @@ from behave import given, step, then, when
 def test_case(context):
     context.netlist = context.text
     lines = context.text.splitlines()
-    context.log(f"Firmware: {context.device.program}", f"Included by {context.device.BASE}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
+    context.log(f"Firmware: {context.device.program}", f"Included by {' and '.join(context.device.bases)}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
 
 
 @given("the device runs the test case")
@@ -173,3 +173,17 @@ def has_no_line(context, text):
     found = [line for line in lines if text in line]
     context.log(f"Found: {len(found)} of {len(lines)} lines", *found)
     assert lines and not found, "Expected a log without this text"
+
+
+@then('the recording "{path}" has each value of "{output}" from {first:d} to {last:d}')
+def has_recorded(context, path, output, first, last):
+    """Each of them once, in this order, and no other value."""
+    recording = context.device.read_recording(path)
+    names = [channel.name for channel in recording.channels]
+    assert output in names, f"Missing output, found {' '.join(names)}"
+    values = [sample.values[names.index(output)] for sample in recording.samples]
+    assert values, "Expected samples"
+    context.log(f"Found: {len(values)} samples, {values[0]:g} to {values[-1]:g}")
+    expected = range(first, last + 1)
+    assert len(values) == len(expected) and all(
+        math.isclose(value, number, rel_tol=1e-6) for value, number in zip(values, expected)), "Expected only these values, each once"

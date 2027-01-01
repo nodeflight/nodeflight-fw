@@ -22,7 +22,8 @@ The report is that of cases.py. Each scenario is a case, with its text. A
 scenario names a requirement with the tag `@<identifier>:<revision>` in a line
 directly above it. The tags of PLACES say where it runs instead:
 @fixture with the firmware that has the nodes for tests, @real_time with that
-firmware and without simulated time, and @board on the boards as well, see
+firmware and without simulated time, @disk with that firmware and a writable
+disk, and @board on the boards as well, see
 board_cases.py. Without `--result`, as on a computer without behave, each case
 has the result `none`. The output of the run is that of scenarios/review_log.py.
 """
@@ -46,7 +47,7 @@ from testresult import read_result  # noqa: E402
 
 BOARD = "@board"
 # Where a scenario runs, in place of a requirement
-PLACES = ("@fixture", "@real_time", BOARD)
+PLACES = ("@fixture", "@disk", "@real_time", BOARD)
 RESULTS = {"passed": "pass", "skipped": "skip"}
 _SCENARIO = re.compile(r"Scenario(?: Outline)?: (.+)")
 # Both put a part of a scenario where the reader does not look for it
