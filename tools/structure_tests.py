@@ -468,6 +468,51 @@ def clock_findings(files):
                     if (path, name) not in used]
 
 
+FUNCTION_TYPE = re.compile(r"\btypedef\b[^;{}()]*?(?:\(\s*\*\s*(\w+)\s*\)|\b(\w+)(?=\s*\((?!\s*\*)))\s*\(")
+# A handler of an interrupt, or a register of the interrupts
+INTERRUPT = re.compile(r"\b(?:\w+_IRQHandler|NVIC_\w+|irq_\w+(?=\())")
+CALL = re.compile(r"(\w+)\s*\(")
+
+
+def interrupt_findings(files):
+    """The code of a chip, which has the interrupts, neither includes a node nor gets a function of one. The handler
+    for a fault is an exception, if it only stops an output."""
+    texts = {path: COMMENT.sub("", text) for path, text in files.items() if path.endswith((".c", ".h"))}
+    found = []
+    for start in sorted(texts):
+        if start.startswith("src/target/") and not start.startswith("src/target/driver_test/"):
+            seen, todo = {start}, [start]
+            while todo:
+                path = todo.pop()
+                for header in ("src/" + name for name in INCLUDE.findall(texts[path])):
+                    if header.startswith(NODES):
+                        found.append(f"{start}: {path} includes {header}")
+                    elif header in texts and header not in seen:
+                        seen.add(header)
+                        todo.append(header)
+    # A driver gets what a node gives it through its interface: no pointer to a function in a configuration or argument
+    interface = texts[INTERFACES]
+    types = {name for text in texts.values() for names in FUNCTION_TYPE.findall(text) for name in names if name}
+    found += [f"{INTERFACES}: function type {name}" for name in sorted(types & set(re.findall(r"\w+", interface)))]
+    for name, start in ((match[1], match.end()) for match in re.finditer(r"\bstruct (\w+) \{", interface)):
+        body = interface[start:re.compile(r"^\}", re.MULTILINE).search(interface, start).start()]
+        for field in body.split(";"):
+            # The functions of the interface itself belong to the driver
+            own = not name.endswith("_cf_s") and re.match(r"[^(]*(?:\(\([^)]*\)\)[^(]*)?\(\*\w+\)", field)
+            found += [f"{INTERFACES}: function {pointer} in {name}"
+                      for pointer in re.findall(r"\(\s*\*\s*(\w+)\s*\)\s*\(", field[own.end() if own else 0:])]
+    for path, text in sorted(texts.items()):
+        if path.startswith(NODES):
+            found += [f"{path}: {name}" for name in INTERRUPT.findall(text)]
+            found += [f"{path}: includes {name}" for name in INCLUDE.findall(text) if name.startswith("target/")]
+            for handler in re.findall(r"\bfault_register_handler\(\s*(\w+)", text):
+                body = re.search(rf"^\w[^\n;]*\b{handler}\(\n[^;{{}}]*\)\n\{{\n(.*?)^\}}", text,
+                                 re.MULTILINE | re.DOTALL)
+                calls = set(CALL.findall(body[1])) if body else {"no function"}
+                found += [f"{path}: {handler} calls {call}" for call in sorted(calls - {"hold_low"})]
+    return found
+
+
 DRIVER_TESTS = "src/target/driver_test/"
 # By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
 # them moves the servos
@@ -648,6 +693,30 @@ class StructureTest(unittest.TestCase):
             ([self.added(crsf, "\n#define NOW xTaskGetTickCount()\n")], "crsf.c: xTaskGetTickCount in no function"),
             ([{**self.files, recorder: self.files[recorder].replace("recorder_sync_left(", "recorder_left(")}],
              "recorder"),
+        )
+
+    # @verifies nffwtgt-drv-5@3
+    def test_interrupts(self):
+        uart, servo = "src/target/stm32f/peripheral/uart.c", "src/common/output/servo.c"
+        self.check(
+            interrupt_findings, [self.files],
+            ([self.added(uart, '\n#include "common/output/servo.h"\n')], "uart.c includes src/common/output/servo.h"),
+            # Through a header of the target
+            ([self.added("src/target/stm32f/peripheral/uart.h", '\n#include "fundamentals/math/integral.h"\n')],
+             "uart.h includes src/fundamentals/math/integral.h"),
+            ([self.changed(INTERFACES, "    uint32_t baudrate;",
+                           "    uint32_t baudrate;\n    void (*done)(void *storage);")],
+             "function done in if_serial_cf_s"),
+            ([self.changed(INTERFACES, "    uint32_t baudrate;", "    uint32_t baudrate;\n    sc_clinet_run_t done;")],
+             "function type sc_clinet_run_t"),
+            ([self.changed(INTERFACES, "    void (*hold_low)(if_pwm_t *iface);",
+                           "    void (*hold_low)(if_pwm_t *iface, void (*done)(void *storage));")],
+             "function done in if_pwm_s"),
+            ([self.added(servo, "\nvoid TIM2_IRQHandler(\n    void)\n{\n}\n")], "servo.c: TIM2_IRQHandler"),
+            ([self.added(servo, '\n#include "target/stm32f/resource/dma.h"\n')], "servo.c: includes target"),
+            # A handler for a fault that does more than stop an output
+            ([self.changed(servo, "    pwm->hold_low(pwm);", "    pwm->hold_low(pwm);\n    log_println(\"stop\");")],
+             "servo.c: servo_fault calls log_println"),
         )
 
     # @verifies nffwfun-calc-1@2
