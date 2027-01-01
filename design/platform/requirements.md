@@ -178,7 +178,7 @@ requirement sch-6 rev=1 {
     title "Order of the other tasks"
     text "The Platform shall give each task a priority in this order, highest first: sensor drivers, schedules, receivers, host access with log and storage, load and diagnostics."
     allocated "nffwd-des-5@1"
-    inspection "The table of all tasks is compared with this order."
+    test "The table of all tasks is compared with this order, and a task without a place in it is an error." on=computer
 }
 requirement sch-7 rev=1 {
     title "Functions for nodes return in time"
@@ -221,7 +221,7 @@ requirement per-3 rev=1 {
     title "One interface for each type"
     text "The Platform shall define one interface for each type of peripheral, without a difference between the chips."
     allocated "nffwd-des-23@1"
-    inspection "No definition of an interface depends on a chip."
+    test "Each type has one definition, which includes no file of a chip and has no condition for one." on=computer
 }
 ```
 

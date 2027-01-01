@@ -101,6 +101,8 @@ flowchart RL
 | `analysis` | `analysis` item |
 | `inspection` | None. No result is stored, so the requirement stays open, and the report shows it as "open, by inspection only" |
 
+Where a program can check the rule of an inspection, the method is a test. `tools/structure_tests.py` has those on the structure of the source.
+
 A requirement on the system describes its verification in one sentence, before a test exists:
 
 ```

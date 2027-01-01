@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""
+Tests of the structure of the source: which files include and build what, the
+priorities of the tasks, and the descriptions of the modules. Each rule is a
+function that returns its findings. A test runs it on the repository, which has
+none, and on examples that break it, each of which has one.
+
+Run from the root of the repository, after ./configure.sh, with:
+    python3 -I tools/structure_tests.py
+"""
+
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "builddef", "lib"))
+from kdl import parse_kdl  # noqa: E402
+
+INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+[<"]([^>"]+)[>"]', re.MULTILINE)
+CONDITION = re.compile(r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b(.*)$", re.MULTILINE)
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
+
+# Headers of the C library, the kernel and the vendored printf. Each other header of a node is in src/
+LIBRARIES = {
+    "errno.h", "float.h", "inttypes.h", "limits.h", "math.h", "stdarg.h", "stdatomic.h", "stdbool.h", "stddef.h",
+    "stdint.h", "stdio.h", "stdlib.h", "string.h", "FreeRTOS.h", "queue.h", "semphr.h", "task.h", "tinyprintf.h",
+}
+# Selects the instructions of the processor core for the atomic types, and includes the kernel
+CORE_HEADER = "src/integration/rtos.h"
+# Names that differ between chips, their families or the computer
+CHIP_NAME = re.compile(r"STM32|NRF|RP2|PICO|NF_TARGET|__arm__|__ARM_|__CORTEX|__linux|__x86|__unix|CFG_TUSB_MCU", re.I)
+
+INTERFACES = "src/core/interface_types.h"
+PERIPHERALS = "src/core/peripheral.h"
+PRIORITIES = "src/integration/sys_allocation.h"
+FUNDAMENTALS = "design/fundamentals/requirements.md"
+
+
+def read_tree(directory, suffixes):
+    """Returns {path from the root: text} of the files below a directory, without those of unit tests."""
+    files = {}
+    for base, dirs, names in os.walk(os.path.join(ROOT, directory)):
+        dirs[:] = [name for name in dirs if name != "test"]
+        for name in names:
+            if name.endswith(suffixes):
+                path = os.path.join(base, name)
+                with open(path, encoding="utf-8") as file:
+                    files[os.path.relpath(path, ROOT)] = file.read()
+    return files
+
+
+def chip_headers(files, start):
+    """Returns the headers that a file reaches and that are neither common code nor a library, as findings."""
+    found, seen, todo = [], set(), [start]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for name in INCLUDE.findall(files[path]):
+            header = "src/" + name
+            if header in files and not header.startswith("src/target/"):
+                if header != CORE_HEADER:
+                    todo.append(header)
+            # The header of a module description is generated from it
+            elif name not in LIBRARIES and not (
+                    name.endswith("_md.h") and header.removesuffix("_md.h") + ".nfmod" in files):
+                found.append(f"{start}: {path} includes {name}")
+    return found
+
+
+def chip_conditions(files, path):
+    """Returns the conditions of the preprocessor in a file that depend on a chip, as findings."""
+    return [f"{path}: condition{text}"
+            for text in CONDITION.findall(COMMENT.sub("", files[path])) if CHIP_NAME.search(text)]
+
+
+def device_findings(files):
+    """A node for a device uses a peripheral only through its interface."""
+    nodes = sorted(path for path in files if path.startswith("src/common/") and path.endswith((".c", ".h")))
+    return [text for path in nodes for text in chip_headers(files, path) + chip_conditions(files, path)]
+
+
+def interface_findings(files):
+    """One definition of each type of interface, for each type of peripheral, without a chip in it."""
+    found = [text for path in (INTERFACES, PERIPHERALS, "src/core/interface.h")
+             for text in chip_headers(files, path) + chip_conditions(files, path)]
+    listed = re.search(r"enum pp_type_s \{(.*?)\}", COMMENT.sub("", files[PERIPHERALS]), re.DOTALL)[1]
+    types = [name.lower() for name in re.findall(r"\bPP_(\w+)", listed) if name != "NONE"]
+    defined = {}
+    for path, text in files.items():
+        for name in re.findall(r"^(?:typedef )?struct (if_\w+_s) \{", COMMENT.sub("", text), re.MULTILINE):
+            defined.setdefault(name, []).append(path)
+    for name in types:
+        for struct in (f"if_{name}_s", f"if_{name}_cf_s"):
+            if defined.get(struct) != [INTERFACES]:
+                found.append(f"{struct}: defined in {defined.get(struct, [])}")
+    return found
+
+
+TASK_CALL = re.compile(r"\b(xTaskCreate\w*|vTaskPrioritySet|rtos_task_create_\w+)\s*\(")
+# The bands of nffwplt-sch-6, highest first
+BANDS = ("sensor", "schedule", "receiver", "host", "load")
+TASKS = {
+    "MD_MPU6X00": "sensor",
+    "SC": "schedule",
+    "MD_FPORT": "receiver", "MD_CRSF": "receiver",
+    "TASK_USB": "host", "TASK_LOG": "host", "TASK_FAULT_MONITOR": "host",
+    "MD_NFCP": "host", "MD_MONITOR": "host", "MD_RECORDER": "host", "MD_SDCARD": "host",
+    "TASK_MAIN": "load",
+    # Takes the place of the interrupts in a simulation, and runs while all others wait
+    "TASK_SIM": None,
+}
+
+
+def task_priorities(text):
+    """Returns {task: (lowest, highest priority)}, with the schedules as SC."""
+    macros = dict(re.findall(r"^#define SYS_ALLOCATION_(\w+)[ \t]+(.+?)[ \t]*$", COMMENT.sub("", text), re.MULTILINE))
+
+    def value(term):
+        term = term.strip(" ()")
+        if "+" in term:
+            return sum(value(part) for part in term.split("+"))
+        return int(term) if term.isdigit() else value(macros[term.removeprefix("SYS_ALLOCATION_")])
+
+    tasks = {}
+    for name, entry in macros.items():
+        if name.startswith(("TASK_", "MD_")):
+            priority = value(entry.split(",")[2])
+            tasks[name] = (priority, priority)
+    base = value(macros["SC_PRIORITY_BASE"])
+    tasks["SC"] = (base, base + value(macros["SC_PRIORITY_COUNT"]) - 1)
+    return tasks
+
+
+def priority_findings(files):
+    """Each task has its priority from the table, and the table has the order of the bands."""
+    tasks = task_priorities(files[PRIORITIES])
+    found = [f"{name}: no band" for name in sorted(tasks.keys() - TASKS.keys())]
+    found += [f"{name}: no task" for name in sorted(TASKS.keys() - tasks.keys())]
+    for above, below in zip(BANDS, BANDS[1:]):
+        for high in tasks:
+            for low in tasks:
+                if (TASKS.get(high), TASKS.get(low)) == (above, below) and tasks[high][0] <= tasks[low][1]:
+                    found.append(f"{high}: not above {low}")
+    # The macros of rtos.h take the priority from the table
+    for path, text in files.items():
+        if not path.startswith("src/integration/rtos."):
+            for call in TASK_CALL.findall(COMMENT.sub("", text)):
+                found.append(f"{path}: {call}")
+    return found
+
+
+def built_sources(text):
+    """Returns {target: source files of its program} from build.ninja."""
+    sources = {}
+    for target, source in re.findall(r"^build build/(\w+)/\S+\.o: \S+ (\S+\.c)\b", text, re.MULTILINE):
+        source = source.removeprefix(f"build/{target}/nodeflight/")
+        sources.setdefault(target, set()).add(source)
+    return sources
+
+
+# The clock, which a simulation replaces, and USB, which a computer does not have
+NOT_ON_A_COMPUTER = ("src/core/model_time.c", "src/management/usb/")
+SHARED = ("src/core/", "src/lib/", "src/integration/", "src/fundamentals/", "src/common/", "src/management/")
+# Files that differ in the use of the processor only, for the atomic types and for the addresses of memory
+PROCESSOR = ("src/integration/rtos.h", "src/integration/kernel_object.h", "src/management/usb/")
+
+
+def native_findings(sources, files):
+    """The native program has every shared file of each firmware, and no shared file depends on the target."""
+    native = sources["native"]
+    chips = {target: paths for target, paths in sources.items() if target not in ("native", "test", "fault")}
+    found = [] if chips else ["no firmware"]
+    for target, paths in sorted(chips.items()):
+        shared = {path for path in paths if path.startswith(SHARED) and not path.startswith(NOT_ON_A_COMPUTER)}
+        found += [f"{target}: {path} is not in the native program" for path in sorted(shared - native)]
+        if not shared:
+            found.append(f"{target}: no shared file")
+    for path in sorted(files):
+        if path.startswith(SHARED) and path.endswith((".c", ".h")) and not path.startswith(PROCESSOR):
+            found += chip_conditions(files, path)
+    return found
+
+
+# The modules of each function in the table of general nodes. {} is a function that several filters share
+FILTER = ("{}_f", "{}_coef_f", "{}_apply_f")
+FUNCTIONS = {
+    "Arithmetic": {"Add": ["add_f"], "subtract": ["sub_f"], "multiply": ["mul_f"], "divide": ["div_f"],
+                   "negate": ["neg_f"], "sine": ["sin_f"]},
+    "Limits": {"Minimum": ["min_f"], "maximum": ["max_f"], "clamp": ["clamp_f"], "map to another range": ["map_f"]},
+    "Logic": {"Comparison with hysteresis": ["threshold_f"], "and": ["and_b"], "or": ["or_b"], "not": ["not_b"]},
+    "Choice and memory": {"Select": ["select_f"], "hold": ["hold_f", "hold_b", "hold_i"]},
+    "Time": {"Integral (free, limited, wrapped)": ["int_f", "int_limit_f", "int_wrap_f"], "derivative": ["der_f"],
+             "time between runs": ["time_diff_f"]},
+    "Filters": {
+        "Low-pass of first and second order": [name.format(kind)
+                                               for kind in ("lowpass", "lowpass2") for name in FILTER],
+        "high-pass": [name.format("highpass") for name in FILTER],
+        "notch": [name.format("notch") for name in FILTER],
+        "band-pass": [name.format("bandpass") for name in FILTER],
+        "each with a fixed or a moving frequency": [],
+    },
+}
+
+
+def described_modules(files, directory="src/"):
+    """Returns {module: its node of the description}."""
+    return {node.args[0]: node
+            for path, text in files.items() if path.startswith(directory) and path.endswith(".nfmod")
+            for node in parse_kdl(path, text) if node.name == "module"}
+
+
+def function_findings(files, design):
+    """Each function in the table of general nodes has its modules in Fundamentals."""
+    table = design.split("The table lists the general nodes of `calc-1`")[1].split("\n\n")[1]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines()[2:]]
+    listed = {group: re.split(r", (?![^(]*\))", functions) for group, functions in rows}
+    modules = described_modules(files, "src/fundamentals/")
+    found = [f"{group}: {name} has no module here" for group, names in listed.items() for name in names
+             if name not in FUNCTIONS.get(group, {})]
+    found += [f"{group}: {name} is not in the table" for group, names in FUNCTIONS.items() for name in names
+              if name not in listed.get(group, [])]
+    return found + [f"{name}: missing module {module}" for names in FUNCTIONS.values() for name, needed in names.items()
+                    for module in needed if module not in modules]
+
+
+def permit_findings(files):
+    """Each module with a permit as output, except the gate, is described as dangerous, with a warning."""
+    found = []
+    for name, node in sorted(described_modules(files).items()):
+        gives = any(child.name == "output" and child.props.get("type") == "arming" for child in node.children)
+        if gives and name != "arming_gate":
+            marks = {child.name: child.args[0] for child in node.children if child.name in ("class", "warning")}
+            if marks.get("class") != "dangerous" or not marks.get("warning"):
+                found.append(f"{name}: not marked as dangerous")
+    return found
+
+
+class StructureTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.files = read_tree("src", (".c", ".h", ".nfmod"))
+        with open(os.path.join(ROOT, "build.ninja"), encoding="utf-8") as file:
+            cls.sources = built_sources(file.read())
+        with open(os.path.join(ROOT, FUNDAMENTALS), encoding="utf-8") as file:
+            cls.design = file.read()
+
+    def changed(self, path, old, new):
+        """Returns the files with one change."""
+        self.assertEqual(self.files[path].count(old), 1, (path, old))
+        return {**self.files, path: self.files[path].replace(old, new)}
+
+    def added(self, path, text):
+        """Returns the files with a text at the end of one, which can be a new one."""
+        return {**self.files, path: self.files.get(path, "") + text}
+
+    def check(self, rule, good, *bad):
+        """A rule has no finding in the repository, and one in each example, which names the given text."""
+        self.assertEqual(rule(*good), [])
+        for arguments, text in bad:
+            with self.subTest(text):
+                found = rule(*arguments)
+                self.assertTrue(found and all(text in line for line in found), found)
+
+    # @verifies nffwcom-dev-2@1
+    def test_devices(self):
+        self.assertIn("src/common/output/servo.c", self.files)
+        servo = "src/common/output/servo.c"
+        self.check(
+            device_findings, [self.files],
+            ([self.added(servo, '\n#include "stm32f7xx.h"\n')], "servo.c includes stm32f7xx.h"),
+            ([self.added(servo, '\n#include "target/stm32f/peripheral/timer.h"\n')],
+             "servo.c includes target/stm32f/peripheral/timer.h"),
+            ([self.added(servo, "\n#ifdef STM32F7\n#endif\n")], "condition STM32F7"),
+            # Through a header of common code
+            ([self.added("src/core/module.h", '\n#include "nrf.h"\n')], "src/core/module.h includes nrf.h"),
+        )
+
+    # @verifies nffwplt-per-3@1
+    def test_interfaces(self):
+        driver = "src/target/nrf52/peripheral/spi.h"
+        self.check(
+            interface_findings, [self.files],
+            ([self.added(INTERFACES, "\n#if defined(NRF52840_XXAA)\n#endif\n")], "condition defined(NRF52840_XXAA)"),
+            ([self.added(INTERFACES, '\n#include "stm32f4xx.h"\n')], "includes stm32f4xx.h"),
+            ([self.added(driver, "\nstruct if_spi_s {\n    int own;\n};\n")], "if_spi_s: defined in"),
+            ([self.changed(PERIPHERALS, "    PP_GPIO,", "    PP_GPIO,\n    PP_ADC,")], "if_adc_"),
+        )
+
+    # @verifies nffwplt-sch-6@1
+    def test_priorities(self):
+        self.check(
+            priority_findings, [self.files],
+            ([self.changed(PRIORITIES, '"crsf", 256, 7', '"crsf", 256, 8')], "SC: not above MD_CRSF"),
+            ([self.changed(PRIORITIES, '"recorder", 592, 3', '"recorder", 592, 7')], "not above MD_RECORDER"),
+            ([self.changed(PRIORITIES, '"sys log", 128, 2', '"sys log", 128, 1')], "TASK_LOG: not above TASK_MAIN"),
+            ([self.changed(PRIORITIES, '"mpu6x00", 256, SYS_ALLOCATION_SENSOR_PRIORITY', '"mpu6x00", 256, 15')],
+             "MD_MPU6X00: not above SC"),
+            ([self.added(PRIORITIES, '\n#define SYS_ALLOCATION_MD_NEW "new", 256, 2\n')], "MD_NEW: no band"),
+            ([self.added("src/core/log.c", "\nvoid f(void) { vTaskPrioritySet(NULL, 9); }\n")], "vTaskPrioritySet"),
+        )
+
+    # @verifies nffwtgt-nat-1@1
+    def test_native(self):
+        scheduler = "src/core/scheduler.c"
+        less = {**self.sources, "native": self.sources["native"] - {scheduler}}
+        self.check(
+            native_findings, [self.sources, self.files],
+            ([less, self.files], "src/core/scheduler.c is not in the native program"),
+            ([{"native": self.sources["native"]}, self.files], "no firmware"),
+            ([self.sources, self.added(scheduler, "\n#ifndef __arm__\n#endif\n")], "scheduler.c: condition __arm__"),
+        )
+
+    # @verifies nffwfun-calc-1@2
+    def test_functions(self):
+        less = {path: text for path, text in self.files.items() if not path.endswith("/trigonometry.nfmod")}
+        row = "| Limits | Minimum, maximum,"
+        self.assertEqual(self.design.count(row), 1)
+        self.check(
+            function_findings, [self.files, self.design],
+            ([less, self.design], "sine: missing module sin_f"),
+            ([self.files, self.design.replace(row, "| Limits | Minimum, maximum, modulo,")],
+             "modulo has no module here"),
+            ([self.files, self.design.replace(row, "| Limits | Minimum,")], "maximum is not in the table"),
+        )
+
+    # @verifies nffwfun-arm-5@1
+    def test_permits(self):
+        always = "src/fundamentals/arming/arming_always.nfmod"
+        self.assertIn("arming_gate", described_modules(self.files))
+        self.check(
+            permit_findings, [self.files],
+            ([self.changed(always, "    class dangerous\n", "")], "arming_always: not marked"),
+            ([self.added("src/common/output/servo.nfmod",
+                         '\nmodule own_permit {\n    doc "A permit."\n    output out type=arming\n}\n')],
+             "own_permit: not marked"),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

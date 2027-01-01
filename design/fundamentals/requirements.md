@@ -47,7 +47,7 @@ requirement calc-1 rev=2 {
     title "Set of general nodes"
     text "Fundamentals shall contain a node for each function in the table of general nodes."
     allocated "nffwd-des-3@1"
-    inspection "Each function in the table has a node."
+    test "Each function in the table has a node." on=computer
 }
 requirement calc-2 rev=1 {
     title "No knowledge of a product"
@@ -152,7 +152,7 @@ requirement arm-5 rev=1 {
     title "Other sources are marked"
     text "The description of a node that starts a permit without the sequence shall mark it as dangerous."
     allocated "nffwd-des-12@1"
-    inspection "Each node with a permit as output, except the gate."
+    test "Each node with a permit as output, except the gate, has the class for dangerous nodes and a warning." on=computer
 }
 requirement arm-6 rev=1 {
     title "Other sources warn"

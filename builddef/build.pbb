@@ -135,6 +135,7 @@
             repo;
             lib;
             fault = firmware "fault";
+            programs = lib.tk.flatten [ |t| firmware t for built ];
             sim = firmware "native" ++ deployment "native" ++ deployment "native-sim";
             stm32_peripherals = unique_paths (lib.tk.flatten [
                 |t| (lib.combine (firmware_mods t)).moddesc.peripherals

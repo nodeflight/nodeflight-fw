@@ -138,7 +138,7 @@ requirement nat-1 rev=1 {
     title "Firmware on a computer"
     text "The native target shall run the loader, the schedules and the nodes for calculation of the firmware without a change of their code."
     allocated "nffwd-des-24@1"
-    inspection "The native program and the firmware are built from the same files, except those of their target."
+    test "The native program is built from the files of each firmware, except those of the target, the clock and USB, and no such file has a condition for a target." on=computer
 }
 ```
 

@@ -47,7 +47,7 @@ requirement dev-2 rev=1 {
     title "Same node on all chips"
     text "A node for a device shall use a peripheral only through its interface in the Platform."
     allocated "nffwd-des-23@1"
-    inspection "No node includes a file of a chip."
+    test "No node includes a file of a chip, directly or through another header." on=computer
 }
 requirement dev-3 rev=1 {
     title "Short time in the schedule"
