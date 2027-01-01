@@ -251,6 +251,9 @@ static const config_test_reject_t config_test_rejects[] = {
     {"version -0.1", "begin vb -0.1\n", 1, "Bad version -0.1"},
     {"version 0.", "begin vb 0.\n", 1, "Bad version 0."},
     {"version .1", "begin vb .1\n", 1, "Bad version .1"},
+    /* Pins that the chip lacks: as a peripheral, and as the pin of one. The chip of this test has pin_a00 to pin_a15 */
+    {"pin peripheral", "begin pa 0.1\nper p gpio_i12\nend pa\n", 2, "Unknown peripheral gpio_i12"},
+    {"pin resource", "begin pb 0.1\nper p host_pins pin_i12 pin_none\nend pb\n", 2, "Bad resource pin_i12"},
 };
 
 TEST config_test_reject(

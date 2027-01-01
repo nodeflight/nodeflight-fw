@@ -749,7 +749,8 @@ family stm32f4xx memory=flash {
 chip stm32f405xg family=stm32f4xx {
     // Ports of the LQFP144 package (port h: PH0 and PH1 only), and PI0 and PI1 of the WLCSP90 package (DS8626
     // rev 12, table 7, pages 47-62)
-    with pin a b c d e f g h i
+    with pin a b c d e f g
+    with pin h i members=2
     with dma 1 2
     with gpio a b c d e f g h i
     with uart uart1=f405_f446 uart2=f405_f446 uart3=f405 uart4 uart5=f405 uart6=f405_f446
@@ -778,8 +779,9 @@ chip stm32f405xg family=stm32f4xx {
 }
 
 chip stm32f411xe family=stm32f4xx {
-    // Ports of the LQFP100 and UFBGA100 packages; port h has PH0 and PH1 only
-    with pin a b c d e h
+    // Ports of the LQFP100 and UFBGA100 packages; port h has PH0 and PH1 only (DS10314 rev 8, page 40)
+    with pin a b c d e
+    with pin h members=2
     with dma 1 2
     with gpio a b c d e h
     with uart uart1=f411 uart2=f411 uart6=f411
@@ -801,8 +803,9 @@ chip stm32f411xe family=stm32f4xx {
 }
 
 chip stm32f446xe family=stm32f4xx {
-    // Ports of the LQFP144 and UFBGA144 packages; port h has PH0 and PH1 only
-    with pin a b c d e f g h
+    // Ports of the LQFP144 and UFBGA144 packages; port h has PH0 and PH1 only (DS10693 rev 11, page 46)
+    with pin a b c d e f g
+    with pin h members=2
     with dma 1 2
     with gpio a b c d e f g h
     with uart uart1=f405_f446 uart2=f405_f446 uart3=f446 uart4 uart5=f446 uart6=f405_f446

@@ -733,8 +733,9 @@ family stm32f7xx memory=flash {
 }
 
 chip stm32f722xe family=stm32f7xx {
-    // Ports of the LQFP176 and UFBGA176 packages; port i has PI0 to PI11 only
-    with pin a b c d e f g h i
+    // Ports of the LQFP176 and UFBGA176 packages; port i has PI0 to PI11 only (DS11853 rev 10, table 10, from page 61)
+    with pin a b c d e f g h
+    with pin i members=12
     with dma 1 2
     with gpio a b c d e f g h i
     with uart uart1=f72x_f74x uart2 uart3 uart4=f72x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
@@ -792,8 +793,9 @@ chip stm32f745xg family=stm32f7xx {
 }
 
 chip stm32f746xg family=stm32f7xx {
-    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only
-    with pin a b c d e f g h i j k
+    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only (DS10916 rev 5, page 72)
+    with pin a b c d e f g h i j
+    with pin k members=8
     with dma 1 2
     with gpio a b c d e f g h i j k
     with uart uart1=f72x_f74x uart2 uart3 uart4=f74x uart5=f72x_f74x uart6 uart7=f72x_f74x uart8
@@ -821,8 +823,9 @@ chip stm32f746xg family=stm32f7xx {
 }
 
 chip stm32f765xi family=stm32f7xx {
-    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only
-    with pin a b c d e f g h i j k
+    // Ports of the LQFP208 and TFBGA216 packages; port k has PK0 to PK7 only (DS11532 rev 9, table 11, pages 77 and 82)
+    with pin a b c d e f g h i j
+    with pin k members=8
     with dma 1 2
     with gpio a b c d e f g h i j k
     with uart uart1=f76x uart2 uart3 uart4=f76x uart5=f76x uart6 uart7=f76x uart8

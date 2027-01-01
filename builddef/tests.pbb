@@ -13,7 +13,7 @@
 #         runs
 #   programs  The programs of all built targets
 #   stm32_peripherals  The peripheral type descriptions of the STM32 targets,
-#         which the test of hwdesc_check.py reads
+#         which the tests of hwdesc_check.py and of the pins of the chips read
 #
 # Returns the list of modules.
 let
@@ -97,6 +97,19 @@ in
         tests = ["${repo}/tools/nfcp_check_tests.py"];
         pythonpath = "${repo}/tools";
         deps = ["${repo}/tools/nfcp_check.py", "${repo}/tools/config_digest.py"];
+    },
+    pytest {
+        tests = ["${repo}/src/target/test/chip_pins_tests.py"];
+        pythonpath = "${bl}/hwdesc";
+        deps = [
+            "${bl}/hwdesc/hwdesc.py",
+            "${bl}/moddesc/moddesc.py",
+            "${bl}/kdl.py",
+            "${repo}/src/target/nrf52/nrf52.nfchip",
+            "${repo}/src/target/rp2350/rp2350.nfchip",
+            "${repo}/src/target/stm32f/f4/stm32f4xx.nfchip",
+            "${repo}/src/target/stm32f/f7/stm32f7xx.nfchip",
+        ] ++ stm32_peripherals;
     },
     pytest {
         tests = ["${repo}/tools/hwdesc_check_tests.py"];
