@@ -31,34 +31,42 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from typing import List
+
+
+# They end the runner, and with it the program
+ENDS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def kill(process: subprocess.Popen) -> None:
+    os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def run(limit: float, command: List[str]) -> int:
     """Returns the exit status for the shell."""
+    # Blocked to the end, and taken by sigtimedwait() only. An exception out of a signal handler can leave the program
+    # unknown during its start, or a lock of Popen held, for which wait() then waits forever
+    waited = (*ENDS, signal.SIGCHLD)
+    signal.pthread_sigmask(signal.SIG_BLOCK, waited)
+    # A parent can have it ignored, which loses the status of the program
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+    end = time.monotonic() + limit
     # A process group of its own, so that the end reaches what the test started
-    process = subprocess.Popen(command, start_new_session=True)
-    try:
-        status = process.wait(limit)
-    except subprocess.TimeoutExpired:
-        status = -signal.SIGKILL
-        print(f"[test error]: Time limit of {limit:g} s exceeded", file=sys.stderr)
-    finally:
-        # Also after an interrupt by the user, who does not reach the group
-        if process.returncode is None:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+    process = subprocess.Popen(command, start_new_session=True,
+                               preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, waited))
+    while (status := process.poll()) is None:
+        received = signal.sigtimedwait(waited, max(end - time.monotonic(), 0))
+        if received is None:
+            kill(process)
+            print(f"[test error]: Time limit of {limit:g} s exceeded", file=sys.stderr)
+            return 128 + signal.SIGKILL
+        if received.si_signo in ENDS:
+            kill(process)
+            return 128 + received.si_signo
     return status if status >= 0 else 128 - status
 
 
-def main() -> int:
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda n, _: sys.exit(128 + n))
-    try:
-        return run(float(sys.argv[1]), sys.argv[2:])
-    except KeyboardInterrupt:
-        return 128 + signal.SIGINT
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(float(sys.argv[1]), sys.argv[2:]))
