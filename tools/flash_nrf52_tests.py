@@ -110,6 +110,18 @@ class FlashTest(unittest.TestCase):
         self.assertIn("adapter serial 123", self.arguments())
         self.assertIn("[usage error]: Invalid PROBE_SERIAL", self.run_tool(image(0), serial="1; exit"))
 
+    def test_read(self):
+        """The firmware runs on, and a protected chip is refused before the access."""
+        self.run_tool(image(0))
+        with mock.patch.dict(os.environ, {"PATH": self.dir}), contextlib.redirect_stderr(io.StringIO()):
+            fn.read({"/a.bin": (0, 0x100000), "/b.bin": (0x10001000, 0x400)}, "5", 950)
+        text = "\n".join(self.arguments())
+        self.assertIn("dump_image {/a.bin} 0x0 0x100000}", text)
+        self.assertIn("dump_image {/b.bin} 0x10001000 0x400}", text)
+        self.assertIn("adapter speed 950\n", text)
+        self.assertNotRegex(text, r"(?m)^\s*(reset|halt|flash|.*arp_waitstate)\b")
+        self.assertLess(text.index("apreg 1 0x0c"), text.index("eval $dump"))
+
     def test_missing_openocd(self):
         self.assertEqual(self.run_tool(image(0), openocd=False), "[tool error]: Missing openocd")
 
@@ -125,7 +137,7 @@ class FlashTest(unittest.TestCase):
                 self.assertEqual(self.run_tool(image(0), output=output, code=1), error)
 
     def test_no_forbidden_command(self):
-        text = "\n".join(fn.openocd_args("/flash.hex", ""))
+        text = "\n".join(fn.openocd_args("", 0, fn.FLASH + fn.READ))
         for word in ("mass_erase", "nrf52_recover", "0x10001"):
             self.assertNotIn(word, text)
         self.assertLess(text.index("apreg 1 0x0c"), text.index("arp_examine"))

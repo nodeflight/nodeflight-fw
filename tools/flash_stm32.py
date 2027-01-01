@@ -20,8 +20,9 @@
     python3 -I tools/flash_stm32.py <target> <flash.hex>
 
 ST_SERIAL selects the ST-LINK by its serial number when several are connected;
-without it, OpenOCD takes the first one it finds. Needs openocd 0.12 or later
-on PATH.
+without it, OpenOCD takes the first one it finds. ST_SPEED sets the clock of the
+debug port in kHz, for a board on which a write at the normal one fails. Needs
+openocd 0.12 or later on PATH.
 
 OpenOCD opens only USB devices with a product ID of an ST-LINK
 (interface/stlink.cfg), and the one with the serial number: no other device of
@@ -42,7 +43,7 @@ import sys
 
 # -I leaves the directory of the script out of the path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from flash_openocd import FlashError, check_image, run_openocd, tcl_path  # noqa: E402
+from flash_openocd import FlashError, check_image, clock_args, read_commands, run_openocd, tcl_path  # noqa: E402
 
 # The largest flash of the chips below, 2 MB
 FLASH_START = 0x08000000
@@ -69,15 +70,25 @@ PROBE_ERRORS = {
 #
 # OpenOCD leaves C_DEBUGEN set in DHCSR and VC_CORERESET in DEMCR. With both set, the next software reset halts the
 # core at the reset vector (RM0431 34.10), and only a power-on reset clears them.
+#
+# FLASH_SR and FLASH_CR tell why a write failed, and the next reset clears them. Same addresses on the F4 and the F7.
 FLASH = """
 proc fail {message} { echo $message; shutdown error }
+proc show {name address} {
+    if {[catch {read_memory $address 32 1} value]} { set value unreadable }
+    echo "$name $value"
+}
 reset_config srst_only srst_nogate connect_assert_srst
 init
 if {[catch {reset halt}]} { fail {[debug error]: Cannot halt core} }
 if {[catch {read_memory 0xe0042000 32 1} idcode] || ($idcode & 0xfff) != $dev_id} {
     fail {[chip error]: Invalid chip for target}
 }
-if {[catch {flash write_image erase $image 0 ihex}]} { fail {[flash error]: Cannot write image} }
+if {[catch {flash write_image erase $image 0 ihex}]} {
+    show FLASH_SR 0x40023c0c
+    show FLASH_CR 0x40023c10
+    fail {[flash error]: Cannot write image}
+}
 if {[catch {verify_image $image 0 ihex}]} { fail {[flash error]: Image mismatch after write} }
 if {[catch {reset run}]} { fail {[debug error]: Cannot reset core, image written} }
 poll off
@@ -88,28 +99,51 @@ if {[catch {
 shutdown
 """
 
+# Without a reset and without a halt: the firmware runs on. $dump has the commands
+READ = """
+proc fail {message} { echo $message; shutdown error }
+if {[catch {init}]} { fail {[debug error]: Cannot access core} }
+if {[catch {read_memory 0xe0042000 32 1} idcode] || ($idcode & 0xfff) != $dev_id} {
+    fail {[chip error]: Invalid chip for target}
+}
+eval $dump
+poll off
+if {[catch {
+    mww 0xe000edfc 0
+    mww 0xe000edf0 0xa05f0000
+}]} { fail {[debug error]: Cannot clear debug state} }
+shutdown
+"""
 
-def openocd_args(chip: tuple[str, int], path: str, serial: str) -> list[str]:
-    """Returns the arguments of OpenOCD that flash the image."""
-    config, dev_id = chip
+
+def openocd_args(target: str, serial: str, speed: int, commands: str) -> list[str]:
+    """Returns the arguments of OpenOCD that run the commands on the chip of a target."""
+    if target[:9] not in CHIPS:
+        raise FlashError(f"[usage error]: Unknown target {target}")
+    if serial and not re.fullmatch(r"[0-9A-Fa-f]+", serial):
+        raise FlashError(f"[usage error]: Invalid ST_SERIAL {serial}, expected hexadecimal digits")
+    config, dev_id = CHIPS[target[:9]]
     args = ["-f", "interface/stlink.cfg"]
     if serial:
         args += ["-c", f"adapter serial {serial}"]
     args += ["-f", f"target/{config}.cfg"]
     args += ["-c", "gdb_port disabled; tcl_port disabled; telnet_port disabled"]
-    return args + ["-c", f"set image {{{path}}}\nset dev_id {dev_id:#x}\n{FLASH}"]
+    args += clock_args(speed, f"{config}.cpu")
+    return args + ["-c", f"set dev_id {dev_id:#x}\n{commands}"]
 
 
-def flash(target: str, path: str, serial: str) -> None:
+def flash(target: str, path: str, serial: str, speed: int = 0) -> None:
     """Flashes the image, or raises FlashError."""
-    chip = CHIPS.get(target[:9])
-    if chip is None:
-        raise FlashError(f"[usage error]: Unknown target {target}")
     path = tcl_path(path)
-    if serial and not re.fullmatch(r"[0-9A-Fa-f]+", serial):
-        raise FlashError(f"[usage error]: Invalid ST_SERIAL {serial}, expected hexadecimal digits")
+    args = openocd_args(target, serial, speed, f"set image {{{path}}}\n{FLASH}")
     check_image(path, FLASH_START, FLASH_END)
-    run_openocd(openocd_args(chip, path, serial), PROBE_ERRORS)
+    run_openocd(args, PROBE_ERRORS)
+
+
+def read(target: str, regions: dict[str, tuple[int, int]], serial: str, speed: int = 0) -> None:
+    """Writes memory to files, {path: (address, size)}, while the firmware runs, or raises FlashError."""
+    commands = f"set dump {{\n{read_commands(regions)}}}\n{READ}"
+    run_openocd(openocd_args(target, serial, speed, commands), PROBE_ERRORS)
 
 
 def main() -> int:
@@ -117,7 +151,10 @@ def main() -> int:
         print("[usage error]: Expected flash_stm32.py <target> <flash.hex>", file=sys.stderr)
         return 1
     try:
-        flash(sys.argv[1], sys.argv[2], os.environ.get("ST_SERIAL", ""))
+        speed = os.environ.get("ST_SPEED", "0")
+        if not speed.isdecimal():
+            raise FlashError(f"[usage error]: Invalid ST_SPEED {speed}, expected kHz")
+        flash(sys.argv[1], sys.argv[2], os.environ.get("ST_SERIAL", ""), int(speed))
     except FlashError as error:
         print(error, file=sys.stderr)
         return 1

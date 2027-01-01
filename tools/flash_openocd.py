@@ -73,6 +73,21 @@ def tcl_path(path: str) -> str:
     return path
 
 
+def read_commands(regions: dict[str, tuple[int, int]]) -> str:
+    """Returns the Tcl that writes memory to files, {path: (address, size)}. The core runs on meanwhile."""
+    lines = [f"if {{[catch {{dump_image {{{tcl_path(path)}}} {address:#x} {size:#x}}}]}} "
+             "{ fail {[read error]: Cannot read memory} }" for path, (address, size) in regions.items()]
+    return "\n".join(lines) + "\n"
+
+
+def clock_args(speed: int, core: str) -> list[str]:
+    """Returns the arguments that set the clock of the debug port in kHz, none for 0. Some chips of OpenOCD set their
+    own in each reset."""
+    if not speed:
+        return []
+    return ["-c", f"adapter speed {speed}\n{core} configure -event reset-start {{ adapter speed {speed} }}"]
+
+
 def run_openocd(args: list[str], probe_errors: dict[str, str]) -> None:
     """Runs OpenOCD and copies its output to stderr, or raises FlashError.
 

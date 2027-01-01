@@ -105,6 +105,24 @@ class FlashTest(unittest.TestCase):
         self.assertIn("adapter serial 0672FF32", self.arguments())
         self.assertIn("[usage error]: Invalid ST_SERIAL", self.run_tool(GOOD, serial="1; exit"))
 
+    def test_speed(self):
+        """OpenOCD sets a clock of its own in each reset."""
+        self.run_tool(GOOD)
+        self.assertNotIn("adapter speed", "\n".join(self.arguments()))
+        with mock.patch.dict(os.environ, {"PATH": self.dir}), contextlib.redirect_stderr(io.StringIO()):
+            fs.flash("stm32f746xg", self.hex, "", 950)
+        self.assertIn("stm32f7x.cpu configure -event reset-start { adapter speed 950 }", self.arguments())
+
+    def test_read(self):
+        """The firmware runs on, and another chip is refused before the access."""
+        self.run_tool(GOOD)
+        with mock.patch.dict(os.environ, {"PATH": self.dir}), contextlib.redirect_stderr(io.StringIO()):
+            fs.read("stm32f746xg", {"/a.bin": (0x08000000, 0x100000)}, "AB")
+        text = "\n".join(self.arguments())
+        self.assertIn("dump_image {/a.bin} 0x8000000 0x100000}", text)
+        self.assertNotRegex(text, r"(?m)^\s*(reset|reset_config|halt|flash)\b")
+        self.assertLess(text.index("$dev_id"), text.index("eval $dump"))
+
     def test_openocd_errors(self):
         for output, error in (
             ("Error: open failed", "[probe error]: Missing ST-LINK"),
@@ -113,6 +131,13 @@ class FlashTest(unittest.TestCase):
         ):
             with self.subTest(output=output):
                 self.assertEqual(self.run_tool(GOOD, output=output, code=1), error)
+
+    def test_registers_of_failed_write(self):
+        """Shown before OpenOCD ends, and without an access after them."""
+        write, rest = fs.FLASH.split("write_image", 1)
+        self.assertNotIn("show FLASH", write)
+        shown = rest.index("show FLASH_SR 0x40023c0c"), rest.index("show FLASH_CR 0x40023c10")
+        self.assertLess(max(shown), rest.index("Cannot write image"))
 
     def test_chip_checked_before_write(self):
         self.assertNotIn("mass_erase", fs.FLASH)

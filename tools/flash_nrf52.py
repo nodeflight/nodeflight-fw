@@ -38,7 +38,7 @@ import sys
 
 # -I leaves the directory of the script out of the path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from flash_openocd import FlashError, check_image, run_openocd, tcl_path  # noqa: E402
+from flash_openocd import FlashError, check_image, clock_args, read_commands, run_openocd, tcl_path  # noqa: E402
 
 FLASH_END = 0x100000
 
@@ -95,25 +95,42 @@ if {[catch {
 shutdown
 """
 
+# Without a reset and without a halt: the firmware runs on. $dump has the commands
+READ = """
+eval $dump
+if {[catch {
+    nrf52.cpu mww 0xe000edfc 0
+    nrf52.cpu mww 0xe000edf0 0xa05f0000
+}]} { fail {[debug error]: Cannot clear debug state} }
+shutdown
+"""
 
-def openocd_args(path: str, serial: str) -> list[str]:
-    """Returns the arguments of OpenOCD that flash the image."""
-    args = ["-f", "interface/jlink.cfg", "-c", "transport select swd"]
-    if serial:
-        args += ["-c", f"adapter serial {serial}"]
-    args += ["-f", "target/nrf52.cfg"]
-    args += ["-c", "gdb_port disabled; tcl_port disabled; telnet_port disabled"]
-    return args + ["-c", PREPARE, "-c", f"set image {{{path}}}\n{FLASH}"]
 
-
-def flash(path: str, serial: str) -> None:
-    """Flashes the image, or raises FlashError."""
-    path = tcl_path(path)
+def openocd_args(serial: str, speed: int, commands: str) -> list[str]:
+    """Returns the arguments of OpenOCD that run the commands after the check of the chip."""
     if serial and not re.fullmatch(r"[0-9]+", serial):
         raise FlashError(f"[usage error]: Invalid PROBE_SERIAL {serial}, expected digits")
-    check_image(path, 0, FLASH_END)
+    args = ["-f", "interface/jlink.cfg", "-c", "transport select swd"]
     # The J-Link has leading zeros in its USB serial number
-    run_openocd(openocd_args(path, serial.lstrip("0")), PROBE_ERRORS)
+    if serial:
+        args += ["-c", f"adapter serial {serial.lstrip('0')}"]
+    args += ["-f", "target/nrf52.cfg"]
+    args += ["-c", "gdb_port disabled; tcl_port disabled; telnet_port disabled"]
+    args += clock_args(speed, "nrf52.cpu")
+    return args + ["-c", PREPARE, "-c", commands]
+
+
+def flash(path: str, serial: str, speed: int = 0) -> None:
+    """Flashes the image, or raises FlashError."""
+    path = tcl_path(path)
+    args = openocd_args(serial, speed, f"set image {{{path}}}\n{FLASH}")
+    check_image(path, 0, FLASH_END)
+    run_openocd(args, PROBE_ERRORS)
+
+
+def read(regions: dict[str, tuple[int, int]], serial: str, speed: int = 0) -> None:
+    """Writes memory to files, {path: (address, size)}, while the firmware runs, or raises FlashError."""
+    run_openocd(openocd_args(serial, speed, f"set dump {{\n{read_commands(regions)}}}\n{READ}"), PROBE_ERRORS)
 
 
 def main() -> int:
