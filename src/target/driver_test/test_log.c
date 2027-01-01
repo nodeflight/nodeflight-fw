@@ -30,9 +30,10 @@
 
 #include <stdint.h>
 
-/* Not in integration/sys_allocation.h, which has the tasks of the firmware. Below the log, which takes each line at
- * once while its outputs do */
-#define SYS_ALLOCATION_MD_TEST_LOG "test_log", 256, 1
+/* Not in integration/sys_allocation.h, which has the tasks of the firmware. The priority of the log and of NFCP: below
+ * them, a host that reads files without a pause leaves it no time. Above them, a long request of NFCP would hold up the
+ * log but not the lines */
+#define SYS_ALLOCATION_MD_TEST_LOG "test_log", 256, 2
 
 #define TEST_LOG_POLL_MS 10
 
