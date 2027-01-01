@@ -32,6 +32,9 @@
 /compile_commands.json
 /test_report.log
 
+# Results of tests on boards, which the build reads
+/board_results
+
 # Common IDE files
 .vscode
 # Python

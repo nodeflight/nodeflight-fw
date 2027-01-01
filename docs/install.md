@@ -129,9 +129,27 @@ The target `requirements`, and with it `site`, builds and runs the tests as well
 
 The Python tests of the generators and tools (`builddef/lib/*/*_tests.py`, `tools/*_tests.py`) are programs of the report as well, listed in `builddef/tests.pbb` as `pytest { tests; pythonpath; deps; }` (`builddef/lib/pytest/`). `pytest.sh` wraps each file as an executable that runs it with `python3` and the given `PYTHONPATH`; it passes with exit code 0. The tests use `unittest`, no `pytest` package is needed. Python 3.11 or later is required (`tomllib`). A change to a `deps` file runs the test again.
 
+### Tests on a board
+
+A test on a board is a Python file with `unittest`, in `tools/board/`. The build does not run it. `tools/board_run.py` runs one or more of them, one after the other and also after a failed one, each with a time limit of 900 s (`--seconds`):
+```
+python3 -I tools/board_run.py --board nucleo-f746zg --port /dev/serial/by-id/<NFCP port> tools/board/<name>_tests.py
+```
+
+| Option | Content |
+| ------ | ------- |
+| `--board` | Name of the board in `builddef/board_tests.pbb` |
+| `--port` | Port of NFCP |
+| `--log-port` | Port of the log. Without it, a case that needs it is skipped |
+| `--debug-port` | Serial port of the debugger. Without it, a case that needs it is skipped |
+
+The script writes no firmware: the board already has to run the firmware of the present commit. `tools/board/device.py` gives a test its ports, and `connect()` in it fails when the device reports another commit.
+
+The result goes to `board_results/<board>/<program>`, in place of the one before. git ignores the directory, and a file from another computer can be copied there. The next `./build.sh` takes each result for its own commit into the [report of the requirements](../design/format.md#test-report). `builddef/board_tests.pbb` lists each test with the boards that it has to pass on. Without a result, the report shows its requirements as "not tested".
+
 ### Git commit
 
-The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit and passes it to pb as the string argument `-A commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
+The language `commit` (`builddef/lib/commit/`) writes the git commit of the work tree into the firmware, see [Device identity and load status](identity.md). `configure.sh` reads the commit (`tools/commit.sh`) and passes it to pb as the string argument `-A commit=<commit>`; the build itself reads no git state. A bare `ninja` keeps the commit of the last configure, and `./build.sh` configures each time.
 
 To build a deployment and flash it, the program and the internal disk in one write:
 ```

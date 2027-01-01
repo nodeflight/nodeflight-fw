@@ -48,7 +48,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FORMAT, LINK, FileError, write_nodes  # noqa: E402
-from kdl import Node  # noqa: E402
+from kdl import Node, Value  # noqa: E402
 from testresult import read_result  # noqa: E402
 
 MARK = "@verifies"
@@ -192,28 +192,44 @@ def py_results(output: str, cases: Sequence[Case]) -> Dict[str, List[str]]:
     return found
 
 
-def report(path: str, on: str, source: Source, status: int, output: str) -> List[Node]:
-    """Returns the nodes of the report of a program with this exit status and output."""
-    nodes = [Node("report", [], {"format": FORMAT}, [], 0)]
-    if not source.is_marked():
-        return nodes
+def case_results(path: str, source: Source, status: int, output: str) -> Dict[str, str]:
+    """Returns the result of each case of a program with this exit status and output. A case that
+    a program without an error did not run is left out."""
     results = (py_results if path.endswith(".py") else c_results)(output, source.cases)
     # A program that ends without a failed case has crashed, or failed outside of its cases, and
     # proves nothing
     crashed = status != 0 and not any("fail" in found for found in results.values())
+    found = {}
+    for case in source.cases:
+        if crashed or (case.name not in results and status != 0):
+            found[case.name] = "fail"
+        elif case.name in results:
+            found[case.name] = max(results[case.name], key=RESULTS.index)
+    return found
+
+
+def report_nodes(path: str, source: Source, where: Dict[str, Value], results: Dict[str, str]) -> List[Node]:
+    """Returns the nodes of the report of a program with the results of its cases. `where` has the
+    properties for the environment."""
+    nodes = [Node("report", [], {"format": FORMAT}, [], 0)]
+    if not source.is_marked():
+        return nodes
     children = [Node("verifies", [link], {"at": f"{path}:{line}"}, [], 0) for link, line in source.program_links]
     for case in source.cases:
-        found = results.get(case.name, [])
-        if crashed or (not found and status != 0):
-            found = ["fail"]
-        elif not found:
-            if case.links or source.program_links:
-                raise FileError(path, case.line, f"Marked test case not run: `{case.name}`")
-            continue
-        result = max(found, key=RESULTS.index)
-        links = [Node("verifies", [link], {}, [], 0) for link in case.links]
-        children.append(Node("case", [case.name], {"result": result, "at": f"{path}:{case.line}"}, links, 0))
-    return nodes + [Node("program", [os.path.splitext(path)[0]], {"on": on}, children, 0)]
+        if case.name in results:
+            links = [Node("verifies", [link], {}, [], 0) for link in case.links]
+            props: Dict[str, Value] = {"result": results[case.name], "at": f"{path}:{case.line}"}
+            children.append(Node("case", [case.name], props, links, 0))
+    return nodes + [Node("program", [os.path.splitext(path)[0]], where, children, 0)]
+
+
+def report(path: str, on: str, source: Source, status: int, output: str) -> List[Node]:
+    """Returns the nodes of the report of a program that the build ran."""
+    results = case_results(path, source, status, output)
+    for case in source.cases:
+        if case.name not in results and (case.links or source.program_links):
+            raise FileError(path, case.line, f"Marked test case not run: `{case.name}`")
+    return report_nodes(path, source, {"on": on}, results)
 
 
 def main() -> int:

@@ -82,6 +82,7 @@ in
             "${bl}/reqs/docs_hook_tests.py",
             "${bl}/reqs/report_tests.py",
             "${bl}/reqs/cases_tests.py",
+            "${bl}/reqs/board_cases_tests.py",
             "${bl}/reqs/verify_tests.py",
         ];
         pythonpath = "${bl}/reqs";
@@ -93,6 +94,7 @@ in
             "${bl}/reqs/entries.py",
             "${bl}/reqs/report.py",
             "${bl}/reqs/cases.py",
+            "${bl}/reqs/board_cases.py",
             "${bl}/reqs/verify.py",
             "${bl}/reqs/view.py",
             "${bl}/testresult.py",
@@ -212,6 +214,21 @@ in
             "${repo}/tools/sim_tests.py",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim ++ fault;
+    },
+    pytest {
+        tests = ["${repo}/tools/board_run_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/board_run.py",
+            "${repo}/tools/board/device.py",
+            "${repo}/tools/commit.sh",
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/testlimit/testlimit.py",
+            "${bl}/testresult.py",
+            "${bl}/testrun/run.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim;
     },
     pytest {
         tests = ["${repo}/tools/reference_load_tests.py"];

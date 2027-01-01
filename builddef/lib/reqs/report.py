@@ -139,6 +139,8 @@ An item with several items above it appears below each of them.</p>
         for state in ("failed", "outdated"):
             title = {"failed": "Failed requirements", "outdated": "Requirements with outdated evidence"}[state]
             out.append(self.listed(title, [r for r in self.summary.requirements if r.value("state") == state]))
+        waiting = [r for r in self.summary.requirements if r.value("state") == "not-tested"]
+        out.append(self.listed("Requirements with a board test that was not run for this commit", waiting))
         verified = [r for r in self.summary.requirements if r.value("state") == "verified" and r.children("gap")]
         out.append(self.listed("Verified requirements with a gap in the design or below", verified))
         inspected = [r for r in self.summary.requirements if is_by_inspection(r)]

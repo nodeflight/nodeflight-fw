@@ -34,7 +34,7 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, FileError, entries_of  # noqa: E402
 from kdl import Node, format_nodes, parse_kdl  # noqa: E402
-from verify import Evidence, Verifier, read_report  # noqa: E402
+from verify import Board, Environment, Evidence, Verifier, read_report  # noqa: E402
 
 # The system asks for sys-1, its decision divides it to the subsystem and the component
 MASTER = """\
@@ -67,8 +67,8 @@ requirement nffwdrv-low-1 rev=1 part=driver at="r.md:2" {
 """
 
 
-def case(checked, result="pass", on="computer"):
-    return Evidence("case", result, on, checked, "t.c:1")
+def case(checked, result="pass", on="computer", board="b1"):
+    return Evidence("case", result, Board(board) if on == "board" else Environment(on), checked, "t.c:1")
 
 
 def summary(master=MASTER, evidence=None):
@@ -113,6 +113,34 @@ class TestState(unittest.TestCase):
         self.assertEqual(entry.value("state"), "open")
         self.assertEqual([n.props for n in entry.children("missing")], [{"on": "computer"}])
 
+    def test_board_without_result(self):
+        """The state "not tested" needs a test for each missing method, and no other reason."""
+        name = "nffw-sys-1"
+        passed, none = case(2, on="board"), case(2, "none", "board", "b2")
+        self.check("not-tested", [none], name)
+        self.check("not-tested", [passed, none], name)
+        self.check("failed", [case(2, "fail", "board"), none], name)
+        self.check("open", [case(2, "skip", "board"), none], name)
+        self.check("outdated", [passed, case(1, "none", "board")], name)
+        both = MASTER.replace("test on=board", "test on=board\n    test on=computer")
+        self.check("open", [none], name, both)
+        self.check("not-tested", [none, case(2)], name, both)
+        self.check("open", [none], name, MASTER.replace("test on=board", "test on=board\n    inspection"))
+
+    def test_each_board_has_to_pass(self):
+        def missing(*evidence):
+            entry = result("nffw-sys-1", evidence={"nffw-sys-1": list(evidence)})
+            return [n.props for n in entry.children("missing")]
+
+        self.assertEqual(missing(), [{"on": "board"}])
+        self.assertEqual(missing(case(2, on="board"), case(2, on="board", board="b2")), [])
+        self.assertEqual(
+            missing(case(2, on="board"), case(2, "none", "board", "b3"), case(2, "fail", "board", "b2")),
+            [{"on": "board", "board": "b2"}, {"on": "board", "board": "b3"}],
+        )
+        # A second test on the same board
+        self.assertEqual(missing(case(2, on="board"), case(2, "none", "board")), [{"on": "board", "board": "b1"}])
+
     def test_inspection_stays_open(self):
         master = MASTER.replace("test on=board", "inspection")
         self.check("open", [], "nffw-sys-1", master)
@@ -141,6 +169,12 @@ class TestAnalysis(unittest.TestCase):
 
     def test_old_revision(self):
         self.assertEqual(self.state("nffwlib-low-1@1", 1, {"nffwlib-low-1": [case(1)]}), "outdated")
+
+    def test_used_requirement_not_tested(self):
+        master = self.master("nffwlib-low-1@1").replace("test on=computer\n    design", "test on=board\n    design")
+        evidence = {"nffwlib-low-1": [case(1, "none", "board")]}
+        self.assertEqual(result("nffwlib-low-1", master, evidence).value("state"), "not-tested")
+        self.assertEqual(result("nffw-sys-1", master, evidence).value("state"), "open")
 
     def test_circle_proves_nothing(self):
         self.assertEqual(self.state("nffw-sys-1@2"), "open")
@@ -226,8 +260,15 @@ class TestReport(unittest.TestCase):
 
     def test_cases_by_requirement(self):
         found = read_report(self.write("r.kdl", REPORT), {"nffw-sys-1": 2, "nffwlib-low-1": 1})
-        self.assertEqual(found["nffw-sys-1"], [Evidence("one", "pass", "computer", 2, "a.c:1")])
+        self.assertEqual(found["nffw-sys-1"], [Evidence("one", "pass", Environment("computer"), 2, "a.c:1")])
         self.assertEqual(set(found), {"nffw-sys-1", "nffwlib-low-1"})
+
+    def test_board(self):
+        text = REPORT.replace("on=computer", "on=board board=b1").replace("result=pass", "result=none")
+        found = read_report(self.write("r.kdl", text), {"nffw-sys-1": 2, "nffwlib-low-1": 1})
+        self.assertEqual(found["nffw-sys-1"], [Evidence("one", "none", Board("b1"), 2, "a.c:1")])
+        self.assertEqual(format_nodes([found["nffw-sys-1"][0].node()]),
+                         'evidence one result=none on=board board=b1 checked=2 at="a.c:1"\n')
 
     def test_program_mark(self):
         for results, worst in ((("pass", "pass"), "pass"), (("pass", "skip"), "skip"), (("skip", "fail"), "fail")):
@@ -249,6 +290,8 @@ class TestReport(unittest.TestCase):
             ("report format=1", "report format=2", "Unknown format of `report`"),
             ("report format=1\n", "", "Missing `report` as first line"),
             ("on=computer", "on=desk", "Invalid program"),
+            ("on=computer", "on=board", "Invalid program"),
+            ("on=computer", "on=computer board=b1", "Invalid program"),
             ("result=pass", "result=good", "Invalid case"),
             ("verifies", "covers", "Invalid link of case"),
             ("nffw-sys-1@2", "nffw-sys-1", "Invalid link of case"),

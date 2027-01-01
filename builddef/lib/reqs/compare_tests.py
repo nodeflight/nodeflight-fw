@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from compare import Comparison  # noqa: E402
 from kdl import format_nodes, parse_kdl  # noqa: E402
 from report import Report  # noqa: E402
-from verify import Evidence, Verifier  # noqa: E402
+from verify import Environment, Evidence, Verifier  # noqa: E402
 from view import Summary  # noqa: E402
 
 MASTER = """\
@@ -58,7 +58,7 @@ requirement nffwl-b-1 rev=1 part=low at="l.md:2" chapter="" {
 }
 """
 
-PASSED = {"nffw-a-1": [Evidence("case_1", "pass", "computer", 1, "t.c:1")]}
+PASSED = {"nffw-a-1": [Evidence("case_1", "pass", Environment("computer"), 1, "t.c:1")]}
 
 
 def summary(master=MASTER, evidence=None, commit="new"):

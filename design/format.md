@@ -97,7 +97,7 @@ flowchart RL
 | Method | Evidence |
 | ------ | -------- |
 | `test on=computer`, `test on=simulation` | Marked test case, run by the build |
-| `test on=board` | None yet. The build runs no test on a board, so the requirement stays open |
+| `test on=board` | Marked test case in Python, run by `tools/board_run.py`. It has to pass on each board that `builddef/board_tests.pbb` lists for its program, with the commit of the build |
 | `analysis` | `analysis` item |
 | `inspection` | None. No result is stored, so the requirement stays open, and the report shows it as "open, by inspection only" |
 
@@ -211,6 +211,7 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | ---- | ----- | ------ |
 | Collect, `collect.py` | Blocks in `design/` | `out/requirements/master.kdl` |
 | Cases, `cases.py` | Source of one test program, result of its run in `out/test/results/` | [Test report](#test-report) in `out/requirements/tests/`. It is empty if the source has no mark |
+| Cases on a board, `board_cases.py` | Source of one test program, result of its run in `board_results/` | The same report, in `out/requirements/board/<board>/` |
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
 | Report, `report.py` | Verification summary | `out/requirements/report.html`, one page that needs no network |
 | Compare, `compare.py` | Two verification summaries | A comparison, which Report shows as a section |
@@ -249,18 +250,19 @@ The summary has everything of the master file, and the result for each requireme
 
 | Addition | Content |
 | -------- | ------- |
-| `state` | `verified`, `failed`, `outdated` or `open`, see below |
+| `state` | `verified`, `failed`, `outdated`, `not-tested` or `open`, see below |
 | `coverage` | The five steps of the coverage, each true or false |
 | `gap` | What leaves the design undefined: the requirement itself, a decision with an `open`, or a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
-| `missing` | A verification method without passed evidence |
-| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its place, and in `checked` the revision that it names |
+| `missing` | A verification method without passed evidence. A test on boards has one line for each `board` that it has not passed on |
+| `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
 
 | State | Condition |
 | ----- | --------- |
 | `failed` | A test for the present revision failed |
 | `outdated` | A test or an analysis names an old revision |
 | `verified` | Each method has passed evidence for the present revision. A test counts only for the environment in `on`. An analysis counts while all that it uses is verified |
+| `not-tested` | All that is missing are results of board tests that exist. The report shows the boards |
 | `open` | All others |
 
 | Step in `coverage` | True when |
@@ -286,7 +288,9 @@ program "src/common/output/test/dshot_test" on=computer {
 }
 ```
 
-`result` is `pass`, `fail` or `skip`. A case that runs several times has its worst result. When a program ends with an error and without a failed case, such as by a crash, all its cases are failed.
+`result` is `pass`, `fail`, `skip` or `none`. A case that runs several times has its worst result. When a program ends with an error and without a failed case, such as by a crash, all its cases are failed.
+
+The report of a test on a board has the name of the board, `on=board board=nucleo-f746zg`, and there is one for each board of the list. The result of a run counts only when its commit is exactly that of the build. With uncommitted changes, in the run or in the build, it never counts. Without a result that counts, and for a case that the run left out, `result` is `none`.
 
 A mark for the whole program is a link of the program, with its own place:
 

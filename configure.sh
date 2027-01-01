@@ -57,15 +57,13 @@ download_verified \
     "$ATFE_DIR"
 
 # The commit of the work tree, an argument of the build: the build itself
-# reads no git state (docs/identity.md). Untracked files do not make it dirty,
-# so build outputs and notes stay out of it.
-if commit=$(git rev-parse HEAD 2>/dev/null); then
-    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-        commit="$commit-dirty"
-    fi
-else
-    commit=unknown
-fi
+# reads no git state (docs/identity.md)
+source tools/commit.sh
+commit=$(work_tree_commit .)
+
+# The results of tests on boards, see tools/board_run.py. It has to exist for
+# ninja to notice the first one
+mkdir -p board_results
 
 # The documentation site needs an installation of its own. Without it, the
 # build has no target `site`.

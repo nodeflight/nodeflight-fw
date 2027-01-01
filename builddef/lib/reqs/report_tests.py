@@ -35,7 +35,7 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from kdl import format_nodes, parse_kdl  # noqa: E402
 from report import Report  # noqa: E402
-from verify import Evidence, Verifier  # noqa: E402
+from verify import Board, Environment, Evidence, Verifier  # noqa: E402
 
 MASTER = """\
 master format=1
@@ -80,8 +80,8 @@ def page(master=MASTER, evidence=None):
     return Report(Verifier(nodes, evidence or {}).summary("abc")).page()
 
 
-def case(checked, result="pass", on="computer"):
-    return Evidence("case_1", result, on, checked, "t.c:1")
+def case(checked, result="pass", on="computer", board="b1"):
+    return Evidence("case_1", result, Board(board) if on == "board" else Environment(on), checked, "t.c:1")
 
 
 class Balance(HTMLParser):
@@ -128,6 +128,15 @@ class TestPage(unittest.TestCase):
         self.assertIn("System, 2 requirements", text)
         library = text[text.index("Common library, 1 requirement<"):text.index('id="gaps"')]
         self.assertEqual(re.findall(r'class="num">(.*?)<', library), ["1 of 1"] * 4)
+
+    def test_board_without_result(self):
+        master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
+        evidence = [case(1, on="board"), case(1, "none", "board", "b2")]
+        text = page(master, {"nffwlib-low-1": evidence})
+        self.assertIn("◌ not tested on b2</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("Requirements with a board test that was not run for this commit", text)
+        self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not tested, for @1", text)
+        self.assertIn("Without passed evidence: test on board <code>b2</code>", text)
 
     def test_tree(self):
         text = page()

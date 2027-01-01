@@ -20,7 +20,8 @@
 `testrun/run.py` writes it, and the test report and the report for the
 requirements are made from it. The first line is a JSON object with the program,
 its exit status as in a shell and its time in seconds. The output of the
-program follows, unchanged.
+program follows, unchanged. The result of a run on a board, which
+`tools/board_run.py` writes, also has the board and the git commit.
 """
 
 from __future__ import annotations
@@ -37,8 +38,17 @@ class Result:
     output: bytes
 
 
+@dataclass(frozen=True)
+class BoardResult(Result):
+    board: str
+    # As configure.sh gives it to the build, with `-dirty` for uncommitted changes
+    commit: str
+
+
 def write_result(path: str, result: Result) -> None:
     head = {"program": result.program, "status": result.status, "seconds": result.seconds}
+    if isinstance(result, BoardResult):
+        head.update({"board": result.board, "commit": result.commit})
     with open(path, "wb") as f:
         f.write(json.dumps(head).encode() + b"\n" + result.output)
 
@@ -47,3 +57,9 @@ def read_result(path: str) -> Result:
     with open(path, "rb") as f:
         head = json.loads(f.readline())
         return Result(head["program"], head["status"], head["seconds"], f.read())
+
+
+def read_board_result(path: str) -> BoardResult:
+    with open(path, "rb") as f:
+        head = json.loads(f.readline())
+        return BoardResult(head["program"], head["status"], head["seconds"], f.read(), head["board"], head["commit"])

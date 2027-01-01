@@ -33,7 +33,7 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from collect import Collector  # noqa: E402
 from docs_hook import _LINK_TO_DESIGN, _LINK_TO_DOCS, DocError, Pages  # noqa: E402
-from verify import Evidence, ProgramEvidence, Verifier  # noqa: E402
+from verify import Environment, Evidence, ProgramEvidence, Verifier  # noqa: E402
 from view import Summary  # noqa: E402
 
 SYSTEM = """\
@@ -132,14 +132,14 @@ class TestPages(unittest.TestCase):
         self.assertIn("Removed: <code>nffw-a-2</code>", text)
 
     def test_state_comes_from_the_evidence(self):
-        evidence = {"nffwl-b-1": [Evidence("case_1", "pass", "computer", 1, "t.c:1")]}
+        evidence = {"nffwl-b-1": [Evidence("case_1", "pass", Environment("computer"), 1, "t.c:1")]}
         text = show("design/low.md", evidence)
         self.assertIn("✓ verified", text)
         self.assertIn("△ not finished: gap in the design", text)
         self.assertIn("Test case on computer <code>case_1</code>", text)
 
     def test_program_has_its_number_of_cases(self):
-        evidence = {"nffwl-b-1": [ProgramEvidence("a_test", "pass", "computer", 1, "t.c:1", count=7)]}
+        evidence = {"nffwl-b-1": [ProgramEvidence("a_test", "pass", Environment("computer"), 1, "t.c:1", count=7)]}
         self.assertIn("All 7 cases on computer of <code>a_test</code>", show("design/low.md", evidence))
 
     def test_source_has_its_reason(self):

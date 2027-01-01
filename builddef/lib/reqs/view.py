@@ -39,9 +39,10 @@ STATES = {
     "verified": ("✓", "verified"),
     "failed": ("✗", "failed"),
     "outdated": ("↻", "evidence outdated"),
+    "not-tested": ("◌", "not tested"),
     "open": ("○", "not verified"),
 }
-RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped"}
+RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped", "none": "not tested"}
 
 
 def esc(text: object) -> str:
@@ -58,6 +59,14 @@ def step(entry: Entry, key: str) -> bool:
 
 def gaps_of(entry: Entry) -> List[str]:
     return [str(n.args[0]) for n in entry.children("gap")]
+
+
+def where(node: Node) -> str:
+    """Returns the text for the environment of a method or of evidence, empty for one without."""
+    if "on" not in node.props:
+        return ""
+    board = f" {code(str(node.props['board']))}" if "board" in node.props else ""
+    return f" on {node.props['on']}{board}"
 
 
 def is_by_inspection(entry: Entry) -> bool:
@@ -112,8 +121,10 @@ class Summary:
         sign, text = STATES[state]
         if state == "open" and is_by_inspection(entry):
             text = "open, by inspection only"
+        if state == "not-tested":
+            text += " on " + ", ".join(esc(n.props["board"]) for n in entry.children("missing"))
         # The state "open" is that of most requirements, and "open" the style of a warning
-        out = [mark("none" if state == "open" else state, f"{sign} {text}")]
+        out = [mark("none" if state in ("open", "not-tested") else state, f"{sign} {text}")]
         gaps = gaps_of(entry)
         if gaps:
             own = [g for g in gaps if g == entry.id or g in self.decisions]
@@ -148,20 +159,18 @@ class Summary:
         for reason in source.children if source is not None else []:
             note(f"Reason: {esc(reason.args[0])}")
         for node in entry.children("test", "analysis", "inspection"):
-            on = f" on {node.props['on']}" if "on" in node.props else ""
-            note(f"Intended {node.name}{on}{': ' + esc(node.args[0]) if node.args else ''}")
+            note(f"Intended {node.name}{where(node)}{': ' + esc(node.args[0]) if node.args else ''}")
         for node in entry.children("evidence"):
             cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
             of = " of" if "cases" in node.props else ""
             note(
-                f"{cases} on {node.props['on']}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
+                f"{cases}{where(node)}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
                 f"for @{node.props['checked']}: {esc(node.props['at'])}"
             )
         for node in entry.children("argument"):
             note(f"Analysis <code>{esc(node.args[0])}</code> {esc(node.props['title'])}: {esc(node.props['at'])}")
         for node in entry.children("missing"):
-            on = f" on {node.props['on']}" if "on" in node.props else ""
-            note(f"Without passed evidence: {esc(node.args[0])}{on}")
+            note(f"Without passed evidence: {esc(node.args[0])}{where(node)}")
         for node in entry.children("outdated"):
             origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
             note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")

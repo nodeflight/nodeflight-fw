@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Writes the report of a test program that needs a board.
+
+    board_cases.py --root <repo> --results <board_results> --source <path without extension>
+                --board <board> --commit <text> --out <report.kdl>
+
+The build does not run the program. tools/board_run.py does, and writes the file
+`<results>/<board>/<program>` of testresult.py. It counts only when its commit is
+that of the build, and never with uncommitted changes. In all other cases, each
+case has the result `none`, as does a case that the run left out. The marks are
+those of cases.py, and a wrong one fails this program also without a result.
+
+The depfile `<out>.d` names the file, or the nearest directory that can get it, so
+that a new result causes a run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from typing import Dict, List
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.dirname(_HERE))
+from cases import Source, case_results, read_source, report_nodes  # noqa: E402
+from entries import FileError, write_depfile, write_nodes  # noqa: E402
+from kdl import Node  # noqa: E402
+from testresult import read_board_result  # noqa: E402
+
+DIRTY = "-dirty"
+NO_COMMIT = "unknown"
+
+
+def run_results(path: str, source: Source, file: str, board: str, commit: str) -> Dict[str, str]:
+    """Returns the results of the cases in the file of a run, if it is one of this commit."""
+    if commit.endswith(DIRTY) or commit == NO_COMMIT or not os.path.isfile(file):
+        return {}
+    try:
+        result = read_board_result(file)
+    except (ValueError, KeyError, TypeError):
+        raise FileError(file, 1, "Invalid result of board run") from None
+    if result.board != board:
+        raise FileError(file, 1, f"Result of other board: `{result.board}`")
+    if result.commit != commit:
+        return {}
+    return case_results(path, source, result.status, result.output.decode("utf-8", "replace"))
+
+
+def watched(file: str) -> List[str]:
+    """Returns what changes when the file appears, changes or goes."""
+    if os.path.isfile(file):
+        return [file]
+    while not os.path.isdir(file):
+        file = os.path.dirname(file)
+    return [file]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Writes the report of a test program that needs a board.")
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--results", required=True)
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--board", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    source = args.source + ".py"
+    path = os.path.relpath(source, args.root)
+    file = os.path.abspath(os.path.join(args.results, args.board, os.path.splitext(path)[0]))
+    # Before the file is read, so that a result of this moment is newer
+    depends = watched(file)
+    try:
+        with open(source, encoding="utf-8") as f:
+            cases = read_source(path, f.read())
+        results = {c.name: "none" for c in cases.cases} | run_results(path, cases, file, args.board, args.commit)
+        nodes: List[Node] = report_nodes(path, cases, {"on": "board", "board": args.board}, results)
+    except FileError as e:
+        print(e, file=sys.stderr)
+        return 1
+    write_nodes(args.out, nodes)
+    write_depfile(args.out, depends)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

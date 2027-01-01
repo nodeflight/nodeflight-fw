@@ -25,7 +25,7 @@ without passed evidence, and the evidence. design/format.md has the format and
 the rules. The summary has no layout, and a later tool calculates none of this
 again.
 
-The evidence comes from the reports of cases.py. A failed
+The evidence comes from the reports of cases.py and board_cases.py. A failed
 test does not fail this program, so that the report can show it. A report that
 names an unknown requirement does.
 """
@@ -45,9 +45,29 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from entries import FORMAT, Entry, FileError, entries_of, read_nodes, split_link, write_nodes  # noqa: E402
 from kdl import KdlError, Node, Value  # noqa: E402
 
-# From the best to the worst. A program has the worst result of its cases
-RESULTS = ("pass", "skip", "fail")
+# From the best to the worst. A program has the worst result of its cases. A case for a board that
+# was not run has the result "none"
+RESULTS = ("pass", "none", "skip", "fail")
 ENVIRONMENTS = ("computer", "simulation", "board")
+
+
+@dataclass(frozen=True)
+class Environment:
+    """Where a program runs."""
+
+    on: str
+
+    def props(self) -> Dict[str, Value]:
+        return {"on": self.on}
+
+
+@dataclass(frozen=True)
+class Board(Environment):
+    on: str = field(default="board", init=False)
+    board: str
+
+    def props(self) -> Dict[str, Value]:
+        return {"on": self.on, "board": self.board}
 
 
 @dataclass(frozen=True)
@@ -56,12 +76,12 @@ class Evidence:
 
     case: str
     result: str
-    on: str
+    where: Environment
     checked: int
     place: str
 
     def node(self) -> Node:
-        props: Dict[str, Value] = {"result": self.result, "on": self.on, "checked": self.checked, "at": self.place}
+        props: Dict[str, Value] = {"result": self.result, **self.where.props(), "checked": self.checked, "at": self.place}
         return Node("evidence", [self.case], props, [], 0)
 
 
@@ -90,9 +110,9 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
         return found[name], rev
 
     for program in programs:
-        on = program.props.get("on")
-        if program.name != "program" or len(program.args) != 1 or on not in ENVIRONMENTS:
-            raise FileError(path, program.line, "Invalid program, expected name and `on`")
+        where = _environment(program)
+        if program.name != "program" or len(program.args) != 1 or where is None:
+            raise FileError(path, program.line, "Invalid program, expected name, `on`, and `board` for a board")
         links = [n for n in program.children if n.name == "verifies"]
         cases = [n for n in program.children if n.name != "verifies"]
         for case in cases:
@@ -102,15 +122,22 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
             place = str(case.props["at"])
             for link in case.children:
                 evidence, rev = linked(link, place)
-                evidence.append(Evidence(str(case.args[0]), str(result), str(on), rev, place))
+                evidence.append(Evidence(str(case.args[0]), str(result), where, rev, place))
         for link in links:
             if not cases or "at" not in link.props:
                 raise FileError(path, link.line, "Invalid link of program, expected cases and `at`")
             place = str(link.props["at"])
             evidence, rev = linked(link, place)
             worst = max((str(c.props["result"]) for c in cases), key=RESULTS.index)
-            evidence.append(ProgramEvidence(str(program.args[0]), worst, str(on), rev, place, count=len(cases)))
+            evidence.append(ProgramEvidence(str(program.args[0]), worst, where, rev, place, count=len(cases)))
     return found
+
+
+def _environment(program: Node) -> Environment | None:
+    on, board = program.props.get("on"), program.props.get("board")
+    if on not in ENVIRONMENTS or (on == "board") != (board is not None):
+        return None
+    return Environment(str(on)) if board is None else Board(str(board))
 
 
 def _verified_link(path: str, node: Node) -> Tuple[str, int]:
@@ -176,14 +203,16 @@ class Verifier:
         return found
 
     def missing(self, entry: Entry, verified: Set[str]) -> List[Node]:
-        """Returns the methods of the entry without passed evidence for its present revision."""
-        passed = {
-            e.on
-            for e in self.evidence.get(entry.id, [])
-            if e.checked == entry.rev and e.result == "pass"
-        }
+        """Returns the methods of the entry without passed evidence for its present revision. A
+        test on boards is there once for each board that it has not passed on."""
+        present = [e for e in self.evidence.get(entry.id, []) if e.checked == entry.rev]
+        passed = {e.where.on for e in present if e.result == "pass"}
+        unpassed = sorted({e.where.board for e in present if isinstance(e.where, Board) and e.result != "pass"})
         found = []
         for method in entry.children("test", "analysis", "inspection"):
+            if method.name == "test" and method.props["on"] == "board" and unpassed:
+                found += [Node("missing", ["test"], dict(Board(name).props()), [], 0) for name in unpassed]
+                continue
             if method.name == "test":
                 done = method.props["on"] in passed
             elif method.name == "analysis":
@@ -231,7 +260,14 @@ class Verifier:
 
     def state(self, entry: Entry) -> str:
         blocked = self._state_without_open(entry)
-        return blocked or ("verified" if entry.id in self.verified else "open")
+        if blocked or entry.id in self.verified:
+            return blocked or "verified"
+        return "not-tested" if self._waits_for_board(entry) else "open"
+
+    def _waits_for_board(self, entry: Entry) -> bool:
+        """Returns whether all that is missing are the results of board tests that exist."""
+        results = {e.result for e in self.evidence.get(entry.id, []) if isinstance(e.where, Board)}
+        return results <= {"pass", "none"} and all("board" in m.props for m in self.missing(entry, self.verified))
 
     def outdated(self, entry: Entry) -> List[Node]:
         """Returns the links of the entry, and those of its decisions to it, that name an old revision."""

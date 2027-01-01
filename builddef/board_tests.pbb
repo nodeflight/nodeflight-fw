@@ -1,0 +1,10 @@
+|{ ... }|
+# The tests that need a board. The build does not run them: tools/board_run.py
+# does, and the build takes the results for its commit from board_results/, see
+# design/format.md. A test without such a result is "not tested" in the report.
+#
+#   name    Path of the program in the repository, without `.py`
+#   boards  The boards that the test has to pass on, each the name of a
+#           deployment
+[
+]

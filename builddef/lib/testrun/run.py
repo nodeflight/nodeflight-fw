@@ -30,6 +30,7 @@ import argparse
 import os
 import sys
 import time
+from typing import List, Mapping, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _LIB = os.path.dirname(_HERE)
@@ -37,6 +38,21 @@ sys.path.insert(0, _LIB)
 sys.path.insert(0, os.path.join(_LIB, "testlimit"))
 import testlimit  # noqa: E402
 from testresult import Result, write_result  # noqa: E402
+
+
+def run(command: List[str], limit: float, log: str, environment: Mapping[str, str]) -> Tuple[int, float, bytes]:
+    """Runs a command with a time limit in seconds. Returns its exit status, its time and its
+    output. `log` is the path of a file for the output during the run."""
+    start = time.monotonic()
+    try:
+        # A file and no pipe: a process that the test leaves behind could hold a pipe open
+        with open(log, "wb") as f:
+            status = testlimit.run(limit, command, f, environment)
+        seconds = time.monotonic() - start
+        with open(log, "rb") as f:
+            return status, seconds, f.read()
+    finally:
+        os.remove(log)
 
 
 def main() -> int:
@@ -47,22 +63,14 @@ def main() -> int:
     args = parser.parse_args()
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    log = args.out + ".partial"
-    start = time.monotonic()
     try:
-        # A file and no pipe: a process that the test leaves behind could hold a pipe open
-        with open(log, "wb") as f:
-            # -v names each case, for the report of the requirements
-            status = testlimit.run(args.seconds, [os.path.abspath(args.program), "-v"], f)
+        # -v names each case, for the report of the requirements
+        command = [os.path.abspath(args.program), "-v"]
+        status, seconds, output = run(command, args.seconds, args.out + ".partial", os.environ)
     except testlimit.Interrupted as e:
-        os.remove(log)
         print(e, file=sys.stderr)
         return 128 + e.number
-    seconds = time.monotonic() - start
-    with open(log, "rb") as f:
-        output = f.read()
     write_result(args.out, Result(args.program, status, seconds, output))
-    os.remove(log)
     if status != 0:
         # Older than the program: for ninja, the result of a failed test is out of date
         os.utime(args.out, (1, 1))

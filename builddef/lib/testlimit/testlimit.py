@@ -27,7 +27,7 @@ import os
 import signal
 import subprocess
 import time
-from typing import BinaryIO, List
+from typing import BinaryIO, List, Mapping
 
 # They end the program, and stop the runner
 ENDS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -47,7 +47,7 @@ def kill(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def run(limit: float, command: List[str], output: BinaryIO) -> int:
+def run(limit: float, command: List[str], output: BinaryIO, environment: Mapping[str, str]) -> int:
     """Runs a command with its output in the file `output`. Returns its exit status, or 128 plus
     the number of the signal that ended it, as a shell does. Raises Interrupted, once the program
     has ended, for a signal to this process. These signals stay blocked afterwards."""
@@ -60,7 +60,7 @@ def run(limit: float, command: List[str], output: BinaryIO) -> int:
     end = time.monotonic() + limit
     # A process group of its own, so that the end reaches what the test started
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                               start_new_session=True,
+                               env=environment, start_new_session=True,
                                preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, waited))
     while (status := process.poll()) is None:
         received = signal.sigtimedwait(waited, max(end - time.monotonic(), 0))

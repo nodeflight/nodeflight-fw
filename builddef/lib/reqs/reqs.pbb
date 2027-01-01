@@ -11,6 +11,11 @@
 #                         `result`, the result of its run. `name` is the path of
 #                         the source in the repository without extension, and
 #                         `on` is `computer` or `simulation`
+#   board_cases { outdir; name; board; commit; }
+#                         Returns the report of a test program in Python on a
+#                         board, `<outdir>/board/<board>/<name>.kdl`, from its
+#                         source and the result of its run in board_results/, if
+#                         that is one of `commit`
 #   verify { outdir; master; commit; reports ? []; }
 #                         Adds the state and the coverage of each requirement,
 #                         and returns `<outdir>/summary.kdl`. `commit` is the
@@ -19,7 +24,7 @@
 #                         Returns `<outdir>/report.html`, the page of a summary
 #
 # `kdl` is builddef/lib/kdl.py, which the tools import, and `testresult` is
-# builddef/lib/testresult.py, which cases.py imports.
+# builddef/lib/testresult.py, which cases.py and board_cases.py import.
 let
     src = repo / "design";
 
@@ -39,6 +44,17 @@ let
             "python3", input, "--root", repo, "--result", result, "--source", source, "--on", on, "--out", output,
         ];
         description = "REQS ${output}";
+        restat = "1";
+    });
+
+    # The depfile names the result of the run, which is no output of the build
+    rule_board_cases = pb.rule (|{ input, output, source, board, commit, ... }| {
+        command = [
+            "python3", input, "--root", repo, "--results", repo / "board_results", "--source", source,
+            "--board", board, "--commit", commit, "--out", output,
+        ];
+        description = "REQS ${output}";
+        depfile = "${output}.d";
         restat = "1";
     });
 
@@ -71,6 +87,14 @@ in
         result; on;
         source = repo / name;
         deps = [result, testresult,] ++ lib;
+    };
+
+    board_cases = |{ outdir, name, board, commit }| rule_board_cases {
+        input = "${cwd}/board_cases.py";
+        output = outdir / "board" / board / "${name}.kdl";
+        board; commit;
+        source = repo / name;
+        deps = [repo / "${name}.py", "${cwd}/cases.py", testresult,] ++ lib;
     };
 
     verify = |{ outdir, master, commit, reports ? [] }| rule_verify {

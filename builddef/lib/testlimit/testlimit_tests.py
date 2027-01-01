@@ -37,12 +37,12 @@ INTERRUPTED = 200
 
 # Runs a program with a limit and ends with its status
 RUNNER = f"""
-import sys
+import os, sys
 sys.path.insert(0, {_HERE!r})
 import testlimit
 def main(limit, *command):
     try:
-        sys.exit(testlimit.run(float(limit), command, sys.stdout.buffer))
+        sys.exit(testlimit.run(float(limit), command, sys.stdout.buffer, os.environ))
     except testlimit.Interrupted as e:
         sys.exit({INTERRUPTED} + e.number)
 """
@@ -50,7 +50,7 @@ def main(limit, *command):
 # The same with a signal to itself: `start`, before Popen() returns, or `lock`, once Popen holds its lock for the
 # first look at the program
 OWN_SIGNAL = RUNNER + """
-import os, subprocess
+import subprocess
 popen = subprocess.Popen
 class Lock:
     def __init__(self, lock):
