@@ -1,0 +1,11 @@
+// Board metadata of the driver tests on the NUCLEO-F722ZE, see docs/board_metadata.md.
+// The name is that of the test bed, so an update between the two needs no
+// exception
+nodeflight-board version=1
+name "NUCLEO-F722ZE test bed"
+vendor "STMicroelectronics"
+target "stm32f722xe"
+
+nfcp "ser_usb"
+log "usb_log"
+disk "int" kind="int"
