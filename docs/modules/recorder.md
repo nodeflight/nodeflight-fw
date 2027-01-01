@@ -111,7 +111,7 @@ load: complete
 | Number | 5 digits, one above the highest in the directory |
 | `start` | The first line, up to about 10 s after the load, also without faults |
 | Line | A new fault at once, then one every 10 s while it goes on, with the number of times since the last line |
-| Time | Of the line, since the start of the device. A fault from before the `start` line is later in the file than it occurred |
+| Time | Of the line, since the start of the device. It starts again from 0 after [49.7 days](../system/time.md#two-clocks). A fault from before the `start` line is later in the file than it occurred |
 | Loss of power | Misses only the occurrences since the last line |
 | Missing or full card, USB export | Nothing waits for the card. The lines come up to 10 s after it is available again, with all occurrences until then |
 | Hard fault of the firmware | Not in the file. The report of the next start shows the cause of the reset |

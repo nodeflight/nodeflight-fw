@@ -432,7 +432,7 @@ fast                500     2124     2165        0        1
 
 | Column   | Meaning                                                                          |
 | -------- | -------------------------------------------------------------------------------- |
-| `runs`   | Runs since start, saturates at 2^32 - 1                                          |
+| `runs`   | Runs since start, saturates at 2^32 - 1, after 6.2 days at 8 kHz                 |
 | `period` | Time between the starts of the last two runs, in µs                              |
 | `exec`   | Time of the last run in µs: all modules, and the monitors and recorders that sample it |
 | `max`    | Maximum of the column before it since start, the first runs included; never reset |
@@ -443,7 +443,7 @@ fast                500     2124     2165        0        1
 
 ## Faults
 
-The firmware counts what is wrong in every configuration. The first occurrence of a fault has its line in the log within 0.1 s. While the fault goes on, one line every 10 s has the number of times since the last one:
+The firmware counts what is wrong in every configuration. The first occurrence of a fault has its line in the log within 0.1 s, with an exception of 10 s after [49.7 days](system/time.md#two-clocks). While the fault goes on, one line every 10 s has the number of times since the last one:
 
 ```
 [fault]: serial.lost usart3 x1
