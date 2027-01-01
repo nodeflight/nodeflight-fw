@@ -178,7 +178,10 @@ in
         pythonpath = "${repo}/tools";
         deps = [
             "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/nfrec.py",
             "${repo}/tools/sim_tests.py",
+            # Holds the example with recorders behind the arming gate that the test runs
+            "${repo}/docs/modules/recorder.md",
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim ++ fault;
     },

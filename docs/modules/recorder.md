@@ -11,6 +11,43 @@ mod - rec_b rec armed.out
 
 The channel lines `rec_f`, `rec_b` and `rec_i` follow the recorder in the same stage. A channel has the name of its link, at most 64 bytes, once per recorder.
 
+## Recording of a flight
+
+For a flight, `run` follows the [arming gate](arming.md#arming-gate), so each flight gives a file without a host. This example goes into the stage of the gate. It records the sticks at 100 Hz and the gyro at 2 kHz, from the arming until 2 s after the disarming:
+
+```
+var rec_after float 2
+var rec_down float -1
+var rec_end float 0
+mod armed arming_to_bool radio gate.out
+mod rec_left int_limit_f radio @rec_down armed.out @rec_after @rec_end @rec_after
+mod rec_run threshold_f radio rec_left.out 0.005 0
+
+mod sticks recorder radio ext 5 2048 1 rec_run.out
+mod - rec_f sticks rc.ch1
+mod - rec_f sticks rc.ch2
+mod - rec_f sticks rc.ch3
+mod - rec_f sticks rc.ch4
+mod - rec_b sticks armed.out
+
+mod tuning recorder fast ext 3 49152 4 rec_run.out
+mod - rec_f tuning imu.gyro_x
+mod - rec_f tuning imu.gyro_y
+mod - rec_f tuning imu.gyro_z
+```
+
+| Line | Effect |
+| ---- | ------ |
+| `armed` | A permit is no value to record and no `run`, so `arming_to_bool` shows it |
+| `rec_left` | Seconds that the recording goes on: 2 while armed, then down to 0. It is 0 after the start, so nothing is recorded before the first arming |
+| `rec_run` | True while time is left. The level of 0.005 s is half a period of `radio` |
+| `sticks`, `tuning` | Two recorders can run at once, and start with the same arming. `tuning` takes every 4th run of a schedule at 8 kHz |
+
+- A disarming for less than 2 s does not end the file: both flights are in one.
+- Nothing from before the arming is recorded. For more, `run` can follow the arm switch instead of the permit.
+- Signals to compare with each other belong in one recorder: two files have no common time.
+- The recorders only read the permit. An error of the disk or a full buffer has no effect on the arming.
+
 ## Recording control
 
 The recorder reads `run` once per run of its schedule, after all modules. The place of its line does not matter. The schedule can belong to an earlier stage.

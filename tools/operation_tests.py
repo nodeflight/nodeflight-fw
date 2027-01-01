@@ -36,6 +36,7 @@ import unittest
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 import nfcp_check  # noqa: E402
+import nfrec  # noqa: E402
 import sim_tests  # noqa: E402
 
 PROGRAM = os.path.join(sim_tests.ROOT, "out", "fault", "nodeflight")
@@ -44,6 +45,13 @@ PROGRAM = os.path.join(sim_tests.ROOT, "out", "fault", "nodeflight")
 LINE = re.compile(r"^ *(\d+):(\d\d):(\d\d)\.(\d{3})  (.{16,}?): (.*)$", re.MULTILINE)
 
 WRAP_US = 2**32
+
+
+def recording_example():
+    """Returns the lines of docs/modules/recorder.md that record a flight."""
+    with open(os.path.join(sim_tests.ROOT, "docs", "modules", "recorder.md"), encoding="utf-8") as file:
+        text = file.read().split("## Recording of a flight\n")[1].split("\n## ")[0]
+    return re.search(r"^```\n(.*?)^```$", text, re.DOTALL | re.MULTILINE).group(1)
 
 
 class OperationTest(sim_tests.InteractiveTest):
@@ -116,6 +124,94 @@ end boot
         count = len(self.lines())
         time.sleep(0.5)
         self.assertEqual([text for _, text in self.lines()[count:] if text.startswith("[fault]")], [])
+
+    def test_recording_of_flights(self):
+        """The example with two recorders behind the arming gate, which records until 2 s after the disarming."""
+        disk = self.path("ext.disk")
+        subprocess.run(["mformat", "-C", "-i", disk, "-T", "8192", "-h", "2", "-s", "32", "::"], check=True)
+        # The same lines, with parameters in place of the receiver and the sensor
+        example = re.sub(r"\b(rc|imu)\.(\w+)", r"@\2", recording_example())
+        process, link = self.operate(f"""\
+begin boot 0.1
+per ser_nfcp host_socket
+var lock bool false
+mod - nfcp ser_nfcp @lock
+mod ext host_disk
+sch radio 2
+mod - sch_sim radio 100
+sch fast 3
+mod - sch_sim fast 8000
+var pre_arm bool false
+var arm bool false
+var good bool true
+var ch1 float 0.25
+var ch2 float 0
+var ch3 float 0
+var ch4 float 0
+var gyro_x float 1.5
+var gyro_y float 0
+var gyro_z float 0
+mod gate arming_gate radio @pre_arm @arm @good @good
+{example}end boot
+""", FAULT_DISK=disk)
+        now = 0
+
+        def run(seconds):
+            """Runs in steps that are shorter than the buffers last, since the simulation is faster than the disk."""
+            nonlocal now
+            end = now + round(seconds * 1000000)
+            while now < end:
+                now = min(now + 200000, end)
+                self.run_until(link, now)
+                time.sleep(0.01)
+
+        def switch(name, value):
+            link.call(nfcp_check.PARAM, 3, struct.pack(">BI", 2, value) + name.encode())
+
+        def fly(seconds):
+            """The arming sequence, a flight, and the disarming by the switch."""
+            switch("pre_arm", 1)
+            run(0.05)
+            switch("arm", 1)
+            run(seconds)
+            switch("arm", 0)
+            switch("pre_arm", 0)
+
+        def finished():
+            return [text for _, text in self.lines() if text.startswith("recorded ")]
+
+        run(3)
+        self.assertEqual(nfcp_check.list_dir(link, "/ext/rec"), [])
+        fly(1)
+        run(1.9)
+        self.assertEqual(finished(), [])
+        run(0.5)
+        self.wait(process, lambda: len(finished()) == 2)
+        # Disarmed for 0.5 s
+        fly(1)
+        run(0.45)
+        fly(1)
+        run(1.9)
+        self.assertEqual(len(finished()), 2)
+        run(0.5)
+        self.wait(process, lambda: len(finished()) == 4)
+        self.assertTrue(all(text.endswith(" samples, 0 dropped") for text in finished()), finished())
+
+        records = {}
+        for name, _, size in nfcp_check.list_dir(link, "/ext/rec"):
+            record = nfrec.decode(nfcp_check.read_file(link, "/ext/rec/" + name, size))
+            self.assertEqual([sample.number for sample in record.samples], list(range(len(record.samples))))
+            records.setdefault(record.schedule, []).append(record)
+        # Armed for 100 runs of 10 ms, and recorded for the 199 after them in which time is left
+        flights = [[1] * 100 + [0] * 199, [1] * 100 + [0] * 50 + [1] * 100 + [0] * 199]
+        sticks, tuning = records["radio"], records["fast"]
+        self.assertEqual([[int(sample.values[4]) for sample in record.samples] for record in sticks], flights)
+        self.assertEqual({sample.values[0] for record in sticks for sample in record.samples}, {0.25})
+        self.assertEqual({sample.values[0] for record in tuning for sample in record.samples}, {1.5})
+        self.assertEqual([channel.name for channel in tuning[0].channels], ["@gyro_x", "@gyro_y", "@gyro_z"])
+        for record, flight in zip(tuning, flights):
+            # 20 samples in each run of `radio`, which can start and end a part of one earlier or later
+            self.assertAlmostEqual(len(record.samples), 20 * len(flight), delta=20)
 
     # @verifies nffw-exec-15@1
     def test_clock_wrap(self):
