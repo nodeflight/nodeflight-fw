@@ -76,7 +76,7 @@ sequenceDiagram
 | `if_gpio_t`   | `configure`, `set_value`, `get_value`                                                             |
 | `if_serial_t` | `configure`, `tx_write`, `tx_wait_done`, `rx_read`                                                |
 | `if_pwm_t`    | `configure`: cyclic, tick of a task, bursts, or bursts with capture; `get_period_ticks`, `get_period_sec`, `set_width`, `send`, `receive`, `hold_low` |
-| `if_spi_t`    | `configure`, `transfer`, `release`                                                                |
+| `if_spi_t`    | `get_min_baud_rate`, `configure`, `transfer`, `release`                                           |
 
 - A peripheral has one interface. A second module on it fails the load with `Peripheral busy`.
 - A module holds a handle, such as `if_spi_handle_t`, not the address of the interface. `IF_GPIO()`, `IF_SERIAL()`, `IF_PWM()` and `IF_SPI()` give the handle of an interface argument.

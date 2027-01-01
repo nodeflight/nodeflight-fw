@@ -53,6 +53,8 @@ struct spi_divider_s {
     uint8_t scr;
 };
 
+static uint32_t spi_get_min_baud_rate(const if_spi_t *iface);
+
 static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
@@ -94,6 +96,7 @@ int spi_init(
     }
 
     spi->def = *((const spi_def_t *) spi->header.header.peripheral->storage);
+    spi->header.get_min_baud_rate = spi_get_min_baud_rate;
     spi->header.configure = spi_configure;
     spi->header.release = spi_release;
     spi_interfaces[spi->def.id] = spi;
@@ -156,6 +159,13 @@ static bool spi_calc_divider(
         }
     }
     return best != UINT32_MAX;
+}
+
+uint32_t spi_get_min_baud_rate(
+    const if_spi_t *iface)
+{
+    /* Rounded up, as spi_calc_divider() takes no rate below the exact one */
+    return (SystemCoreClock - 1) / (SPI_CPSDVSR_MAX * SPI_SCR_DIV_MAX) + 1;
 }
 
 int spi_configure(

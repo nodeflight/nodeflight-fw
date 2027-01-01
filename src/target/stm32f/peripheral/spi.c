@@ -33,6 +33,11 @@
 
 #define SPI_IRQ_PRIORITY 5
 
+/* The largest divider of SCK (BR in SPI_CR1) */
+#define SPI_DIVIDER_MAX 256
+
+static uint32_t spi_get_min_baud_rate(const if_spi_t *iface);
+
 static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
@@ -114,6 +119,7 @@ int spi_init(
     }
 
     spi->def = *((const spi_def_t *) spi->header.header.peripheral->storage);
+    spi->header.get_min_baud_rate = spi_get_min_baud_rate;
     spi->header.configure = spi_configure;
     spi->header.release = spi_release;
 
@@ -144,17 +150,31 @@ int spi_init(
     return 0;
 }
 
+/**
+ * Returns the clock of the bus that the unit is on, which SCK divides by 2 to 256
+ */
+static uint32_t spi_get_bus_clock(
+    const SPI_TypeDef *reg)
+{
+    /*
+     * SPI1, 4, 5 and 6 are on APB2, SPI2 and 3 on APB1 (RM0431 rev 5, 1.6.2 Table 1; RM0090 rev 23, 2.3 Table 1).
+     * SystemCoreClock is HCLK.
+     */
+    return ((uintptr_t) reg >= APB2PERIPH_BASE) ? __LL_RCC_CALC_PCLK2_FREQ(SystemCoreClock, LL_RCC_GetAPB2Prescaler())
+                                                : __LL_RCC_CALC_PCLK1_FREQ(SystemCoreClock, LL_RCC_GetAPB1Prescaler());
+}
+
+uint32_t spi_get_min_baud_rate(
+    const if_spi_t *iface)
+{
+    return spi_get_bus_clock(((const spi_if_t *) iface)->def.reg) / SPI_DIVIDER_MAX;
+}
+
 static uint32_t spi_calc_baud_rate(
     const SPI_TypeDef *reg,
     uint32_t baudrate_hz)
 {
-    /*
-     * SCK is the bus clock divided by 2 to 256. SPI1, 4, 5 and 6 are on APB2, SPI2 and 3 on APB1 (RM0431 rev 5,
-     * 1.6.2 Table 1; RM0090 rev 23, 2.3 Table 1). SystemCoreClock is HCLK.
-     */
-    uint32_t current_baudrate = ((uintptr_t) reg >= APB2PERIPH_BASE)
-                                    ? __LL_RCC_CALC_PCLK2_FREQ(SystemCoreClock, LL_RCC_GetAPB2Prescaler())
-                                    : __LL_RCC_CALC_PCLK1_FREQ(SystemCoreClock, LL_RCC_GetAPB1Prescaler());
+    uint32_t current_baudrate = spi_get_bus_clock(reg);
     uint32_t idx = 0;
     current_baudrate >>= 1;
     while (current_baudrate > baudrate_hz && idx < 7) {

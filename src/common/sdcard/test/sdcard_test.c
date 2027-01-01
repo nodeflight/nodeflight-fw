@@ -113,6 +113,10 @@ typedef struct sdcard_test_card_s {
     uint8_t fail_fill;
 
     bool fail_configure;
+    /* The slowest rate of the bus, and the limit that the module gave last */
+    uint32_t min_baud_rate;
+    uint32_t max_baud_rate;
+    bool rate_refused;
 
     /* The number of data blocks since the last reset of it, in both directions. Of the blocks from bad_first to
      * bad_last, the first one being 1, the line inverts the bit bad_bit, or the card rejects the block for its memory */
@@ -335,15 +339,25 @@ static uint8_t sdcard_test_exchange(
     return tx;
 }
 
+static uint32_t sdcard_test_spi_get_min_baud_rate(
+    const if_spi_t *iface)
+{
+    return ((const sdcard_test_card_t *) iface)->min_baud_rate;
+}
+
 static int sdcard_test_spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config)
 {
+    sdcard_test_card_t *card = (sdcard_test_card_t *) iface;
+
+    card->max_baud_rate = config->max_baud_rate;
     /* As a driver without a matching rate, which returns before it stores the chip select */
-    if (((sdcard_test_card_t *) iface)->fail_configure) {
+    card->rate_refused = config->max_baud_rate < card->min_baud_rate;
+    if (card->fail_configure || card->rate_refused) {
         return -1;
     }
-    ((sdcard_test_card_t *) iface)->spi_cs = if_gpio_get(config->cs);
+    card->spi_cs = if_gpio_get(config->cs);
     if_gpio_set_value(config->cs, true);
     return 0;
 }
@@ -448,6 +462,7 @@ TEST sdcard_test_create(
     md_arg_t args[2];
     uint32_t sectors;
 
+    sdcard_test_card.spi.get_min_baud_rate = sdcard_test_spi_get_min_baud_rate;
     sdcard_test_card.spi.configure = sdcard_test_spi_configure;
     sdcard_test_card.spi.transfer = sdcard_test_spi_transfer;
     sdcard_test_card.spi.release = sdcard_test_spi_release;
@@ -473,6 +488,44 @@ TEST sdcard_test_create(
     /* C_SIZE of the CSD is 0: one unit of 512 KiB */
     ASSERT_EQ(0, disk_access_get_sector_count(sdcard_test_disk, &sectors));
     ASSERT_EQ(SDCARD_TEST_BLOCKS, sectors);
+    PASS();
+}
+
+/**
+ * The start of a card is at most at 400 kHz, and faster only on a bus that cannot go as low
+ */
+TEST sdcard_test_startup_rate(
+    void)
+{
+    static const struct {
+        uint32_t min;
+        uint32_t max;
+        bool refused;
+    } rates[] = {
+        /* The RP2350, the nRF52840, and the STM32F7 on APB1 and on APB2 */
+        {2307, 400000, false},
+        {125000, 400000, false},
+        {210937, 400000, false},
+        {421875, 422000, false},
+        /* The limits */
+        {400000, 400000, false},
+        {400001, 422000, false},
+        {422001, 422000, true},
+    };
+    const md_decl_t *decl = &sdcard_md_sdcard;
+    md_arg_t args[2];
+    size_t i;
+
+    args[SDCARD_ARG_SPI].iface = test_if_handle(&sdcard_test_card.spi.header, PP_SPI);
+    args[SDCARD_ARG_CS].iface = test_if_handle(&sdcard_test_card.cs.header, PP_GPIO);
+    for (i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
+        sdcard_test_card.min_baud_rate = rates[i].min;
+        /* The name is in use: the rest of the firmware has no second card after this */
+        ASSERT_EQ(-1, decl->init(decl, "ext", args, test_alloc(*decl->storage_size)));
+        ASSERT_EQ(rates[i].max, sdcard_test_card.max_baud_rate);
+        ASSERT_EQ(rates[i].refused, sdcard_test_card.rate_refused);
+    }
+    sdcard_test_card.min_baud_rate = 0;
     PASS();
 }
 
@@ -798,6 +851,7 @@ SUITE(sdcard_suite)
     unsigned int i;
 
     RUN_TEST(sdcard_test_create);
+    RUN_TEST(sdcard_test_startup_rate);
     RUN_TESTp(sdcard_test_write, 1, 0x00);
     RUN_TESTp(sdcard_test_write, 1, 0xff);
     RUN_TESTp(sdcard_test_write, 2, 0x00);

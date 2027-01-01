@@ -32,11 +32,12 @@
 #include <stdbool.h>
 #include <string.h>
 /*
- * At most 400 kHz until the card is initialized (SanDisk SD Card Product Manual v2.2, 3.4.6 Table 3-7: fOD). The SPIs
- * on APB2 of the STM32F7 (108 MHz) reach 422 kHz at most with their largest divider, which cards tolerate in practice
+ * At most 400 kHz until the card is initialized (SanDisk SD Card Product Manual v2.2, 3.4.6 Table 3-7: fOD). A bus that
+ * cannot go as low may run 5 % faster, which cards tolerate in practice
  */
-#define SDCARD_SPI_STARTUP_BAUD_RATE 400000UL
-#define SDCARD_SPI_RUNNING_BAUD_RATE 20000000UL
+#define SDCARD_SPI_STARTUP_BAUD_RATE           400000UL
+#define SDCARD_SPI_STARTUP_TOLERATED_BAUD_RATE 422000UL
+#define SDCARD_SPI_RUNNING_BAUD_RATE           20000000UL
 
 /*
  * Timeouts of the SanDisk microSD OEM Product Manual 2.0, 2.1.2 Table 3: ACMD41 to ready after power-up 1 s, block
@@ -377,10 +378,15 @@ int sdcard_init(
 int sdcard_spi_configure_startup(
     sdcard_t *sdc)
 {
+    uint32_t max_baud_rate = SDCARD_SPI_STARTUP_BAUD_RATE;
+
+    if (if_spi_get_min_baud_rate(sdc->if_spi) > SDCARD_SPI_STARTUP_BAUD_RATE) {
+        max_baud_rate = SDCARD_SPI_STARTUP_TOLERATED_BAUD_RATE;
+    }
     return if_spi_configure(
         sdc->if_spi,
         &(if_spi_cf_t) {
-            .max_baud_rate = SDCARD_SPI_STARTUP_BAUD_RATE,
+            .max_baud_rate = max_baud_rate,
             .mode = SPI_MODE_LEADING_LOW,
             .cs = sdc->if_cs,
         });

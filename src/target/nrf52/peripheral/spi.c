@@ -60,6 +60,8 @@ static const spi_frequency_t spi_frequencies[] = {
 
 #define SPI_FREQUENCY_COUNT (sizeof(spi_frequencies) / sizeof(spi_frequencies[0]))
 
+static uint32_t spi_get_min_baud_rate(const if_spi_t *iface);
+
 static int spi_configure(
     if_spi_t *iface,
     const if_spi_cf_t *config);
@@ -87,6 +89,7 @@ int spi_init(
     spi_if_t *spi = (spi_if_t *) iface;
     const spi_def_t *def = spi_get_def(spi);
 
+    spi->header.get_min_baud_rate = spi_get_min_baud_rate;
     spi->header.configure = spi_configure;
     spi->header.release = spi_release;
     spi->header.transfer = spi_transfer;
@@ -113,6 +116,12 @@ static void spi_configure_out(
         gpio_set_value(port, mask, level);
         gpio_configure_out(port, mask);
     }
+}
+
+uint32_t spi_get_min_baud_rate(
+    const if_spi_t *iface)
+{
+    return spi_frequencies[SPI_FREQUENCY_COUNT - 1].baud_rate;
 }
 
 int spi_configure(

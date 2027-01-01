@@ -440,7 +440,7 @@ struct if_spi_cf_s {
      * Maximum allowed baud rate
      *
      * The baudrate will be determined by the current clock setup and hardware abilities, but will never exceed
-     * specified baud rate
+     * specified baud rate: configure() fails below get_min_baud_rate()
      *
      * Unit in Hertz
      */
@@ -468,6 +468,11 @@ struct if_spi_cf_s {
 
 struct if_spi_s {
     if_header_t header;
+
+    /**
+     * Returns the slowest baud rate of the bus, in Hertz; valid before configure(), and the same after it
+     */
+    uint32_t (*get_min_baud_rate)(const if_spi_t *iface);
 
     /**
      * Configures the bus and raises the chip select; a later call replaces the configuration
@@ -510,6 +515,8 @@ static inline if_spi_t *if_spi_get(
 {
     return kernel_object_get(handle.index, KERNEL_OBJECT_SPI);
 }
+
+uint32_t if_spi_get_min_baud_rate(if_spi_handle_t handle);
 
 int if_spi_configure(
     if_spi_handle_t handle,

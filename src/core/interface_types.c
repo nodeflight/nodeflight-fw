@@ -141,6 +141,14 @@ FAST_CODE int if_pwm_receive(
     return iface->receive(iface, widths);
 }
 
+uint32_t if_spi_get_min_baud_rate(
+    if_spi_handle_t handle)
+{
+    const if_spi_t *iface = if_spi_get(handle);
+
+    return iface->get_min_baud_rate(iface);
+}
+
 int if_spi_configure(
     if_spi_handle_t handle,
     const if_spi_cf_t *config)
