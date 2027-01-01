@@ -22,7 +22,7 @@ per motion_int gpio_e01 pin_e01
 per motion_spi spi4 pin_e02 pin_e06 pin_e05 dma_2_4 dma_2_3
 
 # Motor outputs 1 to 4, each with a DMA stream for `dshot`. No module drives
-# them here: a graph for them needs the gate of docs/configuration.md, "Arming"
+# them here: a graph for them needs the gate of docs/modules/arming.md, "Arming gate"
 
 per motor_1 tim3_ch3 pin_b00 dma_1_7
 per motor_2 tim3_ch4 pin_b01 dma_1_2

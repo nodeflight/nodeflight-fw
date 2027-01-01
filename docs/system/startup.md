@@ -104,7 +104,7 @@ A partly working application is hard to recognize from outside. Every error ther
 
 An error report contains file, line and reason, such as an unknown module type, a busy resource or an unknown link. It goes to the log, and a host can read it later. Exhausted memory during the load is an error of the same kind.
 
-[Errors](../configuration.md#errors) lists the messages.
+[Errors](../load_errors.md) lists the messages.
 
 ## Identity
 

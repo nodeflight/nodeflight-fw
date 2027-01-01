@@ -36,7 +36,7 @@
 
 typedef struct derivative_test_noise_s {
     float rate_hz;
-    /* In Hz, as in the table of docs/configuration.md */
+    /* In Hz, as in the table of docs/modules/calculation.md */
     float cutoff_hz;
     /* Standard deviation of the output for one of 0.01 at the input, and the output after a step of 1 */
     float noise;

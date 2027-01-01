@@ -67,7 +67,7 @@ A sample that finds the buffer full is dropped, and the recording goes on:
 
 | Where | What shows the loss |
 | ----- | ------------------- |
-| Log and [fault report](#fault-report), during the recording | The [fault](../configuration.md#faults) `recorder.lost` with the name of the recorder and the number of dropped samples |
+| Log and [fault report](#fault-report), during the recording | The [fault](../runtime_log.md#faults) `recorder.lost` with the name of the recorder and the number of dropped samples |
 | File | A gap in the sample numbers. Later times stay correct |
 | Log, once the file is closed | The number of dropped samples. Missing after a loss of power or an error |
 
@@ -88,12 +88,12 @@ An error ends the recording. A new recording starts at the next change of `run` 
 | `[recorder error]: Disk exported <disk>` | The USB host has the disk at the start |
 | `[recorder error]: Disk full <file>` | No space, or a file of 4 GiB. The file keeps the samples that fit |
 | `[recorder error]: No number left <directory>` | `99999.nfrec` exists |
-| `[recorder error]: Cannot write <file>, error <n>` | [File error](../configuration.md#file-errors) `<n>`: 12 for a failed write, 10 for a missing card |
+| `[recorder error]: Cannot write <file>, error <n>` | [File error](../load_errors.md#file-errors) `<n>`: 12 for a failed write, 10 for a missing card |
 | `[recorder error]: No channels <name>` | No channel line. The recorder never records |
 
 ## Fault report
 
-`fault_report` keeps the [faults](../configuration.md#faults) of each start in a text file. The supplied board configurations have its line directly after the `sdcard` line:
+`fault_report` keeps the [faults](../runtime_log.md#faults) of each start in a text file. The supplied board configurations have its line directly after the `sdcard` line:
 
 ```
 mod ext sdcard sdcard_spi sdcard_cs

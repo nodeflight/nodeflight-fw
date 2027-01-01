@@ -781,8 +781,8 @@ TEST arming_gate_test_warning(
 }
 
 /*
- * The graph of docs/configuration.md, "Arming", with parameters in place of the receiver: ch5 arm, ch6 pre-arm, ch3
- * throttle
+ * The graph of docs/modules/arming.md, "Arming gate", with parameters in place of the receiver: ch5 arm, ch6 pre-arm,
+ * ch3 throttle
  */
 TEST arming_gate_test_example(
     void)

@@ -36,6 +36,9 @@ A control system is a set of modules, linked output to input and run by schedule
 | Task                                     | Page                                                      |
 | ---------------------------------------- | --------------------------------------------------------- |
 | Write a configuration                    | [NodeFlight configuration](configuration.md)              |
+| Find the cause of a load error           | [Load errors](load_errors.md)                             |
+| Read the log of a running device         | [Timing and faults in the log](runtime_log.md)            |
+| Connect a peripheral of the chip         | [Peripherals of the chips](peripherals.md)                |
 | Choose modules, with arguments and units | [Modules](module_descriptions.md)                         |
 | Filter a signal                          | [Filters](filters.md)                                     |
 | Run a configuration on the build machine | [Simulation](simulation.md)                               |

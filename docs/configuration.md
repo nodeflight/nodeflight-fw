@@ -1,35 +1,18 @@
 # NodeFlight configuration
 
-Syntax and rules for the netlists that a device loads. [Configuration and start](system/startup.md) describes the concept, the boot sequence and the split between board and application.
+The netlist is the text file that tells a device which modules to run. This page defines its language: lines, instructions, names and values. [Configuration and start](system/startup.md) describes the concept, the boot sequence and the split between board and application.
 
-## Configuration files
+| Subject | Page |
+| ------- | ---- |
+| <a id="errors"></a><a id="file-errors"></a>Error messages of the load | [Load errors](load_errors.md) |
+| <a id="resource-slots"></a>Resources, names and limits of each chip | [Peripherals of the chips](peripherals.md) |
+| <a id="schedule-timing"></a><a id="faults"></a>Timing table and faults of a running device | [Timing and faults in the log](runtime_log.md) |
+| Arguments and outputs of each module | [Modules](module_descriptions.md) |
 
-A file that the device loads is a netlist, with the suffix `.nfnet`.
+<a id="configuration-files"></a>
+## Netlist
 
-Each line holds one instruction, with positional arguments:
-
-| Rule | Value |
-| ---- | ----- |
-| Separator | Spaces |
-| Quotes | `"` encloses spaces and is dropped, as in a shell: `key="a b"` gives the word `key=a b`. Without a closing quote, it runs to the end of the line |
-| Length of a line | 509 bytes, without the newline |
-| Words of a line | 32 |
-
-| Instruction                               | Description                                                                                                                      |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `begin <name> <major>.<minor>`            | Opens a stage, see [Stages](#stages)                                                                                             |
-| `end <name>`                              | Closes the open stage `<name>` and starts it                                                                                     |
-| `per <tag> <peripheral> <res>...`         | Defines a template for a peripheral interface: one resource per slot of the peripheral type, in slot order (table below)         |
-| `mod <name> <type> <arg>...`              | Loads a module. Arguments in the order of the `arg` nodes of the module description (`<file>.nfmod`). `-` as `<name>` gives an unnamed instance |
-| `sch <name> <prio>`                       | Defines a schedule. `<prio>` is 0 to 7, the priority within the schedule band                                                    |
-| `var <name> <type> <value> [<min> <max>]` | Defines a parameter, see [Parameters](#parameters)                                                                               |
-| `inc <file>`                              | Adds a file to the read queue. A queued file loads after the current one ends, in order. At most 15 files wait in the queue      |
-| `# ...`                                   | Comment                                                                                                                          |
-
-- `per`, `mod`, `sch` and `var` lines belong to a stage. `inc` lines, comments and empty lines are outside of stages.
-- A line takes exactly the declared arguments. `-` leaves out an optional module argument. A list, the last argument of some modules, takes all remaining words.
-
-This example sends the log to `uart3`:
+A netlist has the suffix `.nfnet`. The device loads `/int/boot.nfnet` first, and the files that [`inc`](#inc) lines name after it. This one sends the log to `uart3`:
 
 ```
 begin boot 0.1
@@ -38,21 +21,70 @@ mod - stdout uart_st
 end boot
 ```
 
-A `per` line is only a template and occupies nothing. The `mod` line creates the interface. Several `per` lines can therefore name the same resource, and a later line with the same tag replaces the template. A board file can offer defaults in this way, and an application selects or replaces them.
+### Lines and words
 
-### Stages
+Each line holds one instruction: its name, then its arguments by position.
 
-[Stages](system/startup.md#stages) describes start and failure. Nothing of a failed stage is undone: its modules stay created and their tasks keep running, its links stay unconnected and its schedules never start.
+| Rule | Value |
+| ---- | ----- |
+| Separator of words | One or more spaces. A tab is no separator, and belongs to the word |
+| Words of a line | At most 32 |
+| Length of a line | At most 509 bytes, without the newline |
+| End of a line | LF. With CR LF, as from some editors on Windows, the CR belongs to the last word and the load stops, such as with `Bad version 0.1` |
+| Quotes | `"` encloses spaces and is dropped, as in a shell: `key="a b"` gives the word `key=a b`. Without a closing quote, it runs to the end of the line |
+| Comment | A line whose first word starts with `#`. The limits of words and length apply to it too. A `#` later in a line starts no comment |
+| Empty line | Permitted everywhere |
+| Byte 0x00 | Not permitted |
 
-| Rule | Detail |
-| ---- | ------ |
-| Name | 1 to 31 bytes of printable ASCII (0x21 to 0x7e), unique within the load |
-| Version | Version of nodeflight-fw that the stage is written for. The major equals that of the firmware, the minor is at most that of the firmware. The firmware is version 0.1 (`src/core/version.h`). The syntax may change in any version until the first release |
-| File | A stage begins and ends in one file, without an `inc` inside |
+### Numbers and truth values
+
+`var` lines and constant arguments of `mod` lines use the same forms:
+
+| Type | Form | Range |
+| ---- | ---- | ----- |
+| `int` | Optional `-`, digits | -2147483647 to 2147483647 |
+| `float` | Optional `-`, digits, optional `.`: `-1.25`, `.5` and `3.`, but not `1e3` or `+1` | Up to about 3.4e38, rounded to the nearest `float` |
+| `bool` | `true` or `false` | |
+
+## Instructions
+
+| Instruction | Effect | Place |
+| ----------- | ------ | ----- |
+| [`begin`](#begin-and-end) | Opens a stage | Outside of a stage |
+| [`end`](#begin-and-end) | Closes the open stage and starts it | In a stage |
+| [`per`](#per) | Defines a template for a peripheral | In a stage |
+| [`sch`](#sch) | Defines a schedule | In a stage |
+| [`var`](#var) | Defines a parameter | In a stage |
+| [`mod`](#mod) | Creates a module instance | In a stage |
+| [`inc`](#inc) | Loads another netlist afterwards | Outside of a stage |
+
+A line has exactly the declared arguments.
+
+<a id="stages"></a>
+### `begin` and `end`
+
+```
+begin <name> <major>.<minor>
+end <name>
+```
+
+A stage is a group of lines that starts as a unit. [Stages](system/startup.md#stages) describes start and failure.
+
+| Argument | Rule |
+| -------- | ---- |
+| `<name>` | 1 to 31 bytes of printable ASCII (0x21 to 0x7e), unique within the load. The same word at `begin` and `end` |
+| `<major>.<minor>` | Version of nodeflight-fw that the stage is written for. The major equals that of the firmware, the minor is at most that of the firmware |
+
+The firmware is version 0.1 (`src/core/version.h`). The syntax may change in any version until the first release.
+
+| Property | Rule |
+| -------- | ---- |
+| File | A stage begins and ends in one file |
 | Nesting | Not possible |
-| Schedules | A module runs only in a schedule of its own stage. A schedule can follow one of an earlier stage through `sch_decim`, and a `recorder` can sample one. A schedule needs its source by the `end` of its own stage |
+| File cut short inside a stage | The `end` is missing, so the stage does not start |
+| File cut short between two stages, or before an `inc` line | Loads as complete |
 
-A file cut short inside a stage lacks the `end`, so the stage does not start. A file cut between two stages, or before an `inc` line, loads as complete.
+A first stage with the log, the SD card and the fault report keeps them running when the application on the card fails:
 
 ```
 begin boot 0.1
@@ -67,270 +99,96 @@ end boot
 inc /ext/nf/main.nfnet
 ```
 
-The log, the SD card and the fault report of the `boot` stage run also when the configuration on the SD card fails.
-
-### Resource slots
-
-A `per` line names one resource per slot, in the order of this table. An unused slot takes `pin_none` or `dma_none`, where the peripheral allows it.
-
-| Type | STM32 | nRF52840 | RP2350 |
-| ---- | ----- | -------- | ------ |
-| `uart` | `tx`, `rx`, `dma_tx`, `dma_rx` | `pin_tx`, `pin_rx` | `tx`, `rx` |
-| `spi` | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` | `sck`, `mosi`, `miso` | `sck`, `mosi`, `miso`, `dma_tx`, `dma_rx` |
-| `gpio` | `pin` | `pin` | `pin` |
-| `timer` | `pin`, `dma` | None | None |
-| `pwm` | None | `pin` | `pin` |
-| `usb_vcp` | No slots | No slots | No slots |
-
-The peripherals of each family:
-
-| Type | STM32F7 | STM32F4 | nRF52840 | RP2350 |
-| ---- | ------- | ------- | -------- | ------ |
-| `uart` | `uart1` to `uart8` | `uart1` to `uart6` | `uart0`, `uart1` | `uart0`, `uart1` |
-| `spi` | `spi1` to `spi6` | `spi1` to `spi5` | `spi0` to `spi2` | `spi0`, `spi1` |
-| `gpio` | `gpio_a00`, ... | `gpio_a00`, ... | `gpio_0_00` to `gpio_1_15` | `gpio_00` to `gpio_47` |
-| `timer`, `pwm` | `tim1_ch1`, ... | `tim1_ch1`, ... | `pwm0_ch0` to `pwm3_ch3` | `pwm0_a` to `pwm11_b` |
-| `usb_vcp` | `usb_vcp`, `usb_vcp2` | `usb_vcp`, `usb_vcp2` | `usb_vcp`, `usb_vcp2` | `usb_vcp`, `usb_vcp2` |
-
-- A chip can have fewer peripherals than its family. The RP2350A has `gpio_00` to `gpio_29` and `pwm0_a` to `pwm7_b`.
-- The native target has `host_stdio` and `host_socket`, without slots.
-- The hardware description of the family lists the resources that each slot accepts (`src/target/**/<family>.nfchip`, see [Hardware descriptions](hardware_descriptions.md)).
-- The RP2350 targets build and have not run on hardware.
-
-#### Serial ports
-
-| Property | STM32F7 | STM32F4 | nRF52840 | RP2350 |
-| -------- | ------- | ------- | -------- | ------ |
-| Inverted levels | Yes | No, external inverter needed | No, external inverter needed | Yes |
-| Baud rate | Bus clock divided by 65535 to 16 | Bus clock divided by 65535 to 16 | 1200 to 1000000 | 9375000 divided by 65535 to 1 |
-| Transfer | DMA or interrupt | DMA or interrupt | DMA, interrupt with a reader | Interrupt |
-
-- A module that asks for inverted levels on a chip without them, such as `fport`, gets normal levels and a warning in the log: `[uart warning]: No inversion on F4, needs external inverter`.
-- On the nRF52840, `uart0` receives and transmits. `uart1` only transmits, with `pin_none` for `pin_rx`.
-- `uart0` with a reader takes an interrupt per byte and TIMER3: 15 % of the CPU for a continuous stream at 420000 baud, 2.5 % for `crsf` at 250 Hz.
-- The nRF52840 takes the closest divisor of 16 MHz, also for rates that its product specification does not list. 420000 baud runs at 421052, measured on an nRF52840-DK.
-
-A port refuses a rate out of range with `[uart error]: Baud rate <n> out of range`. The module decides what follows, also for other refusals:
-
-| Module | Reaction |
-| ------ | -------- |
-| `crsf`, `fport` | The load stops with `Cannot configure serial port` |
-| `stdout`, `nfcp` | The load continues without this port, so another port keeps the board reachable. The log shows `[stdout error]` or `[nfcp error]`: `Cannot configure serial port`, if it has another port |
-
-#### SPI
-
-| Family | Transfer | Limits |
-| ------ | -------- | ------ |
-| STM32, RP2350 | DMA with both streams, interrupt with `dma_none` in both | One stream alone stops the load with `Need both dma or none` |
-| STM32F4 | As above | The DMA reaches SRAM only. A module that sends a constant from flash needs the interrupt |
-| nRF52840 | Own DMA | Clock of 125, 250 or 500 kHz, 1, 2, 4 or 8 MHz: the fastest that the module accepts. `spi3` is not offered, as it can send corrupted data (Nordic errata, 198) |
-
-#### Pins
-
-| Chip | Peripheral | Limit |
-| ---- | ---------- | ----- |
-| nRF52840 | `gpio` | All pins, `pin_0_00` to `pin_1_15` |
-| nRF52840 | `uart`, `pwm` | 27 pins without the limit of 10 kHz in the product specification |
-| nRF52840 | `spi` | These 27 pins, and P1.13 to P1.15 for the Arduino header of the nRF52840-DK |
-| RP2350, revision A2 | `gpio` | The internal pull-down does not work (erratum RP2350-E9). An external one of 8.2 kOhm or less is needed. The log shows a warning |
-| RP2350 | `pwm` | Both channels of a slice share their [rate](modules/timers_pins.md#rates-of-timers) |
-
-An `spi` on P1.13 to P1.15 runs outside of the specification, which limits these pins to 10 kHz. An SD card there read 6000 blocks and stored a file of 1 MB at 8 MHz without an error. Other pins are the better choice where the wiring is free.
-
-### Errors
-
-Loading stops at the first rejected line. The stage of the line does not start; the stages started before keep running, and tasks started by modules loaded before the line, such as the log, USB and the SD card, keep running. The log names file, line and reason, followed by the identity and the load status ([Device identity and load status](identity.md)):
+### `per`
 
 ```
-[config error]: /int/boot.nfnet:5: Args 3, need 4
-reset: power-on
-version: 0.1
-build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
-config: 0f3c...
-load: stop /int/boot.nfnet:5: Args 3, need 4
+per <tag> <peripheral> <resource>...
 ```
 
-| Stop | Result | Log |
-| ---- | ------ | --- |
-| Before the first started stage | Nothing runs | Reset cause and identity lines |
-| After a started stage | Degraded run: the started stages continue | `loaded stage: <name>` for each started stage, a warning with the stage that did not start, then the lines of a complete load |
-| Outside of a stage, such as a missing file | One of the first two, by its position | The warning says `stop outside a stage` |
-| Out of memory | One of the first two, by its position | Size that did not fit, and the memory left. A smaller file can be written over NFCP or USB for the next start |
+| Argument | Rule |
+| -------- | ---- |
+| `<tag>` | Name of the template, for the `mod` lines |
+| `<peripheral>` | [Peripheral](peripherals.md#peripheral-names) of the chip, such as `uart3` |
+| `<resource>` | One for each [slot](peripherals.md#resource-slots) of the peripheral type, in the order of the slots. `pin_none` or `dma_none` for an unused one |
 
-A degraded run:
+- A `per` line is only a template and occupies nothing. The `mod` line that names it creates the interface and claims the resources.
+- Several templates can name the same peripheral or resource.
+- A later line with the same tag replaces the template.
+
+A board file can therefore offer defaults, and an application selects or replaces them.
+
+### `sch`
 
 ```
-loaded stage: boot
-[config error]: /ext/nav.nfnet:3: Unknown type foo
-
-
-NodeFlight loaded
-WARNING: DEGRADED, stage nav not started
-reset: power-on
-version: 0.1
-build: 00873237713c1a90 27393be28749ea84d527971958a15952dc4fb90d
-config: 9a41...
-load: degraded, stop /ext/nav.nfnet:3: Unknown type foo
-memory usage: ...
+sch <name> <priority>
 ```
 
-Other lines before the `[config error]` line can give the cause, such as `[link error]: Dup source rx` before `Cannot init fport`.
+| Argument | Rule |
+| -------- | ---- |
+| `<name>` | Unique within the load |
+| `<priority>` | 0 to 7, within the [band of the schedules](system/scheduling.md#priority-bands). A higher number runs first |
 
-**The log shows lines only after a `stdout` module has loaded**, so this module belongs at the start of the first stage. The [native target](install.md#native-target) shows all lines on its standard output.
+- A schedule needs one source by the `end` of its stage: a module that triggers it, such as `sch_timer` or a motion sensor.
+- A module runs only in a schedule of its own stage. Two modules take one of an earlier stage too: `sch_decim` to follow it, and `recorder` to sample it.
 
-The tables group the messages by area. A name in front of a meaning is the instruction, module type or peripheral that reports it.
+<a id="parameters"></a>
+### `var`
 
-#### Files and stages
+```
+var <name> <type> <value> [<min> <max>]
+```
 
-| Message | Meaning |
-| ------- | ------- |
-| `Cannot open, error <n>` | File cannot be opened; `<n>` is a [file error](#file-errors). Reported as line 0 |
-| `Cannot read` | Read error in the file |
-| `Out of memory: <n> B, left <m> B` | The line needs a block of `<n>` bytes, `<m>` bytes are left |
-| `Kernel objects ><n>` | The line needs a lock or queue, and all `<n>` that the firmware can hold are in use |
-| `Line >509B` | Line longer than 509 bytes |
-| `NUL byte` | The line has a byte 0x00 |
-| `Words >32` | Line of more than 32 words |
-| `Unknown instr <word>` | First word is not an instruction |
-| `Args <n>, need <m>` | `<n>` words after the instruction, `<m>` required |
-| `Not in stage` | `per`, `mod`, `sch`, `var` or `end` outside of a stage |
-| `Inc in stage` | `inc` inside a stage |
-| `Begin in stage` | `begin` inside a stage; stages do not nest |
-| `Bad stage name` | `begin`: name not 1 to 31 bytes of printable ASCII (0x21 to 0x7e) |
-| `Bad version <v>` | `begin`: version not of the form `<major>.<minor>`, two decimal integers |
-| `Version <v>, need <f>` | `begin`: version `<v>` not supported by the firmware of version `<f>` |
-| `Dup stage <name>` | `begin`: stage `<name>` begun before in the load |
-| `End <name>, open <b>` | `end`: the open stage is `<b>` |
-| `No end <name>` | The file ends inside stage `<name>`. Reported at its `begin` line |
-| `Bad int <word>` | Not a decimal integer in the range of `int32_t` |
-| `Bad float <word>` | Not a decimal number, or beyond the range of `float` |
-| `Bad bool <word>` | Neither `true` nor `false` |
-| `Inc queue full` | `inc`: 15 files wait in the queue |
+A parameter is a named value that modules read like a link, and that can change at run time.
 
-#### File errors
+| Argument | Rule |
+| -------- | ---- |
+| `<name>` | 1 to 64 bytes of printable ASCII (0x21 to 0x7e), unique within the load |
+| `<type>` | `float`, `int` or `bool` |
+| `<value>` | Value after each start, in the [form](#numbers-and-truth-values) of the type |
+| `<min> <max>` | For `float` and `int`, both or neither. Without them, the limits of the type. `<value>` is inside |
 
-The number in an error about a file, of the loader, the [recorder](modules/recorder.md#recording-errors) and the [fault report](modules/recorder.md#fault-report):
+```
+var roll_kp float 0.42 0 2
+mod roll_p mul_f fast roll_err.out @roll_kp
+```
 
-| Error | Meaning |
-| ----- | ------- |
-| 1 | No such file, directory or disk |
-| 2 | Exists already |
-| 3 | A directory where a file is needed, or the reverse |
-| 4 | Disk full |
-| 5 | File is open for writing, or disk is busy for more than 1 s |
-| 6 | The USB host has the disk |
-| 7 | Read-only disk or file |
-| 8 | Invalid path |
-| 9 | No FAT or exFAT file system on the disk |
-| 10 | No card |
-| 11 | Card exchanged while the file was open |
-| 12 | Failed read or write, or a damaged file system |
+`@<name>` takes the place of a link in an argument of the same type. The `var` line comes before its first use, in the same or an earlier stage.
 
-#### Peripherals and resources
+| Change at run time | Rule |
+| ------------------ | ---- |
+| By | NFCP `PARAM`, with a check of type and range ([NFCP specification](nfcp-specification.md#76-param-class-5)) |
+| Before the end of the load | NFCP answers `BUSY`. Started stages read the initial values |
+| Effect | At the next read by a module. A value is one word, written without synchronization with the schedules |
 
-| Message | Meaning |
-| ------- | ------- |
-| `Unknown peripheral <p>` | `per`: no peripheral `<p>` on this chip |
-| `Bad resource <r>` | `per`: resource `<r>` cannot fill its slot of the peripheral |
-| `Unknown per <tag>` | `mod`: no `per` line with tag `<tag>` |
-| `Bad type <p>` | `mod`: peripheral `<p>` of the `per` line is of another type than the argument |
-| `Peripheral busy <p>` | `mod`: peripheral `<p>` of the `per` line is in use by an earlier module, under any tag |
-| `Resource busy <r>` | `mod`: resource `<r>` is claimed by an interface created before |
-| `EXTI line <n> busy` | `mod`: STM32: edge interrupt line `<n>` held by pin number `<n>` of another port |
-| `Edge inputs >8` | `mod`: nRF52840: 8 other pins hold the edge interrupt channels |
-| `Cannot init <name>` | `mod`: initialization of peripheral `<name>` or of module type `<name>` failed |
-| `Socket path in use` | `host_socket`: a process listens on the path, or the file is not a socket |
-| `Socket path >107B` | `host_socket`: path longer than 107 bytes |
-| `Socket error <n>` | `host_socket`: the system refused the socket; `<n>` is `errno` |
+### `mod`
 
-#### Schedules, timers and parameters
+```
+mod <name> <type> <argument>...
+```
 
-| Message | Meaning |
-| ------- | ------- |
-| `Prio <n>, 0<=x<8` | `sch`: priority out of range |
-| `Dup sch <name>` | `sch`: schedule `<name>` defined before |
-| `Unknown sch <name>` | `mod`: no `sch` line with name `<name>` |
-| `Sch <name> of other stage` | `mod`: schedule `<name>` belongs to an earlier stage, and the argument takes only one of the own stage |
-| `Sch <name> has source` | `mod`: schedule `<name>` has a period source from a module before |
-| `No rate <f> on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: the timer cannot run at `<f>` Hz |
-| `Other rate on <timer>` | `sch_timer`, `servo`, `dshot`, `dshot_bidir`: a channel of the timer has another rate |
-| `Other mode on tim<n>` | `dshot_bidir`: STM32: a channel of the timer is used by another module; other modules: by `dshot_bidir` |
-| `Fault handlers >16` | `servo`: 16 modules with a fault handler defined before |
-| `No bursts` | `dshot`, `dshot_bidir`: RP2350: the `pwm` sends no bursts |
-| `Every <n>, min 1` | `print_f`: `every` below 1 |
-| `Bad var name` | `var`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e) |
-| `Dup var <name>` | `var`: parameter `<name>` defined before |
-| `Vars >65535` | `var`: 65535 parameters defined before |
-| `Range <value>` | `var`: `<value>` outside `<min>` to `<max>`, or `<min>` greater than `<max>` |
+| Argument | Rule |
+| -------- | ---- |
+| `<name>` | [Instance name](#instance-names), or `-` for an unnamed instance |
+| `<type>` | Module type, see [Modules](module_descriptions.md) |
+| `<argument>` | In the order of the module description. `-` leaves out an optional one. A list, the last argument of some modules, takes all remaining words |
 
-#### Disks and USB
+[Chapter layout](module_descriptions.md#chapter-layout) lists what an argument takes, such as the tag of a `per` line or a link.
 
-| Message | Meaning |
-| ------- | ------- |
-| `Unknown disk <name>` | `mod`: no registered disk `<name>` |
-| `Dup disk <name>` | `usb_msc`: disk `<name>` exported before; `sdcard`: a disk named `<name>`, in any case, registered before |
-| `Disks >4` | `sdcard`: 4 disks registered before, `int` included |
-| `LUNs >2` | `usb_msc`: 2 disks exported before |
-| `USB funcs >4` | `usb_vcp`, `usb_msc`: 4 USB functions registered before |
-| `USB itfs >n` | `usb_vcp`, `usb_msc`: the functions need more than `n` USB interfaces |
-| `USB IN eps >n` | `usb_vcp`, `usb_msc`: the functions need more than `n` IN endpoints |
-| `USB OUT eps >n` | `usb_vcp`, `usb_msc`: the functions need more than `n` OUT endpoints |
-| `USB desc >256` | `usb_vcp`, `usb_msc`: the functions need more than 256 bytes of descriptors |
-| `USB pins busy` | `usb_vcp`, `usb_msc`: a USB pin is claimed by another resource |
+### `inc`
 
-#### Module arguments
+```
+inc <file>
+```
 
-| Message | Meaning |
-| ------- | ------- |
-| `Unknown type <type>` | `mod`: no module type `<type>`; `var`: no parameter type `<type>` |
-| `Bad <word>, need > 0` | `der_f` and the [filters](filters.md): `cutoff`, `frequency`, `width` or `min` is 0, negative or not finite |
-| `Channels <n>, 1<=x<=29` | `monitor`: number of channels out of range |
-| `Bad max_age, 0.001<=x<=60` | `heartbeat_monitor`: `max_age` in seconds out of range |
-| `Buffer <n>, min <m>` | `monitor`, `recorder`: buffer smaller than 32 samples of all channels, `<m>` bytes |
-| `Monitors >255` | `monitor`: 255 monitors defined before |
-| `No recorder name` | `recorder`: `-` as instance name |
-| `Dup fault_report` | `fault_report`: second one of the configuration |
-| `Dup recorder <name>` | `recorder`: recorder `<name>` defined before |
-| `Read-only disk <name>` | `recorder`, `fault_report`: disk `<name>` cannot be written, such as `int` |
-| `Sch name >64B` | `recorder`: schedule name longer than 64 bytes |
-| `Channels <n>, 1<=x<=255` | `recorder`: number of channels out of range |
-| `Decimation <n>, min 1` | `recorder`: decimation below 1; `sch_decim`: factor below 1 |
-| `Sch <name> follows itself` | `sch_decim`: the source is the schedule `<name>` itself, or follows it through other `sch_decim` lines |
-| `Unknown recorder <name>` | `rec_f`, `rec_b`, `rec_i`: no `recorder` line `<name>` before |
-| `Recorder <name> started` | `rec_f`, `rec_b`, `rec_i`: the recorder belongs to an earlier stage |
-| `Channel name >64B` | `rec_f`, `rec_b`, `rec_i`: link name longer than 64 bytes |
-| `Channels ><n>` | `rec_f`, `rec_b`, `rec_i`: the recorder has its `<n>` channels |
-| `Dup channel <name>` | `rec_f`, `rec_b`, `rec_i`: the recorder has the channel `<name>` |
-| `Freq <n>, 1<=x<=1000000` | `sch_sim`: frequency out of range |
-| `Pause <x> <y>, 0<=x<y` | `sch_sim_pause`: start below 0, or end not above the start |
-| `Pause <x> <y> overlaps` | `sch_sim_pause`: a pause of the schedule before overlaps |
-| `No sch_sim <name>` | `sch_sim_pause`: no `sch_sim` line for schedule `<name>` before |
-| `Bad channel name` | `sim_in_f`, `sim_in_b`, `sim_out_f`, `sim_out_b`: name not 1 to 64 bytes of printable ASCII (0x21 to 0x7e) |
-| `Dup input <name>` | `sim_in_f`, `sim_in_b`: input `<name>` defined before |
-| `Dup record <name>` | `sim_out_f`, `sim_out_b`: recorded value `<name>` defined before |
-
-#### Link errors
-
-| Moment | Checked | Load status |
-| ------ | ------- | ----------- |
-| `mod` line | Link names and sources | As the `mod` line |
-| `end` of the stage | All links of the stage. The log names each failed one | `load: stop link: <reason>`, with the first reason |
-| `end` of the stage, after the links | A source for each schedule, frequencies of [filters](filters.md#limits) | `load: stop sch: No period <name>`, `load: stop sch: Cutoff too high, sch <name>` |
-
-The stage does not start. After a started stage, the status reads `load: degraded, stop ...`.
-
-| Message                      | Meaning                                               |
-| ---------------------------- | ----------------------------------------------------- |
-| `Bad name <name>`            | Link name not of the form `<module>.<output>`         |
-| `Dup source <name>`          | Instance name `<name>` registered before              |
-| `Unknown <module>.<output>`  | No instance `<module>`, or no output `<output>` of it |
-| `Bad type <module>.<output>` | Output type differs from the type of the argument, or the size of a vector |
-| `Unknown @<name>`            | No `var` line `<name>` before the `mod` line          |
-| `Bad type @<name>`           | Parameter type differs from the type of the argument  |
+| Property | Rule |
+| -------- | ---- |
+| `<file>` | Complete path, such as `/ext/nf/main.nfnet` |
+| Order | The file loads after the present one ends. Several files load in the order of their lines |
+| Waiting files | At most 15 |
 
 ## Links
 
-A link connects an output to an argument by its name, `<module>.<output>`: the [instance name](#instance-names) and an output of the module type. An instance named `-` has no reachable outputs.
+A link connects an output to an argument by its name, `<module>.<output>`: the [instance name](#instance-names) and an output of the module type.
 
 ```
 sch fast 0
@@ -345,12 +203,13 @@ mod acc int_f fast sum.out
 | Instance of an earlier stage | Connected |
 | Instance of a later stage, or unknown | The load stops, such as `[link error]: Unknown rx.chan2` |
 | Output of another type | The load stops |
+| Instance named `-` | Not possible, its outputs have no name |
 
 A list, such as the inputs of `add_f`, has room for 28 links on a line.
 
-### Instance names
+## Instance names
 
-The `<name>` of a `mod` line is one word. The firmware does not check it. `/` separates levels by convention, such as `ctrl/roll/kp`.
+An instance name is one word. The firmware does not check its characters. `/` separates levels by convention, such as `ctrl/roll/kp`.
 
 | Character or name | Effect |
 | ----------------- | ------ |
@@ -358,6 +217,7 @@ The `<name>` of a `mod` line is one word. The firmware does not check it. `/` se
 | `.` in the name | The outputs are unreachable: a link name splits at its first `.` |
 | Leading `@` | A link name reads as a parameter |
 | `-` alone | Unnamed instance |
+| Name of an earlier instance | The load stops if both have outputs |
 
 | Text | Longest name shown |
 | ---- | ------------------ |
@@ -374,34 +234,6 @@ The firmware compares names whole, up to the limit of the line. The name of an `
 | No `:` or `\` | FatFs reads `:` as a drive number, NFCP `FILE` rejects `\` |
 | Unique among the disks, without regard to case, `int` included | A second disk stops the load with `Dup disk <name>` |
 | Short | An NFCP `FILE` path holds at most 60 bytes, `/<name>/` included |
-
-## Parameters
-
-A `var` line defines a parameter: a named value that modules read like a link, and that can change at run time.
-
-| Type    | `<value>`, `<min>`, `<max>` | Range                                    |
-| ------- | --------------------------- | ---------------------------------------- |
-| `float` | Decimal number              | `<min> <max>`, optional, both or neither |
-| `int`   | Decimal integer, `int32_t`  | `<min> <max>`, optional, both or neither |
-| `bool`  | `true` or `false`           | None                                     |
-
-```
-var roll_kp float 0.42 0 2
-mod roll_p mul_f fast roll_err.out @roll_kp
-```
-
-`@<name>` takes the place of a link name in an argument of the same type.
-
-| Rule | Detail |
-| ---- | ------ |
-| Name | 1 to 64 bytes of printable ASCII (0x21 to 0x7e) |
-| Range | Without `<min> <max>`, the limits of the type |
-| Order | The `var` line comes before its first use, in the same or an earlier stage |
-| Decimal number | Optional `-`, digits, optional `.`: `-1.25`, `.5` and `3.`, but not `1e3` or `+1`. Also valid for a `mod` line |
-| Rounding | To the nearest `float`. Above about 3.4e38, the number is rejected |
-| Change | Over NFCP `PARAM`, with a check of type and range ([NFCP specification](nfcp-specification.md), section 7.6) |
-| Before the end of the load | NFCP answers `BUSY`. Started stages read the initial values |
-| Effect of a change | The next read by a module. A value is one word, written without synchronization with the schedules |
 
 ## Module functions
 
@@ -423,50 +255,7 @@ A page for each group of modules holds examples, behaviour and limits, and a cha
 | Live values, log, USB | [Host, log and disks](modules/host.md) |
 | Simulated inputs and outputs | [Simulation](simulation.md) |
 
-## Schedule timing
-
-The configured rate of a source is nominal. Each schedule measures what it reaches, from the start of its stage, and the log prints it 1 s after start and then every 10 s:
-
-```
-....schedule ......runs ..period .....max ....exec .....max
-fast                500     2124     2165        0        1
-```
-
-| Column   | Meaning                                                                          |
-| -------- | -------------------------------------------------------------------------------- |
-| `runs`   | Runs since start, saturates at 2^32 - 1, after 6.2 days at 8 kHz                 |
-| `period` | Time between the starts of the last two runs, in µs                              |
-| `exec`   | Time of the last run in µs: all modules, and the monitors and recorders that sample it |
-| `max`    | Maximum of the column before it since start, the first runs included; never reset |
-
-- `-` marks a figure without a value: a period needs two runs, an execution time one.
-- Durations are valid below 2^32 µs, about 71 minutes.
-- In a [simulation](simulation.md) the periods are in simulated time and the execution times are those of the build machine.
-
-## Faults
-
-The firmware counts what is wrong in every configuration. The first occurrence of a fault has its line in the log within 0.1 s, with an exception of 10 s after [49.7 days](system/time.md#two-clocks). While the fault goes on, one line every 10 s has the number of times since the last one:
-
-```
-[fault]: serial.lost usart3 x1
-[fault]: serial.lost usart3 x412
-```
-
-A fault is information only. It changes no output and no permit. [`fault_report`](modules/recorder.md#fault-report) keeps the faults of each start in a file.
-
-| Fault | Of | Meaning | Counted |
-| ----- | -- | ------- | ------- |
-| `dshot.rate` | `dshot`, `dshot_bidir` | The schedule is faster than the frames, so some runs send none. The log has a line with the ratio | Once at the start |
-| `recorder.lost` | `recorder` | The disk was busy for longer than the [buffer](modules/recorder.md#buffer-size) lasts | Each dropped sample |
-| `sch.lost` | Schedule | A trigger came while a run was already waiting: the schedule is [overloaded](system/scheduling.md#preemption) | Each time, also if several runs in a row are lost |
-| `sensor.spi` | Motion sensor | A transfer of a sample failed | Each sample |
-| `sensor.start` | Motion sensor | The chip does not start, or is another one. The log has a line with the reason | Each change of the reason, not each attempt |
-| `sensor.stopped` | Motion sensor | No interrupt for 2 ms: the module starts the chip again | Each restart |
-| `serial.lost` | Serial port | The module reads too slowly, or the interrupt comes too late | Each byte of a full buffer. One per overrun, which can lose more bytes |
-
-A USB port loses no bytes: the host waits.
-
-## Best practice
+## Recommended files
 
 The files follow the [split between board and application](system/startup.md#board-and-application-split). The device loads `/int/boot.nfnet` first.
 

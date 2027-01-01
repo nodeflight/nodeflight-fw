@@ -34,6 +34,9 @@ nav:
   - Use:
       - Compilation and installation: install.md
       - Configuration: configuration.md
+      - Load errors: load_errors.md
+      - Timing and faults in the log: runtime_log.md
+      - Peripherals of the chips: peripherals.md
       - Simulation: simulation.md
       - Device identity and load status: identity.md
       - Deployments: deployments.md

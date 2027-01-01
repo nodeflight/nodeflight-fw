@@ -210,4 +210,4 @@ A stopped or late schedule raises no exception by itself: its outputs keep their
 | Stack overflow | Damaged memory behind the stack | A check at each task switch finds most cases and stops the firmware |
 | Full log | Lost log lines, counted | Schedules never wait for the log: only the load and the timing output do. Tests and simulation stop at any other call that waits |
 
-The log prints timing figures for each schedule, see [Schedule timing](../configuration.md#schedule-timing).
+The log prints timing figures for each schedule, see [Schedule timing](../runtime_log.md#schedule-timing).

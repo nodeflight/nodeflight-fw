@@ -31,7 +31,7 @@
  * it: by any task, and under any name of the file.
  */
 
-/* The numbers are in the log: docs/configuration.md lists them */
+/* The numbers are in the log: docs/load_errors.md lists them */
 typedef enum file_status_e {
     FILE_OK = 0,
     /* No such file, directory or disk */

@@ -80,7 +80,7 @@ The load status is one of:
 
 Beside the state, the status counts the started stages (`identity_get_stages_started()`): the stages started so far while running, the stages started before the end of the load in every other state. A stop after at least one started stage is a degraded run: the started stages keep running, with their schedules ([Stages](configuration.md#stages)).
 
-The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of `docs/configuration.md` give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the stage that it leaves unstarted (`identity_get_load_stage()`), empty for a stop outside of a stage, such as a file that cannot be opened. The name is stored in the stop states only.
+The first end of the load counts; a later stop changes nothing. The config digest is final in every state but running. The reason is a copy of at most 47 characters of the logged error text; the tables of [Load errors](load_errors.md#messages) give their meaning. The line of a stop is 0 when its file cannot be opened. A stop holds the name of the stage that it leaves unstarted (`identity_get_load_stage()`), empty for a stop outside of a stage, such as a file that cannot be opened. The name is stored in the stop states only.
 
 `src/core/identity.c` keeps the status as a tag (`identity_load_state_t`) with a union of the data of each state. `identity_get_load_reason()` returns NULL unless the load stopped, `identity_get_load_path()` returns NULL unless it stopped at a line, and `identity_get_config_digest()` returns NULL while loading.
 

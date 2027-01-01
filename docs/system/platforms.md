@@ -46,7 +46,7 @@ The load stops when a module needs a function that the chip does not have, such 
 | Update over USB, started by a host | Yes | Yes, except F765 in dual bank mode | No | No |
 | Run on hardware | No | Yes, except F765 | Yes | No |
 
-[Target platforms](../index.md#target-platforms) lists the status for each chip, and [Resource slots](../configuration.md#resource-slots) the peripherals.
+[Target platforms](../index.md#target-platforms) lists the status for each chip, and [Resource slots](../peripherals.md#resource-slots) the peripherals.
 
 ## Design decisions
 

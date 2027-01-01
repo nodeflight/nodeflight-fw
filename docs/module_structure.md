@@ -290,7 +290,7 @@ flowchart TB
 | ------------------------- | -------------------------- |
 | Characters in a line      | 509                        |
 | Words in a line           | 32                         |
-| Files waiting for `inc`   | 16                         |
+| Files waiting for `inc`   | 15                         |
 
 [Configuration and start](system/startup.md) describes the stages, and [Device identity and load status](identity.md) the report of an error.
 
