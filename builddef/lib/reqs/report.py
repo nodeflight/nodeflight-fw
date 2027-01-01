@@ -139,18 +139,10 @@ An item with several items above it appears below each of them.</p>
         for state in ("failed", "outdated"):
             title = {"failed": "Failed requirements", "outdated": "Requirements with outdated evidence"}[state]
             out.append(self.listed(title, [r for r in self.summary.requirements if r.value("state") == state]))
-        waiting = [r for r in self.summary.requirements if r.value("state") == "not-tested"]
-        out.append(self.listed("Requirements with a board test that was not run for this commit", waiting))
+        out.append(self.waiting("Requirements with a board test that was not run for this commit", "not-tested"))
         verified = [r for r in self.summary.requirements if r.value("state") == "verified" and r.children("gap")]
         out.append(self.listed("Verified requirements with a gap in the design or below", verified))
-        opened = [r for r in self.summary.requirements if r.value("state") == "open"]
-        lines = [
-            f"<li>{self.reference(r.id)} {esc(r.value('title'))}"
-            + "".join(f'<p class="note">{line}</p>' for line in self.summary.waits_for(r, self.reference))
-            + "</li>"
-            for r in opened
-        ]
-        out.append(_folded("Open requirements, with what is missing", lines))
+        out.append(self.waiting("Open requirements, with what is missing", "open"))
         inspected = [r for r in self.summary.requirements if is_by_inspection(r)]
         out.append(self.listed("Open requirements, by inspection only", inspected))
         for part in self.summary.parts:
@@ -175,6 +167,17 @@ An item with several items above it appears below each of them.</p>
         ]
         out.append(_folded("Links to another subproject, not checked", lines))
         return "".join(out)
+
+    def waiting(self, title: str, state: str) -> str:
+        """Returns the list of the requirements in a state, each with what it waits for."""
+        lines = [
+            f"<li>{self.reference(r.id)} {esc(r.value('title'))}"
+            + "".join(f'<p class="note">{line}</p>' for line in self.summary.waits_for(r, self.reference))
+            + "</li>"
+            for r in self.summary.requirements
+            if r.value("state") == state
+        ]
+        return _folded(title, lines)
 
     def listed(self, title: str, entries: List[Entry], decisions: List[str] | None = None) -> str:
         items = [(e.id, e.value("title")) for e in entries]

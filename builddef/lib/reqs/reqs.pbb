@@ -14,8 +14,8 @@
 #   board_cases { outdir; name; board; commit; }
 #                         Returns the report of a test program in Python on a
 #                         board, `<outdir>/board/<board>/<name>.kdl`, from its
-#                         source and the result of its run in board_results/, if
-#                         that is one of `commit`
+#                         source and the result of its run in board_results/. One
+#                         of another commit than `commit` is only named
 #   verify { outdir; master; commit; reports ? []; }
 #                         Adds the state and the coverage of each requirement,
 #                         and returns `<outdir>/summary.kdl`. `commit` is the
@@ -101,7 +101,7 @@ in
         input = "${cwd}/verify.py";
         output = outdir / "summary.kdl";
         master; commit; reports;
-        deps = [master,] ++ reports ++ lib;
+        deps = [master, "${cwd}/cases.py", testresult,] ++ reports ++ lib;
     };
 
     report = |{ outdir, summary }| rule_report {

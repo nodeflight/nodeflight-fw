@@ -53,6 +53,8 @@ REASONS = {
     "unverified-basis": "a requirement that it uses is not verified",
     "not-stored": "no result is stored",
 }
+# The digits of a commit in the text
+SHORT = 8
 RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped", "none": "not tested"}
 
 
@@ -78,6 +80,12 @@ def where(node: Node) -> str:
         return ""
     board = f" {code(str(node.props['board']))}" if "board" in node.props else ""
     return f" on {node.props['on']}{board}"
+
+
+def earlier(node: Node) -> str:
+    """Returns the text for the run with another commit of evidence or of a missing test, if it has one."""
+    runs = [n for n in node.children if n.name == "earlier"]
+    return "".join(f", {RESULTS[str(n.props['result'])]} with {code(str(n.args[0])[:SHORT])}" for n in runs)
 
 
 def is_by_inspection(entry: Entry) -> bool:
@@ -149,7 +157,7 @@ class Summary:
     def waits_for(self, entry: Entry, show: Callable[[str], str]) -> List[str]:
         """Returns what an entry that is not verified waits for: each method without passed evidence
         with the reason, and the open points of the entry and its decisions."""
-        out = [f"{esc(n.args[0]).capitalize()}{where(n)}: {REASONS[str(n.props['reason'])]}"
+        out = [f"{esc(n.args[0]).capitalize()}{where(n)}: {REASONS[str(n.props['reason'])]}{earlier(n)}"
                for n in entry.children("missing")]
         out += [f"Not defined: {esc(n.args[0])}" for n in entry.children("open")]
         decisions = [g for g in gaps_of(entry) if g in self.decisions]
@@ -187,13 +195,13 @@ class Summary:
             cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
             of = " of" if "cases" in node.props else ""
             note(
-                f"{cases}{where(node)}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}, "
+                f"{cases}{where(node)}{of} {code(str(node.args[0]))}, {RESULTS[str(node.props['result'])]}{earlier(node)}, "
                 f"for @{node.props['checked']}: {esc(node.props['at'])}"
             )
         for node in entry.children("argument"):
             note(f"Analysis <code>{esc(node.args[0])}</code> {esc(node.props['title'])}: {esc(node.props['at'])}")
         for node in entry.children("missing"):
-            note(f"Without passed evidence: {esc(node.args[0])}{where(node)}, {REASONS[str(node.props['reason'])]}")
+            note(f"Without passed evidence: {esc(node.args[0])}{where(node)}, {REASONS[str(node.props['reason'])]}{earlier(node)}")
         for node in entry.children("outdated"):
             origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
             note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")

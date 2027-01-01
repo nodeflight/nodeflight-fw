@@ -37,11 +37,12 @@ import os
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
+from cases import EarlierRun  # noqa: E402
 from entries import FORMAT, Entry, FileError, entries_of, read_nodes, split_link, write_nodes  # noqa: E402
 from kdl import KdlError, Node, Value  # noqa: E402
 
@@ -74,17 +75,23 @@ class Board(Environment):
 
 @dataclass(frozen=True)
 class Evidence:
-    """A test case, its environment, and the revision of the requirement that it names."""
+    """A test case, its environment, and the revision of the requirement that it names. Its outcome
+    is the result, or a run with another commit, which is no evidence for this one."""
 
     case: str
-    result: str
+    outcome: str | EarlierRun
     where: Environment
     checked: int
     place: str
 
+    @property
+    def result(self) -> str:
+        return "none" if isinstance(self.outcome, EarlierRun) else self.outcome
+
     def node(self) -> Node:
+        earlier = [self.outcome.node()] if isinstance(self.outcome, EarlierRun) else []
         props: Dict[str, Value] = {"result": self.result, **self.where.props(), "checked": self.checked, "at": self.place}
-        return Node("evidence", [self.case], props, [], 0)
+        return Node("evidence", [self.case], props, earlier, 0)
 
 
 @dataclass(frozen=True)
@@ -117,22 +124,44 @@ def read_report(path: str, revisions: Dict[str, int]) -> Dict[str, List[Evidence
             raise FileError(path, program.line, "Invalid program, expected name, `on`, and `board` for a board")
         links = [n for n in program.children if n.name == "verifies"]
         cases = [n for n in program.children if n.name != "verifies"]
+        outcomes: List[str | EarlierRun] = []
         for case in cases:
             result = case.props.get("result")
             if case.name != "case" or len(case.args) != 1 or result not in RESULTS or "at" not in case.props:
                 raise FileError(path, case.line, "Invalid case, expected name, `result` and `at`")
             place = str(case.props["at"])
+            outcomes.append(_outcome(path, case))
             for link in case.children:
-                evidence, rev = linked(link, place)
-                evidence.append(Evidence(str(case.args[0]), str(result), where, rev, place))
+                if link.name != "earlier":
+                    evidence, rev = linked(link, place)
+                    evidence.append(Evidence(str(case.args[0]), outcomes[-1], where, rev, place))
         for link in links:
             if not cases or "at" not in link.props:
                 raise FileError(path, link.line, "Invalid link of program, expected cases and `at`")
             place = str(link.props["at"])
             evidence, rev = linked(link, place)
-            worst = max((str(c.props["result"]) for c in cases), key=RESULTS.index)
-            evidence.append(ProgramEvidence(str(program.args[0]), worst, where, rev, place, count=len(cases)))
+            evidence.append(ProgramEvidence(str(program.args[0]), _of_all(outcomes), where, rev, place, count=len(cases)))
     return found
+
+
+def _outcome(path: str, case: Node) -> str | EarlierRun:
+    result = str(case.props["result"])
+    earlier = [n for n in case.children if n.name == "earlier"]
+    if not earlier:
+        return result
+    run = earlier[0]
+    if result != "none" or len(earlier) != 1 or len(run.args) != 1 or run.props.get("result") not in RESULTS:
+        raise FileError(path, run.line, "Invalid earlier run, expected one with commit and `result` in case without result")
+    return EarlierRun(str(run.args[0]), str(run.props["result"]))
+
+
+def _of_all(outcomes: Sequence[str | EarlierRun]) -> str | EarlierRun:
+    """Returns the outcome of cases together: the worst one. Runs with another commit are one
+    only when each case has the same commit, as a part of them would claim too much."""
+    runs = [o for o in outcomes if isinstance(o, EarlierRun)]
+    if len(runs) == len(outcomes) and len({r.commit for r in runs}) == 1:
+        return EarlierRun(runs[0].commit, max((r.result for r in runs), key=RESULTS.index))
+    return max(("none" if isinstance(o, EarlierRun) else o for o in outcomes), key=RESULTS.index)
 
 
 def _worst(evidence: List[Evidence]) -> str:
@@ -243,7 +272,13 @@ class Verifier:
         for evidence in present:
             if isinstance(evidence.where, Board) and evidence.result != "pass":
                 boards[evidence.where.board].append(evidence)
-        return [_missing("test", Board(name).props(), UNPASSED[_worst(boards[name])]) for name in sorted(boards)]
+        return [self._missing_on(name, boards[name]) for name in sorted(boards)]
+
+    def _missing_on(self, board: str, unpassed: List[Evidence]) -> Node:
+        """Returns the line for a board, with the earlier run if all its tests had one with one commit."""
+        node = _missing("test", Board(board).props(), UNPASSED[_worst(unpassed)])
+        outcome = _of_all([e.outcome for e in unpassed])
+        return Node(node.name, node.args, node.props, [outcome.node()] if isinstance(outcome, EarlierRun) else [], 0)
 
     def _holds(self, argument: Node, entry: Entry, verified: Set[str]) -> bool:
         """An analysis is valid while all that it uses is verified in the revision that it names."""

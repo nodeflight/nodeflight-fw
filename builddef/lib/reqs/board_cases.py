@@ -23,8 +23,10 @@
 The build does not run the program. tools/board_run.py does, and writes the file
 `<results>/<board>/<program>` of testresult.py. It counts only when its commit is
 that of the build, and never with uncommitted changes. In all other cases, each
-case has the result `none`, as does a case that the run left out. The marks are
-those of cases.py, and a wrong one fails this program also without a result.
+case has the result `none`, as does a case that the run left out. A run of another
+commit is named as `earlier` in each case, with the result of that time. The
+marks are those of cases.py, and a wrong one fails this program also without a
+result.
 
 The depfile `<out>.d` names the file, or the nearest directory that can get it, so
 that a new result causes a run.
@@ -40,7 +42,7 @@ from typing import Dict, List
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
-from cases import Source, case_results, read_source, report_nodes  # noqa: E402
+from cases import EarlierRun, Source, case_results, read_source, report_nodes  # noqa: E402
 from entries import FileError, write_depfile, write_nodes  # noqa: E402
 from kdl import Node  # noqa: E402
 from testresult import read_board_result  # noqa: E402
@@ -49,9 +51,14 @@ DIRTY = "-dirty"
 NO_COMMIT = "unknown"
 
 
-def run_results(path: str, source: Source, file: str, board: str, commit: str) -> Dict[str, str]:
-    """Returns the results of the cases in the file of a run, if it is one of this commit."""
-    if commit.endswith(DIRTY) or commit == NO_COMMIT or not os.path.isfile(file):
+def is_commit(text: str) -> bool:
+    return not text.endswith(DIRTY) and text != NO_COMMIT
+
+
+def run_results(path: str, source: Source, file: str, board: str, commit: str) -> Dict[str, str | EarlierRun]:
+    """Returns the results of the cases in the file of a run: those of this commit, or what a run of
+    another one had."""
+    if not os.path.isfile(file):
         return {}
     try:
         result = read_board_result(file)
@@ -59,9 +66,12 @@ def run_results(path: str, source: Source, file: str, board: str, commit: str) -
         raise FileError(file, 1, "Invalid result of board run") from None
     if result.board != board:
         raise FileError(file, 1, f"Result of other board: `{result.board}`")
-    if result.commit != commit:
+    if not is_commit(result.commit):
         return {}
-    return case_results(path, source, result.status, result.output.decode("utf-8", "replace"))
+    results = case_results(path, source, result.status, result.output.decode("utf-8", "replace"))
+    if result.commit == commit:
+        return dict(results)
+    return {name: EarlierRun(result.commit, found) for name, found in results.items()}
 
 
 def watched(file: str) -> List[str]:

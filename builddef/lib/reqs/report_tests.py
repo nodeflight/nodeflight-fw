@@ -33,6 +33,7 @@ from html.parser import HTMLParser
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
+from cases import EarlierRun  # noqa: E402
 from kdl import format_nodes, parse_kdl  # noqa: E402
 from report import Report  # noqa: E402
 from verify import Board, Environment, Evidence, Verifier  # noqa: E402
@@ -137,6 +138,14 @@ class TestPage(unittest.TestCase):
         self.assertIn("Requirements with a board test that was not run for this commit", text)
         self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not tested, for @1", text)
         self.assertIn("Without passed evidence: test on board <code>b2</code>, not run for this commit", text)
+
+    def test_earlier_run(self):
+        master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
+        text = page(master, {"nffwlib-low-1": [case(1, EarlierRun("0123456789" * 4, "pass"), "board")]})
+        line = "Test on board <code>b1</code>: not run for this commit, passed with <code>01234567</code>"
+        self.assertIn(f'<p class="note">{line}</p>', text)
+        self.assertIn("◌ not tested on b1</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("<code>case_1</code>, not tested, passed with <code>01234567</code>, for @1", text)
 
     def test_tree(self):
         text = page()

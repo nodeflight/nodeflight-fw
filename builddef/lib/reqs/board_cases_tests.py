@@ -74,7 +74,7 @@ class TestBoardCases(unittest.TestCase):
              "--source", os.path.join(self.root, "tools", "board", "a_tests"), "--board", "b1", "--commit", commit,
              "--out", self.out], capture_output=True, text=True)
 
-    def check(self, one, two, commit=COMMIT):
+    def check(self, one, two, commit=COMMIT, earlier=("", "")):
         process = self.run_program(commit)
         self.assertEqual((process.returncode, process.stderr), (0, ""))
         with open(self.out, encoding="utf-8") as f:
@@ -84,8 +84,8 @@ report format=1
 program "tools/board/a_tests" on=board board=b1 {{
     case "A.test_one" result={one} at="tools/board/a_tests.py:3" {{
         verifies "nffw-a-1@1"
-    }}
-    case "A.test_two" result={two} at="tools/board/a_tests.py:6"
+{earlier[0]}    }}
+    case "A.test_two" result={two} at="tools/board/a_tests.py:6"{earlier[1]}
 }}
 """)
 
@@ -98,15 +98,28 @@ program "tools/board/a_tests" on=board board=b1 {{
         self.check("pass", "fail")
 
     def test_other_commit(self):
-        self.write_result(commit="f" * 40)
-        self.check("none", "none")
+        """Its results are named, and count for nothing."""
+        other = "f" * 40
+        self.write_result(commit=other)
+
+        def line(result):
+            return f'        earlier "{other}" result={result}\n'
+
+        self.check("none", "none", earlier=(line("pass"), " {\n" + line("fail") + "    }"))
+        # The build can have no commit, the run has one
+        self.check("none", "none", "unknown", (line("pass"), " {\n" + line("fail") + "    }"))
+        # A case that the earlier run left out
+        self.write_result(0, OUTPUT.splitlines()[0] + b"\n", commit=other)
+        self.check("none", "none", earlier=(line("pass"), ""))
 
     def test_uncommitted_changes(self):
-        for run, build in ((COMMIT + "-dirty", COMMIT), (COMMIT, COMMIT + "-dirty"), (COMMIT + "-dirty",) * 2,
-                           ("unknown",) * 2):
+        for run, build in ((COMMIT + "-dirty", COMMIT), (COMMIT + "-dirty",) * 2, ("unknown",) * 2):
             with self.subTest(run=run, build=build):
                 self.write_result(commit=run)
                 self.check("none", "none", build)
+        # The run is one of the commit that the changes are on
+        self.write_result(0, b"", commit=COMMIT)
+        self.check("none", "none", COMMIT + "-dirty")
 
     def test_crash(self):
         """The time limit, or a board that does not answer, is a failure of each case."""

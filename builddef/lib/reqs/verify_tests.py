@@ -32,6 +32,7 @@ import unittest
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
+from cases import EarlierRun  # noqa: E402
 from entries import Entry, FileError, entries_of  # noqa: E402
 from kdl import Node, format_nodes, parse_kdl  # noqa: E402
 from verify import Board, Environment, Evidence, Verifier, read_report  # noqa: E402
@@ -160,6 +161,22 @@ class TestState(unittest.TestCase):
         board = MASTER.replace("test on=computer\n    design", "test on=board\n    design")
         self.assertEqual(reasons(board, case(1, "none", "board"), case(1, "skip", "board")), ["skipped"])
         self.assertEqual(reasons(MASTER.replace("test on=computer\n    design", "inspection\n    design")), ["not-stored"])
+
+    def test_earlier_run_is_named_and_does_not_count(self):
+        def check(expected, *outcomes):
+            evidence = [case(2, outcome, "board") for outcome in outcomes]
+            entry = result("nffw-sys-1", evidence={"nffw-sys-1": evidence})
+            self.assertEqual(entry.value("state"), "not-tested")
+            missing = entry.children("missing")
+            self.assertEqual([n.props["reason"] for n in missing], ["not-run"])
+            self.assertEqual([(c.args[0], c.props["result"]) for n in missing for c in n.children], expected)
+
+        check([("aa", "pass")], EarlierRun("aa", "pass"))
+        check([("aa", "pass")], EarlierRun("aa", "pass"), EarlierRun("aa", "pass"), "pass")
+        check([("aa", "fail")], EarlierRun("aa", "pass"), EarlierRun("aa", "fail"))
+        # No single commit has run all of them
+        check([], EarlierRun("aa", "pass"), EarlierRun("bb", "pass"))
+        check([], EarlierRun("aa", "pass"), "none")
 
     def test_inspection_stays_open(self):
         master = MASTER.replace("test on=board", "inspection")
@@ -309,6 +326,24 @@ class TestReport(unittest.TestCase):
                 evidence = read_report(self.write("r.kdl", text), {"nffw-sys-1": 2})["nffw-sys-1"]
                 self.assertEqual(format_nodes([e.node() for e in evidence]),
                                  f'evidence p result={worst} on=computer checked=1 at="p.c:3" cases=2\n')
+
+    def test_earlier_run(self):
+        def read(*earlier):
+            cases = "".join(
+                f'    case "c{i}" result=none at="p.py:9" {{\n        verifies "nffwlib-low-1@1"\n        {line}\n    }}\n'
+                for i, line in enumerate(earlier))
+            text = f'report format=1\nprogram "p" on=board board=b1 {{\n    verifies "nffw-sys-1@2" at="p.py:3"\n{cases}}}\n'
+            return read_report(self.write("r.kdl", text), {"nffw-sys-1": 2, "nffwlib-low-1": 1})
+
+        found = read('earlier "aa" result=pass', 'earlier "aa" result=fail')
+        self.assertEqual([e.outcome for e in found["nffwlib-low-1"]], [EarlierRun("aa", "pass"), EarlierRun("aa", "fail")])
+        self.assertEqual(found["nffw-sys-1"][0].outcome, EarlierRun("aa", "fail"))
+        self.assertEqual(found["nffw-sys-1"][0].result, "none")
+        self.assertEqual(read('earlier "aa" result=pass', "")["nffw-sys-1"][0].outcome, "none")
+        for line in ("earlier result=pass", 'earlier "aa"', 'earlier "aa" result=good',
+                     'earlier "aa" result=pass\n        earlier "bb" result=pass'):
+            with self.subTest(line=line), self.assertRaises(FileError):
+                read(line)
 
     def test_program_mark_without_case(self):
         text = 'report format=1\nprogram "p" on=computer {\n    verifies "nffw-sys-1@1" at="p.c:3"\n}\n'

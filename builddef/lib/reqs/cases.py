@@ -42,7 +42,7 @@ import re
 import sys
 import tokenize
 from dataclasses import dataclass
-from typing import Dict, Iterator, List, Sequence, Tuple
+from typing import Dict, Iterator, List, Mapping, Sequence, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
@@ -78,6 +78,17 @@ class Case:
     name: str
     line: int
     links: Tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EarlierRun:
+    """The result of a case with another commit, in place of one that counts."""
+
+    commit: str
+    result: str
+
+    def node(self) -> Node:
+        return Node("earlier", [self.commit], {"result": self.result}, [], 0)
 
 
 @dataclass(frozen=True)
@@ -208,7 +219,8 @@ def case_results(path: str, source: Source, status: int, output: str) -> Dict[st
     return found
 
 
-def report_nodes(path: str, source: Source, where: Dict[str, Value], results: Dict[str, str]) -> List[Node]:
+def report_nodes(path: str, source: Source, where: Dict[str, Value],
+                 results: Mapping[str, str | EarlierRun]) -> List[Node]:
     """Returns the nodes of the report of a program with the results of its cases. `where` has the
     properties for the environment."""
     nodes = [Node("report", [], {"format": FORMAT}, [], 0)]
@@ -218,7 +230,11 @@ def report_nodes(path: str, source: Source, where: Dict[str, Value], results: Di
     for case in source.cases:
         if case.name in results:
             links = [Node("verifies", [link], {}, [], 0) for link in case.links]
-            props: Dict[str, Value] = {"result": results[case.name], "at": f"{path}:{case.line}"}
+            result = results[case.name]
+            if isinstance(result, EarlierRun):
+                links.append(result.node())
+                result = "none"
+            props: Dict[str, Value] = {"result": result, "at": f"{path}:{case.line}"}
             children.append(Node("case", [case.name], props, links, 0))
     return nodes + [Node("program", [os.path.splitext(path)[0]], where, children, 0)]
 

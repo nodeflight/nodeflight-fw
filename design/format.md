@@ -254,7 +254,7 @@ The summary has everything of the master file, and the result for each requireme
 | `coverage` | The five steps of the coverage, each true or false |
 | `gap` | What leaves the design undefined: the requirement itself, a decision with an `open`, or a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
-| `missing` | A verification method without passed evidence, with the `reason`, see below. A test on boards has one line for each `board` that it has not passed on |
+| `missing` | A verification method without passed evidence, with the `reason`, see below. A test on boards has one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
 | `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
 
 | State | Condition |
@@ -304,6 +304,17 @@ program "src/common/output/test/dshot_test" on=computer {
 `result` is `pass`, `fail`, `skip` or `none`. A case that runs several times has its worst result. When a program ends with an error and without a failed case, such as by a crash, all its cases are failed.
 
 The report of a test on a board has the name of the board, `on=board board=nucleo-f746zg`, and there is one for each board of the list. The result of a run counts only when its commit is exactly that of the build. With uncommitted changes, in the run or in the build, it never counts. Without a result that counts, and for a case that the run left out, `result` is `none`.
+
+A result of another commit does not count either, and the report names it: `earlier` has the commit and the result of that time. It changes no state. It shows that the test has passed before, and that the requirement waits only for a new run:
+
+```
+case "A.test_line" result=none at="tools/board/serial_tests.py:40" {
+    verifies "nffwtgt-drv-6@1"
+    earlier "18d7018e2ca5e9832088a4c5f3b8d078a9e8dbe1" result=pass
+}
+```
+
+`board_results/` keeps the last run of each program on each board, so the earlier run is the last one, passed or failed. The test itself may have changed since.
 
 A mark for the whole program is a link of the program, with its own place:
 
