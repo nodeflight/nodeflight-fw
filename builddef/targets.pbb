@@ -79,6 +79,15 @@ let
     # A target of an STM32 chip
     stm32_target = |chip core| arm_target "stm32" chip core;
 
+    # The test of the gates of the stages on a board: the platform of the chip with
+    # a program of its own instead of the firmware
+    # (src/target/cortex_m/armv7m/gate_test/)
+    gate_test_target = |arch chip core self|
+    let
+        base = arm_target arch chip core self;
+    in
+    base // { config = base.config // paths "gate-test-${chip}" // { features = ["gate-test",]; }; };
+
     # A target of an RP2350, whose bootrom takes UF2 files over USB. The family ID
     # is rp2350_arm_s, an image for the Arm cores in the Secure state (RP2350
     # datasheet, 5.5.3, table 469)
@@ -146,6 +155,8 @@ in
     stm32f745xg = stm32_target "stm32f745xg" cortex_m7;
     stm32f746xg = stm32_target "stm32f746xg" cortex_m7;
     stm32f765xi = stm32_target "stm32f765xi" cortex_m7;
+    "gate-test-stm32f746xg" = gate_test_target "stm32" "stm32f746xg" cortex_m7;
+    "gate-test-nrf52840" = gate_test_target "nrf52" "nrf52840" cortex_m4;
     nrf52840 = arm_target "nrf52" "nrf52840" cortex_m4;
     # The RP2354B: the RP2350 in the package with 48 GPIO, with 2 MB of flash.
     # Builds, not run on hardware

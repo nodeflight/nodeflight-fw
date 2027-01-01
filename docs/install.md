@@ -254,6 +254,29 @@ The device loads the file at the next start: reset it with `nfcp_check.py --rese
 
 To run the setup by hand, write the files to `/ext/nf/` of the board with `tools/nfcp_put.py` and reset the board. NFCP `STATE GET_SCHEDULE` and the log give the same figures.
 
+### Test of the gates
+
+The targets `gate-test-<chip>` build a program that tests the protection of the kernel (`src/integration/gate.h`) on a board, in place of the firmware. It takes the privilege from two tasks, interrupts each step of a call, and makes one forbidden access per start. It restarts itself after each of them. The log goes to the serial port of the debugger on the board, with 1000000 baud:
+
+| Target | Board |
+| ------ | ----- |
+| `gate-test-stm32f746xg` | NUCLEO-F746ZG |
+| `gate-test-nrf52840` | nRF52840-DK |
+
+1. Start to record the serial port.
+2. Flash the program. The test starts by itself after 5 s, and its watchdog with it; a reset by the button starts it again from the beginning. On the nRF52840 only the button stops the watchdog: press it, and flash the next program within these 5 s.
+   ```
+   ninja gate-test-stm32f746xg
+   python3 -I tools/flash_stm32.py stm32f746xg out/gate-test-stm32f746xg/nodeflight.hex
+   ```
+3. Stop the recording after the line `gate-test: end: cases <n>`, or after a line `gate-test: stop: ...`.
+4. Evaluate the log, with the ELF file of the same build:
+   ```
+   python3 -I tools/gate_test_evaluate.py out/gate-test-stm32f746xg/nodeflight.elf <log>
+   ```
+
+The tool prints one verdict per test, and exits with 0 only when all of them are `PASS`. The target itself does not judge the results. The board has no firmware afterwards: deploy it again.
+
 ## Native target
 
 The target `native` builds NodeFlight as a program of the build machine, on the POSIX port of FreeRTOS. It has no hardware peripherals; the serial port `host_stdio` is the standard output of the process.

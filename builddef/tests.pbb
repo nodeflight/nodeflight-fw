@@ -156,6 +156,11 @@ in
         deps = ["${repo}/tools/flash_stm32.py", "${repo}/tools/flash_openocd.py"];
     },
     pytest {
+        tests = ["${repo}/tools/gate_test_evaluate_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = ["${repo}/tools/gate_test_evaluate.py"];
+    },
+    pytest {
         tests = ["${repo}/tools/nfrec_tests.py"];
         pythonpath = "${repo}/tools";
         # Both hold the example that the test compares

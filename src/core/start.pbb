@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # Start: the load sequence (main.c), the identity of the device with the git commit of the build (identity_commit,
 # generated), and random numbers. main() (main_entry.c) is left out of the target `test`, whose tests each have a
-# main() of their own.
+# main() of their own, and of the targets `gate-test-<chip>`, which have one too.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -10,6 +10,6 @@ lib.merge [
             "${cwd}/random.c",
         ];
     }),
-    (lib.gate (|self| self.config.variant != "test") (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
+    (lib.gate (|self| self.config.variant != "test" && !(self.config.has_feature "gate-test")) (lib.lang.c.mod { src = ["${cwd}/main_entry.c",]; })),
     (lib.lang.commit.mod { name = "identity_commit"; }),
 ]

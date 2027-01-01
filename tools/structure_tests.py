@@ -55,10 +55,10 @@ FUNDAMENTALS = "design/fundamentals/requirements.md"
 
 
 def read_tree(directory, suffixes):
-    """Returns {path from the root: text} of the files below a directory, without those of unit tests."""
+    """Returns {path from the root: text} of the files below a directory, without those of tests."""
     files = {}
     for base, dirs, names in os.walk(os.path.join(ROOT, directory)):
-        dirs[:] = [name for name in dirs if name != "test"]
+        dirs[:] = [name for name in dirs if name not in ("test", "gate_test")]
         for name in names:
             if name.endswith(suffixes):
                 path = os.path.join(base, name)

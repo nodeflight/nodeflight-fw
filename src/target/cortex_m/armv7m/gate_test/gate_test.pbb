@@ -1,0 +1,26 @@
+|{ cwd, ... } { lib, ... }|
+# The program of the targets `gate-test-<chip>`, which tests the gates of integration/gate.h on a board. The directory of
+# the board has what differs (gate_test_port.h). tools/gate_test_evaluate.py evaluates the log.
+let
+    board = |directory| lib.lang.c.mod {
+        src = ["${cwd}/${directory}/gate_test_board.c",];
+        inc = ["${cwd}/${directory}",];
+    };
+in
+lib.merge [
+    (lib.lang.c.mod {
+        src = [
+            "${cwd}/gate_test.c",
+            "${cwd}/gate_test_calls.c",
+            "${cwd}/gate_test_case.c",
+            "${cwd}/gate_test_fault.c",
+            "${cwd}/gate_test_log.c",
+            "${cwd}/gate_test_stage.c",
+            "${cwd}/gate_test_switch.c",
+            "${cwd}/gate_test_sweep.c",
+            "${cwd}/gate_test_task.c",
+        ];
+    }),
+    (lib.gate (|self| self.config.arch == "stm32") (board "stm32f746zg")),
+    (lib.gate (|self| self.config.arch == "nrf52") (board "nrf52840_dk")),
+]

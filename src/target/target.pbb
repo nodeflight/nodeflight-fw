@@ -10,6 +10,7 @@ let
     stm32 = include "${cwd}/stm32f/stm32f.pbb" { lib; };
     stm32f4xx = include "${cwd}/stm32f/f4/stm32f4xx.pbb" { lib; };
     stm32f7xx = include "${cwd}/stm32f/f7/stm32f7xx.pbb" { lib; };
+    gate_test = include "${cwd}/cortex_m/armv7m/gate_test/gate_test.pbb" { lib; };
     nrf52 = include "${cwd}/nrf52/nrf52.pbb" { lib; };
     rp2350 = include "${cwd}/rp2350/rp2350.pbb" { lib; };
     native = include "${cwd}/native/native.pbb" { lib; };
@@ -29,6 +30,7 @@ lib.merge [
     (lib.gate (|self| self.config.arch == "stm32") stm32),
     (lib.gate (is_family "stm32f4*") stm32f4xx),
     (lib.gate (is_family "stm32f7*") stm32f7xx),
+    (lib.gate_features ["gate-test"] gate_test),
     (lib.gate (|self| self.config.arch == "nrf52") nrf52),
     (lib.gate (|self| self.config.arch == "rp2350") rp2350),
     (lib.gate (|self| self.config.arch == "native") native),
