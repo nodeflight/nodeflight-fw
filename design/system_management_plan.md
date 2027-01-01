@@ -338,6 +338,8 @@ The report also shows measured processor load and memory use beside their budget
 
 A link error or a failed test stops the build. Gaps in the design, and open and outdated items do not stop it. They are accepted by name for a release.
 
+Before a release, the tests on the computer also run once with the [checks for undefined behaviour](../docs/implementation/shared_code.md#undefined-behaviour), without a finding.
+
 ## Roles
 
 | Role | Task |

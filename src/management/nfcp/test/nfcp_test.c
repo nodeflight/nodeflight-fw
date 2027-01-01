@@ -212,6 +212,7 @@ static int nfcp_test_e7(
         NFCP_CLS_MGMT_PKT_LOG_MESSAGE_LEN,
         &(const nfcp_cls_mgmt_pkt_log_message_t) {
             .context = 0,
+            .text = "",
         });
     return len + nfcp_test_text(&buf[len], "main\tload: complete");
 }
@@ -257,6 +258,7 @@ static int nfcp_test_e11(
             .pp_count = 191,
             .md_count = 15,
             .cpu_mhz = 216,
+            .target = "",
         });
     return len + nfcp_test_text(&buf[len], "nodeflight-stm32f722xe");
 }
@@ -293,6 +295,7 @@ static int nfcp_test_e13(
             .mode = 0,
             .type = 0,
             .subtype = 2,
+            .name = "",
         });
     return len + nfcp_test_text(&buf[len], "serial");
 }
@@ -2710,7 +2713,7 @@ static enum greatest_test_res nfcp_test_file_open_elsewhere_run(
     CHECK_CALL(nfcp_test_file_stat(path, NFCP_CLS_FILE_TYPE_FILE, 0, 0));
     CHECK_CALL(nfcp_test_file_list("/ext", 0, NFCP_CLS_FILE_TYPE_DIR, 0, 0, "nf"));
     CHECK_CALL(nfcp_test_file_checksum(path, 0, 100, NULL, 0));
-    CHECK_CALL(nfcp_test_file_get(path, NULL, 0));
+    CHECK_CALL(nfcp_test_file_get(path, (const uint8_t *) "", 0));
     /* Other files, and a file of the refused session */
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, "/ext/p.bin", NFCP_STATUS_OK));
     CHECK_CALL(nfcp_test_file_open(NFCP_CLS_FILE_MODE_WRITE, path, NFCP_STATUS_BUSY));

@@ -17,6 +17,7 @@
  */
 
 #include "core/scheduler.h"
+#include "core/config.h"
 #include "core/module.h"
 #include "core/interface_types.h"
 #include "core/link.h"
@@ -37,10 +38,17 @@ int sch_timer_init(
 {
     if_pwm_handle_t timer = IF_PWM(args[SCH_TIMER_ARG_TIMER].iface);
     sc_t *sched = args[SCH_TIMER_ARG_SCHEDULE].sched;
+    int32_t frequency = args[SCH_TIMER_ARG_FREQUENCY].const_int;
     int status;
 
+    /* Also the period of the schedule is calculated from it */
+    if (frequency < 1) {
+        cf_error("Frequency %ld, need >=1", (long) frequency);
+        return -1;
+    }
+
     /* Before the timer, which a schedule with another source must not get. The timer knows its real period only after */
-    if (sc_configure_source(sched, 1.0f / args[SCH_TIMER_ARG_FREQUENCY].const_int) < 0) {
+    if (sc_configure_source(sched, 1.0f / (float) frequency) < 0) {
         return -1;
     }
 
@@ -50,7 +58,7 @@ int sch_timer_init(
             .mode = PWM_MODE_TICK,
             .u.tick =
                 {
-                    .frequency_hz = args[SCH_TIMER_ARG_FREQUENCY].const_int,
+                    .frequency_hz = frequency,
                     .period_ticks_min = SCH_TIMER_PERIOD_TICKS_MIN,
                     .trigger = sc_get_trigger(sched),
                 },

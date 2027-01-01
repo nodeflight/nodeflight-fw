@@ -118,6 +118,8 @@ TEST task_trace_test_table(
     line = task_trace_test_find("main");
     ASSERT(line != NULL);
     ASSERT(strstr(line, " running ") != NULL);
+    /* Its time includes the start of the clock of the computer */
+    ASSERT(strstr(line, " 100% ") != NULL);
     ASSERT(task_trace_test_find("sys log") != NULL);
     line = task_trace_test_find("watch");
     ASSERT(line != NULL);

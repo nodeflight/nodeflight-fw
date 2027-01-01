@@ -81,6 +81,18 @@ static int task_trace_cmp(
     }
 }
 
+/**
+ * Returns the share of a task in percent, at most 100
+ *
+ * On a computer the clock does not start at 0, and the kernel adds its start to the time of the first task.
+ */
+static int task_trace_percent(
+    configRUN_TIME_COUNTER_TYPE part,
+    configRUN_TIME_COUNTER_TYPE total)
+{
+    return (part < total) ? (int) (100.0f * (float) part / (float) total) : 100;
+}
+
 void task_trace_print(
     void)
 {
@@ -117,7 +129,7 @@ void task_trace_print(
             t->status.xTaskNumber,
             t->status.pcTaskName,
             task_state_name[t->status.eCurrentState],
-            (int) (100.0 * (float) t->runtime_since_last / (float) tot_since_last),
+            task_trace_percent(t->runtime_since_last, tot_since_last),
             t->status.uxCurrentPriority,
             t->status.uxBasePriority,
             t->status.usStackHighWaterMark);

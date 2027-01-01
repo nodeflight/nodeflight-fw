@@ -27,4 +27,4 @@ C does not define the result of some operations, such as the conversion of a dec
 "-fsanitize=undefined,float-divide-by-zero,float-cast-overflow",
 ```
 
-Each finding is a line with `runtime error` in the output of the tests. A finding does not fail a test.
+Each finding is a line with `runtime error` in the output of the tests. A finding does not fail a test. `device_nodes_test` and `node_steps_test` fail in this run: they limit the instructions of a node, and the checks add instructions.
