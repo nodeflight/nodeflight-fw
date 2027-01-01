@@ -105,6 +105,21 @@ _Static_assert(
 
 #define PLATFORM_CHIP_ID_WORDS 2
 
+/* In ticks of 1 us: 0.5 s */
+#define PLATFORM_WATCHDOG_US UINT32_C(500000)
+
+/*
+ * In SCRATCH0, which every chip-level reset clears: power-on, brown-out and the RUN pin (7.3.1, page 451; 12.9.5, page
+ * 1106). The bootrom reads SCRATCH2 to SCRATCH7 only (5.2.4, page 342).
+ *
+ * REASON alone does not tell that the watchdog of the firmware has expired: the bootrom restarts the chip through the
+ * watchdog too, with a delay, after an update over USB (5.4.8.24, pages 362-363). It is entered over the RUN pin or a
+ * power-on, as platform_has_bootloader() is false here, so the register is clear then. Code that enters it from the
+ * firmware would have to clear it first.
+ */
+#define PLATFORM_WATCHDOG_STARTED UINT32_C(0x6e1f9a27)
+#define PLATFORM_WATCHDOG_EXPIRED UINT32_C(0x94b2d05c)
+
 /* CMSIS names it. The clocks are constant after platform_init(), so it has no update function */
 uint32_t SystemCoreClock = PLATFORM_SYS_HZ;
 
@@ -114,6 +129,7 @@ static uint8_t platform_random_count;
 
 static uint32_t platform_chip_id[PLATFORM_CHIP_ID_WORDS];
 
+static void platform_watchdog_stop(void);
 static void platform_clock_config(void);
 static void platform_chip_id_read(void);
 
@@ -122,6 +138,12 @@ void platform_init(
 {
     /* Don't use priority grouping... */
     NVIC_SetPriorityGrouping(0);
+
+    /* A reset by the watchdog or the debugger does not stop it */
+    platform_watchdog_stop();
+    if ((watchdog_hw->reason & WATCHDOG_REASON_TIMER_BITS) && watchdog_hw->scratch[0] == PLATFORM_WATCHDOG_STARTED) {
+        watchdog_hw->scratch[0] = PLATFORM_WATCHDOG_EXPIRED;
+    }
 
     /* A reset by the debugger resets the core only (AIRCR, page 170): stop what the previous program left running */
     reset_block_mask(RESETS_RESET_BITS & ~PLATFORM_RESETS_KEEP);
@@ -137,11 +159,33 @@ void platform_init(
 void platform_post_init(
     void)
 {
+    if (watchdog_hw->scratch[0] != PLATFORM_WATCHDOG_EXPIRED) {
+        watchdog_hw->scratch[0] = PLATFORM_WATCHDOG_STARTED;
+    }
+    platform_watchdog_feed();
+    hw_set_bits(
+        &watchdog_hw->ctrl,
+        WATCHDOG_CTRL_ENABLE_BITS | WATCHDOG_CTRL_PAUSE_DBG0_BITS | WATCHDOG_CTRL_PAUSE_DBG1_BITS |
+            WATCHDOG_CTRL_PAUSE_JTAG_BITS);
 }
 
 void platform_watchdog_feed(
     void)
 {
+    watchdog_hw->load = PLATFORM_WATCHDOG_US;
+}
+
+/*
+ * Stops the watchdog, and sets what its next reset does: it restarts the power-on state machine, all but the
+ * oscillators as in the SDK (7.4.3, page 454; 12.9.4, page 1106). The scratch registers survive, and a magic number in
+ * SCRATCH4 makes the bootrom enter another program (5.2.4, page 342).
+ */
+static void platform_watchdog_stop(
+    void)
+{
+    hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
+    watchdog_hw->scratch[4] = 0;
+    psm_hw->wdsel = PSM_WDSEL_BITS & ~(PSM_WDSEL_ROSC_BITS | PSM_WDSEL_XOSC_BITS);
 }
 
 /*
@@ -183,6 +227,16 @@ static void platform_pll_start(
     hw_clear_bits(&pll->pwr, PLL_PWR_POSTDIVPD_BITS);
 }
 
+/* Starts a tick of 1 us from clk_ref. The divider changes only while the generator is stopped (8.5, page 521) */
+static void platform_tick_start(
+    ticks_slice_hw_t *tick)
+{
+    hw_clear_bits(&tick->ctrl, TICKS_TIMER0_CTRL_ENABLE_BITS);
+    platform_clock_wait(&tick->ctrl, TICKS_TIMER0_CTRL_RUNNING_BITS, 0);
+    tick->cycles = XOSC_HZ / 1000000;
+    hw_set_bits(&tick->ctrl, TICKS_TIMER0_CTRL_ENABLE_BITS);
+}
+
 /*
  * Sets the clocks from any state. After the bootrom, clk_sys runs from the ring oscillator: through clk_ref on revision
  * A2, and directly, with clk_ref divided by 5, from A3 on (C.2, pages 1349-1350). After a reset by the debugger it runs
@@ -196,7 +250,6 @@ static void platform_clock_config(
     clock_hw_t *sys = &clocks_hw->clk[clk_sys];
     clock_hw_t *peri = &clocks_hw->clk[clk_peri];
     clock_hw_t *usb = &clocks_hw->clk[clk_usb];
-    ticks_slice_hw_t *tick = &ticks_hw->ticks[TICK_TIMER0];
 
     /* The resuscitation of clk_sys would take the switches below for a failure */
     clocks_hw->resus.ctrl = 0;
@@ -245,11 +298,9 @@ static void platform_clock_config(
     usb->ctrl = CLOCKS_CLK_USB_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB << CLOCKS_CLK_USB_CTRL_AUXSRC_LSB;
     hw_set_bits(&usb->ctrl, CLOCKS_CLK_USB_CTRL_ENABLE_BITS);
 
-    /* 1 us for systime.c, from clk_ref. The divider changes only while the generator is stopped (8.5, page 521) */
-    hw_clear_bits(&tick->ctrl, TICKS_TIMER0_CTRL_ENABLE_BITS);
-    platform_clock_wait(&tick->ctrl, TICKS_TIMER0_CTRL_RUNNING_BITS, 0);
-    tick->cycles = XOSC_HZ / 1000000;
-    hw_set_bits(&tick->ctrl, TICKS_TIMER0_CTRL_ENABLE_BITS);
+    /* For systime.c and the watchdog */
+    platform_tick_start(&ticks_hw->ticks[TICK_TIMER0]);
+    platform_tick_start(&ticks_hw->ticks[TICK_WATCHDOG]);
 }
 
 /*
@@ -321,9 +372,9 @@ uint8_t platform_get_chip_id(
 }
 
 /*
- * Both registers are read-only and keep their values until the next reset, so nothing is stored or cleared. The
- * watchdog comes first: it also carries out platform_reset(), which REASON tells apart (12.9.7, page 1110). CHIP_RESET
- * has the last chip-level reset (6.4, pages 427-429).
+ * REASON and CHIP_RESET are read-only and keep their values until the next reset, so neither is stored or cleared.
+ * REASON comes first: the watchdog also carries out platform_reset() and the restart by the bootrom (12.9.7, page 1110).
+ * CHIP_RESET has the last chip-level reset (6.4, pages 427-429).
  */
 platform_reset_cause_t platform_get_reset_cause(
     void)
@@ -331,11 +382,11 @@ platform_reset_cause_t platform_get_reset_cause(
     uint32_t reason = watchdog_hw->reason;
     uint32_t chip = powman_hw->chip_reset;
 
-    if (reason & WATCHDOG_REASON_FORCE_BITS) {
-        return PLATFORM_RESET_SOFTWARE;
-    }
-    if (reason & WATCHDOG_REASON_TIMER_BITS) {
+    if (watchdog_hw->scratch[0] == PLATFORM_WATCHDOG_EXPIRED) {
         return PLATFORM_RESET_WATCHDOG;
+    }
+    if (reason & (WATCHDOG_REASON_FORCE_BITS | WATCHDOG_REASON_TIMER_BITS)) {
+        return PLATFORM_RESET_SOFTWARE;
     }
     if (chip & POWMAN_CHIP_RESET_HAD_POR_BITS) {
         return PLATFORM_RESET_POWER_ON;
@@ -350,18 +401,14 @@ platform_reset_cause_t platform_get_reset_cause(
 }
 
 /*
- * Resets the chip through the watchdog, which restarts the power-on state machine, all but the oscillators as in the
- * SDK (7.4.3, page 454; 12.9.4, page 1106). SYSRESETREQ resets the core only (page 170). The scratch registers survive,
- * and a magic number in SCRATCH4 makes the bootrom enter another program (5.2.4, page 342).
+ * Resets the chip through the watchdog, as SYSRESETREQ resets the core only (page 170)
  */
 void platform_reset(
     void)
 {
     __disable_irq();
 
-    hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
-    watchdog_hw->scratch[4] = 0;
-    psm_hw->wdsel = PSM_WDSEL_BITS & ~(PSM_WDSEL_ROSC_BITS | PSM_WDSEL_XOSC_BITS);
+    platform_watchdog_stop();
     hw_set_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_TRIGGER_BITS);
 
     for (;;) {
