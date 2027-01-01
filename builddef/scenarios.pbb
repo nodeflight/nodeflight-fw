@@ -42,6 +42,7 @@ let
             dir / "board_device.py",
             dir / "device.py",
             dir / "environment.py",
+            dir / "receivers.py",
             dir / "review_log.py",
             dir / "serial_stream.py",
             dir / "steps" / "generic.py",
