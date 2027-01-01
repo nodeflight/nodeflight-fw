@@ -22,10 +22,13 @@
  */
 
 #include "target/stm32f/reset_cause.h"
+#include "target/stm32f/backup.h"
 
 #include "stm32.h"
 
 #include "core/platform.h"
+
+#define RESET_CAUSE_WATCHDOG_MARKER UINT32_C(0x3ad06c59)
 
 static platform_reset_cause_t reset_cause;
 
@@ -59,6 +62,26 @@ void reset_cause_init(
 {
     reset_cause = reset_cause_decode(RCC->CSR);
     RCC->CSR |= RCC_CSR_RMVF;
+
+    /*
+     * A reset by the watchdog stays the cause until a power cycle or a reset by the pin. A software reset can follow it
+     * without a request of the user: in the clock setup, and on the way out of the boot loader.
+     */
+    switch (reset_cause) {
+    case PLATFORM_RESET_WATCHDOG:
+        backup_set(BACKUP_WATCHDOG, RESET_CAUSE_WATCHDOG_MARKER);
+        break;
+    case PLATFORM_RESET_POWER_ON:
+    case PLATFORM_RESET_BROWN_OUT:
+    case PLATFORM_RESET_PIN:
+        backup_set(BACKUP_WATCHDOG, 0);
+        break;
+    default:
+        if (backup_get(BACKUP_WATCHDOG) == RESET_CAUSE_WATCHDOG_MARKER) {
+            reset_cause = PLATFORM_RESET_WATCHDOG;
+        }
+        break;
+    }
 }
 
 platform_reset_cause_t platform_get_reset_cause(

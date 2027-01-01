@@ -33,6 +33,7 @@
 #include "stm32f4xx_ll_usart.h"
 #include "stm32f4xx_ll_usb.h"
 #include "stm32f4xx_ll_utils.h"
+#include "stm32f4xx_ll_wwdg.h"
 #include "stm32f4xx_ll_rng.h"
 
 #include <stdbool.h>

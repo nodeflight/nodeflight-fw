@@ -9,6 +9,7 @@ lib.merge [
             "${cwd}/bootloader.c",
             "${cwd}/reset_cause.c",
             "${cwd}/startup.S",
+            "${cwd}/watchdog.c",
             "${cwd}/peripheral/gpio.c",
             "${cwd}/peripheral/spi.c",
             "${cwd}/peripheral/timer.c",

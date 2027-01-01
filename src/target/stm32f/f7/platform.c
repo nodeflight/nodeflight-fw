@@ -22,6 +22,7 @@
 #include "target/cortex_m/stack_guard.h"
 #include "target/stm32f/reset_cause.h"
 #include "target/stm32f/resource/gpio.h"
+#include "target/stm32f/watchdog.h"
 
 #include "core/platform.h"
 
@@ -104,11 +105,7 @@ void platform_init(
 void platform_post_init(
     void)
 {
-}
-
-void platform_watchdog_feed(
-    void)
-{
+    watchdog_start();
 }
 
 /*

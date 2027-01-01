@@ -31,6 +31,8 @@
  * has enabled all clocks.
  */
 
+/* The start after a reset by the watchdog loads nothing (reset_cause.c) */
+#define BACKUP_WATCHDOG (&RTC->BKP17R)
 /* The next start enters the boot loader (bootloader.c) */
 #define BACKUP_BOOTLOADER (&RTC->BKP19R)
 
