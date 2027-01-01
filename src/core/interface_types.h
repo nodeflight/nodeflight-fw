@@ -124,12 +124,12 @@ typedef struct if_serial_handle_s {
 typedef struct if_serial_cf_s if_serial_cf_t;
 
 /**
- * The TX line is inverted, which means active low.
+ * The TX line is inverted, which means active low. A port over USB has no levels, and ignores the flag.
  */
 #define IF_SERIAL_INVERTED_TX 0x00000001
 
 /**
- * The RX line is inverted, which means active low.
+ * The RX line is inverted, which means active low. A port over USB has no levels, and ignores the flag.
  */
 #define IF_SERIAL_INVERTED_RX 0x00000002
 

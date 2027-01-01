@@ -123,7 +123,7 @@ requirement chip-2 rev=2 {
     derived "nffwd-des-25@1" {
         reason "The model time of the Platform follows this clock, and permits expire by it."
     }
-    test "Time against an external reference, under the load of all drivers." on=board
+    test "Time against an external reference, under the load of all drivers. The test allows a difference of 0.05 %." on=board
 }
 requirement chip-3 rev=1 {
     title "Start of the boot loader"
