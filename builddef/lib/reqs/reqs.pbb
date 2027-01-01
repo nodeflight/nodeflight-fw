@@ -25,11 +25,16 @@
 #                         and returns `<outdir>/summary.kdl`. `commit` is the
 #                         text of the git commit
 #   report { outdir; summary; }
-#                         Returns `<outdir>/report.html`, the page of a summary,
-#                         which links to that of `tree`
+#                         Returns `<outdir>/report.html`, the page of a summary.
+#                         It links to those of `tree` and `changes`
 #   tree { outdir; summary; }
 #                         Returns `<outdir>/tree.html`, the tree of the
 #                         requirements in a summary
+#   changes { outdir; summary; older; }
+#                         Returns `<outdir>/changes.html`, what changed since
+#                         `older`, the summary of another version, by
+#                         `<outdir>/changes.kdl`. With null as `older`, the page
+#                         says that there is none
 #
 # `kdl` is builddef/lib/kdl.py, which the tools import, and `testresult` is
 # builddef/lib/testresult.py, which cases.py and board_cases.py import.
@@ -80,8 +85,14 @@ let
         restat = "1";
     });
 
-    rule_page = pb.rule (|{ input, output, summary, ... }| {
-        command = ["python3", input, "--summary", summary, "--out", output,];
+    rule_compare = pb.rule (|{ input, output, older, summary, ... }| {
+        command = ["python3", input, "--old", older, "--new", summary, "--out", output,];
+        description = "REQS ${output}";
+        restat = "1";
+    });
+
+    rule_page = pb.rule (|{ input, output, summary, options, ... }| {
+        command = ["python3", input, "--summary", summary, "--out", output, options,];
         description = "REQS ${output}";
         restat = "1";
     });
@@ -134,6 +145,7 @@ in
         input = "${cwd}/report.py";
         output = outdir / "report.html";
         summary;
+        options = [];
         deps = [summary, "${cwd}/page.py", "${cwd}/view.py",] ++ lib;
     };
 
@@ -141,6 +153,25 @@ in
         input = "${cwd}/tree.py";
         output = outdir / "tree.html";
         summary;
+        options = [];
         deps = [summary, "${cwd}/page.py", "${cwd}/view.py",] ++ lib;
+    };
+
+    changes = |{ outdir, summary, older }|
+    let
+        comparison = rule_compare {
+            input = "${cwd}/compare.py";
+            output = outdir / "changes.kdl";
+            older; summary;
+            deps = [older, summary, "${cwd}/view.py",] ++ lib;
+        };
+        compared = switch (older == null) { true => []; false => [comparison,]; };
+    in
+    rule_page {
+        input = "${cwd}/changes.py";
+        output = outdir / "changes.html";
+        summary;
+        options = switch (older == null) { true => []; false => ["--comparison", comparison,]; };
+        deps = [summary, "${cwd}/page.py", "${cwd}/view.py",] ++ compared ++ lib;
     };
 }

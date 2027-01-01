@@ -17,14 +17,12 @@
 
 """Lays out the verification summary as one HTML page.
 
-    report.py --summary <summary.kdl> --out <report.html> [--comparison <comparison.kdl>]
-              [--tree <name of the tree>]
+    report.py --summary <summary.kdl> --out <report.html>
 
 The page starts with the state of each part in one line, and with what the
 requirements wait for. It has the requirements of each part with their tests,
-the coverage of each part, and the gaps by name, and with a comparison what
-changed since another version. The tree of the requirements is a page beside it,
-see tree.py. It needs no network. Every state and step comes from the summary:
+the coverage of each part, and the gaps by name. The tree of the requirements is
+a page beside it, see tree.py. It needs no network. Every state and step comes from the summary:
 this program only counts and arranges them.
 """
 
@@ -40,7 +38,7 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, FileError, read_nodes, split_link, write_changed  # noqa: E402
 from kdl import KdlError, Node  # noqa: E402
-from page import TREE, document  # noqa: E402
+from page import REPORT, TREE, document  # noqa: E402
 from view import STATES, Summary, code, count, esc, has_no_decision, is_by_inspection, mark, step  # noqa: E402
 
 # The steps of the coverage: name in the summary, title and condition
@@ -59,21 +57,9 @@ NO_DESIGN = "no design document"
 # The columns of the overview: the states of each. Each requirement is in one of them
 COLUMNS = (("verified",), ("not-tested",), ("open",), ("failed", "outdated"))
 
-# The kinds of changes in a comparison
-CHANGES = {
-    "added": "Added",
-    "removed": "Removed",
-    "revised": "New revision",
-    "unrevised": "Changed without a new revision",
-    "open-point": "Open point added, changed or closed, same revision",
-    "relinked": "Other links, same text",
-}
-
 
 class Report:
-    def __init__(self, nodes: List[Node], comparison: List[Node] | None = None, tree: str = TREE):
-        self.tree = tree
-        self.comparison = comparison
+    def __init__(self, nodes: List[Node]):
         self.summary = Summary(nodes)
 
     def of_part(self, part: str) -> List[Entry]:
@@ -82,10 +68,8 @@ class Report:
     # Parts of the page
 
     def page(self) -> str:
-        changes_link = ' · <a href="#changes">Changes</a>' if self.comparison else ""
-        return document("Requirements of NodeFlight", self.summary, f"""<p><a href="{esc(self.tree)}">Tree of the requirements</a></p>
-<p><a href="#missing">What is missing</a> · <a href="#parts">Requirements</a> · <a href="#coverage">Coverage</a> ·
-<a href="#gaps">Gaps</a>{changes_link}</p>
+        return document(REPORT, "Requirements of NodeFlight", self.summary, f"""<p><a href="#missing">What is missing</a> · <a href="#parts">Requirements</a> · <a href="#coverage">Coverage</a> ·
+<a href="#gaps">Gaps</a></p>
 {self.overview()}
 <h2 id="missing">What is missing</h2>
 {self.missing()}
@@ -95,8 +79,7 @@ class Report:
 <p>How many requirements have reached each step.</p>
 {self.coverage()}
 <h2 id="gaps">Gaps</h2>
-{self.gaps()}
-{self.changes() if self.comparison else ""}""", script="reveal();")
+{self.gaps()}""", script="reveal();")
 
     def overview(self) -> str:
         """Returns the table with the state of each part. The column of the failures is left out
@@ -234,91 +217,14 @@ class Report:
 
     def reference(self, name: str) -> str:
         """Returns the identifier, with a link to the requirement on this page, or to another item
-        in the tree. An item that only the other version of a comparison has gets none."""
+        in the tree."""
         entry = self.summary.entries.get(name)
         if entry is not None and entry.kind == "requirement":
             return f'<a href="#{esc(name)}">{code(name)}</a>'
-        return self.in_tree(name) if entry is not None or name in self.summary.decisions else code(name)
+        return self.in_tree(name)
 
     def in_tree(self, name: str) -> str:
-        return f'<a href="{esc(self.tree)}#{esc(name)}">{code(name)}</a>'
-
-    # The comparison
-
-    def changes(self) -> str:
-        assert self.comparison is not None
-        head, *nodes = self.comparison
-        by_name = {name: [n for n in nodes if n.name == name] for name in ("part", "effect", *CHANGES)}
-        out = [
-            f'<h2 id="changes">Changes from {code(str(head.props["from"]))} to {code(str(head.props["to"]))}</h2>\n',
-            '<table>\n<tr><th>Part</th><th>Step</th>'
-            '<th class="num">Before</th><th class="num">After</th><th></th></tr>\n',
-        ]
-        titles = {key: title for key, title, _ in STEPS}
-        for part in by_name["part"]:
-            is_top = str(part.args[0]) in self.summary.tops
-            steps = [s for s in part.children if is_top or s.args[0] != "lower" or _is_used(s)]
-            for index, step_node in enumerate(steps):
-                # A side is missing for a part without a design document
-                sides = [step_node.props.get(side) for side in ("before", "after")]
-                before, after = (
-                    NO_DESIGN if number is None else _share(int(number), int(part.props[side]))
-                    for side, number in zip(("before", "after"), sides)
-                )
-                change = "" if None in sides else _difference(int(sides[1]) - int(sides[0]))
-                first = f'<td rowspan="{len(steps)}">{esc(part.props["title"])}</td>' if index == 0 else ""
-                out.append(
-                    f"<tr>{first}<td>{titles[str(step_node.args[0])]}</td>"
-                    f'<td class="num">{before}</td>'
-                    f'<td class="num">{after}</td><td>{change}</td></tr>\n'
-                )
-        out.append("</table>\n")
-        out.append('<p class="note">The text of a design decision is not compared, only its revision.</p>\n')
-        for name, title in CHANGES.items():
-            out.append(_folded(title, [self.change(node) for node in by_name[name]]))
-        out.append(_folded("Requirements with another state or step", [self.effect(n) for n in by_name["effect"]]))
-        return "".join(out)
-
-    def change(self, node: Node) -> str:
-        revisions = f" @{node.props['before']} → @{node.props['after']}" if node.name == "revised" else ""
-        kind = "" if node.props["kind"] == "requirement" else f' <span class="label">{esc(node.props["kind"])}</span>'
-        out = [f"<li>{self.reference(str(node.args[0]))}{revisions} {esc(node.props['title'])}{kind}"]
-        for field in node.children:
-            if field.name == "field":
-                before, after = (esc(field.props[side] or "nothing") for side in ("before", "after"))
-                name = str(field.args[0]).capitalize()
-                out.append(f'<p class="note">{name} before: {before}</p><p class="note">{name} now: {after}</p>')
-        unchecked = [code(str(n.args[0])) for n in node.children if n.name == "unchecked"]
-        if unchecked:
-            out.append(f'<p class="open">Not checked for the new revision: {", ".join(unchecked)}</p>')
-        return "".join(out) + "</li>"
-
-    def effect(self, node: Node) -> str:
-        titles = {key: title for key, title, _ in STEPS}
-        out = [f"<li>{self.reference(str(node.args[0]))} {esc(node.props['title'])}"]
-        if node.props["before"] != node.props["after"]:
-            before, after = (STATES[str(node.props[side])][1] for side in ("before", "after"))
-            out.append(f": {before} → {after}")
-        for step_node in node.children:
-            is_gain = step_node.name == "gained"
-            text = f"{'▲ gained' if is_gain else '▼ lost'}: {titles[str(step_node.args[0])]}"
-            out.append(" " + mark("verified" if is_gain else "failed", text))
-        return "".join(out) + "</li>"
-
-
-def _is_used(node: Node) -> bool:
-    """A part without parts below has no lower requirements, so a 0 there is no gap."""
-    return bool(node.props.get("before") or node.props.get("after"))
-
-
-def _share(number: int, total: int) -> str:
-    return f"{number} of {total}" if total else "–"
-
-
-def _difference(number: int) -> str:
-    if number == 0:
-        return '<span class="none">no change</span>'
-    return mark("verified", f"▲ {number} more") if number > 0 else mark("failed", f"▼ {-number} fewer")
+        return f'<a href="{TREE}#{esc(name)}">{code(name)}</a>'
 
 
 def _folded(title: str, lines: List[str]) -> str:
@@ -330,17 +236,14 @@ def _folded(title: str, lines: List[str]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Writes the report of the requirements.")
     parser.add_argument("--summary", required=True)
-    parser.add_argument("--comparison")
-    parser.add_argument("--tree", default=TREE, help="file name of the tree in the same directory")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     try:
         nodes = read_nodes(args.summary, "summary")
-        comparison = read_nodes(args.comparison, "comparison") if args.comparison else None
     except (FileError, KdlError) as e:
         print(e, file=sys.stderr)
         return 1
-    write_changed(args.out, Report(nodes, comparison, args.tree).page())
+    write_changed(args.out, Report(nodes).page())
     return 0
 
 

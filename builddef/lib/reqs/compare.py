@@ -20,8 +20,8 @@
     compare.py --old <summary.kdl> --new <summary.kdl> --out <comparison.kdl>
 
 The comparison has the coverage of both, each item that changed, and for each
-requirement the steps of the coverage that it gained or lost. report.py shows
-it as a section of its page. design/format.md has the format.
+requirement the steps of the coverage that it gained or lost. changes.py shows
+it as a page. design/format.md has the format.
 """
 
 from __future__ import annotations
@@ -50,12 +50,17 @@ def fields_of(entry: Entry) -> Dict[str, str]:
     """Returns what can change in an entry, each as one text."""
     found = {name: entry.value(name) or "" for name in ("text", "owner", "open")}
     methods = entry.children("test", "analysis", "inspection")
-    texts = [[m.name, *map(str, m.props.values()), *map(str, m.args)] for m in methods]
-    found["verification"] = "; ".join(" ".join(words) for words in texts)
+    found["verification"] = "; ".join(_method(m) for m in methods)
     found["reason"] = "; ".join(str(c.args[0]) for source, _, _ in entry.sources() for c in source.children)
     found["sources"] = _names(source for source, _, _ in entry.sources())
     found["decisions"] = _names(entry.children("design"))
     return found
+
+
+def _method(node: Node) -> str:
+    """Returns a verification method in one line, such as `Test on board: The rate of a timer`."""
+    place = "".join(f" on {value}" for value in node.props.values())
+    return ": ".join([node.name.capitalize() + place, *map(str, node.args)])
 
 
 def _names(nodes) -> str:
@@ -66,9 +71,12 @@ def _names(nodes) -> str:
 class Comparison:
     def __init__(self, old: Summary, new: Summary):
         self.old, self.new = old, new
+        # A version that was only read, and not built, has no results. Its states say nothing
+        self.has_results = all(any(r.children("evidence") for r in s.requirements) for s in (old, new))
 
     def nodes(self) -> List[Node]:
-        props: Dict[str, Value] = {"format": FORMAT, "from": self.old.commit, "to": self.new.commit}
+        props: Dict[str, Value] = {"format": FORMAT, "from": self.old.commit, "to": self.new.commit,
+                                   "results": self.has_results}
         head = Node("comparison", [], props, [], 0)
         return [head, *self._coverage(), *self._items(), *self._decisions(), *self._effects()]
 
@@ -92,11 +100,11 @@ class Comparison:
 
     def _items(self) -> List[Node]:
         gone = [e for e in self.old.entries.values() if e.id not in self.new.entries]
-        out = [_item("removed", e.id, e.kind, e.value("title")) for e in gone]
+        out = [_whole("removed", e) for e in gone]
         for entry in self.new.entries.values():
             before = self.old.entries.get(entry.id)
             if before is None:
-                out.append(_item("added", entry.id, entry.kind, entry.value("title")))
+                out.append(_whole("added", entry))
                 continue
             was, now = fields_of(before), fields_of(entry)
             changed = [name for name in was if was[name] != now[name]]
@@ -160,6 +168,13 @@ class Comparison:
                 props.update({"before": states[0], "after": states[1]})
                 out.append(Node("effect", [entry.id], props, steps, 0))
         return out
+
+
+def _whole(change: str, entry: Entry) -> Node:
+    """Returns the node of an entry that only one version has, with its text."""
+    node = _item(change, entry.id, entry.kind, entry.value("title"))
+    node.props["text"] = entry.value("text") or ""
+    return node
 
 
 def _item(change: str, name: str, kind: str, title: str | None) -> Node:

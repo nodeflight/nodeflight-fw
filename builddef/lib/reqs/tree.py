@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Lays out the verification summary as the tree of the requirements, one HTML page.
 
-    tree.py --summary <summary.kdl> --out <tree.html> [--report <name of the report>]
+    tree.py --summary <summary.kdl> --out <tree.html>
 
 The tree leads from each requirement on the system over the decisions that meet
 it to the requirements below. It shows how they fit together, so the tests and
@@ -36,20 +36,18 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, FileError, read_nodes, split_link, write_changed  # noqa: E402
 from kdl import KdlError, Node  # noqa: E402
-from page import REPORT, document  # noqa: E402
+from page import TREE, document  # noqa: E402
 from view import Summary, code, esc, mark  # noqa: E402
 
 
 class Tree:
-    def __init__(self, nodes: List[Node], report: str = REPORT):
-        self.report = report
+    def __init__(self, nodes: List[Node]):
         self.summary = Summary(nodes)
         # The items that the tree has so far. The first place of an item gets its anchor
         self.shown: Set[str] = set()
 
     def page(self) -> str:
-        return document("Tree of the requirements", self.summary, f"""<p><a href="{esc(self.report)}">Report</a></p>
-<p>From a requirement on the system, over the decisions that meet it, to the requirements below. A click opens an item.
+        return document(TREE, "Tree of the requirements", self.summary, f"""<p>From a requirement on the system, over the decisions that meet it, to the requirements below. A click opens an item.
 A requirement with several decisions above it is complete below the first one, and a link below the others.</p>
 <p class="key"><span class="top">Requirement on the system</span> <span class="des">Design decision</span>
 <span class="low">Requirement below</span></p>
@@ -166,7 +164,6 @@ nodes.classList.add('switched');fold(false);document.getElementById('controls').
 def main() -> int:
     parser = argparse.ArgumentParser(description="Writes the tree of the requirements.")
     parser.add_argument("--summary", required=True)
-    parser.add_argument("--report", default=REPORT, help="file name of the report in the same directory")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     try:
@@ -174,7 +171,7 @@ def main() -> int:
     except (FileError, KdlError) as e:
         print(e, file=sys.stderr)
         return 1
-    write_changed(args.out, Tree(nodes, args.report).page())
+    write_changed(args.out, Tree(nodes).page())
     return 0
 
 

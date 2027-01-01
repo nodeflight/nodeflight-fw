@@ -16,7 +16,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for compare.py, and for its section in the page of report.py.
+Tests for compare.py.
 
 Run with:
     python3 -I builddef/lib/reqs/compare_tests.py
@@ -33,7 +33,6 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from compare import Comparison  # noqa: E402
 from kdl import format_nodes, parse_kdl  # noqa: E402
-from report import Report  # noqa: E402
 from verify import Environment, Evidence, Verifier  # noqa: E402
 from view import Summary  # noqa: E402
 
@@ -83,7 +82,7 @@ class TestComparison(unittest.TestCase):
 
     def test_no_change(self):
         nodes = compare(MASTER)
-        self.assertEqual(nodes[0].props, {"format": 1, "from": "old", "to": "new"})
+        self.assertEqual(nodes[0].props, {"format": 1, "from": "old", "to": "new", "results": False})
         self.assertEqual(self.changes(MASTER), [])
 
     def test_words_of_title_and_need_and_a_moved_line_are_no_change(self):
@@ -138,9 +137,6 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(steps["design"], {"after": 1})
         self.assertEqual(steps["closed"], {"after": 1})
         self.assertEqual(steps["passed"], {"before": 0, "after": 0})
-        page = Report(summary(new), parse_kdl("c.kdl", format_nodes(nodes))).page()
-        self.assertIn('<td>Design decision</td><td class="num">no design document</td><td class="num">1 of 2</td><td></td>',
-                      page)
 
     def test_relinked(self):
         new = MASTER.replace('derived "nffwd-des-1@1"', 'derived "nffwd-des-2@1"')
@@ -166,28 +162,11 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(format_nodes(parse_kdl("comparison.kdl", text)), text)
 
 
-class TestSection(unittest.TestCase):
-    def test_page(self):
-        new = MASTER.replace("nffw-a-1 rev=1", "nffw-a-1 rev=2").replace("Old words", "New words")
-        nodes = compare(new, old_evidence=PASSED, new_evidence=PASSED)
-        text = Report(summary(new, PASSED), nodes).page()
-        for part in (
-            '<a href="#changes">Changes</a>',
-            "Changes from <code>old</code> to <code>new</code>",
-            "New revision: 1",
-            "@1 → @2 First",
-            "Text before: Old words",
-            "Text now: New words",
-            "Not checked for the new revision: <code>nffwd-des-1</code>, <code>case_1</code>",
-            "verified → outdated",
-            "▼ lost: Verified",
-            "▼ 1 fewer",
-            '<td rowspan="4">Low</td>',
-        ):
-            self.assertIn(part, text)
-
-    def test_page_without_comparison(self):
-        self.assertNotIn("changes", Report(summary()).page())
+class TestResults(unittest.TestCase):
+    def test_both_versions_need_results(self):
+        for before, after, results in ((PASSED, PASSED, True), (None, PASSED, False), (PASSED, None, False)):
+            head = compare(MASTER, old_evidence=before, new_evidence=after)[0]
+            self.assertEqual(head.props["results"], results)
 
 
 class TestProgram(unittest.TestCase):
@@ -206,9 +185,9 @@ class TestProgram(unittest.TestCase):
                 self.assertEqual((process.returncode, process.stderr), (0, ""))
 
             run("compare.py", "--old", path("old"), "--new", path("new"), "--out", path("c"))
-            run("report.py", "--summary", path("new"), "--comparison", path("c"), "--out", path("page"))
+            run("changes.py", "--summary", path("new"), "--comparison", path("c"), "--out", path("page"))
             with open(path("page"), encoding="utf-8") as f:
-                self.assertIn("Changes from", f.read())
+                self.assertIn("From <code>old</code> to <code>new</code>", f.read())
 
 
 if __name__ == "__main__":

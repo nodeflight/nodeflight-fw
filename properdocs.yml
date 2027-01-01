@@ -69,6 +69,10 @@ nav:
       - Peripheral type descriptions: peripheral_descriptions.md
       - Hardware descriptions: hardware_descriptions.md
       - Board metadata: board_metadata.md
+  - State of the requirements:
+      - Report: design/report.md
+      - Tree: design/tree.md
+      - Changes: design/changes.md
   - Requirements:
       - Management plan: design/system_management_plan.md
       - Format: design/format.md
@@ -82,8 +86,6 @@ nav:
       - Targets, requirements: design/targets/requirements.md
       - Libraries, requirements: design/libraries/requirements.md
       - Simulation, requirements: design/simulation/requirements.md
-      - Report: design/report.html
-      - Tree of the requirements: design/tree.html
   - License: LICENSE.md
 
 # Boards, linked from Deployments

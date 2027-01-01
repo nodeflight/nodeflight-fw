@@ -16,8 +16,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """The frame and the style that the pages of the requirements share.
 
-A page needs no network and no file but the other page beside it, which a link
-opens.
+A page needs no network. Links open the other pages, which are beside it. In the
+documentation site, it has the menu of the site, see docs_hook.py.
 """
 
 from __future__ import annotations
@@ -33,15 +33,20 @@ from view import Summary, count, esc  # noqa: E402
 # The names of the pages in their directory
 REPORT = "report.html"
 TREE = "tree.html"
+CHANGES = "changes.html"
+TITLES = {REPORT: "Report", TREE: "Tree of the requirements", CHANGES: "Changes"}
 
-CSS = """
-:root{--bg:#fff;--ink:#1d2733;--soft:#5b6875;--line:#d9dfe5;--fill:#2a6fb5;--track:#e8edf2;
---top:#b8962e;--des:#4f81b8;--low:#5b9a6c;--bad:#a8321f;--warn:#8a5a00;--good:#2f6d3f}
+LIGHT = """--bg:#fff;--ink:#1d2733;--soft:#5b6875;--line:#d9dfe5;--fill:#2a6fb5;--track:#e8edf2;
+--top:#b8962e;--des:#4f81b8;--low:#5b9a6c;--bad:#a8321f;--warn:#8a5a00;--good:#2f6d3f"""
+# The style of a page that stands alone. The site has its own frame and no dark colours
+FRAME = f":root{{{LIGHT}}}" + """
 @media(prefers-color-scheme:dark){:root{--bg:#14181d;--ink:#e4e9ee;--soft:#9aa7b4;--line:#323b45;
 --fill:#5b9bdc;--track:#29313a;--top:#d3b04a;--des:#7ba7d6;--low:#7dbb8d;--bad:#f0917f;
 --warn:#e0b060;--good:#86c998}}
 body{margin:0 auto;max-width:60rem;padding:1.5rem 1rem 4rem;background:var(--bg);color:var(--ink);
 font:15px/1.5 system-ui,sans-serif}
+"""
+CSS = """
 h1{font-size:1.6rem;margin:0 0 .3rem}
 h2{font-size:1.25rem;margin:2.4rem 0 .5rem;padding-top:.8rem;border-top:1px solid var(--line)}
 h3{font-size:1rem;margin:1.3rem 0 .4rem}
@@ -80,8 +85,19 @@ addEventListener('click',e=>{const a=e.target.closest('a');if(a&&a.hash&&a.hash=
 """
 
 
-def document(title: str, summary: Summary, body: str, style: str = "", script: str = "") -> str:
-    """Returns a page with the commit and the numbers of the summary below its title."""
+def embedded(page: str) -> str:
+    """Returns the content of a page of document() for a page of the site, where its style is only for itself."""
+    style = page.split("<style>")[2].split("</style>")[0]
+    body = page.split("<body>", 1)[1].rsplit("</body>", 1)[0]
+    # The theme draws a box around each note, and centres the cells of a table
+    theme = ".note{padding:0;background:none}& table td{vertical-align:top!important}& label{display:inline}"
+    return f'<style>.nfpage{{{LIGHT};font-size:15px;line-height:1.5;color:var(--ink);{theme}{style}}}</style>\n<div class="nfpage">{body}</div>'
+
+
+def document(name: str, title: str, summary: Summary, body: str, style: str = "", script: str = "") -> str:
+    """Returns a page with the commit and the numbers of the summary and links to the other pages below its title.
+    `name` is the one of the page itself."""
+    links = " · ".join(f'<a href="{other}">{text}</a>' for other, text in TITLES.items() if other != name)
     parts = len({r.part for r in summary.requirements})
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -89,6 +105,7 @@ def document(title: str, summary: Summary, body: str, style: str = "", script: s
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>{title}</title>
+<style>{FRAME}</style>
 <style>{CSS}{style}</style>
 </head>
 <body>
@@ -96,6 +113,8 @@ def document(title: str, summary: Summary, body: str, style: str = "", script: s
 <p>Commit <code>{esc(summary.commit)}</code>. {count(len(summary.requirements), "requirement")}
 on {count(parts, "part")},
 {count(len(summary.decisions), "design decision")}.</p>
+<p>{summary.board_runs()}</p>
+<p>{links}</p>
 {body}
 <script>{REVEAL}{script}</script>
 </body>

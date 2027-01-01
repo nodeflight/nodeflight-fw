@@ -17,7 +17,7 @@
 {
     main = |{
         arm_clang, arm_clang_path, root_path, commit, commit_time, properdocs ? null, mermaid ? null, behave ? null,
-        driver_tests ? null
+        driver_tests ? null, older ? null
     }|
     let
         # lead-lib, with the languages of lib/lib.pbb. `commit` and
@@ -247,7 +247,8 @@
             ];
             summary = reqs.verify { outdir; master; commit; reports = reports ++ scenario_reports ++ board_reports; };
         in
-        [master, summary, reqs.report { outdir; summary; }, reqs.tree { outdir; summary; },];
+        [master, summary, reqs.report { outdir; summary; }, reqs.tree { outdir; summary; },
+            reqs.changes { outdir; summary; older; },];
 
         # The same documentation as a site, in out/site/. Not a part of `all`
         site = switch (properdocs == null || mermaid == null) {

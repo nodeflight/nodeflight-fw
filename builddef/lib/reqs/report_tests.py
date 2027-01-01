@@ -123,7 +123,7 @@ class TestPage(unittest.TestCase):
         """The tree is a page beside it, and only a link leads there."""
         text = page()
         self.assertEqual(re.findall(r"src=|url\(|<link|@import|https?:", text), [])
-        self.assertEqual({t.partition("#")[0] for t in re.findall(r'href="([^"]*)"', text)}, {"", "tree.html"})
+        self.assertEqual({t.partition("#")[0] for t in re.findall(r'href="([^"]*)"', text)}, {"", "tree.html", "changes.html"})
 
     def test_text_is_escaped(self):
         self.assertIn("A &lt;b&gt;", page())
@@ -196,6 +196,14 @@ class TestPage(unittest.TestCase):
         self.assertIn(f'<p class="note">{line}</p>', text)
         self.assertIn("◌ waits for a board: b1</b>", self.entry_of(text, "nffwlib-low-1"))
         self.assertIn("<code>case_1</code>, not run, passed with <code>01234567</code>, for @1", text)
+
+    def test_boards_of_the_results(self):
+        self.assertIn("Boards with results for this commit: none.</p>", page())
+        ran, waits = case(1, on="board"), case(1, "none", "board", "b2")
+        earlier = case(1, EarlierRun("0123456789" * 4, "pass"), "board", "b3")
+        text = page(evidence={"nffwlib-low-1": [ran, waits, earlier]})
+        self.assertIn("Boards with results for this commit: <code>b1</code>. No run: <code>b2</code>. "
+                      "Earlier run with <code>01234567</code>: <code>b3</code>.</p>", text)
 
     def test_marks(self):
         for evidence, mark in (

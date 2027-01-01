@@ -77,11 +77,21 @@ The site has the same pages with a menu, a search and drawn diagrams, and the do
 
 ```
 tools/docs/install.sh
-./configure.sh
-ninja site
+tools/docs/site.sh <older version>
 ```
 
-Open `out/site/index.html`. The site shows the results of `out/requirements/`, so the build runs the tests as for the [report](#report-of-the-requirements). A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
+The script configures the build, runs it, and prints the path of the first page, `out/site/index.html`. The menu has a group for the state of the requirements:
+
+| Page | Content |
+| ---- | ------- |
+| Report, Tree | The pages of the [report](#report-of-the-requirements) |
+| Changes | Requirements that are new, changed or removed since the older version, and those with another state |
+
+The older version is a commit, or the file `out/requirements/summary.kdl` of a build of it. Only this file has the results of its tests: for a commit, the page does not compare the states. Before a push, the older version is the last one that was pushed, such as `origin/main`. Keep the `summary.kdl` of each pushed version outside of the repository for the next comparison.
+
+Without an older version, and with `./configure.sh` and `ninja site`, the page says that there is none. Each page names the boards that have results for its commit, and for the others the commit of an earlier run.
+
+The site shows the results of `out/requirements/`, so the build runs the tests as for the [report](#report-of-the-requirements). A warning, such as a dead link, fails the build. `properdocs.yml` holds the menu, and a new file in `docs/` or `design/` needs a line there.
 
 ## Report of the requirements
 
@@ -96,8 +106,9 @@ ninja requirements
 | ---- | ------- |
 | `out/requirements/report.html` | State of each requirement, its tests, and what is missing |
 | `out/requirements/tree.html` | Requirements on the system, the design decisions that meet them, and the requirements below |
+| `out/requirements/changes.html` | What changed since an older version, if the [documentation site](#documentation-site) was built with one |
 
-Both open in a browser from the file, without a server or a network. The report needs the result of every test, so the first run builds nearly everything: about 3 minutes with 6 jobs. `ninja` and `./build.sh` write the pages as well.
+They open in a browser from the file, without a server or a network. The report needs the result of every test, so the first run builds nearly everything: about 3 minutes with 6 jobs. `ninja` and `./build.sh` write the pages as well.
 
 The pages name the commit of the last `./configure.sh`. Results of [tests on a board](implementation/board_tests.md) count only for exactly this commit, from `board_results/`. Without them, the build succeeds, and a requirement that lacks only such a result "waits for a board".
 

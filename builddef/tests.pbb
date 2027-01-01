@@ -80,6 +80,7 @@ in
         tests = [
             "${bl}/reqs/collect_tests.py",
             "${bl}/reqs/compare_tests.py",
+            "${bl}/reqs/changes_tests.py",
             "${bl}/reqs/docs_hook_tests.py",
             "${bl}/reqs/report_tests.py",
             "${bl}/reqs/tree_tests.py",
@@ -93,6 +94,8 @@ in
             "${bl}/reqs/blocks.py",
             "${bl}/reqs/collect.py",
             "${bl}/reqs/compare.py",
+            "${bl}/reqs/compare_tests.py",
+            "${bl}/reqs/changes.py",
             "${bl}/reqs/docs_hook.py",
             "${bl}/reqs/entries.py",
             "${bl}/reqs/page.py",

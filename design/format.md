@@ -219,8 +219,9 @@ Each tool does one thing, and files connect them. The programs are in `builddef/
 | Verify, `verify.py` | Master file, test reports | `out/requirements/summary.kdl` |
 | Report, `report.py` | Verification summary | `out/requirements/report.html`, the state of the requirements |
 | Tree, `tree.py` | Verification summary | `out/requirements/tree.html`, how the requirements fit together |
-| Compare, `compare.py` | Two verification summaries | A comparison, which Report shows as a section |
-| Documents, `docs_hook.py` | `design/`, verification summary | Pages of the [documentation site](../docs/install.md#documentation-site). Each block shows its items with their state, and links to the items above and below |
+| Compare, `compare.py` | Two verification summaries | A [comparison](#comparison), `out/requirements/changes.kdl` |
+| Changes, `changes.py` | Verification summary, comparison | `out/requirements/changes.html`, what changed since an older version. Without one, the page says so |
+| Documents, `docs_hook.py` | `design/`, verification summary | Pages of the [documentation site](../docs/install.md#documentation-site). Each block shows its items with their state, and links to the items above and below. The report, the tree and the changes are pages of the site as well |
 
 Collect makes all checks above that stop the build, and prints every error with its file and line.
 
@@ -374,16 +375,17 @@ A failed test does not stop the target `requirements`, so that the report can sh
 
 ### Comparison
 
-`tools/compare_requirements.sh <old> [<new>]` compares two versions, or one with the working tree. Each is a commit, or the `summary.kdl` of a build, which brings the results of its tests. It writes the report of the new version with the section "Changes" to `out/requirements/comparison.html`, and `comparison.kdl` beside it:
+`tools/compare_requirements.sh <old> [<new>]` compares two versions, or one with the working tree. Each is a commit, or the `summary.kdl` of a build, which brings the results of its tests. It writes the page with the changes to `out/requirements/comparison/changes.html`, with the report and the tree of the new version, and `changes.kdl` beside it. For the [documentation site](../docs/install.md#documentation-site), `tools/docs/site.sh <old>` compares with the present build. The file has these nodes:
 
 | Node | Content |
 | ---- | ------- |
+| `comparison` | The two versions, `from` and `to`. `results` tells whether both have results of tests. If not, the page does not compare the states |
 | `part` | Number of requirements, and for each step of the coverage how many have reached it, `before` and `after`. A step of the design has no number for a version without a design document of the part |
-| `added`, `removed` | An item that only one version has |
+| `added`, `removed` | An item that only one version has. A requirement or an assumption has its text |
 | `revised` | An item with a new revision |
 | `unrevised` | A requirement or an assumption whose text, owner, verification or reason changed without a new revision |
 | `open-point` | A requirement or an assumption with the same revision, whose open point was added, changed or closed |
 | `relinked` | A requirement or an assumption with other sources or decisions, and the same text |
 | `effect` | A requirement with another state, or with a step that it `gained` or `lost` |
 
-A `field` has the old and the new text. `unchecked` names what still refers to the old revision. The summary has no text of a decision, so a decision that changed without a new revision is not found. The script reads no results of tests.
+A `field` has the old and the new text. `unchecked` names what still refers to the old revision. The summary has no text of a decision, so a decision that changed without a new revision is not found. For a commit, the scripts read only `design/`, so it has no results of tests. A commit without `design/` has no requirements.

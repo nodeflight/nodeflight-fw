@@ -21,7 +21,7 @@ The Markdown files of design/ become pages below design/, and each block of
 requirements and designs becomes one table for each item: title, state, text,
 links, and the tests and reasons, which open. The states and results come from
 the verification summary, which the build writes first. An identifier is a link
-to its item. The report and its tree are files of the site as well.
+to its item. The report, its tree and the changes are pages as well.
 
 The files stay as they are for a viewer of the repository, where docs/ is a
 directory beside design/. In the site, docs/ is the root, and the hook changes
@@ -42,7 +42,7 @@ from blocks import find_blocks  # noqa: E402
 from collect import find_files  # noqa: E402
 from entries import Entry, read_nodes, split_link  # noqa: E402
 from kdl import Node  # noqa: E402
-from page import REPORT, TREE  # noqa: E402
+from page import CHANGES, REPORT, TREE, embedded  # noqa: E402
 from view import REASONS, RESULTS, Summary, code, count, esc, mark, where  # noqa: E402
 
 if TYPE_CHECKING:
@@ -199,10 +199,13 @@ def _result(entry: Entry) -> str:
 
 
 _pages: Pages | None = None
+PLACE = "<!-- content -->"
+# The content of the pages that other tools write, by the path of the page
+_embedded: Dict[str, str] = {}
 
 
 def on_files(files: Files, config) -> Files:
-    """Adds the files of design/, the report and its tree, and finds the place of each item."""
+    """Adds the files of design/, the pages of the report, and finds the place of each item."""
     from properdocs.structure.files import File
 
     global _pages
@@ -213,13 +216,23 @@ def on_files(files: Files, config) -> Files:
         with open(path, encoding="utf-8") as f:
             _pages.add(uri, f.read())
         files.append(File(uri, root, config.site_dir, config.use_directory_urls))
-    for name in (REPORT, TREE):
-        files.append(File.generated(config, f"{DESIGN}/{name}", abs_src_path=os.path.join(root, OUTPUTS, name)))
+    for name in (REPORT, TREE, CHANGES):
+        with open(os.path.join(root, OUTPUTS, name), encoding="utf-8") as f:
+            _embedded[f"{DESIGN}/{os.path.splitext(name)[0]}.md"] = embedded(f.read())
+            files.append(File.generated(config, f"{DESIGN}/{os.path.splitext(name)[0]}.md", content=PLACE))
     return files
+
+
+def on_post_page(output: str, page: Page, config) -> str:
+    """Adds the content after the search has read the page: it would find each requirement several times."""
+    content = _embedded.get(page.file.src_uri)
+    return output if content is None else output.replace(PLACE, content)
 
 
 def on_page_markdown(markdown: str, page: Page, config, files: Files) -> str:
     uri = page.file.src_uri
+    if uri in _embedded:
+        return markdown
     if not uri.startswith(f"{DESIGN}/"):
         return _LINK_TO_DESIGN.sub(r"\1design/", markdown)
 

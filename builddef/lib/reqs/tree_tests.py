@@ -74,7 +74,7 @@ class TestPage(unittest.TestCase):
     def test_page_needs_no_other_file(self):
         text = page()
         self.assertEqual(re.findall(r"src=|url\(|<link|@import|https?:", text), [])
-        self.assertEqual(re.findall(r'href="([^#].*?)"', text), ["report.html"])
+        self.assertEqual(re.findall(r'href="([^#].*?)"', text), ["report.html", "changes.html"])
 
     def test_everything_is_shown_without_script(self):
         """Only the script folds the tree, hides the two groups, and shows their switches."""
@@ -159,11 +159,11 @@ class TestProgram(unittest.TestCase):
             source, out = os.path.join(directory, "summary.kdl"), os.path.join(directory, "tree.html")
             with open(source, "w", encoding="utf-8") as f:
                 f.write(format_nodes(summary()))
-            program = [sys.executable, "-I", os.path.join(_HERE, "tree.py"), "--out", out, "--report", "other.html"]
+            program = [sys.executable, "-I", os.path.join(_HERE, "tree.py"), "--out", out]
             process = subprocess.run([*program, "--summary", source], capture_output=True, text=True)
             self.assertEqual((process.returncode, process.stderr), (0, ""))
             with open(out, encoding="utf-8") as f:
-                self.assertIn('<a href="other.html">Report</a>', f.read())
+                self.assertIn('<a href="report.html">Report</a>', f.read())
 
 
 if __name__ == "__main__":

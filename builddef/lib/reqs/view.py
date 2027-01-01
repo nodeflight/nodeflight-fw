@@ -121,6 +121,10 @@ def _test(node: Node) -> str:
     return f"Test case{where(node)} {code(str(node.args[0]))}"
 
 
+def _names(names: Dict[str, None]) -> str:
+    return ", ".join(code(name) for name in names)
+
+
 def is_by_inspection(entry: Entry) -> bool:
     """Returns whether only an inspection can verify the entry. It stays open, as no result is stored."""
     return bool(entry.children("inspection")) and not entry.children("test", "analysis")
@@ -240,6 +244,25 @@ class Summary:
             origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
             out.append(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
         return out
+
+    def board_runs(self) -> str:
+        """Returns the boards whose results count for this commit, and the commits of the earlier runs of the others."""
+        ran: Dict[str, None] = {}
+        others: Dict[str, Dict[str, None]] = {}
+        for entry in self.requirements:
+            for node in entry.children("evidence"):
+                if "board" in node.props:
+                    board = str(node.props["board"])
+                    earlier_runs = {str(n.args[0])[:SHORT]: None for n in node.children if n.name == "earlier"}
+                    others.setdefault(board, {}).update(earlier_runs)
+                    if node.props["result"] != "none":
+                        ran[board] = None
+        text = [f"Boards with results for this commit: {_names(ran) if ran else 'none'}."]
+        groups: Dict[str, Dict[str, None]] = {}
+        for board, commits in others.items():
+            if board not in ran:
+                groups.setdefault(f"Earlier run with {_names(commits)}" if commits else "No run", {})[board] = None
+        return " ".join(text + [f"{title}: {_names(boards)}." for title, boards in groups.items()])
 
     def verification(self, entry: Entry) -> List[str]:
         """Returns how an entry is verified: each method, the tests and analyses that name the

@@ -18,6 +18,8 @@
 #              (builddef/site.pbb). Without them, there is no such target
 #   behave     What runs the test scenarios of scenarios/. Without it, the report
 #              of the requirements shows them as not run
+#   older      The summary of the requirements of an older version, a file. The
+#              page of their changes compares with it (tools/docs/site.sh)
 #   driver_tests  Any text, by hand or from build.sh: adds `driver_tests`, the
 #              firmware that tests the drivers on a board
 #
