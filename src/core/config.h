@@ -21,6 +21,14 @@
 #include "core/link.h"
 
 /**
+ * Begins the load of a netlist: from here on, a failed allocation is reported as a stop of the load, at line 0 of path
+ *
+ * For what allocates before the first line, such as the disk that the netlist is on. After identity_init(). cf_init()
+ * begins its load by itself.
+ */
+void cf_begin(const char *path);
+
+/**
  * Loads a netlist and the files it includes, and starts each configuration stage at its end line
  *
  * The end of a stage connects its links (lk_connect()) and starts its schedules (sc_start()); a started stage keeps

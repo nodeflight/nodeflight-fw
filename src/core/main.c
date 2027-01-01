@@ -41,6 +41,8 @@
 
 #include <string.h>
 
+#define MAIN_BOOT_PATH "/int/boot.nfnet"
+
 static void print_boot_message(
     void)
 {
@@ -91,15 +93,19 @@ void main_task(
     param_init();
     sc_init();
 
+    identity_init();
+    cf_begin(MAIN_BOOT_PATH);
+
     disk_access_init();
     disk_file_init();
-    disk_int_init();
+    status = disk_int_init();
 
     task_trace_init();
 
     /* The loader starts each stage at its end and records a stop in the load status; the identity log shows it */
-    identity_init();
-    status = cf_init("/int/boot.nfnet");
+    if (status == 0) {
+        status = cf_init(MAIN_BOOT_PATH);
+    }
     rtos_close_alloc();
     if (status != 0 && identity_get_stages_started() == 0) {
         main_stop();

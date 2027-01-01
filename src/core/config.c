@@ -556,15 +556,21 @@ static int cf_load_file(
     return status;
 }
 
+void cf_begin(
+    const char *path)
+{
+    cf_cur_path = path;
+    cf_cur_line = 0;
+    cf_stage.tag = CF_STAGE_OUTSIDE;
+    rtos_set_out_of_memory(cf_out_of_memory);
+}
+
 int cf_init(
     const char *path)
 {
     const char *cur;
 
-    cf_cur_path = path;
-    cf_cur_line = 0;
-    cf_stage.tag = CF_STAGE_OUTSIDE;
-    rtos_set_out_of_memory(cf_out_of_memory);
+    cf_begin(path);
 
     map_init(&cf_peripherals);
     map_init(&cf_stage_names);
