@@ -64,10 +64,16 @@ class Device:
     """The steps that are the same on each device. A derived class has load(), wait(), log() and close(), the path
     `program` of its firmware and the path `BASE` of what it gives to each test case."""
 
+    # The result of MGMT RESET while the write protection is active
+    RESTART_REFUSED = 2
+
     link = schedule = None
 
     def record(self, schedule, outputs):
         monitors = nfcp_check.Monitors(self.link)
+        if self.schedule is not None:
+            # A recording takes the place of the one before
+            monitors.stop(0)
         self.period = monitors.open(0, 1, schedule)
         formats = [FORMATS[monitors.set_channel(0, i, output)] for i, output in enumerate(outputs)]
         self.schedule = schedule
@@ -99,12 +105,74 @@ class Device:
         """Returns the value of a recorded output in each run until now."""
         return self.recording.values(output)
 
-    def read_recording(self, path):
-        """Returns the content of a recording on the device."""
-        sizes = {name: size for name, _, size in nfcp_check.list_dir(self.link, os.path.dirname(path))}
+    def get(self, name):
+        """Returns the value of a variable."""
+        _, answer = self.link.call(nfcp_check.PARAM, 2, name.encode())
+        return struct.unpack_from(FORMATS[answer[0]], answer, 1)[0]
+
+    @staticmethod
+    def status_of(request):
+        """Returns the name of the status with which the device answers a request."""
+        try:
+            request()
+        except nfcp_check.CheckError as error:
+            return str(error).removeprefix("Status ").split(" ")[0]
+        return "OK"
+
+    def load_answer(self):
+        """Returns the result of the load as NFCP gives it, in the words of the log."""
+        _, answer = self.link.call(nfcp_check.STATE, 1)
+        state, stages, line = struct.unpack_from(">BHI", answer)
+        if state == nfcp_check.LOAD_COMPLETE:
+            return "complete"
+        path, _, reason = answer[7:].decode().partition("\0")
+        return f"{'degraded, ' if stages else ''}stop {path}:{line}: {reason}"
+
+    def file_sizes(self, directory):
+        """Returns {name: size}, empty for a directory that does not exist yet."""
+        try:
+            return {name: size for name, _, size in nfcp_check.list_dir(self.link, directory)}
+        except nfcp_check.CheckError as error:
+            if "NOT_FOUND" not in str(error):
+                raise
+            return {}
+
+    def has_file(self, path):
+        return os.path.basename(path) in self.file_sizes(os.path.dirname(path))
+
+    def read(self, path):
+        sizes = self.file_sizes(os.path.dirname(path))
         name = os.path.basename(path)
         assert name in sizes, f"Missing file, found {' '.join(sizes) or 'none'}"
-        return nfrec.decode(nfcp_check.read_file(self.link, path, sizes[name]))
+        return nfcp_check.read_file(self.link, path, sizes[name])
+
+    def read_lines(self, path):
+        """Returns the lines of a text file, none as long as it does not exist."""
+        return self.read(path).decode("ascii").splitlines() if self.has_file(path) else []
+
+    def recorded_values(self, path, output):
+        """Returns the values of an output in a file of the recorder, none as long as it has no header."""
+        data = self.read(path)
+        if not data:
+            return []
+        recording = nfrec.decode(data)
+        names = [channel.name for channel in recording.channels]
+        assert output in names, f"Missing output, found {' '.join(names)}"
+        return [sample.values[names.index(output)] for sample in recording.samples]
+
+    def remove(self, path):
+        self.link.call(nfcp_check.FILE, nfcp_check.F_REMOVE, path.encode())
+
+    def request_restart(self):
+        """Returns the result in the answer. After a restart, the link is lost."""
+        return self.link.request(nfcp_check.MGMT, 4)[0]
+
+    def retry(self, read, is_expected):
+        """Returns the first value of `read` that is as expected, or the last one after the limit."""
+        end = time.monotonic() + LOG_LIMIT
+        while not is_expected(value := read()) and time.monotonic() < end:
+            self.link.receive(0.05)
+        return value
 
     def log_with(self, line):
         """Returns the log as soon as it has a line, which can arrive later than the end of the simulated time. Without
@@ -155,7 +223,11 @@ class Native(Device):
         self.process = None
         self.bases = [self.BASE]
         self.environment = {}
-        self.time_ms = self.runs = 0
+        self.time_ms = 0
+        # The runs of the recorded schedule before the recording and until the end of the last wait
+        self.first = self.runs = 0
+        # The place in the log at which the device started
+        self.start = 0
 
     def path(self, name):
         return os.path.join(self.dir.name, name)
@@ -194,7 +266,22 @@ class Native(Device):
         result = self.until(self.load_result)
         self.link = nfcp_check.Link(self.path("nfcp.sock"))
         self.link.open_session()
+        answer = self.load_answer()
+        assert answer == result, f"Expected the same result in the log and over NFCP: {result}, {answer}"
         return result
+
+    def restart(self):
+        """Restarts the device over NFCP, and returns the result of the load. The log, the recording and the simulated
+        time begin again."""
+        self.start = os.path.getsize(self.path("log"))
+        self.link, _ = nfcp_check.restart(self.link)
+        self.schedule = None
+        self.time_ms = self.first = self.runs = 0
+        return self.load_answer()
+
+    def record(self, schedule, outputs):
+        super().record(schedule, outputs)
+        self.first = self.runs = self.count_runs()
 
     def set_input(self, name, value):
         """Sets an input of the simulation. The device answers with an error for another name or type."""
@@ -209,8 +296,9 @@ class Native(Device):
         return next((line.removeprefix("load: ") for line in self.log() if line.startswith("load: ")), None)
 
     def log(self):
-        """Returns the complete lines of the log, without time and task."""
+        """Returns the complete lines of the log since the start of the device, without time and task."""
         with open(self.path("log"), encoding="ascii") as log:
+            log.seek(self.start)
             return [line.split(": ", 1)[-1] for line in log.read().split("\n")[:-1]]
 
     @staticmethod
@@ -230,7 +318,7 @@ class Native(Device):
         self.until(lambda: self.link.receive(0.01) or self.link.reached is not None)
         # The last frame arrives later than the end
         runs = self.count_runs()
-        self.until(lambda: self.link.receive(0.01) or self.recording.next >= runs)
+        self.until(lambda: self.link.receive(0.01) or self.recording.next >= runs - self.first)
         before, self.runs = self.runs, runs
         return runs - before, self.expect_runs(time_ms)
 

@@ -24,7 +24,6 @@ from board import device as board
 from device import RealTime
 
 TESTCASES = "/int/testcases.nfnet"
-COMPLETE = 1
 
 
 class Board(RealTime):
@@ -51,8 +50,7 @@ class Board(RealTime):
         assert size is not None, f"Missing {TESTCASES}, expected image {self.program}"
         found = nfcp_check.read_file(self.link, TESTCASES, size).decode("ascii")
         assert f"\n{netlist}\n" in found, f"Missing test case in {TESTCASES}"
-        state = nfcp_check.session_identity(self.link.open_session())["load_state"]
-        return "complete" if state == COMPLETE else f"state {state}"
+        return self.load_answer()
 
     def log(self):
         """Returns the complete lines of the log since the restart, without time and task."""

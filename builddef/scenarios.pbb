@@ -44,6 +44,7 @@ let
             dir / "environment.py",
             dir / "review_log.py",
             dir / "steps" / "generic.py",
+            dir / "steps" / "host.py",
             repo / "tools" / "nfcp_check.py",
             repo / "tools" / "nfrec.py",
             repo / "builddef" / "lib" / "l1conf" / "l1conf.sh",

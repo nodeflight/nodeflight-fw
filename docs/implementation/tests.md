@@ -47,7 +47,7 @@ The scenarios of `scenarios/` describe a test in sentences that can be read with
 | Path in `scenarios/` | Content |
 | -------------------- | ------- |
 | `<part>/*.feature` | Scenarios. Each file is a program of the report, and has an entry in `builddef/scenarios.pbb`: in `boards` if one of its scenarios has the tag `@board`, else in `computer` |
-| `steps/generic.py` | What each sentence does |
+| `steps/generic.py`, `steps/host.py` | What each sentence does: the test case, variables and outputs, and files, a restart and refused requests |
 | `device.py`, `board_device.py` | Device that runs the scenario: the program on this computer, or a board |
 | `base/` | Netlist for this computer and for each board with what every test case needs: NFCP, a monitor, and the schedules `fast` (1 kHz) and `slow` (100 Hz) |
 | `review_log.py` | Format of the log |
