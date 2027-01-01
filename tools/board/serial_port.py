@@ -92,7 +92,7 @@ class SerialTest(unittest.TestCase):
         cls.uart = getattr(cls.board, cls.PORT)
         link = device.connect()
         cls.addClassCleanup(link.close)
-        cls.log = driver_test.Log()
+        cls.log = driver_test.Log(link)
         cls.addClassCleanup(cls.log.close)
         cls.module = driver_test.Module(link, cls.PORT, OUTPUTS)
 

@@ -94,7 +94,8 @@ class Module:
 class Log:
     """The log of the device, from now on."""
 
-    def __init__(self):
+    def __init__(self, link):
+        self.link = link
         self.port = nfcp_check.Port(device.log_port(), None)
         self.data = b""
         self.read()
@@ -114,10 +115,11 @@ class Log:
         self.data = b""
 
     def wait(self, condition, timeout):
-        """Reads until condition(text) is true, and returns its last result."""
+        """Reads until condition(text) is true, and returns its last result. Keeps the session of NFCP open, which the
+        device ends after a few seconds without a request."""
         end = time.monotonic() + timeout
         while not (result := condition(self.read())) and time.monotonic() < end:
-            pass
+            self.link.refresh()
         return result
 
 
