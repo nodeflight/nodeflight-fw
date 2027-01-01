@@ -231,6 +231,17 @@ in
         ] ++ sim ++ fault;
     },
     pytest {
+        tests = ["${repo}/tools/cap_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/kdl.py",
+            "${bl}/moddesc/moddesc.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim;
+    },
+    pytest {
         tests = ["${repo}/tools/board_run_tests.py"];
         pythonpath = "${repo}/tools";
         deps = [
