@@ -44,8 +44,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#define FPORT_TEST_CH17 0x01
-#define FPORT_TEST_CH18 0x02
+#define FPORT_TEST_CH17     0x01
+#define FPORT_TEST_CH18     0x02
+#define FPORT_TEST_FAILSAFE 0x08
 
 static const char fport_test_cfg[] = "begin main 0.1\n"
                                      "per ser host_socket\n"
@@ -341,6 +342,31 @@ TEST fport_test_flags(
 }
 
 /**
+ * The same channels with and without the failsafe flag. No loss, which would set failsafe as well
+ *
+ * @verifies nffwcom-rcv-5@1
+ */
+TEST fport_test_failsafe_flag(
+    void)
+{
+    static const uint8_t flags[] = {0, FPORT_TEST_FAILSAFE, 0};
+    uint8_t i;
+    int wait;
+
+    for (i = 0; i < sizeof(flags); i++) {
+        ASSERT(fport_test_send(flags[i], i + 1, 0));
+        for (wait = 0; wait < 2000 && fport_test_run_sample.rssi != (float) (i + 1); wait++) {
+            rtos_delay(1);
+        }
+        ASSERT_EQ((float) (i + 1), fport_test_run_sample.rssi);
+        ASSERT_EQ(flags[i] != 0, fport_test_run_sample.failsafe);
+        ASSERT_FALSE(fport_test_run_sample.loss);
+        ASSERT_EQ(fport_test_values[0], fport_test_run_sample.ch[0]);
+    }
+    PASS();
+}
+
+/**
  * Each frame starts one run, which sees all of its outputs. The first frame ends a loss
  *
  * @verifies nffwcom-src-2@1
@@ -615,6 +641,7 @@ SUITE(fport_suite)
     RUN_TEST(fport_test_start);
     RUN_TEST(fport_test_analog);
     RUN_TEST(fport_test_flags);
+    RUN_TEST(fport_test_failsafe_flag);
     RUN_TEST(fport_test_sample);
     RUN_TEST(fport_test_checksum);
     RUN_TEST(fport_test_flips);
