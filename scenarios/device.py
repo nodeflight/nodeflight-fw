@@ -67,9 +67,10 @@ class Device:
     # The result of MGMT RESET while the write protection is active
     RESTART_REFUSED = 2
 
-    link = schedule = None
+    link = schedule = recording = None
 
     def record(self, schedule, outputs):
+        assert self.runs_of(schedule) is not None, f"Unknown schedule {schedule}"
         monitors = nfcp_check.Monitors(self.link)
         if self.schedule is not None:
             # A recording takes the place of the one before
@@ -131,6 +132,10 @@ class Device:
             return "complete"
         path, _, reason = answer[7:].decode().partition("\0")
         return f"{'degraded, ' if stages else ''}stop {path}:{line}: {reason}"
+
+    def identity(self):
+        """Returns the digest of the loaded lines, as the device gave it at the start of the session."""
+        return nfcp_check.session_identity(self.link.info)["config"]
 
     def file_sizes(self, directory):
         """Returns {name: size}, empty for a directory that does not exist yet."""
@@ -228,21 +233,30 @@ class Native(Device):
         self.bases = [self.BASE]
         # Variables of the program, such as the path of a serial port that is a terminal
         self.environment = {}
+        self.begin(0)
+
+    def begin(self, start):
+        """Sets what a start of the device begins again. `start` is its place in the log."""
+        self.start = start
+        self.schedule = self.recording = None
         self.time_ms = 0
         # The runs of the recorded schedule before the recording and until the end of the last wait
         self.first = self.runs = 0
-        # The place in the log at which the device started
-        self.start = 0
 
     def path(self, name):
         return os.path.join(self.dir.name, name)
 
-    def close(self):
+    def stop(self):
         if self.link is not None:
             self.link.port.close()
+            self.link = None
         if self.process is not None:
             self.process.kill()
             self.process.wait()
+            self.process = None
+
+    def close(self):
+        self.stop()
         self.dir.cleanup()
 
     def add_disk(self):
@@ -252,9 +266,23 @@ class Native(Device):
         self.bases.insert(0, self.DISK)
         self.environment["NODEFLIGHT_FAULT_DISK"] = disk
 
+    def add_file(self, path, text):
+        """Puts a file on the disk /ext, before the load."""
+        directory, name = os.path.split(path)
+        assert directory == "/ext" and self.DISK in self.bases, "Expected a file on /ext, and the tag @disk"
+        assert self.process is None, "Expected a file before the load"
+        with open(self.path(name), "w", encoding="ascii") as file:
+            file.write(text + "\n")
+        subprocess.run(["mcopy", "-i", self.path("ext.disk"), self.path(name), f"::{name}"], check=True)
+
     def load(self, netlist):
         """Starts the firmware with a test case, and returns the result of the load. The test case is a file of its own,
-        so that the device counts its lines as the scenario does."""
+        so that the device counts its lines as the scenario does. A second load starts the firmware again, with the
+        same disk."""
+        self.stop()
+        self.begin(0)
+        if os.path.exists(self.path("nfcp.sock")):
+            os.remove(self.path("nfcp.sock"))
         base = ""
         for name in self.bases:
             with open(os.path.join(ROOT, name), encoding="ascii") as file:
@@ -278,10 +306,9 @@ class Native(Device):
     def restart(self):
         """Restarts the device over NFCP, and returns the result of the load. The log, the recording and the simulated
         time begin again."""
-        self.start = os.path.getsize(self.path("log"))
+        start = os.path.getsize(self.path("log"))
         self.link, _ = nfcp_check.restart(self.link)
-        self.schedule = None
-        self.time_ms = self.first = self.runs = 0
+        self.begin(start)
         return self.load_answer()
 
     def record(self, schedule, outputs):

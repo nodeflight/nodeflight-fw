@@ -28,8 +28,17 @@ from behave import given, step, then, when
 @given("the test case")
 def test_case(context):
     context.netlist = context.text
-    lines = context.text.splitlines()
-    context.log(f"Firmware: {context.device.program}", f"Included by {' and '.join(context.device.bases)}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
+    context.log(f"Firmware: {context.device.program}", f"Included by {' and '.join(context.device.bases)}", *numbered(context.text))
+
+
+def numbered(text):
+    return (f"{i:3} {line}" for i, line in enumerate(text.splitlines(), 1))
+
+
+@given('the file "{path}" has the text')
+def second_file(context, path):
+    context.device.add_file(path, context.text)
+    context.log(path, *numbered(context.text))
 
 
 @given("the device runs the test case")
@@ -44,6 +53,39 @@ def load(context):
     """Takes any result, which a Then checks."""
     context.loaded = context.device.load(context.netlist)
     context.log(f"load: {context.loaded}")
+
+
+@when('the device loads the test case with "{new}" in place of "{old}"')
+def load_changed(context, new, old):
+    """Starts the device again. The next steps have the changed test case."""
+    assert context.device.link is not None, "Expected a load of the unchanged test case before"
+    found = context.netlist.count(old)
+    assert found == 1, f"Expected one place with this text, found {found}"
+    context.before = context.device.load_answer(), context.device.identity()
+    context.netlist = context.netlist.replace(old, new)
+    context.log(*(line for line in numbered(context.netlist) if new in line))
+    load(context)
+
+
+@then("the identity of the configuration has changed")
+def identity_changed(context):
+    before, after = identities(context)
+    assert before != after, "Expected another identity"
+
+
+@then("the identity of the configuration has not changed")
+def identity_same(context):
+    before, after = identities(context)
+    assert before == after, "Expected the same identity"
+
+
+def identities(context):
+    assert hasattr(context, "before"), "Expected two loads"
+    result, before = context.before
+    after = context.device.identity()
+    context.log(f"Before: {before.hex()[:12]}, {result}", f"After: {after.hex()[:12]}, {context.loaded}")
+    assert result == context.loaded == "complete", "Expected two complete loads"
+    return before, after
 
 
 @then("the load is complete")
@@ -165,7 +207,7 @@ def has_not_run(context, schedule):
     lines = [line.split() for line in context.netlist.splitlines()]
     assert any(words[:2] == ["sch", schedule] for words in lines), "Expected schedule of the test case"
     # Right after the load, no schedule has run
-    recording = getattr(context.device, "recording", None)
+    recording = context.device.recording
     assert recording is not None and recording.runs, "Expected recorded runs of another schedule"
     runs = context.device.runs_of(schedule)
     context.log("Measured: not in the device" if runs is None else f"Measured: {runs} runs")
