@@ -296,7 +296,7 @@ int gate_create(
     if (gate_table.count == 0) {
         return 0;
     }
-    if (rtos_alloc((void **) &memory, sizeof(*memory)) < 0) {
+    if (rtos_alloc_fast((void **) &memory, sizeof(*memory)) < 0) {
         return -1;
     }
 

@@ -24,8 +24,10 @@
  *
  * So the memory of a stage is one block, without an object of the kernel in it.
  *
- * heap_alloc() and heap_alloc_stage() serve rtos_alloc() and rtos_alloc_stage() (integration/rtos.h). FreeRTOS is built
- * without dynamic allocation.
+ * The pool of heap_alloc_fast() is not a part of it, but static data of the target.
+ *
+ * heap_alloc(), heap_alloc_fast() and heap_alloc_stage() serve rtos_alloc(), rtos_alloc_fast() and rtos_alloc_stage()
+ * (integration/rtos.h). FreeRTOS is built without dynamic allocation.
  */
 
 #include "FreeRTOS.h"
@@ -47,11 +49,23 @@ extern uint8_t __heap_end[];
 static uint8_t *heap_free_start;
 static uint8_t *heap_free_end;
 
+/* The free memory of the pool. Both NULL without one */
+static uint8_t *heap_fast_start;
+static uint8_t *heap_fast_end;
+
+static size_t heap_get_free(
+    void)
+{
+    return (size_t) (heap_free_end - heap_free_start);
+}
+
 /**
- * Rounds a size up to the size of its block; returns false when that does not fit. Runs with the scheduler suspended
+ * Rounds a size up to the size of its block; returns false when that does not fit in the free bytes, a multiple of the
+ * alignment. Runs with the scheduler suspended
  */
 static bool heap_fits(
-    size_t *size)
+    size_t *size,
+    size_t free)
 {
 #ifdef HEAP_FAULT
     if (heap_fault_next()) {
@@ -59,10 +73,10 @@ static bool heap_fits(
     }
 #endif
     /*
-     * Before the rounding, which wraps for a size near the limit of size_t. The free memory is a multiple of the
-     * alignment, so a size that fits still does after it
+     * Before the rounding, which wraps for a size near the limit of size_t. A size that fits still does after it, as the
+     * free bytes are a multiple of the alignment
      */
-    if (*size > (size_t) (heap_free_end - heap_free_start)) {
+    if (*size > free) {
         return false;
     }
     *size = (*size + portBYTE_ALIGNMENT_MASK) & ~(size_t) portBYTE_ALIGNMENT_MASK;
@@ -75,7 +89,7 @@ void *heap_alloc(
     uint8_t *block = NULL;
 
     vTaskSuspendAll();
-    if (heap_fits(&size)) {
+    if (heap_fits(&size, heap_get_free())) {
         heap_free_end -= size;
         block = heap_free_end;
     }
@@ -84,13 +98,33 @@ void *heap_alloc(
     return block;
 }
 
+void *heap_alloc_fast(
+    size_t size)
+{
+    uint8_t *block = NULL;
+
+    /* Before heap_fits(), which ends a test of a failed allocation already here */
+    if (heap_fast_start == heap_fast_end) {
+        return heap_alloc(size);
+    }
+
+    vTaskSuspendAll();
+    if (heap_fits(&size, (size_t) (heap_fast_end - heap_fast_start))) {
+        block = heap_fast_start;
+        heap_fast_start += size;
+    }
+    xTaskResumeAll();
+
+    return block != NULL ? block : heap_alloc(size);
+}
+
 void *heap_alloc_stage(
     size_t size)
 {
     uint8_t *block = NULL;
 
     vTaskSuspendAll();
-    if (heap_fits(&size)) {
+    if (heap_fits(&size, heap_get_free())) {
         block = heap_free_start;
         heap_free_start += size;
     }
@@ -104,6 +138,17 @@ void heap_init(
 {
     heap_free_start = __heap_start;
     heap_free_end = __heap_end;
+    heap_fast_start = NULL;
+    heap_fast_end = NULL;
+}
+
+void heap_set_fast(
+    uint8_t *memory,
+    size_t size)
+{
+    configASSERT((uintptr_t) memory % portBYTE_ALIGNMENT == 0 && size % portBYTE_ALIGNMENT == 0);
+    heap_fast_start = memory;
+    heap_fast_end = memory + size;
 }
 
 const uint8_t *heap_get_stage_end(
@@ -121,5 +166,5 @@ uint32_t heap_get_size(
 uint32_t heap_get_usage(
     void)
 {
-    return heap_get_size() - (uint32_t) (heap_free_end - heap_free_start);
+    return heap_get_size() - (uint32_t) heap_get_free();
 }

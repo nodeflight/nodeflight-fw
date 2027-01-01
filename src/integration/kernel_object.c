@@ -50,7 +50,7 @@ static int kernel_object_reserve(
     if (*block != NULL) {
         return 0;
     }
-    return rtos_alloc((void **) block, KERNEL_OBJECT_BLOCK_ENTRIES * sizeof(kernel_object_t));
+    return rtos_alloc_fast((void **) block, KERNEL_OBJECT_BLOCK_ENTRIES * sizeof(kernel_object_t));
 }
 
 int kernel_object_register(

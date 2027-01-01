@@ -113,6 +113,13 @@ int rtos_alloc(
     return rtos_alloc_from(heap_alloc, target, size);
 }
 
+int rtos_alloc_fast(
+    void **target,
+    size_t size)
+{
+    return rtos_alloc_from(heap_alloc_fast, target, size);
+}
+
 int rtos_alloc_stage(
     void **target,
     size_t size)
@@ -194,7 +201,7 @@ static int rtos_task_create_staged(
     StaticTask_t *tcb;
     gate_t *gate = NULL;
 
-    if (rtos_alloc((void **) &tcb, sizeof(*tcb)) < 0) {
+    if (rtos_alloc_fast((void **) &tcb, sizeof(*tcb)) < 0) {
         return -1;
     }
     if (stage != 0 && gate_create(&gate, stack, stack_words) < 0) {

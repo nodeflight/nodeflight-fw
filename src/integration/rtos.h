@@ -190,6 +190,16 @@ __attribute__((warn_unused_result)) int rtos_alloc(
     size_t size);
 
 /**
+ * As rtos_alloc(), for a small object of the kernel that the calls of a stage use, such as a control block
+ *
+ * It comes from the pool of heap_alloc_fast() while it fits there, and then from the heap. Not for a buffer of a DMA, nor
+ * for what a module writes, privileged or not.
+ */
+__attribute__((warn_unused_result)) int rtos_alloc_fast(
+    void **target,
+    size_t size);
+
+/**
  * As rtos_alloc(), for memory that the modules of the stage write: their storage with their task stacks, the
  * values of the parameters, and the stacks of the schedules
  *
@@ -200,7 +210,7 @@ __attribute__((warn_unused_result)) int rtos_alloc_stage(
     size_t size);
 
 typedef enum rtos_limit_e {
-    /** The heap: the bytes that do not fit */
+    /** The heap, also after the pool of rtos_alloc_fast(): the bytes that do not fit */
     RTOS_LIMIT_MEMORY,
     /** The table of kernel objects (integration/kernel_object.h): the entries that it has */
     RTOS_LIMIT_OBJECTS,
@@ -223,8 +233,8 @@ typedef void (*rtos_out_of_memory_t)(
 void rtos_set_out_of_memory(rtos_out_of_memory_t handler);
 
 /**
- * Ends the time in which rtos_alloc() and rtos_alloc_stage() give memory: each later request fails. For the end of the
- * load, with or without an error. There is no way back until a restart
+ * Ends the time in which rtos_alloc(), rtos_alloc_fast() and rtos_alloc_stage() give memory: each later request fails.
+ * For the end of the load, with or without an error. There is no way back until a restart
  *
  * heap_alloc() does not check this: the batch mode of the simulation, in the native program only, opens its recordings
  * after the load (simulation/sim_batch.h).
@@ -247,7 +257,7 @@ void rtos_report_out_of_memory(
  *
  * The control block of a task is an object of the kernel, so it does not lie
  * in the storage of a module: the creation of the task of a module or a
- * schedule allocates it, as rtos_alloc(), and only the loader creates one.
+ * schedule allocates it by rtos_alloc_fast(), and only the loader creates one.
  * The caller gives the stack. A system task has both in static memory, so its
  * creation cannot fail.
  */

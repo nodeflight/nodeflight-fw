@@ -63,6 +63,7 @@ TEST rtos_alloc_test_close(
 
     rtos_set_out_of_memory(rtos_alloc_test_report);
     ASSERT_EQ(0, rtos_alloc(&block, RTOS_ALLOC_TEST_SIZE));
+    ASSERT_EQ(0, rtos_alloc_fast(&block, RTOS_ALLOC_TEST_SIZE));
     ASSERT_EQ(0, rtos_alloc_stage(&block, RTOS_ALLOC_TEST_SIZE));
     ASSERT_EQ(0, RTOS_TASK_MODULE(CRSF, "a", &task, &stack[0], rtos_alloc_test_idle_task, NULL));
     ASSERT_EQ(0, rtos_mutex_init(&mutex[0]));
@@ -76,6 +77,9 @@ TEST rtos_alloc_test_close(
     ASSERT_EQ(-1, rtos_alloc(&block, RTOS_ALLOC_TEST_SIZE));
     ASSERT_EQ(RTOS_LIMIT_LOAD, rtos_alloc_test_limit);
     ASSERT_EQ(RTOS_ALLOC_TEST_SIZE, rtos_alloc_test_count);
+    rtos_alloc_test_limit = RTOS_LIMIT_MEMORY;
+    ASSERT_EQ(-1, rtos_alloc_fast(&block, RTOS_ALLOC_TEST_SIZE));
+    ASSERT_EQ(RTOS_LIMIT_LOAD, rtos_alloc_test_limit);
     rtos_alloc_test_limit = RTOS_LIMIT_MEMORY;
     ASSERT_EQ(-1, rtos_alloc_stage(&block, RTOS_ALLOC_TEST_SIZE));
     ASSERT_EQ(RTOS_LIMIT_LOAD, rtos_alloc_test_limit);

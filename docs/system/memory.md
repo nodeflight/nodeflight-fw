@@ -36,9 +36,9 @@ Chips differ mainly in RAM. The heap limits the application size:
 | ---- | ------------------ | ------------- | ---- | ---------- |
 | STM32F405 | 896 KB | 128 KB | 110 KB | 64 KB, not reachable by DMA |
 | STM32F411, F446 | 384 KB | 128 KB | 110 KB | None |
-| STM32F722 | 384 KB | 128 KB | 238 KB | None |
-| STM32F745, F746 | 768 KB | 256 KB | 302 KB | None |
-| STM32F765 | 1792 KB | 256 KB | 351 KB | 143 KB |
+| STM32F722 | 384 KB | 128 KB | 224 KB | None |
+| STM32F745, F746 | 768 KB | 256 KB | 288 KB | None |
+| STM32F765 | 1792 KB | 256 KB | 338 KB | 143 KB |
 | nRF52840 | 896 KB | 128 KB | 239 KB | None |
 | RP2350, 2 MB flash | 1920 KB | 128 KB | 500 KB | None |
 | RP2350, 4 MB flash | 3968 KB | 128 KB | 500 KB | None |
@@ -52,10 +52,13 @@ On the STM32F722, F745 and F746, the first 64 KB of the RAM are fast memory (DTC
 | Area | Place |
 | ---- | ----- |
 | Interrupt stack, static data | Fast |
-| Memory of the stages, with the stacks of the schedules | Fast for the first 46 KB of all stages together, then slow |
-| Kernel and driver objects | Slow, unless the application fills almost the whole RAM |
+| Kernel objects that the calls of a stage use, see below | Fast for the first 12 KB, then slow |
+| Memory of the stages, with the stacks of the schedules | Fast for the first 32 KB of all stages together, then slow |
+| Other kernel and driver objects | Slow, unless the application fills almost the whole RAM |
 
-A schedule in the fast memory runs in less time. A stage that loads later than the first 46 KB is slower, but works the same.
+A schedule in the fast memory runs in less time. A stage that loads later than the first 32 KB is slower, but works the same.
+
+Each call from a stage into the kernel uses the control block of its task, the second stack of the task in the kernel, the table of kernel objects and often a schedule. The static data has a pool for these, on all STM32F7. It has room for 12 tasks of stages, 63 kernel objects and 6 schedules. The later ones are at the end of the heap. The pool does not count as heap. On the STM32F765, the static data is in the slow memory too.
 
 On all STM32F7, the code of the kernel that runs in each run of a schedule is in a fast memory of its own (ITCM): task switch, notifications, time, permits and the start of a motor frame. It has no cache, so its time does not depend on the place of other code. A function of the firmware gets there by the tag `FAST_CODE` in its source, a FreeRTOS function by its name in `cortex_m.ld`.
 

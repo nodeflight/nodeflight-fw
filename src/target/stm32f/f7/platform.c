@@ -25,6 +25,8 @@
 
 #include "core/platform.h"
 
+#include "integration/heap.h"
+
 #include <stdbool.h>
 
 /*
@@ -59,6 +61,14 @@
 static void platform_clock_config(void);
 static void platform_memory_config(void);
 
+/*
+ * The pool of integration/heap.h. The static data starts in the DTCM of the STM32F722, F745 and F746, while the end of the
+ * heap lies in the slower SRAM. Room for 12 tasks of stages with a control block of 128 bytes and a gate of 808, 4 blocks
+ * of the table of kernel objects with 128, and 6 schedules with 128, the name included. What comes later is in the heap,
+ * where a call takes longer
+ */
+static uint8_t platform_heap_fast[12 * (128 + 808) + 4 * 128 + 6 * 128] __attribute__((aligned(8)));
+
 void platform_init(
     void)
 {
@@ -86,6 +96,7 @@ void platform_init(
     __DSB();
 
     platform_memory_config();
+    heap_set_fast(platform_heap_fast, sizeof(platform_heap_fast));
 
     LL_RNG_Enable(RNG);
 }

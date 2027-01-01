@@ -366,7 +366,7 @@ sc_t *sc_define(
     }
 
     /* Complete before the other tasks can find it */
-    if (rtos_alloc((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0 ||
+    if (rtos_alloc_fast((void **) &sched, sizeof(sc_t) + strlen(name) + 1) < 0 ||
         rtos_alloc_stage((void **) &task_stack, sizeof(*task_stack)) < 0 ||
         kernel_object_register(KERNEL_OBJECT_SCHEDULE, sched, &sched->handle.index) < 0) {
         return NULL;
