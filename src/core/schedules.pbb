@@ -1,7 +1,7 @@
 |{ cwd, include, ... } { lib, ... }|
 # Schedules, the model time and the table of the tasks in the log. The unit tests check the taps of a schedule, the
-# table of the schedules in a full log, the table of the tasks and that it does not stop the schedules, and the
-# model time.
+# table of the schedules in a full log, the table of the tasks and that it does not stop the schedules, the model
+# time, and that no function that a node calls in a run waits.
 lib.merge [
     (lib.lang.c.mod {
         src = [
@@ -10,6 +10,7 @@ lib.merge [
         ];
         tests = [
             "${cwd}/test/model_time_test.c",
+            "${cwd}/test/node_calls_test.c",
             "${cwd}/test/scheduler_test.c",
             "${cwd}/test/task_trace_test.c",
         ];

@@ -105,3 +105,5 @@
 #define INCLUDE_xTaskDelayUntil  1
 #define INCLUDE_vTaskSuspend     1
 #define INCLUDE_vTaskPrioritySet 1
+/* For the asserts of FreeRTOS against a wait with the scheduler suspended */
+#define INCLUDE_xTaskGetSchedulerState 1
