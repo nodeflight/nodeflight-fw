@@ -23,6 +23,8 @@
 #include <string.h>
 
 #define SERIAL_RX_TEST_SIZE 16
+/* Several steps of a read, and a rest */
+#define SERIAL_RX_TEST_LONG_SIZE 200
 
 static const serial_rx_mode_t serial_rx_test_byte = {.wake = SERIAL_RX_WAKE_BYTE};
 static const serial_rx_mode_t serial_rx_test_delimiter = {.wake = SERIAL_RX_WAKE_DELIMITER, .u.delimiter = '~'};
@@ -120,6 +122,42 @@ TEST serial_rx_test_read_delimiter(
     PASS();
 }
 
+/* A read of several steps, from each place in the buffer, with the delimiter at each place or without one */
+TEST serial_rx_test_long(
+    void)
+{
+    static uint8_t buf[SERIAL_RX_TEST_LONG_SIZE];
+    uint8_t dst[SERIAL_RX_TEST_LONG_SIZE];
+    const int count = SERIAL_RX_TEST_LONG_SIZE - 1;
+    serial_rx_t rx;
+    int start;
+    int delimiter;
+    int expected;
+    int i;
+
+    for (start = 0; start < SERIAL_RX_TEST_LONG_SIZE; start++) {
+        for (delimiter = 0; delimiter <= count; delimiter++) {
+            serial_rx_init(&rx, &serial_rx_test_delimiter, buf, SERIAL_RX_TEST_LONG_SIZE);
+            for (i = 0; i < start; i++) {
+                serial_rx_put(&rx, 0);
+                ASSERT_EQ(1, serial_rx_get(&rx, dst, 1));
+            }
+            for (i = 0; i < count; i++) {
+                serial_rx_put(&rx, (i == delimiter) ? '~' : (uint8_t) (i | 0x80));
+            }
+            expected = (delimiter == count) ? count : delimiter + 1;
+            memset(dst, 0, sizeof(dst));
+            ASSERT_EQ(expected, serial_rx_get(&rx, dst, sizeof(dst)));
+            for (i = 0; i < SERIAL_RX_TEST_LONG_SIZE; i++) {
+                ASSERT_EQ((i >= expected) ? 0 : (i == delimiter) ? '~' : (uint8_t) (i | 0x80), dst[i]);
+            }
+            ASSERT_EQ(count - expected, serial_rx_get(&rx, dst, sizeof(dst)));
+            ASSERT(serial_rx_is_empty(&rx));
+        }
+    }
+    PASS();
+}
+
 /* Wakes by the mode; with less than 4 of 16 slots free, at every byte in every mode, also at dropped ones */
 TEST serial_rx_test_wake(
     const serial_rx_mode_t *mode)
@@ -147,6 +185,7 @@ SUITE(serial_rx_test)
     RUN_TEST(serial_rx_test_order);
     RUN_TEST(serial_rx_test_full);
     RUN_TEST(serial_rx_test_read_delimiter);
+    RUN_TEST(serial_rx_test_long);
     greatest_set_test_suffix("byte");
     RUN_TEST1(serial_rx_test_wake, &serial_rx_test_byte);
     greatest_set_test_suffix("delimiter");

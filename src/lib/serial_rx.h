@@ -87,6 +87,22 @@ static inline bool serial_rx_is_full(
 }
 
 /**
+ * Reads from a ring as serial_rx_get(), for a driver that keeps the ring in its own fields
+ *
+ * @param size of buf, at least 2
+ * @param head the next slot that the interrupt handler fills, below size
+ * @param tail the oldest byte, or head for an empty ring; moves on by the bytes taken
+ */
+int serial_rx_copy(
+    const serial_rx_mode_t *mode,
+    const uint8_t *buf,
+    uint16_t size,
+    const volatile uint16_t *head,
+    volatile uint16_t *tail,
+    uint8_t *dst,
+    int dst_size);
+
+/**
  * Takes the oldest bytes, at most dst_size, and with SERIAL_RX_WAKE_DELIMITER none after a delimiter
  *
  * @return number of bytes, 0 for an empty ring

@@ -22,6 +22,7 @@
 #include "core/interface.h"
 #include "core/interface_types.h"
 #include "core/log.h"
+#include "lib/serial_rx.h"
 #include "target/stm32f/peripheral/uart.h"
 #include "target/stm32f/resource/gpio.h"
 #include "target/stm32f/resource/dma.h"
@@ -454,8 +455,8 @@ int uart_rx_read(
     uart_if_t *if_uart = (uart_if_t *) iface;
     rtos_tick_t left = timeout;
     TimeOut_t start;
-    int out_size;
-    uint16_t tail;
+    serial_rx_mode_t mode = {.wake = SERIAL_RX_WAKE_BYTE};
+
     if_uart->rx_task = rtos_task_current();
 
     /*
@@ -466,23 +467,12 @@ int uart_rx_read(
     while (if_uart->rx_buf_head == if_uart->rx_buf_tail && pdFALSE == xTaskCheckForTimeOut(&start, &left)) {
         rtos_task_notify_wait(RTOS_NOTIFY_RX, 0, NULL, left);
     }
-    out_size = 0;
-    tail = if_uart->rx_buf_tail;
-    while (tail != if_uart->rx_buf_head && out_size < dst_size) {
-        uint8_t c;
-        /* Load the byte after the head check, and before the tail store releases the slot */
-        rtos_compiler_barrier();
-        c = if_uart->rx_buf[tail];
-        rtos_compiler_barrier();
-        dst[out_size++] = c;
-        tail = (tail + 1) % if_uart->rx_buf_size;
-        /* Store each byte, so the interrupt handler sees the space at once */
-        if_uart->rx_buf_tail = tail;
-        if ((if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER) && c == if_uart->config.frame_delimiter) {
-            break;
-        }
+    if (if_uart->config.flags & IF_SERIAL_HAS_FRAME_DELIMITER) {
+        mode.wake = SERIAL_RX_WAKE_DELIMITER;
+        mode.u.delimiter = if_uart->config.frame_delimiter;
     }
-    return out_size;
+    return serial_rx_copy(
+        &mode, if_uart->rx_buf, if_uart->rx_buf_size, &if_uart->rx_buf_head, &if_uart->rx_buf_tail, dst, dst_size);
 }
 
 /*

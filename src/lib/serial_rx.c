@@ -18,8 +18,13 @@
 
 #include "lib/serial_rx.h"
 
+#include <string.h>
+
 /* The core is single, so the compiler is the only one that could reorder an access to buf and one to head or tail */
 #define SERIAL_RX_BARRIER() __asm volatile("" ::: "memory")
+
+/* Bytes that one step of a read copies: the interrupt handler gets their slots back after each step */
+#define SERIAL_RX_BLOCK_MAX 64
 
 void serial_rx_init(
     serial_rx_t *rx,
@@ -65,28 +70,82 @@ bool serial_rx_put(
     return true;
 }
 
+/* Copies words: the memcpy() of the C library is built for size, and takes more than 10 cycles for each byte */
+static void serial_rx_copy_block(
+    uint8_t *dst,
+    const uint8_t *src,
+    uint16_t count)
+{
+    uint32_t word;
+
+    for (; count >= sizeof(word); count -= sizeof(word)) {
+        /* An access to an unaligned word, which the cores permit for a single load and store */
+        __builtin_memcpy(&word, src, sizeof(word));
+        __builtin_memcpy(dst, &word, sizeof(word));
+        src += sizeof(word);
+        dst += sizeof(word);
+    }
+    for (; count > 0; count--) {
+        *dst++ = *src++;
+    }
+}
+
+/* Returns how many of the count bytes to take: up to the first delimiter, which is part of them, or all */
+static uint16_t serial_rx_until_delimiter(
+    const uint8_t *bytes,
+    uint16_t count,
+    uint8_t delimiter)
+{
+    const uint8_t *found = memchr(bytes, delimiter, count);
+
+    return (found == NULL) ? count : (uint16_t) (found - bytes + 1);
+}
+
+int serial_rx_copy(
+    const serial_rx_mode_t *mode,
+    const uint8_t *buf,
+    uint16_t size,
+    const volatile uint16_t *head,
+    volatile uint16_t *tail,
+    uint8_t *dst,
+    int dst_size)
+{
+    uint16_t pos = *tail;
+    int count = 0;
+    bool ended = false;
+
+    while (!ended && count < dst_size) {
+        uint16_t end = *head;
+        uint16_t block = ((end >= pos) ? end : size) - pos;
+
+        if (block == 0) {
+            break;
+        }
+        if (block > SERIAL_RX_BLOCK_MAX) {
+            block = SERIAL_RX_BLOCK_MAX;
+        }
+        if (block > dst_size - count) {
+            block = (uint16_t) (dst_size - count);
+        }
+        /* Loads the bytes after the check of head, and before the store of tail releases their slots */
+        SERIAL_RX_BARRIER();
+        if (mode->wake == SERIAL_RX_WAKE_DELIMITER) {
+            block = serial_rx_until_delimiter(&buf[pos], block, mode->u.delimiter);
+            ended = buf[pos + block - 1] == mode->u.delimiter;
+        }
+        serial_rx_copy_block(&dst[count], &buf[pos], block);
+        SERIAL_RX_BARRIER();
+        count += block;
+        pos = (pos + block == size) ? 0 : pos + block;
+        *tail = pos;
+    }
+    return count;
+}
+
 int serial_rx_get(
     serial_rx_t *rx,
     uint8_t *dst,
     int dst_size)
 {
-    uint16_t tail = rx->tail;
-    int count = 0;
-
-    while (tail != rx->head && count < dst_size) {
-        uint8_t byte;
-
-        /* Loads the byte after the check of head, and before the store of tail releases the slot */
-        SERIAL_RX_BARRIER();
-        byte = rx->buf[tail];
-        SERIAL_RX_BARRIER();
-        tail = (tail + 1 == rx->size) ? 0 : tail + 1;
-        /* Stored at each byte, so the interrupt handler sees the space at once */
-        rx->tail = tail;
-        dst[count++] = byte;
-        if (rx->mode.wake == SERIAL_RX_WAKE_DELIMITER && byte == rx->mode.u.delimiter) {
-            break;
-        }
-    }
-    return count;
+    return serial_rx_copy(&rx->mode, rx->buf, rx->size, &rx->head, &rx->tail, dst, dst_size);
 }
