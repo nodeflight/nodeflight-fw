@@ -19,6 +19,7 @@
 import os
 
 from device import Native, NativeRealTime
+from serial_stream import SerialStream
 
 PROGRAM = "out/native/nodeflight"
 # A test build: it has the nodes of src/target/driver_test/ as well
@@ -48,3 +49,7 @@ def before_scenario(context, scenario):
         return
     context.device = new_device(scenario)
     context.add_cleanup(context.device.close)
+    if isinstance(context.device, NativeRealTime):
+        context.stream = SerialStream()
+        context.add_cleanup(context.stream.close)
+        context.device.environment["host_tty_loop"] = context.stream.path

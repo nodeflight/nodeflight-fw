@@ -222,6 +222,7 @@ class Native(Device):
         self.dir = tempfile.TemporaryDirectory()
         self.process = None
         self.bases = [self.BASE]
+        # Variables of the program, such as the path of a serial port that is a terminal
         self.environment = {}
         self.time_ms = 0
         # The runs of the recorded schedule before the recording and until the end of the last wait
