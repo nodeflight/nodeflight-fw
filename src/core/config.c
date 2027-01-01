@@ -17,6 +17,7 @@
  */
 
 #include "core/config.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/module.h"
@@ -33,7 +34,6 @@
 #include "core/map.h"
 #include "core/str_dup.h"
 
-#include "ff.h"
 #include "tinyprintf.h"
 
 #include <stdarg.h>
@@ -53,9 +53,7 @@
 #define CONFIG_PATH_QUEUE_LENGTH 16
 
 /* Static: the heap never frees, so a buffer allocated for loading would stay allocated */
-#define LINEBUF_SIZE 512
-/* f_gets() keeps 2 bytes free for a multi-byte character (FF_LFN_UNICODE 2), beside the terminator */
-#define LINEBUF_MAX      (LINEBUF_SIZE - 3)
+#define LINEBUF_MAX      509
 #define LINEBUF_NUM_ARGS 32
 
 /* Bytes of a stage name, with the terminator */
@@ -87,7 +85,9 @@ static int cf_queue_tail;
 static const char *cf_cur_path;
 static int cf_cur_line;
 
-static char cf_linebuf[LINEBUF_SIZE];
+/* With the newline and the terminator */
+static char cf_linebuf[LINEBUF_MAX + 2];
+static file_t *cf_file;
 static map_t cf_peripherals;
 
 static cf_stage_t cf_stage;
@@ -480,35 +480,58 @@ static int cf_process_line(
 }
 
 /**
- * Checks the line that f_gets() read last
+ * Reads the next line of cf_file into cf_linebuf, with its newline
  *
- * f_gets() stops at a newline, at the end of the file or at a full buffer. At a full buffer the line fits only if its
- * newline follows. A read error leaves next unread; the next f_gets() reports it.
+ * @return 1, 0 after the last line, or -1 after reporting an error
  */
-static bool cf_line_too_long(
-    FIL *f)
+static int cf_read_line(
+    void)
 {
-    int len;
-    char next;
-    UINT num_read;
+    int len = 0;
+    uint32_t done;
+    char c;
 
-    for (len = 0; cf_linebuf[len] != '\0'; len++) {
+    do {
+        if (file_read(cf_file, &c, 1, &done) != FILE_OK) {
+            cf_error("Cannot read");
+            return -1;
+        }
+        if (done == 0) {
+            break;
+        }
+        if (c == '\0') {
+            /* It would end the line for the code that reads the words */
+            cf_error("NUL byte");
+            return -1;
+        }
+        if (len == LINEBUF_MAX && c != '\n') {
+            cf_error("Line >%dB", LINEBUF_MAX);
+            return -1;
+        }
+        cf_linebuf[len++] = c;
+    } while (c != '\n');
+    cf_linebuf[len] = '\0';
+    return (len > 0) ? 1 : 0;
+}
+
+static int cf_exec_linebuf(
+    void)
+{
+    char *argv[LINEBUF_NUM_ARGS + 1];
+    int argc = strops_split_argv(cf_linebuf, argv, LINEBUF_NUM_ARGS);
+
+    if (argc < 0) {
+        cf_error("Words >%d", LINEBUF_NUM_ARGS);
+        return -1;
     }
-    if ((len > 0 && cf_linebuf[len - 1] == '\n') || f_eof(f)) {
-        return false;
-    }
-    f_read(f, &next, 1, &num_read);
-    return num_read == 1 && next != '\n';
+    return cf_process_line(argc, argv);
 }
 
 static int cf_load_file(
     const char *path)
 {
-    FIL f;
-    FRESULT res;
-    char *argv[LINEBUF_NUM_ARGS + 1];
-    int argc;
-    int status = 0;
+    file_status_t res;
+    int status;
 
     D_CONFIG_PRINTLN("%s", path);
 
@@ -516,36 +539,21 @@ static int cf_load_file(
     cf_cur_path = path;
     cf_cur_line = 0;
 
-    res = f_open(&f, path, FA_READ);
-    if (res != FR_OK) {
-        cf_error("Cannot open, FR %d", (int) res);
+    res = file_open(cf_file, path, FILE_MODE_READ);
+    if (res != FILE_OK) {
+        cf_error("Cannot open, error %d", (int) res);
         return -1;
     }
 
     /* A file cut short inside a stage leaves the stage without its end; the stage does not start */
-    while (status == 0) {
+    do {
         cf_cur_line++;
-        if (f_gets(cf_linebuf, sizeof(cf_linebuf), &f) == NULL) {
-            if (f_error(&f)) {
-                cf_error("Cannot read");
-                status = -1;
-            }
-            break;
+        status = cf_read_line();
+        if (status > 0) {
+            status = (cf_exec_linebuf() < 0) ? -1 : 1;
         }
-        if (cf_line_too_long(&f)) {
-            cf_error("Line >%dB", LINEBUF_MAX);
-            status = -1;
-        } else {
-            argc = strops_split_argv(cf_linebuf, argv, LINEBUF_NUM_ARGS);
-            if (argc < 0) {
-                cf_error("Words >%d", LINEBUF_NUM_ARGS);
-                status = -1;
-            } else {
-                status = cf_process_line(argc, argv);
-            }
-        }
-    }
-    f_close(&f);
+    } while (status > 0);
+    file_close(cf_file);
 
     if (status == 0 && cf_stage.tag == CF_STAGE_OPEN) {
         cf_cur_line = cf_stage.u.open.line;
@@ -556,13 +564,15 @@ static int cf_load_file(
     return status;
 }
 
-void cf_begin(
+int cf_begin(
     const char *path)
 {
     cf_cur_path = path;
     cf_cur_line = 0;
     cf_stage.tag = CF_STAGE_OUTSIDE;
     rtos_set_out_of_memory(cf_out_of_memory);
+    cf_file = file_alloc();
+    return (cf_file == NULL) ? -1 : 0;
 }
 
 int cf_init(
@@ -570,8 +580,7 @@ int cf_init(
 {
     const char *cur;
 
-    cf_begin(path);
-
+    cf_stage.tag = CF_STAGE_OUTSIDE;
     map_init(&cf_peripherals);
     map_init(&cf_stage_names);
 

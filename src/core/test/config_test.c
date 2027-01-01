@@ -130,15 +130,25 @@ static uint32_t config_test_run(
     return timing.runs;
 }
 
-/* f_gets() drops NUL bytes (the code page conversion of FF_STRF_ENCODE 0 has no character for them), so a line
- * of NULs reaches cf_line_too_long() as a newline, never as an empty string. The check of len > 0 there is defensive. */
-TEST config_test_nul_dropped(
+TEST config_test_nul(
     void)
 {
-    static const char cfg[] = "begin n 0.1\nv\0ar a int 0\n\0\0\nvar b int 1\nend n\n";
+    static const char cfg[] = "begin n 0.1\nvar a int 0\0\nend n\n";
 
-    ASSERT_EQ(0, test_disk_load(cfg, sizeof(cfg) - 1));
-    ASSERT_EQ(2, param_get_count());
+    ASSERT_EQ(-1, test_disk_load(cfg, sizeof(cfg) - 1));
+    PASS();
+}
+
+/* Bytes outside ASCII are taken as they are: each counts once to the length of the line */
+TEST config_test_bytes(
+    void)
+{
+    char cfg[600];
+
+    memset(cfg, 0xe9, sizeof(cfg));
+    memcpy(cfg, "# ", 2);
+    cfg[509] = '\n';
+    ASSERT_EQ(0, test_disk_load(cfg, 510));
     PASS();
 }
 
@@ -866,7 +876,8 @@ SUITE(config_suite)
 {
     int i;
 
-    RUN_TEST(config_test_nul_dropped);
+    RUN_TEST(config_test_nul);
+    RUN_TEST(config_test_bytes);
     RUN_TEST(config_test_line_limit);
     RUN_TEST(config_test_log_line_length);
     RUN_TEST(config_test_stage_starts);

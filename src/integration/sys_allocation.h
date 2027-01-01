@@ -31,7 +31,7 @@
  *
  * Each entry expands to: task name, stack words, priority.
  */
-#define SYS_ALLOCATION_TASK_MAIN "main", 1024, 1
+#define SYS_ALLOCATION_TASK_MAIN "main", 880, 1
 #define SYS_ALLOCATION_TASK_LOG  "sys log", 128, 2
 /* The writer of the fault monitoring calls FatFs with an open file, as the recorder does */
 #define SYS_ALLOCATION_TASK_FAULT_MONITOR "sys fault", 768, 2

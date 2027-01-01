@@ -21,12 +21,14 @@
 #include "core/link.h"
 
 /**
- * Begins the load of a netlist: from here on, a failed allocation is reported as a stop of the load, at line 0 of path
+ * Prepares the loader, once: from here on, a failed allocation is reported as a stop of the load, at line 0 of path
  *
- * For what allocates before the first line, such as the disk that the netlist is on. After identity_init(). cf_init()
- * begins its load by itself.
+ * Before everything else that allocates, such as the disk that the netlist is on. After identity_init() and
+ * file_init().
+ *
+ * @return 0, or -1 after reporting too little memory
  */
-void cf_begin(const char *path);
+__attribute__((warn_unused_result)) int cf_begin(const char *path);
 
 /**
  * Loads a netlist and the files it includes, and starts each configuration stage at its end line

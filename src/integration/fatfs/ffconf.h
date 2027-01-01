@@ -24,7 +24,7 @@
 
 #define FF_FS_READONLY 0
 #define FF_FS_MINIMIZE 0
-#define FF_USE_STRFUNC 1
+#define FF_USE_STRFUNC 0
 #define FF_USE_FIND    0
 /* f_mkfs() formats the disk in RAM of the unit test; the targets do not call it, and the linker drops it */
 #define FF_USE_MKFS     1

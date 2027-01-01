@@ -95,12 +95,14 @@ void main_task(
     sc_init();
 
     identity_init();
-    cf_begin(MAIN_BOOT_PATH);
+    file_init();
+    status = cf_begin(MAIN_BOOT_PATH);
 
     disk_access_init();
     disk_file_init();
-    file_init();
-    status = disk_int_init();
+    if (status == 0) {
+        status = disk_int_init();
+    }
 
     task_trace_init();
 

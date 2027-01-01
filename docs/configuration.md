@@ -182,11 +182,12 @@ The tables group the messages by area. A name in front of a meaning is the instr
 
 | Message | Meaning |
 | ------- | ------- |
-| `Cannot open, FR <n>` | File cannot be opened; `<n>` is the FatFs `FRESULT`. Reported as line 0 |
+| `Cannot open, error <n>` | File cannot be opened; `<n>` is a [file error](#file-errors). Reported as line 0 |
 | `Cannot read` | Read error in the file |
 | `Out of memory: <n> B, left <m> B` | The line needs a block of `<n>` bytes, `<m>` bytes are left |
 | `Kernel objects ><n>` | The line needs a lock or queue, and all `<n>` that the firmware can hold are in use |
 | `Line >509B` | Line longer than 509 bytes |
+| `NUL byte` | The line has a byte 0x00 |
 | `Words >32` | Line of more than 32 words |
 | `Unknown instr <word>` | First word is not an instruction |
 | `Args <n>, need <m>` | `<n>` words after the instruction, `<m>` required |
@@ -203,6 +204,25 @@ The tables group the messages by area. A name in front of a meaning is the instr
 | `Bad float <word>` | Not a decimal number, or beyond the range of `float` |
 | `Bad bool <word>` | Neither `true` nor `false` |
 | `Inc queue full` | `inc`: 15 files wait in the queue |
+
+#### File errors
+
+The number in an error about a file, of the loader, the [recorder](modules/recorder.md#recording-errors) and the [fault report](modules/recorder.md#fault-report):
+
+| Error | Meaning |
+| ----- | ------- |
+| 1 | No such file, directory or disk |
+| 2 | Exists already |
+| 3 | A directory where a file is needed, or the reverse |
+| 4 | Disk full |
+| 5 | File is open for writing, or disk is busy for more than 1 s |
+| 6 | The USB host has the disk |
+| 7 | Read-only disk or file |
+| 8 | Invalid path |
+| 9 | No FAT or exFAT file system on the disk |
+| 10 | No card |
+| 11 | Card exchanged while the file was open |
+| 12 | Failed read or write, or a damaged file system |
 
 #### Peripherals and resources
 

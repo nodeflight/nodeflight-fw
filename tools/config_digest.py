@@ -118,18 +118,14 @@ def split_argv(line):
 
 
 def read_lines(path):
-    """Yields the lines of a file as f_gets() gives them, the newline kept."""
+    """Yields the lines of a file as cf_read_line() gives them, the newline kept.
+
+    The device takes each byte as it is, so a byte becomes the character of the
+    same number.
+    """
     with open(path, "rb") as file:
         data = file.read()
-    # f_gets() with FF_STRF_ENCODE 0 converts each byte through ff_oem2uni()
-    # and skips a byte that converts to 0, so a NUL is dropped from the line
-    # and does not count towards its length. Non-ASCII bytes convert by the
-    # code page and are not part of the format.
-    data = data.replace(b"\0", b"")
-    for byte in data:
-        if byte >= 0x80:
-            raise DigestError(f"Non-ASCII byte 0x{byte:02x}")
-    text = data.decode("ascii")
+    text = data.decode("latin-1")
     start = 0
     while start < len(text):
         end = text.find("\n", start)
@@ -137,6 +133,8 @@ def read_lines(path):
         line = text[start:end]
         if len(line.rstrip("\n")) > LINE_MAX:
             raise DigestError(f"Line >{LINE_MAX}B")
+        if "\0" in line:
+            raise DigestError("NUL byte")
         yield line
         start = end
 
@@ -153,7 +151,7 @@ def resolve(deployment, ext, path):
 def load(deployment, ext=None):
     """Loads a deployment as the device does and returns a Load.
 
-    A missing `/ext` file ends the load, like a failed f_open() in cf_load_file():
+    A missing `/ext` file ends the load, like a failed file_open() in cf_load_file():
     the `inc` line is already in the stream (identity_config_line() follows
     cf_exec_line()), and cf_init() loads no further file.
     """
@@ -163,7 +161,7 @@ def load(deployment, ext=None):
         path = queue.pop(0)
         local = resolve(deployment, ext, path)
         if local is None or (path.startswith(EXT_PREFIX) and not os.path.isfile(local)):
-            return Load("".join(stream).encode("ascii"), StoppedAt(path))
+            return Load("".join(stream).encode("latin-1"), StoppedAt(path))
         try:
             lines = list(read_lines(local))
         except OSError as err:
@@ -182,7 +180,7 @@ def load(deployment, ext=None):
             except DigestError as err:
                 raise DigestError(f"{path}:{number}: {err}") from err
             stream.append(" ".join(words) + "\n")
-    return Load("".join(stream).encode("ascii"), Complete())
+    return Load("".join(stream).encode("latin-1"), Complete())
 
 
 def canonical_stream(deployment, ext=None):
@@ -222,7 +220,9 @@ def main(argv):
         print(f"[digest error]: {err}", file=sys.stderr)
         return 1
     if show_stream:
-        sys.stdout.write(result.stream.decode("ascii"))
+        sys.stdout.flush()
+        sys.stdout.buffer.write(result.stream)
+        sys.stdout.buffer.flush()
     else:
         print(hashlib.sha256(result.stream).hexdigest())
     if show_outcome:

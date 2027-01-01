@@ -64,7 +64,7 @@ tools/config_digest.py --stream deployments/native
 tools/config_digest.py --outcome --ext <card-dir> deployments/nucleo-f722ze
 ```
 
-The script maps `/int/<path>` to `<deployment>/<path>`, and with `--ext <directory>` `/ext/<path>` to `<directory>/<path>`. A missing `/int` file is an error. A file on `/ext` that does not resolve, because `--ext` is absent or the file is missing, ends the load as a file that the device cannot open does: the `inc` line that queued it stays in the stream, the file and every file queued after it do not load, and the expected outcome is a stop outside a stage at that path, line 0. `--outcome` prints the outcome after the digest: `load: complete` or `load: stopped outside a stage at <path>, line 0`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files. It rejects bytes outside ASCII, which the FatFs line reader converts by the code page, and drops NUL bytes as the line reader does.
+The script maps `/int/<path>` to `<deployment>/<path>`, and with `--ext <directory>` `/ext/<path>` to `<directory>/<path>`. A missing `/int` file is an error. A file on `/ext` that does not resolve, because `--ext` is absent or the file is missing, ends the load as a file that the device cannot open does: the `inc` line that queued it stays in the stream, the file and every file queued after it do not load, and the expected outcome is a stop outside a stage at that path, line 0. `--outcome` prints the outcome after the digest: `load: complete` or `load: stopped outside a stage at <path>, line 0`. It checks the `inc` lines only; its digest equals the one of the device when the device loads the same files. It rejects NUL bytes, as the device does.
 
 ## Load status
 

@@ -792,7 +792,7 @@ end arming""")
     def test_unknown_disk(self):
         """An include from a disk that no driver registered stops the load at line 0 of the file."""
         res = self.batch(self.image("inc /foo/x.nfnet\n"), SIM_OUT=self.path("out"))
-        self.assert_failed(res, "[load error]: Stop at /foo/x.nfnet:0: Cannot open, FR 11")
+        self.assert_failed(res, "[load error]: Stop at /foo/x.nfnet:0: Cannot open, error 1")
 
     def test_no_image(self):
         res = self.batch(None)

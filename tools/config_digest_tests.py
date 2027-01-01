@@ -16,8 +16,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Tests for config_digest.py: the reading of a netlist as the FatFs
-`f_gets()` of the firmware gives it, on temporary deployments.
+Tests for config_digest.py: the reading of a netlist as the loader of the
+firmware reads it, on temporary deployments.
 
 Run with:
     python3 -I tools/config_digest_tests.py
@@ -40,32 +40,19 @@ class ReadLinesTest(unittest.TestCase):
                 file.write(data)
             return list(cd.read_lines(path))
 
-    def test_nul_dropped(self):
-        self.assertEqual(self.read(b"mod\0 a\0\nb\n"), ["mod a\n", "b\n"])
-
-    def test_nul_only_line_is_empty(self):
-        self.assertEqual(self.read(b"\0\0\n"), ["\n"])
-
-    def test_nul_not_counted_in_line_length(self):
-        line = b"a" * cd.LINE_MAX
-        self.assertEqual(self.read(line[:10] + b"\0" * 20 + line[10:] + b"\n"), [line.decode() + "\n"])
+    def test_nul_rejected(self):
+        with self.assertRaises(cd.DigestError):
+            self.read(b"mod\0 a\n")
 
     def test_line_too_long(self):
         with self.assertRaises(cd.DigestError):
             self.read(b"a" * (cd.LINE_MAX + 1) + b"\n")
 
-    def test_non_ascii_rejected(self):
-        with self.assertRaises(cd.DigestError):
-            self.read(b"a\xc3\xa5\n")
-
-    def test_digest_equal_with_and_without_nul(self):
-        def stream(data):
-            with tempfile.TemporaryDirectory() as directory:
-                with open(os.path.join(directory, "boot.nfnet"), "wb") as file:
-                    file.write(data)
-                return cd.canonical_stream(directory)
-
-        self.assertEqual(stream(b"mod a\0 b\n"), stream(b"mod a b\n"))
+    def test_non_ascii_as_it_is(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with open(os.path.join(directory, "boot.nfnet"), "wb") as file:
+                file.write(b"a  \xc3\xa5\n# \xc3\xa4\n")
+            self.assertEqual(cd.canonical_stream(directory), b"a \xc3\xa5\n")
 
 
 class ExtTest(unittest.TestCase):

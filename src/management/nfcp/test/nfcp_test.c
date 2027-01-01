@@ -56,6 +56,7 @@
 #include "core/config.h"
 #include "core/disk_access.h"
 #include "core/disk_file.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/log.h"
 #include "core/param.h"
@@ -2196,6 +2197,8 @@ TEST nfcp_test_file_format(
     UINT written;
     uint32_t i;
 
+    file_init();
+    ASSERT_EQ(0, cf_begin("/int/boot.nfnet"));
     disk_access_init();
     disk_file_init();
     ASSERT_EQ(0, disk_access_register(&nfcp_test_driver_ext, "ext", &nfcp_test_disk_ext));

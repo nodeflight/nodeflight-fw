@@ -126,7 +126,7 @@ static inline bool test_disk_start_driver(
     disk_access_init();
     disk_file_init();
     file_init();
-    return disk_access_register(driver, "int", test_disk_data) == 0 &&
+    return cf_begin("/int/boot.nfnet") == 0 && disk_access_register(driver, "int", test_disk_data) == 0 &&
            f_mkfs("/int", &parm, work, sizeof(work)) == FR_OK;
 }
 
