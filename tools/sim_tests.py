@@ -702,11 +702,12 @@ class BatchTest(SimTest):
         self.assertLess(max(heat[:20000]), 65.0)
         self.assertLess(min(heat[10000:20000]), 55.0)
 
+    # @verifies nffw-exec-15@1
     def test_clock_wraps(self):
         """Arming, a heartbeat and the time of a run are the same where microseconds in 32 bits wrap as at the start.
 
-        This is the part of nffw-exec-15 that a simulation reaches: the model time passes 2^31 and 2^32 us, after 36 and
-        72 minutes. The clocks of a device, its ticks and its counter of cycles, are not simulated.
+        The model time passes 2^31 and 2^32 us, after 36 and 72 minutes. Milliseconds in 32 bits and the ticks last longer
+        than 24 days. The clock that the execution times come from is in operation_tests.py.
         """
         period, length = 50000, 5000000
         netlist = arming_example()[0].replace("sch_sim radio 100", f"sch_sim radio {1000000 // period}")

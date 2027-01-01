@@ -18,6 +18,10 @@
 
 #include "systime.h"
 
+#ifdef CLOCK_START
+#include "target/native/fault/clock_start.h"
+#endif
+
 #include <time.h>
 
 static struct timespec systime_start;
@@ -26,6 +30,9 @@ void systime_init(
     void)
 {
     clock_gettime(CLOCK_MONOTONIC, &systime_start);
+#ifdef CLOCK_START
+    systime_start.tv_sec -= clock_start_get_sec();
+#endif
 }
 
 uint64_t systime_get_us(

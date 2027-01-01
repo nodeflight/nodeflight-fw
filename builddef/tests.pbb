@@ -159,4 +159,13 @@ in
             "${bl}/l1conf/l1conf.sh",
         ] ++ sim ++ fault;
     },
+    pytest {
+        tests = ["${repo}/tools/operation_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/nfcp_check.py",
+            "${repo}/tools/sim_tests.py",
+            "${bl}/l1conf/l1conf.sh",
+        ] ++ sim ++ fault;
+    },
 ]
