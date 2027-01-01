@@ -35,12 +35,13 @@ sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, entries_of, split_link  # noqa: E402
 from kdl import Node  # noqa: E402
 
+# The sign and the name of each state, the same in each part of the page
 STATES = {
     "verified": ("✓", "verified"),
     "failed": ("✗", "failed"),
-    "outdated": ("↻", "evidence outdated"),
-    "not-tested": ("◌", "not tested"),
-    "open": ("○", "not verified"),
+    "outdated": ("↻", "outdated"),
+    "not-tested": ("◌", "waits for a board"),
+    "open": ("○", "open"),
 }
 # The reasons in `missing`: what the requirement waits for
 REASONS = {
@@ -55,7 +56,7 @@ REASONS = {
 }
 # The digits of a commit in the text
 SHORT = 8
-RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped", "none": "not tested"}
+RESULTS = {"pass": "passed", "fail": "failed", "skip": "skipped", "none": "not run"}
 
 
 def esc(text: object) -> str:
@@ -147,7 +148,8 @@ class Summary:
         if state == "open" and is_by_inspection(entry):
             text = "open, by inspection only"
         if state == "not-tested":
-            text += " on " + ", ".join(esc(n.props["board"]) for n in entry.children("missing"))
+            boards = dict.fromkeys(esc(n.props["board"]) for n in entry.children("missing"))
+            text += ": " + ", ".join(boards)
         # The state "open" is that of most requirements, and "open" the style of a warning
         out = [mark("none" if state in ("open", "not-tested") else state, f"{sign} {text}")]
         gaps = gaps_of(entry)
@@ -164,12 +166,13 @@ class Summary:
         """Returns what an entry that is not verified waits for: each method without passed evidence
         with the reason, and the open points of the entry and its decisions."""
         out = [f"{esc(n.args[0]).capitalize()}{where(n)}: {REASONS[str(n.props['reason'])]}{earlier(n)}"
+               + (f". Intended: {esc(n.args[1])}" if len(n.args) > 1 else "")
                for n in entry.children("missing")]
         out += [f"Not defined: {esc(n.args[0])}" for n in entry.children("open")]
         decisions = [g for g in gaps_of(entry) if g in self.decisions]
         out += [f"Not defined in {show(name)}: {esc(c.args[0])}"
                 for name in decisions for c in self.decisions[name].children if c.name == "open"]
-        # Two methods in the same environment wait for the same
+        # Two methods on the same board wait for the same run
         return list(dict.fromkeys(out))
 
     def notes(self, entry: Entry, source: Node | None, show: Callable[[str], str]) -> List[str]:
@@ -179,7 +182,7 @@ class Summary:
         note = out.append
 
         for node in entry.children("open"):
-            note(f"Open: {esc(node.args[0])}")
+            note(f"Not defined: {esc(node.args[0])}")
         others = [show(g) for g in gaps_of(entry) if g != entry.id]
         if has_no_decision(entry):
             note("Gap: no design decision")
@@ -195,8 +198,25 @@ class Summary:
             note(f"Owner: {esc(node.args[0])}")
         for reason in source.children if source is not None else []:
             note(f"Reason: {esc(reason.args[0])}")
+        out += self.verification(entry)
+        for node in entry.children("outdated"):
+            origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
+            note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
+        return out
+
+    def verification(self, entry: Entry) -> List[str]:
+        """Returns how an entry is verified: each method, the tests and analyses that name the
+        entry with their results, and what is missing."""
+        out: List[str] = []
+        note = out.append
+        missing = entry.children("missing")
+
         for node in entry.children("test", "analysis", "inspection"):
             note(f"Intended {node.name}{where(node)}{': ' + esc(node.args[0]) if node.args else ''}")
+            own = [n for n in missing if "board" not in n.props and n.args == [node.name, *node.args]
+                   and n.props.get("on") == node.props.get("on")]
+            for reason in own[:1]:
+                note(mark("open", f"Missing: {REASONS[str(reason.props['reason'])]}"))
         for node in entry.children("evidence"):
             cases = f"All {node.props['cases']} cases" if "cases" in node.props else "Test case"
             of = " of" if "cases" in node.props else ""
@@ -206,9 +226,8 @@ class Summary:
             )
         for node in entry.children("argument"):
             note(f"Analysis <code>{esc(node.args[0])}</code> {esc(node.props['title'])}: {esc(node.props['at'])}")
-        for node in entry.children("missing"):
-            note(f"Without passed evidence: {esc(node.args[0])}{where(node)}, {REASONS[str(node.props['reason'])]}{earlier(node)}")
-        for node in entry.children("outdated"):
-            origin = f" from <code>{esc(node.props['from'])}</code>" if "from" in node.props else ""
-            note(f"Link to old revision{origin}: <code>{esc(node.args[0])}</code>, present @{node.props['present']}")
+        runs = [f"Missing: {esc(n.args[0])}{where(n)}, {REASONS[str(n.props['reason'])]}{earlier(n)}"
+                for n in missing if "board" in n.props]
+        # Two methods on the same board wait for the same run
+        out += [mark("open", text) for text in dict.fromkeys(runs)]
         return out

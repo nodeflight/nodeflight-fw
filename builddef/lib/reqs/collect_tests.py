@@ -261,7 +261,9 @@ requirement nffw-safe-1 rev=2 part=nodeflight at="0.md:5" chapter="" {
     text "An output shall need a permit."
     need "Outputs need a permit." from="nodeflight-fw#1"
     test "With and without a permit." on=board
-    design "nffwd-des-1@1" meets=2 at="1.md:5" title="Output checks the permit"
+    design "nffwd-des-1@1" meets=2 at="1.md:5" title="Output checks the permit" {
+        text "The output checks it in each run."
+    }
 }
 """,
         )
@@ -269,7 +271,8 @@ requirement nffw-safe-1 rev=2 part=nodeflight at="0.md:5" chapter="" {
     def test_open_point_of_a_decision(self):
         opened = DESIGN.replace("    meets", '    open "Limit"\n    meets')
         reference = collect(SYSTEM, opened).master()[3].children[-1]
-        self.assertEqual([(c.name, c.args) for c in reference.children], [("open", ["Limit"])])
+        self.assertEqual([(c.name, c.args) for c in reference.children],
+                         [("text", ["The output checks it in each run."]), ("open", ["Limit"])])
 
     def test_analysis_is_a_reference(self):
         analysis = """\

@@ -172,8 +172,9 @@ def _gap(name: str, reason: str) -> Node:
     return Node("gap", [name], {"reason": reason}, [], 0)
 
 
-def _missing(method: str, props: Dict[str, Value], reason: str) -> Node:
-    return Node("missing", [method], {**props, "reason": reason}, [], 0)
+def _missing(method: Node, reason: str) -> Node:
+    """Returns the line for a method, with its text, as an entry can have two in one environment."""
+    return Node("missing", [method.name, *method.args], {**method.props, "reason": reason}, [], 0)
 
 
 def _environment(program: Node) -> Environment | None:
@@ -262,27 +263,28 @@ class Verifier:
         found = []
         for method in entry.children("test", "analysis", "inspection"):
             if method.name == "test":
-                found += self._missing_test(entry, str(method.props["on"]))
+                found += self._missing_test(entry, method)
             elif method.name == "analysis":
                 arguments = entry.children("argument")
                 if not any(self._holds(a, entry, verified) for a in arguments):
                     shown = [a for a in arguments if a.props["shows"] == entry.rev]
                     reason = "unverified-basis" if shown else "old-revision" if arguments else "no-analysis"
-                    found.append(_missing("analysis", {}, reason))
+                    found.append(_missing(method, reason))
             else:
-                found.append(_missing("inspection", {}, "not-stored"))
+                found.append(_missing(method, "not-stored"))
         return found
 
-    def _missing_test(self, entry: Entry, on: str) -> List[Node]:
+    def _missing_test(self, entry: Entry, method: Node) -> List[Node]:
+        on = method.props["on"]
         tests = [e for e in self.evidence.get(entry.id, []) if e.where.on == on]
         present = [e for e in tests if e.checked == entry.rev]
         if not present:
-            return [_missing("test", {"on": on}, "old-revision" if tests else "no-test")]
+            return [_missing(method, "old-revision" if tests else "no-test")]
         if on != "board":
             # One passed test is enough, as each of them runs in every build
             if any(e.result == "pass" for e in present):
                 return []
-            return [_missing("test", {"on": on}, UNPASSED[_worst(present)])]
+            return [_missing(method, UNPASSED[_worst(present)])]
         boards: Dict[str, List[Evidence]] = defaultdict(list)
         for evidence in present:
             if isinstance(evidence.where, Board) and evidence.result != "pass":
@@ -291,9 +293,9 @@ class Verifier:
 
     def _missing_on(self, board: str, unpassed: List[Evidence]) -> Node:
         """Returns the line for a board, with the earlier run if all its tests had one with one commit."""
-        node = _missing("test", Board(board).props(), UNPASSED[_worst(unpassed)])
         outcome = _of_all([e.outcome for e in unpassed])
-        return Node(node.name, node.args, node.props, [outcome.node()] if isinstance(outcome, EarlierRun) else [], 0)
+        props: Dict[str, Value] = {**Board(board).props(), "reason": UNPASSED[_worst(unpassed)]}
+        return Node("missing", ["test"], props, [outcome.node()] if isinstance(outcome, EarlierRun) else [], 0)
 
     def _holds(self, argument: Node, entry: Entry, verified: Set[str]) -> bool:
         """An analysis is valid while all that it uses is verified in the revision that it names."""

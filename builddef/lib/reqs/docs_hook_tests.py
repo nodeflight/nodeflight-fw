@@ -126,7 +126,7 @@ class TestPages(unittest.TestCase):
         text = show("design/system.md")
         self.assertIn('id="nffw-a-1"', text)
         self.assertIn("First &lt;b&gt;", text)
-        self.assertIn("○ not verified", text)
+        self.assertIn("○ open", text)
         self.assertIn("Need: “Wish” x#1", text)
         self.assertIn('Met by <a href="to/design/design.md#nffwd-des-1" title="Decision">', text)
         self.assertIn('Below it: <a href="to/design/low.md#nffwl-b-1" title="Lower">', text)

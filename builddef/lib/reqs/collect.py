@@ -384,7 +384,7 @@ class Collector:
 
 def _reference(item: Item, link: str, rev: int) -> Node:
     """Returns the node for a decision or an analysis in the requirement that it names in `rev`."""
-    kept = [c for c in item.node.children if c.name in ("open", "uses")]
+    kept = [c for c in item.node.children if c.name in ("text", "open", "uses")]
     props: Dict[str, Value] = {link: rev, "at": item.place, "title": item.text_of("title") or ""}
     # In a requirement, `analysis` is the method
     name = "argument" if item.kind == "analysis" else item.kind

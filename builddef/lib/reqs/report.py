@@ -20,11 +20,12 @@
     report.py --summary <summary.kdl> --out <report.html> [--comparison <comparison.kdl>]
 
 The page starts with the state of each part in one line, and with what the
-requirements wait for. It has the coverage of each part, the gaps by name, and the tree from each
-requirement on the system over its decisions to the requirements below, and with
-a comparison what changed since another version. It needs
-no other file and no network. Every state and step comes from the summary: this
-program only counts and arranges them.
+requirements wait for. It has the requirements of each part with their tests,
+the coverage of each part, the gaps by name, and the tree from each requirement
+on the system over its decisions to the requirements below, and with a
+comparison what changed since another version. It needs no other file and no
+network. Every state and step comes from the summary: this program only counts
+and arranges them.
 """
 
 from __future__ import annotations
@@ -54,13 +55,8 @@ STEPS = (
 DESIGN_STEPS = ("design", "closed", "lower")
 NO_DESIGN = "no design document"
 
-# The columns of the overview: title and states. Each requirement is in one of them
-COLUMNS = (
-    ("Verified", ("verified",)),
-    ("Waits for a board", ("not-tested",)),
-    ("Open", ("open",)),
-    ("Failed or outdated", ("failed", "outdated")),
-)
+# The columns of the overview: the states of each. Each requirement is in one of them
+COLUMNS = (("verified",), ("not-tested",), ("open",), ("failed", "outdated"))
 
 # The kinds of changes in a comparison
 CHANGES = {
@@ -103,10 +99,15 @@ class Report:
 <p>Commit <code>{esc(self.summary.commit)}</code>. {count(len(self.summary.requirements), "requirement")}
 on {count(parts, "part")},
 {count(len(self.summary.decisions), "design decision")}.</p>
-<p><a href="#missing">What is missing</a> · <a href="#coverage">Coverage</a> · <a href="#gaps">Gaps</a> · <a href="#tree">Tree</a>{changes_link}</p>
+<p><a href="#missing">What is missing</a> · <a href="#parts">Requirements</a> ·
+<a href="#coverage">Coverage</a> · <a href="#gaps">Gaps</a> · <a href="#tree">Tree</a>{changes_link}</p>
 {self.overview()}
 <h2 id="missing">What is missing</h2>
 {self.missing()}
+<h2 id="parts">Requirements</h2>
+<p>Each requirement once, below its part, with the tests that name it. An identifier leads to its place in the tree.</p>
+<div id="lists">
+{self.parts()}</div>
 <h2 id="coverage">Coverage</h2>
 <p>How many requirements have reached each step.</p>
 {self.coverage()}
@@ -129,18 +130,22 @@ An item with several items above it appears below each of them.</p>
         """Returns the table with the state of each part. The column of the failures is left out
         when it is empty, and is never hidden otherwise."""
         states = [str(r.value("state")) for r in self.summary.requirements]
-        columns = [(title, of) for title, of in COLUMNS if title != "Failed or outdated" or any(s in of for s in states)]
+        columns = [of for of in COLUMNS if "failed" not in of or any(s in of for s in states)]
 
         def line(title: str, entries: List[Entry]) -> str:
-            numbers = [sum(1 for r in entries if r.value("state") in of) for _, of in columns]
+            numbers = [sum(1 for r in entries if r.value("state") in of) for of in columns]
             shown = [
                 f'<td class="num{" failed" if "failed" in of and number else "" if number else " none"}">{number}</td>'
-                for number, (_, of) in zip(numbers, columns)
+                for number, of in zip(numbers, columns)
             ]
             return f'<tr><td>{title}</td>{"".join(shown)}<td class="num">{len(entries)}</td></tr>\n'
 
-        head = "".join(f'<th class="num">{title}</th>' for title, _ in columns)
-        rows = [line(self.summary.part_title(p), self.of_part(p)) for p in self.summary.parts if self.of_part(p)]
+        head = "".join(f'<th class="num">{" or ".join(STATES[s][1] for s in of).capitalize()}</th>' for of in columns)
+        rows = [
+            line(f'<a href="#part-{esc(p)}">{self.summary.part_title(p)}</a>', self.of_part(p))
+            for p in self.summary.parts
+            if self.of_part(p)
+        ]
         return (
             f'<table class="overview">\n<tr><th>Part</th>{head}<th class="num">Requirements</th></tr>\n'
             f'{"".join(rows)}{line("<b>All</b>", self.summary.requirements)}</table>'
@@ -148,12 +153,31 @@ An item with several items above it appears below each of them.</p>
 
     def missing(self) -> str:
         """Returns the lists of the requirements that are not verified, each with what it waits for."""
-        return "".join((
-            self.waiting("Failed requirements", "failed"),
-            self.waiting("Requirements with outdated evidence", "outdated"),
-            self.waiting("Requirements with a board test that was not run for this commit", "not-tested"),
-            self.waiting("Open requirements", "open"),
-        ))
+        return "".join(self.waiting(state) for state in ("failed", "outdated", "not-tested", "open"))
+
+    def parts(self) -> str:
+        """Returns the requirements of each part, each once: its text, its state and its tests."""
+        out = []
+        for part in self.summary.parts:
+            own = self.of_part(part)
+            if not own:
+                continue
+            title = f"{self.summary.part_title(part)}: {count(len(own), 'requirement')}"
+            out.append(f'<details id="part-{esc(part)}"><summary>{title}</summary>\n')
+            chapter = ""
+            for entry in own:
+                if entry.chapter != chapter:
+                    chapter = entry.chapter
+                    out.append(f"<h3>{esc(chapter)}</h3>\n")
+                lines = [f"Not defined: {esc(n.args[0])}" for n in entry.children("open")]
+                lines += self.summary.verification(entry)
+                notes = "".join(f'<p class="note">{line}</p>\n' for line in lines)
+                out.append(
+                    f"<section><p>{self.reference(entry.id)} <strong>{esc(entry.value('title'))}</strong> "
+                    f"{self.summary.marks(entry)}</p>\n<p>{esc(entry.value('text'))}</p>\n{notes}</section>\n"
+                )
+            out.append("</details>\n")
+        return "".join(out)
 
     def coverage(self) -> str:
         out = []
@@ -219,7 +243,7 @@ An item with several items above it appears below each of them.</p>
         out.append(_folded("Links to another subproject, not checked", lines))
         return "".join(out)
 
-    def waiting(self, title: str, state: str) -> str:
+    def waiting(self, state: str) -> str:
         """Returns the list of the requirements in a state, each with what it waits for."""
         lines = [
             f"<li>{self.reference(r.id)} {esc(r.value('title'))}"
@@ -228,7 +252,7 @@ An item with several items above it appears below each of them.</p>
             for r in self.summary.requirements
             if r.value("state") == state
         ]
-        return _folded(title, lines)
+        return _folded(STATES[state][1].capitalize(), lines)
 
     def listed(self, title: str, entries: List[Entry], decisions: List[str] | None = None) -> str:
         items = [(e.id, e.value("title")) for e in entries]
@@ -354,7 +378,8 @@ An item with several items above it appears below each of them.</p>
         opened = [str(c.args[0]) for c in node.children if c.name == "open"]
         marks += [mark("open", "△ open point") for _ in opened]
         inner = "".join(self.item(low, "low", source) for low, source in self.summary.below[name])
-        text = "".join(f'<p class="note">Open: {esc(o)}</p>\n' for o in opened)
+        text = "".join(f"<p>{esc(c.args[0])}</p>\n" for c in node.children if c.name == "text")
+        text += "".join(f'<p class="note">Not defined: {esc(o)}</p>\n' for o in opened)
         return (
             f'<details class="des"{self.anchor(name)}><summary><code>{esc(name)}@{rev}</code> '
             f'{esc(node.props["title"])} {" ".join(marks)}{also}</summary>\n'
@@ -407,7 +432,8 @@ summary{cursor:pointer;padding:.15rem 0}
 .top,.des,.low{border-left:3px solid var(--top);padding-left:.6rem}
 .des{border-color:var(--des)}.low{border-color:var(--low)}
 .key span{display:inline-block;margin-right:1.2rem}
-summary b,li b,td b{font-weight:600;font-size:.82rem;white-space:nowrap}
+section{margin:.8rem 0;padding-top:.5rem;border-top:1px solid var(--line)}section p{margin:.2rem 0}
+summary b,li b,td b,section b{font-weight:600;font-size:.82rem;white-space:nowrap}.note b{white-space:normal}
 b.open,p.open,b.outdated{color:var(--warn)}b.failed,td.failed{color:var(--bad)}b.verified{color:var(--good)}
 details:target>summary{background:var(--track)}
 @media(max-width:40rem){.name{min-width:0}.wide{display:none}}
@@ -417,7 +443,7 @@ details:target>summary{background:var(--track)}
 SCRIPT = """
 function fold(open){for(const d of document.querySelectorAll('#nodes details'))d.open=open}
 function reveal(){const t=document.getElementById(decodeURIComponent(location.hash.slice(1)));
-if(!t||!t.closest('#nodes'))return;
+if(!t||!t.closest('#nodes,#lists'))return;
 for(let d=t;d;d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;
 t.scrollIntoView()}
 addEventListener('hashchange',reveal);reveal();

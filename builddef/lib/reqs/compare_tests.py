@@ -179,7 +179,7 @@ class TestSection(unittest.TestCase):
             "Text before: Old words",
             "Text now: New words",
             "Not checked for the new revision: <code>nffwd-des-1</code>, <code>case_1</code>",
-            "verified → evidence outdated",
+            "verified → outdated",
             "▼ lost: Verified",
             "▼ 1 fewer",
             '<td rowspan="4">Low</td>',

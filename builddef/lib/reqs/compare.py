@@ -124,7 +124,7 @@ class Comparison:
         return found + [str(e.args[0]) for e in entry.children("evidence") if e.props["checked"] != entry.rev]
 
     def _decisions(self) -> List[Node]:
-        """A summary has no text of a decision, so a text without a new revision is not found."""
+        """Compares the revisions only, so a text that changed without a new one is not found."""
         out = []
         old, new = self.old.decisions, self.new.decisions
         for name in [n for n in old if n not in new]:

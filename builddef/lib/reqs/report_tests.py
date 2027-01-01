@@ -175,25 +175,25 @@ class TestPage(unittest.TestCase):
             ["Common library", "0", "0", "0", "1", "1"],
             ["All", "0", "0", "1", "2", "3"],
         ])
-        self.assertIn("Failed requirements: 1<", text)
-        self.assertIn("Requirements with outdated evidence: 1<", text)
+        self.assertIn("Failed: 1<", text)
+        self.assertIn("Outdated: 1<", text)
 
     def test_board_without_result(self):
         master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
         evidence = [case(1, on="board"), case(1, "none", "board", "b2")]
         text = page(master, {"nffwlib-low-1": evidence})
-        self.assertIn("◌ not tested on b2</b>", self.summary_of(text, "nffwlib-low-1"))
-        self.assertIn("Requirements with a board test that was not run for this commit", text)
-        self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not tested, for @1", text)
-        self.assertIn("Without passed evidence: test on board <code>b2</code>, not run for this commit", text)
+        self.assertIn("◌ waits for a board: b2</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("Waits for a board: 1<", text)
+        self.assertIn("Test case on board <code>b2</code> <code>case_1</code>, not run, for @1", text)
+        self.assertIn("Missing: test on board <code>b2</code>, not run for this commit", text)
 
     def test_earlier_run(self):
         master = MASTER.replace('test "Try" on=computer', 'test "Try" on=board')
         text = page(master, {"nffwlib-low-1": [case(1, EarlierRun("0123456789" * 4, "pass"), "board")]})
         line = "Test on board <code>b1</code>: not run for this commit, passed with <code>01234567</code>"
         self.assertIn(f'<p class="note">{line}</p>', text)
-        self.assertIn("◌ not tested on b1</b>", self.summary_of(text, "nffwlib-low-1"))
-        self.assertIn("<code>case_1</code>, not tested, passed with <code>01234567</code>, for @1", text)
+        self.assertIn("◌ waits for a board: b1</b>", self.summary_of(text, "nffwlib-low-1"))
+        self.assertIn("<code>case_1</code>, not run, passed with <code>01234567</code>, for @1", text)
 
     def test_tree(self):
         text = page()
@@ -211,14 +211,14 @@ class TestPage(unittest.TestCase):
 
     def test_marks(self):
         for evidence, mark in (
-            ([], "○ not verified"),
+            ([], "○ open"),
             ([case(1)], "✓ verified"),
             ([case(1, "fail")], "✗ failed"),
         ):
             with self.subTest(mark=mark):
                 text = page(evidence={"nffwlib-low-1": evidence})
                 self.assertIn(mark, self.summary_of(text, "nffwlib-low-1"))
-        self.assertIn("↻ evidence outdated", page(evidence={"nffw-sys-1": [case(1, on="board")]}))
+        self.assertIn("↻ outdated", page(evidence={"nffw-sys-1": [case(1, on="board")]}))
 
     def test_inspection_is_no_forgotten_test(self):
         text = page()
@@ -228,18 +228,67 @@ class TestPage(unittest.TestCase):
 
     def test_open_requirement_has_the_reason(self):
         def listed(text):
-            return text[text.index("Open requirements: "):text.index('id="coverage"')]
+            return text[text.index(">Open: "):text.index('id="parts"')]
 
         opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')
         opened = opened.replace('title="Decision"', 'title="Decision" { open "Time"; }')
         text = listed(page(opened))
-        self.assertIn("requirements: 3<", text)
-        for line in ("Test on board: no test names it", "Inspection: no result is stored",
-                     "Test on computer: no test names it", "Not defined: Limit"):
+        self.assertIn(">Open: 3<", text)
+        for line in ("Test on board: no test names it", "Inspection: no result is stored. Intended: Look",
+                     "Test on computer: no test names it. Intended: Try", "Not defined: Limit"):
             self.assertEqual(text.count(f'<p class="note">{line}</p>'), 1, line)
         self.assertEqual(len(re.findall("Not defined in <a [^>]*><code>nffwd-des-1</code></a>: Time", text)), 2)
         # A verified requirement is not in the list, also with an open point
         self.assertNotIn("Limit", listed(page(opened, {"nffwlib-low-1": [case(1)]})))
+
+    def part_of(self, text, name):
+        """Returns the list of one part."""
+        return re.search(rf'<details id="part-{name}">(.*?)</details>', text, re.DOTALL)[1]
+
+    def test_each_requirement_is_in_the_list_of_its_part(self):
+        text = page(evidence={"nffwlib-low-1": [case(1)]})
+        product, library = self.part_of(text, "product"), self.part_of(text, "common-library")
+        self.assertEqual(re.findall(r"<section><p><a [^>]*><code>(.*?)</code>", product), ["nffw-sys-1", "nffw-sys-2"])
+        self.assertEqual(re.findall(r"<section><p><a [^>]*><code>(.*?)</code>", library), ["nffwlib-low-1"])
+        self.assertIn("<summary>System: 2 requirements</summary>", product)
+        self.assertEqual(re.findall("<h3>(.*?)</h3>", product), ["Start", "Stop"])
+        for line in ("<p>Text &amp; more</p>", '<b class="none">○ open</b>', "Intended test on board",
+                     '<b class="open">Missing: no test names it</b>'):
+            self.assertIn(line, product)
+        self.assertIn("✓ verified", library)
+        self.assertIn("Test case on computer <code>case_1</code>, passed, for @1: t.c:1", library)
+        self.assertNotIn("Missing", library)
+        # The table leads to the lists
+        self.assertIn('<a href="#part-common-library">Common library</a>', text)
+
+    def test_missing_test_is_named(self):
+        """Each of two methods in one environment has its own line."""
+        two = MASTER.replace('    test on=board', '    test "One" on=board\n    test "Two" on=board')
+        text = page(two)
+        waiting = text[text.index(">Open: "):text.index('id="parts"')]
+        for name in ("One", "Two"):
+            self.assertIn(f"Test on board: no test names it. Intended: {name}<", waiting)
+        lines = re.findall(r'class="note">(.*?)</p>', self.part_of(text, "product"))
+        missing = '<b class="open">Missing: no test names it</b>'
+        self.assertEqual(lines[:4], ["Intended test on board: One", missing, "Intended test on board: Two", missing])
+        # Both wait for the same run
+        ran = page(two, {"nffw-sys-1": [case(2, "none", "board")]})
+        self.assertEqual(self.part_of(ran, "product").count("Missing: test on board <code>b1</code>"), 1)
+        self.assertIn("◌ waits for a board: b1</b>", self.summary_of(ran, "nffw-sys-1"))
+
+    def test_decision_has_its_text(self):
+        text = page(MASTER.replace('title="Decision"', 'title="Decision" { text "One & all"; }'))
+        self.assertIn("<p>One &amp; all</p>", text)
+
+    def test_states_have_one_name(self):
+        """The table, the lists and the marks use the same words."""
+        text = page(evidence={"nffw-sys-1": [case(1, on="board")]})
+        for state in ("Verified", "Open"):
+            self.assertIn(state, self.rows(text)[0])
+        self.assertIn(">Outdated: 1<", text)
+        self.assertIn("↻ outdated", self.summary_of(text, "nffw-sys-1"))
+        self.assertNotIn("not verified", text)
+        self.assertNotIn("not tested", text)
 
     def test_verified_with_a_gap_is_not_finished(self):
         opened = MASTER.replace('test "Try" on=computer', 'test "Try" on=computer\n    open "Limit"')

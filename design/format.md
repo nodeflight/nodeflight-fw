@@ -237,11 +237,13 @@ The master file has the requirements and assumptions of all files, in KDL. An en
 requirement nffw-exec-7 rev=1 part=nodeflight at="design/system/requirements.md:98" chapter=Scheduling {
     title "Schedules are asynchronous"
     ...
-    design "nffwd-des-4@1" meets=1 at="design/system/design.md:95" title="One task and one source for each schedule"
+    design "nffwd-des-4@1" meets=1 at="design/system/design.md:95" title="One task and one source for each schedule" {
+        text "Each schedule is a task of the kernel with one source that starts its runs: ..."
+    }
 }
 ```
 
-A requirement on a part names the same decision in `allocated` or `derived`, which connects the two levels. The text of a decision, the use cases and the removed items are not in the file.
+A requirement on a part names the same decision in `allocated` or `derived`, which connects the two levels. The use cases and the removed items are not in the file.
 
 Its first line has the version of the format, and a line for each file with requirements or designs follows. A link to another subproject is a line `unchecked`, with the item it comes from.
 
@@ -255,7 +257,7 @@ The summary has everything of the master file, and the result for each requireme
 | `coverage` | The five steps of the coverage, each true or false |
 | `gap` | What leaves the design undefined, with the `reason`: `no-decision` for the requirement itself, `open-point` for the requirement or a decision with an `open`, `lower` for a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
-| `missing` | A verification method without passed evidence, with the `reason`, see below. A test on boards has one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
+| `missing` | A verification method without passed evidence, with its text and the `reason`, see below. A test on boards has, in place of the text, one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
 | `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
 
 | State | Condition |
@@ -277,7 +279,9 @@ The reason in `missing` follows from the evidence, and nobody writes it:
 | `unverified-basis` | The analysis uses something that is not verified, or an old revision of it |
 | `not-stored` | The method is an inspection |
 
-The report starts with a table of the parts: how many requirements are verified, wait for a board or are open, and how many have failed or are outdated if there are any. Then it lists each requirement that is not verified with these reasons, and with the `open` points of the requirement and of its decisions.
+The report starts with a table of the parts: how many requirements are verified, wait for a board or are open, and how many have failed or are outdated if there are any. Then it lists each requirement that is not verified with these reasons, and with the `open` points of the requirement and of its decisions. The table leads to a list for each part. It has each requirement of the part once, with its text, its state, its methods, and the tests that name it.
+
+The report uses one name for each state: verified, failed, outdated, open, and for `not-tested` "waits for a board".
 
 | Step in `coverage` | True when |
 | ------------------ | --------- |
