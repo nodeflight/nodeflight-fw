@@ -64,9 +64,31 @@ def set_variable(context, name, value):
     assert math.isclose(found, value, rel_tol=1e-6), f"Expected {value:g}"
 
 
+@step('the variable "{name}" is set to true')
+def set_true(context, name):
+    set_bool(context, name, True)
+
+
+@step('the variable "{name}" is set to false')
+def set_false(context, name):
+    set_bool(context, name, False)
+
+
+def set_bool(context, name, value):
+    found = context.device.set(name, value)
+    context.log(f"Value in the device: {str(found).lower()}")
+    assert found is value, f"Expected {str(value).lower()}"
+
+
 def last_value(context, output):
     value = context.device.last_value(output)
     context.log(f"Measured: {str(value).lower() if isinstance(value, bool) else format(value, '.6g')}")
+    return value
+
+
+def last_number(context, output):
+    value = last_value(context, output)
+    assert not isinstance(value, bool), "Expected number"
     return value
 
 
@@ -82,14 +104,14 @@ def is_false(context, output):
 
 @then('"{output}" is not a number')
 def is_nan(context, output):
-    assert math.isnan(last_value(context, output)), "Expected NaN"
+    assert math.isnan(last_number(context, output)), "Expected NaN"
 
 
 @then('"{output}" is {expected:g}')
 def equals(context, output, expected):
-    assert abs(last_value(context, output) - expected) <= 1e-4, f"Expected {expected:g}, within 0.0001"
+    assert abs(last_number(context, output) - expected) <= 1e-4, f"Expected {expected:g}, within 0.0001"
 
 
 @then('"{output}" is between {low:g} and {high:g}')
 def between(context, output, low, high):
-    assert low <= last_value(context, output) <= high, f"Expected {low:g} to {high:g}"
+    assert low <= last_number(context, output) <= high, f"Expected {low:g} to {high:g}"

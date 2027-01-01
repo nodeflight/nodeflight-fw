@@ -30,9 +30,9 @@ PROGRAM = os.path.join(ROOT, "out", "native", "nodeflight")
 MAKE_IMAGE = os.path.join(ROOT, "builddef", "lib", "l1conf", "l1conf.sh")
 # Seconds of real time before a device that hangs fails its step
 LIMIT = 30
-FLOAT = nfcp_check.VTYPE["float"]
+FLOAT, BOOL, INT = (nfcp_check.VTYPE[name] for name in ("float", "bool", "int"))
 # How a value of each type is sent, in 4 bytes
-FORMATS = {FLOAT: ">f", nfcp_check.VTYPE["bool"]: ">3x?", nfcp_check.VTYPE["int"]: ">i"}
+FORMATS = {FLOAT: ">f", BOOL: ">3x?", INT: ">i"}
 
 
 class Recording(nfcp_check.Stream):
@@ -127,8 +127,15 @@ class Native:
 
     def set(self, name, value):
         """Changes a variable, and returns its value in the answer of the device."""
-        _, answer = self.link.call(nfcp_check.PARAM, 3, struct.pack(">Bf", FLOAT, value) + name.encode())
-        return struct.unpack(">f", answer[1:5])[0]
+        _, answer = self.link.call(nfcp_check.PARAM, 2, name.encode())
+        kind = answer[0]
+        assert (kind == BOOL) == isinstance(value, bool), "Invalid type of variable"
+        if kind == INT:
+            assert value == int(value), "Expected integer"
+            value = int(value)
+        request = bytes([kind]) + struct.pack(FORMATS[kind], value) + name.encode()
+        _, answer = self.link.call(nfcp_check.PARAM, 3, request)
+        return struct.unpack_from(FORMATS[kind], answer, 1)[0]
 
     def last_value(self, output):
         return self.recording.last_value(output)
