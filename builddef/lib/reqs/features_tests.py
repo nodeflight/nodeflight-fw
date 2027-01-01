@@ -40,7 +40,7 @@ FEATURE = '''Feature: Two
       """
     Then it ends
 
-  @nffw-c-3:1
+  @nffw-c-3:1 @fixture
   Scenario Outline: Row (<a>, <b>)
     Given <a>
 

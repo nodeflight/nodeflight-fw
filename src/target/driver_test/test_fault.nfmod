@@ -1,0 +1,12 @@
+// Module descriptions of test_fault.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_fault {
+    doc "Reports one fault each time `number` changes, so that a test causes it on command. Only in the driver tests, a test build."
+    arg schedule kind=scheduler dir=in {
+        doc "Schedule that reads `number` and reports the fault."
+    }
+    arg number kind=link type=int quantity="1" {
+        doc "Any other number than in the run before reports one fault. The first run reports none."
+    }
+}

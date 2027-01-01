@@ -1,0 +1,15 @@
+// Module descriptions of test_schedule.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_schedule privileged=#true {
+    doc "Triggers a schedule on each run of another one while `running` is true, so that a test stops it on command. Only in the driver tests, a test build."
+    arg schedule_in kind=scheduler dir=in any_stage=#true {
+        doc "Schedule that runs all the time, also one of an earlier stage. The line of its source comes before this one."
+    }
+    arg schedule_out kind=scheduler dir=out {
+        doc "Schedule that stops, with the period of `schedule_in`."
+    }
+    arg running kind=link type=bool {
+        doc "False stops `schedule_out`, and true lets it run again."
+    }
+}

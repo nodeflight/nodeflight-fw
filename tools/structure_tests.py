@@ -566,6 +566,16 @@ def wired_pin_findings(files):
     return found
 
 
+# Test builds: the unit tests, and the simulator with faults. The driver tests are not among the targets of built_sources()
+TEST_BUILDS = ("test", "fault")
+
+
+def product_findings(sources):
+    """No firmware of a target has a node of the driver tests."""
+    return [f"{target}: {path}" for target, paths in sorted(sources.items()) if target not in TEST_BUILDS
+            for path in sorted(paths) if path.startswith(DRIVER_TESTS)]
+
+
 class StructureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -591,6 +601,11 @@ class StructureTest(unittest.TestCase):
             with self.subTest(text):
                 found = rule(*arguments)
                 self.assertTrue(found and all(text in line for line in found), found)
+
+    def test_products(self):
+        self.assertIn("stm32f746xg", self.sources)
+        more = {**self.sources, "native": self.sources["native"] | {DRIVER_TESTS + "test_fault.c"}}
+        self.check(product_findings, [self.sources], ([more], "native: " + DRIVER_TESTS + "test_fault.c"))
 
     def test_wired_pins(self):
         files = read_tree(DRIVER_TESTS, (".nfnet",))

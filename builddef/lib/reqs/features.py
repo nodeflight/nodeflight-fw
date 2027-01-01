@@ -20,7 +20,8 @@
 
 The report is that of cases.py. Each scenario is a case, with its text. A
 scenario names a requirement with the tag `@<identifier>:<revision>` in a line
-directly above it. Without `--result`, as on a computer without behave, each
+directly above it. The tag `@fixture` selects the firmware with the nodes for
+tests. Without `--result`, as on a computer without behave, each
 case has the result `none`. The output of the run is that of
 scenarios/review_log.py.
 """
@@ -42,6 +43,7 @@ from entries import LINK, FileError, write_nodes  # noqa: E402
 from kdl import Node  # noqa: E402
 from testresult import read_result  # noqa: E402
 
+FIXTURE = "@fixture"
 RESULTS = {"passed": "pass", "skipped": "skip"}
 _SCENARIO = re.compile(r"Scenario(?: Outline)?: (.+)")
 # Both put a part of a scenario where the reader does not look for it
@@ -64,7 +66,7 @@ def read_features(path: str, text: str) -> Source:
         elif quoted:
             continue
         elif line.startswith("@"):
-            links += [_link(path, i + 1, tag) for tag in line.split()]
+            links += [_link(path, i + 1, tag) for tag in line.split() if tag != FIXTURE]
         elif match := _SCENARIO.fullmatch(line):
             if any(match[1] == name for _, _, name, _ in starts):
                 raise FileError(path, i + 1, f"Dup scenario `{match[1]}`")

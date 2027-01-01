@@ -53,6 +53,7 @@ The scenarios of `scenarios/` describe a test in sentences that can be read with
 | `review_log.py` | Format of the log |
 
 - **Requirement:** a tag directly above the scenario, `@nffwfun-calc-6:1`, with the revision behind the colon.
+- **Fixture:** the tag `@fixture` runs the scenario with the firmware of the [driver tests](board_tests.md), a test build. It has two nodes for a scenario, which a variable commands: `test_schedule` stops a schedule, and `test_fault` reports a fault. No firmware of a target has them. The log of each scenario names its firmware.
 - **Test case:** a netlist of about 10 lines in the scenario. It is a file of its own on the device, `/int/testcase.nfnet`, so a load error has the line of the text. Its schedules follow `fast` or `slow` with `sch_decim`.
 - **Steps:** generic, and each fails if it had no effect. Only `ms pass` lets time pass. A check without a recorded run, or with a lost one, fails.
 - **Not supported:** `Background` and `Rule`, which put a part of a scenario in another place of the file.

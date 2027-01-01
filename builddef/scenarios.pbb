@@ -3,12 +3,13 @@
 # A new file needs a line in `files`.
 #
 #   behave  The program that runs them, found by configure.sh, or null
-#   sim     The builds that they run: the program of the target native
+#   sim     The builds that they run: the program of the target native, and for a
+#           scenario with the tag `@fixture` that of the driver tests
 #
 # Returns a list of { name; result; }: the path of the file in the repository
 # without extension, and the result of its run, null without behave.
 let
-    files = ["fundamentals/filter",];
+    files = ["fundamentals/filter", "system/monitoring",];
 
     dir = repo / "scenarios";
 

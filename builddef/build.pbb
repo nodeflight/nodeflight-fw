@@ -192,7 +192,7 @@
         ];
 
         # The test scenarios. Without behave they have no result
-        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; sim = firmware "native"; };
+        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; sim = firmware "native" ++ drivers.native; };
 
         # The requirements of design/ in out/requirements/. An error in their
         # blocks or links stops the build, and a failed test does not

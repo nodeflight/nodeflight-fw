@@ -19,9 +19,11 @@
 from device import Native
 
 PROGRAM = "out/native/nodeflight"
+# A test build: it has the nodes of src/target/driver_test/ as well
+FIXTURE = "out/driver-tests/native/nodeflight"
 
 
 def before_scenario(context, scenario):
     context.log = lambda *lines: context.attach("text/plain", "\n".join(lines))
-    context.device = Native(PROGRAM)
+    context.device = Native(FIXTURE if "fixture" in scenario.tags else PROGRAM)
     context.add_cleanup(context.device.close)
