@@ -24,11 +24,6 @@ int strops_cmp(
     const char *word,
     const char *line);
 
-int strops_line_copy(
-    char *dst,
-    int dst_len,
-    const char **ptr);
-
 /**
  * Parses a decimal integer, optionally negative
  *
