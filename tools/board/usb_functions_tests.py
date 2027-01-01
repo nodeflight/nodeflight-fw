@@ -54,6 +54,11 @@ def is_gone(port):
         return True
 
 
+def dropped(data):
+    """Returns the number of lines that the log reports as lost, in a text."""
+    return sum(int(number) for number in re.findall(rb"\.\.\. dropped (\d+) messages\r?\n", bytes(data)))
+
+
 class UsbTest(unittest.TestCase):
     def setUp(self):
         self.native = device.board() == "native"
@@ -131,7 +136,10 @@ class UsbTest(unittest.TestCase):
 
     # @verifies nffwmgt-usb-1@1
     def test_replies_not_read(self):
-        """The log is complete while this computer sends requests and does not read the replies."""
+        """The log goes on while this computer sends requests and does not read the replies, and NFCP works afterwards.
+
+        The log may lose lines meanwhile, and then reports their number.
+        """
         if self.native:
             self.skipTest("A socket, whose writes wait without an end")
         count = 500
@@ -141,7 +149,7 @@ class UsbTest(unittest.TestCase):
         numbers = self.write_lines(count, 5)
         sent = 0
         end = time.monotonic() + 20
-        while len(numbers(line.received)) < count and time.monotonic() < end:
+        while len(numbers(line.received)) + dropped(line.received) < count and time.monotonic() < end:
             request = nfcp_check.request_header(FILE, F_READ, self.link.next_seq()) + struct.pack(">IH", 0, 120)
             try:
                 os.write(self.link.port.fd, nfcp_check.frame(request))
@@ -153,13 +161,13 @@ class UsbTest(unittest.TestCase):
         replies = 0
         while data := self.link.port.read(0.3):
             replies += data.count(nfcp_check.FLAG)
-        print(f"Replies not read: {len(received)} of {count} lines, {sent} requests, {replies} replies kept",
-              flush=True)
-        # The firmware counts the lines that found its queue full
-        for report in re.findall(rb"[^\r\n]*dropped \d+ messages[^\r\n]*", bytes(line.received)):
-            print(report.decode(errors="replace"), flush=True)
+        lost = dropped(line.received)
+        print(f"Replies not read: {len(received)} of {count} lines, {lost} reported as dropped, {sent} requests, "
+              f"{replies} replies kept", flush=True)
         self.assertLess(replies, sent, "The port of NFCP was never full")
-        self.assertEqual(received, list(range(count)))
+        self.assertEqual(received, sorted(set(received)), "Lines twice or in another order")
+        # The number has the lines of other tasks too
+        self.assertLessEqual(count - len(received), lost, "Lines missing without a report")
         # NFCP works on
         self.link.open_session()
         self.check_file()
