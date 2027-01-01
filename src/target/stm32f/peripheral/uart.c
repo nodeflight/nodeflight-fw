@@ -182,8 +182,9 @@ int uart_configure(
 {
     uart_if_t *if_uart = (uart_if_t *) iface;
     if_rs_t *rscs = if_uart->header.header.rscs;
-    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]);
-    /* A module that only sends, such as stdout, has no buffer for the bytes on a connected RX pin */
+    /* Size 0 is a direction that is not used: a module that only sends, such as stdout, has no buffer for the bytes on
+     * a connected RX pin */
+    bool tx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_TX]) && config->tx_buf_size > 0;
     bool rx_en = !if_rs_is_none(&rscs[UART_ARG_PIN_RX]) && config->rx_buf_size > 0;
 
     /* Before any register changes: a refused configure leaves the port as it is */
@@ -277,6 +278,10 @@ int uart_configure(
             if_uart->header.tx_write = uart_tx_write_irq;
             if_uart->header.tx_wait_done = uart_tx_wait_done_irq;
         }
+    } else {
+        /* An earlier configure can have used the direction */
+        if_uart->header.tx_write = uart_tx_write_null;
+        if_uart->header.tx_wait_done = uart_tx_wait_done_null;
     }
 
     /* RX */
