@@ -1,0 +1,80 @@
+# NodeFlight - platform for embedded control systems
+# Copyright (C) Max Sikström
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""The steps of the scenarios. Each does what its sentence says, and fails if it had no effect.
+
+Only `ms pass` lets time pass. A check reads what the device had sent until then, and fails without it. What differs
+between the targets is in `context.device`, see device.py.
+"""
+
+import math
+
+from behave import given, step, then
+
+
+@given("the test case")
+def test_case(context):
+    context.netlist = context.text
+    lines = context.text.splitlines()
+    context.log(f"Included by {context.device.BASE}", *(f"{i:3} {line}" for i, line in enumerate(lines, 1)))
+
+
+@given("the device runs the test case")
+def run(context):
+    result = context.device.load(context.netlist)
+    context.log(f"load: {result}")
+    assert result == "complete", "Expected complete load"
+
+
+@given('"{first}" and "{second}" are recorded in each run of "{schedule}"')
+def record(context, first, second, schedule):
+    context.device.record(schedule, [first, second])
+
+
+@step("{time:d} ms pass")
+def wait(context, time):
+    runs, expected = context.device.wait(time)
+    context.log(f"Recorded: {runs} runs")
+    # An older run would let a check pass
+    assert runs >= expected, f"Expected {expected} runs"
+
+
+@step('the variable "{name}" is set to {value:g}')
+def set_variable(context, name, value):
+    found = context.device.set(name, value)
+    context.log(f"Value in the device: {found:g}")
+    assert math.isclose(found, value, rel_tol=1e-6), f"Expected {value:g}"
+
+
+def last_value(context, output):
+    value = context.device.last_value(output)
+    context.log(f"Measured: {value:.6g}")
+    return value
+
+
+@then('"{output}" is not a number')
+def is_nan(context, output):
+    assert math.isnan(last_value(context, output)), "Expected NaN"
+
+
+@then('"{output}" is {expected:g}')
+def equals(context, output, expected):
+    assert abs(last_value(context, output) - expected) <= 1e-4, f"Expected {expected:g}, within 0.0001"
+
+
+@then('"{output}" is between {low:g} and {high:g}')
+def between(context, output, low, high):
+    assert low <= last_value(context, output) <= high, f"Expected {low:g} to {high:g}"

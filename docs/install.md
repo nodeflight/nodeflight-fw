@@ -101,6 +101,8 @@ Both open in a browser from the file, without a server or a network. The report 
 
 The pages name the commit of the last `./configure.sh`. Results of [tests on a board](implementation/board_tests.md) count only for exactly this commit, from `board_results/`. Without them, the build succeeds, and a requirement that lacks only such a result "waits for a board".
 
+The [scenarios](implementation/tests.md#scenarios) need `tools/scenarios/install.sh` once before `./configure.sh`. Without it, they are "not run".
+
 [Format of requirements and designs](../design/format.md#tools) describes the states and the tools.
 
 ## Build on GitHub

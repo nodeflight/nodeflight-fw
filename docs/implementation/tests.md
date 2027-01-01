@@ -38,6 +38,32 @@ lib.lang.c.mod {
 - **Linked code:** every object of the target `test` in `builddef/targets.pbb`. This is the [native target](../native_target.md) without the `main()` of the firmware: `src/core/start.pbb` leaves `src/core/main_entry.c` out.
 - **New file:** run `./configure.sh` after adding it to the `.pbb` file.
 
+## Scenarios
+
+The scenarios of `scenarios/` describe a test in sentences that can be read without its code: Given, Then (the precondition), When (what is done), Then (the change). [behave](https://behave.readthedocs.io) runs them on the [native target](../native_target.md), in simulated time. The [report of the requirements](../install.md#report-of-the-requirements) shows the text of each scenario and the log of its run.
+
+`tools/scenarios/install.sh` installs behave once into `assets/scenarios/`, with fixed versions. Run `./configure.sh` afterwards. Without it, the report shows the scenarios as "not run".
+
+| Path in `scenarios/` | Content |
+| -------------------- | ------- |
+| `<part>/*.feature` | Scenarios. Each file is a program of the report, and has a line in `builddef/scenarios.pbb` |
+| `steps/generic.py` | What each sentence does |
+| `device.py` | Device that runs the scenario |
+| `base/` | Netlist for each target with what every test case needs: NFCP, a monitor, and the schedules `fast` (1 kHz) and `slow` (100 Hz) |
+| `review_log.py` | Format of the log |
+
+- **Requirement:** a tag directly above the scenario, `@nffwfun-calc-6:1`, with the revision behind the colon.
+- **Test case:** a netlist of about 10 lines in the scenario. It is a file of its own on the device, `/int/testcase.nfnet`, so a load error has the line of the text. Its schedules follow `fast` or `slow` with `sch_decim`.
+- **Steps:** generic, and each fails if it had no effect. Only `ms pass` lets time pass. A check without a recorded run, or with a lost one, fails.
+- **Not supported:** `Background` and `Rule`, which put a part of a scenario in another place of the file.
+
+One file also runs alone:
+
+```
+ninja out/test/testcases/scenarios/fundamentals/filter
+out/test/testcases/scenarios/fundamentals/filter
+```
+
 ## Tests in Python
 
 The tests of the generators and tools are programs of the report as well. They are `builddef/lib/*/*_tests.py` and `tools/*_tests.py`, and use `unittest`. The package `pytest` is not needed.

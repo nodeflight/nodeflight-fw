@@ -16,6 +16,8 @@
 #              (docs/catalog.md). Empty without one
 #   properdocs, mermaid  What builds the documentation site, the target `site`
 #              (builddef/site.pbb). Without them, there is no such target
+#   behave     What runs the test scenarios of scenarios/. Without it, the report
+#              of the requirements shows them as not run
 #   driver_tests  Any text, by hand or from build.sh: adds `driver_tests`, the
 #              firmware that tests the drivers on a board
 #

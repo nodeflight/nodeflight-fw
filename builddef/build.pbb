@@ -16,7 +16,8 @@
 # name.
 {
     main = |{
-        arm_clang, arm_clang_path, root_path, commit, commit_time, properdocs ? null, mermaid ? null, driver_tests ? null
+        arm_clang, arm_clang_path, root_path, commit, commit_time, properdocs ? null, mermaid ? null, behave ? null,
+        driver_tests ? null
     }|
     let
         # lead-lib, with the languages of lib/lib.pbb. `commit` and
@@ -190,6 +191,9 @@
             for self.tests.tests
         ];
 
+        # The test scenarios. Without behave they have no result
+        scenarios = include "${cwd}/scenarios.pbb" { repo; lib; behave; sim = firmware "native"; };
+
         # The requirements of design/ in out/requirements/. An error in their
         # blocks or links stops the build, and a failed test does not
         reqs = include "${cwd}/lib/reqs/reqs.pbb" {
@@ -236,11 +240,12 @@
                 }
                 for tests
             ];
+            scenario_reports = [ |{ name, result }| reqs.scenarios { outdir; name; result; } for scenarios ];
             board_reports = [
                 |{ name, board, ... }| reqs.board_cases { outdir; name; board; commit; }
                 for board_tests
             ];
-            summary = reqs.verify { outdir; master; commit; reports = reports ++ board_reports; };
+            summary = reqs.verify { outdir; master; commit; reports = reports ++ scenario_reports ++ board_reports; };
         in
         [master, summary, reqs.report { outdir; summary; }, reqs.tree { outdir; summary; },];
 
@@ -255,7 +260,7 @@
         # The report of the unit tests, written to the root, where build.sh reads
         # it, also when a test fails
         test = lib.testrun.report {
-            results = [ |{ result, ... }| result for tests ];
+            results = [ |{ result, ... }| result for tests ++ scenarios if |{ result, ... }| result != null ];
             output = repo / "test_report.log";
         };
 

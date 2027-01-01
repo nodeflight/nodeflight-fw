@@ -1,0 +1,18 @@
+# What the computer gives to each test case: NFCP, a monitor, and two sources of
+# runs in simulated time. A board gives the same names
+
+begin base 0.1
+
+per ser_nfcp host_socket
+var nfcp_lock bool false
+mod - nfcp ser_nfcp @nfcp_lock
+mod mon monitor 8 8192
+
+sch fast 5
+sch slow 4
+mod - sch_sim fast 1000
+mod - sch_sim slow 100
+
+end base
+
+inc /int/testcase.nfnet

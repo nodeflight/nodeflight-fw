@@ -1,0 +1,49 @@
+|{ pb, ... } { repo, lib, behave, sim }|
+# The test scenarios of scenarios/, one test program for each file `*.feature`.
+# A new file needs a line in `files`.
+#
+#   behave  The program that runs them, found by configure.sh, or null
+#   sim     The builds that they run: the program of the target native
+#
+# Returns a list of { name; result; }: the path of the file in the repository
+# without extension, and the result of its run, null without behave.
+let
+    files = ["fundamentals/filter",];
+
+    dir = repo / "scenarios";
+
+    rule_program = pb.rule (|{ input, output, feature, ... }| {
+        command = [input, "-o", output, behave, dir, repo / "tools", feature,];
+        description = "SCENARIOS ${feature}";
+    });
+
+    program = |name| rule_program {
+        input = "${repo}/builddef/lib/scenarios/scenarios.sh";
+        output = repo / "out" / "test" / "testcases" / "scenarios" / name;
+        feature = dir / "${name}.feature";
+        deps = [
+            dir / "${name}.feature",
+            dir / "base" / "native.nfnet",
+            dir / "device.py",
+            dir / "environment.py",
+            dir / "review_log.py",
+            dir / "steps" / "generic.py",
+            repo / "tools" / "nfcp_check.py",
+            repo / "builddef" / "lib" / "l1conf" / "l1conf.sh",
+        ] ++ sim;
+    };
+in
+[
+    |name| {
+        name = "scenarios/${name}";
+        result = switch (behave == null) {
+            true => null;
+            false => lib.testrun.run {
+                program = program name;
+                output = repo / "out" / "test" / "results" / "scenarios" / name;
+                seconds = "300";
+            };
+        };
+    }
+    for files
+]
