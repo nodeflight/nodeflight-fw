@@ -607,12 +607,15 @@ design des-25 rev=1 {
     text "Each time in a calculation comes from the model time. On a device it follows the clock. In a simulation it advances from run to run, so the speed of the computer has no effect."
     meets "nffw-sim-1@1"
 }
-assumption asm-4 rev=1 {
+assumption asm-4 rev=2 {
     title "Correct compilers"
-    text "The compilers and their C libraries translate the shared code correctly, with the options of the build."
+    text "The compilers and their C libraries translate the shared code correctly, with the options of the build. They read and write an aligned value of at most 4 bytes with one instruction."
     owner "Product"
     derived "nffwd-des-24@1" {
         reason "The tests on a computer count for the devices, whose programs come from another compiler."
+    }
+    derived "nffwd-des-4@1" {
+        reason "A link passes a value between two schedules without a wait, so the reader can interrupt the writer."
     }
 }
 ```

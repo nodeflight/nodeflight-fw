@@ -352,6 +352,82 @@ def permit_findings(files):
     return found
 
 
+# The link types of a single value, with their types in C. A processor core writes and reads each in one instruction:
+# none is larger than a word, and outside of a packed structure the compiler aligns it
+SINGLE_VALUES = {"FLOAT": "float", "BOOL": "bool", "INT": "int32_t"}
+# Several words: a permit and a heartbeat detect a mix themselves, and for a vector it is a known limit
+LINK_TYPES = {**SINGLE_VALUES, "ARMING": "arming_permit_t", "HEARTBEAT": "heartbeat_t", "FLOAT_VECTOR": "float"}
+NOT_A_LINK_TYPE = {"NULL", "FLOAT_VECTOR_BASE", "FLOAT_VECTOR_LAST"}
+SAMPLE, PARAM = "src/lib/sample.h", "src/core/param.h"
+LINK_CALL = re.compile(r"\blk_(register|request)\(([^;{}]*?)\)\s*(?:;|<|\{|&&|\|\|)")
+DECLARATION = re.compile(r"(?:const |static )*(\w+) (\**)(\w+)(?:\[[^]]*\])*")
+AGGREGATE = re.compile(r"\s*(?:struct|union)\s*\{")
+
+
+def parse_members(text, start):
+    """Returns {member: type} of the structure whose members start at a position, and the position of its end. A type is
+    a name without const, such as `float *`, or the members of an inner structure."""
+    members = {}
+    while not re.match(r"\s*\}", text[start:]):
+        inner = AGGREGATE.match(text, start)
+        if inner:
+            kind, start = parse_members(text, inner.end())
+        end = text.index(";", start)
+        field = " ".join(text[start:end].split())
+        declared = DECLARATION.fullmatch(field)
+        if inner:
+            members[field.strip("} ")] = kind
+        elif declared:
+            members[declared[3]] = f"{declared[1]} {declared[2]}".strip()
+        start = end + 1
+    return members, text.index("}", start)
+
+
+def member_types(kind):
+    """Returns the names of the types in a type, which are several in a union."""
+    return set().union(*map(member_types, kind.values())) if isinstance(kind, dict) else {kind}
+
+
+def target_types(structures, before, target):
+    """Returns the types of the memory that a call names, such as `&x->in[0]`. `before` is the text up to the call."""
+    variable, *members = re.sub(r"\(.*?\)|\[.*?\]|[&\s]", "", target).replace("->", ".").split(".")
+    declared = re.findall(rf"\b(\w+) \*{variable}\b", before)
+    kind = declared[-1] if declared else "unknown"
+    for member in members:
+        fields = kind if isinstance(kind, dict) else structures.get(kind, {})
+        kind = fields.get(member, "unknown")
+    return member_types(kind)
+
+
+def link_findings(files):
+    """A link to a single value has a type that one instruction writes and reads, at its source and at its reader."""
+    texts = {path: COMMENT.sub("", text) for path, text in files.items() if path.endswith((".c", ".h"))}
+    structures = {match[1] + "_t": parse_members(text, match.end())[0] for text in texts.values()
+                  for match in re.finditer(r"\b(?:struct|union) (\w+)_[su] \{", text)}
+    listed = re.search(r"enum lk_type_s \{(.*?)\}", texts[SAMPLE], re.DOTALL)[1]
+    found = [f"{SAMPLE}: link type {name}" for name in re.findall(r"\bLK_TYPE_(\w+)", listed)
+             if name not in LINK_TYPES and name not in NOT_A_LINK_TYPE]
+    # A link reads a parameter in the same way
+    found += [f"{PARAM}: value of type {kind}"
+              for kind in sorted(member_types(structures["param_value_t"]) - set(SINGLE_VALUES.values()))]
+    for path, text in sorted(texts.items()):
+        calls = [] if path.startswith("src/core/link.") else list(LINK_CALL.finditer(text))
+        if calls and re.search(r"\b_*packed", text):
+            found.append(f"{path}: packed")
+        for call in calls:
+            words = [" ".join(word.split()) for word in re.split(r",(?![^()]*\))", call[2])]
+            allowed = set(LINK_TYPES.values())
+            if call[1] == "request":
+                kind = re.match(r"LK_TYPE_([A-Z_]+)", words[1])
+                if not kind:
+                    # A function for several types, whose callers name the type
+                    continue
+                allowed = {f"{LINK_TYPES.get(kind[1])} *"}
+            found += [f"{path}: {call[1]} {target.split(' ')[-1]} of type {name}" for target in words[2:]
+                      for name in sorted(target_types(structures, text[:call.start()], target) - allowed)]
+    return found
+
+
 DRIVER_TESTS = "src/target/driver_test/"
 # By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
 # them moves the servos
@@ -497,6 +573,25 @@ class StructureTest(unittest.TestCase):
             ([self.sources, self.added(arithmetic, '\nmodule pin_f {\n    doc "A pin."\n'
                                                    '    arg pin kind=peripheral type=gpio\n}\n')],
              "pin_f: pin is a peripheral"),
+        )
+
+    # @verifies nffwplt-link-5@1
+    def test_links(self):
+        servo, monitor = "src/common/output/servo.c", "src/fundamentals/heartbeat/heartbeat_monitor.c"
+        arithmetic, hold = "src/fundamentals/math/arithmetic.c", "src/fundamentals/math/logic.c"
+        self.check(
+            link_findings, [self.files],
+            ([self.changed(SAMPLE, "    LK_TYPE_INT,", "    LK_TYPE_INT,\n    LK_TYPE_LONG,")], "link type LONG"),
+            ([self.changed(PARAM, "    int32_t i;", "    int64_t i;")], "param.h: value of type int64_t"),
+            # A source of two words, one of them in a union, and a reader of two words
+            ([self.changed(monitor, "    bool healthy;", "    uint64_t healthy;")],
+             "heartbeat_monitor.c: register &mon->healthy of type uint64_t"),
+            ([self.changed(hold, "        int32_t i;", "        double i;")],
+             "logic.c: register &h->out of type double"),
+            ([self.changed(servo, "    const float *f_value;", "    const double *f_value;")],
+             "servo.c: request &servo->f_value of type double *"),
+            ([self.added(arithmetic, "\nstruct __attribute__((packed)) p_s {\n    float a;\n};\n")],
+             "arithmetic.c: packed"),
         )
 
     # @verifies nffwfun-calc-1@2

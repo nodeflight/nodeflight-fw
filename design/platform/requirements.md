@@ -128,7 +128,7 @@ requirement link-5 rev=1 {
     derived "nffwd-des-4@1" {
         reason "The reader can interrupt the writer, since no link waits."
     }
-    inspection "Each type of a single value is written and read by one instruction, on each processor core."
+    test "Each link type of a single value is a whole number, a decimal or a truth value, of at most 4 aligned bytes, at its source and at its reader." on=computer
 }
 ```
 
