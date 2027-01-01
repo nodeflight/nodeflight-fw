@@ -269,7 +269,8 @@ class SuiteTest(unittest.TestCase):
             self.write("bin/66AA.flash", b"\xff" * 0x100000)
 
         for change, error in ((missing_probe, "[probe error]: Missing ST-LINK"),
-                              (other_board, "[board error]: Debugger and NFCP port of different boards"),
+                              (other_board, "[board error]: Debugger and NFCP port of different boards, chip IDs "
+                                            f"{b'stm32 746 id'.hex()} and {b'nrf5 id.'.hex()}"),
                               (missing_port, "[board error]: Missing port"), (no_answer, "No answer"),
                               (lambda: self.write("bin/66AA.fail", "read 2"),
                                "[read error]: Two reads of flash differ")):
@@ -282,9 +283,9 @@ class SuiteTest(unittest.TestCase):
                 self.assertNotIn("write", self.accesses("66AA"))
                 self.assertFalse(os.path.exists(self.note("66AA")))
 
-    def serve(self, size, crc_start):
-        """Puts a device in place of the first board that answers SESSION_ID with a payload of `size` bytes, and takes
-        and gives a CRC with this start."""
+    def serve(self, answers, crc_start=0xFFFF):
+        """Puts a device in place of the first board, which takes and gives a CRC with this start. `answers` returns
+        the payload of each response, {(class, operation): payload}, and is called for each connection."""
         path = os.path.join(self.root, "device.sock")
         server = socket.socket(socket.AF_UNIX)
         self.addCleanup(server.close)
@@ -294,28 +295,54 @@ class SuiteTest(unittest.TestCase):
         def crc16(data):
             return nfcp_check.binascii.crc_hqx(data, crc_start)
 
-        def answer():
-            with server.accept()[0] as connection:
-                received = bytearray()
-                while data := connection.recv(4096):
-                    received += data
-                    while nfcp_check.FLAG in received:
-                        body, _, received = received.partition(bytes([nfcp_check.FLAG]))
-                        with mock.patch.object(nfcp_check, "crc16", crc16):
-                            request = nfcp_check.unframe(bytes(body))
-                            if request and request[1] == 0:
-                                reply = struct.pack(">BH", 1, 128) + bytes([1, 1, 20]) + b"\1" * (size - 6)
-                                connection.sendall(nfcp_check.frame(bytes([request[0] | 3, *request[1:3]]) + reply))
+        def answer(connection):
+            payloads = answers()
+            received = bytearray()
+            while data := connection.recv(4096):
+                received += data
+                while nfcp_check.FLAG in received:
+                    body, _, received = received.partition(bytes([nfcp_check.FLAG]))
+                    with mock.patch.object(nfcp_check, "crc16", crc16):
+                        request = nfcp_check.unframe(bytes(body))
+                        payload = payloads.get((request[0] >> 2, request[1])) if request else None
+                        if payload is not None:
+                            connection.sendall(nfcp_check.frame(bytes([request[0] | 3, *request[1:3]]) + payload))
 
-        threading.Thread(target=answer, daemon=True).start()
+        def accept():
+            while True:
+                with server.accept()[0] as connection, contextlib.suppress(OSError):
+                    answer(connection)
+
+        threading.Thread(target=accept, daemon=True).start()
         self.boards[0]["nfcp"] = path
+
+    def test_passes_over_nfcp(self):
+        """identify() itself, with a chip ID of each length."""
+        for name, serial in (("nucleo-f746zg", "66AA"), ("nrf52840-dk", "683")):
+            with self.subTest(board=name):
+                self.setUp()
+                self.boards.sort(key=lambda board: board["name"] != name)
+                before = self.read(f"bin/{serial}.flash")
+
+                def answers(serial=serial):
+                    commit = bytes.fromhex(self.read(f"bin/{serial}.flash")[:40].decode())
+                    block = bytes([0, board_suite.device.HAS_COMMIT, 20, 1, 0]) + b"b" * 20 + commit + bytes(64)
+                    return {(nfcp_check.MGMT, 0): struct.pack(">BH", 1, 128) + block,
+                            (nfcp_check.STATE, board_suite.GET_CHIP_ID): b"\0" + self.read(f"bin/{serial}.id")}
+
+                self.serve(answers)
+                with mock.patch.object(board_suite, "identify", IDENTIFY):
+                    text = self.run_suite("--only", name)
+                self.assertRegex(text, name + r" +1 +0 +0 +restored")
+                self.assertEqual(self.read(f"bin/{serial}.flash"), before)
 
     def test_earlier_nfcp(self):
         """Firmware with a shorter identity, and with another CRC: a clear error, and no access by the debugger."""
         for crc_start, error in ((0xFFFF, "Invalid session information, 110 B"), (0, "No reply to 0/0")):
             with self.subTest(error=error):
                 self.setUp()
-                self.serve(110, crc_start)
+                info = struct.pack(">BH", 1, 128) + bytes([1, 1, 20]) + b"\1" * 104
+                self.serve(lambda info=info: {(nfcp_check.MGMT, 0): info}, crc_start)
                 with mock.patch.object(board_suite, "identify", IDENTIFY), \
                         mock.patch.object(nfcp_check, "TIMEOUT", 0.2):
                     text = self.run_suite("--only", "nucleo-f746zg", status=1)

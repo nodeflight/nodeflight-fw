@@ -178,7 +178,7 @@ def identify(port: str) -> Identity:
     try:
         identity = nfcp_check.session_identity(link.open_session())
         _, rsp = link.call(nfcp_check.STATE, GET_CHIP_ID)
-        return Identity(bytes(rsp[1:]), device.commit_text(identity), identity["build_id"])
+        return Identity(bytes(rsp), device.commit_text(identity), identity["build_id"])
     finally:
         link.close()
 
@@ -272,7 +272,8 @@ class Flash:
             if first != second:
                 raise SuiteError("[read error]: Two reads of flash differ")
             if identity.chip_id != first["chip_id"]:
-                raise SuiteError("[board error]: Debugger and NFCP port of different boards")
+                raise SuiteError("[board error]: Debugger and NFCP port of different boards, chip IDs "
+                                 f"{first['chip_id'].hex()} and {identity.chip_id.hex() or 'empty'}")
         except BaseException:
             shutil.rmtree(self.path(""))
             raise
