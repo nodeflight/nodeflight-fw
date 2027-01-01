@@ -79,7 +79,7 @@ per timer_in gpio_1_07 pin_1_07
 per timer_pin gpio_0_16 pin_0_16
 sch timer_sch 1
 var timer_run int 0
-var timer_action int 0 0 7
+var timer_action int 0 0 8
 var timer_mode int 0 0 3
 var timer_rate int 50 0 2000000000
 var timer_pulses int 0 0 1000

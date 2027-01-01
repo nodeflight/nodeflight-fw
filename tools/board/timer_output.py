@@ -17,7 +17,8 @@
 """
 What timer_pin_tests.py and timer_burst_tests.py share: a case that restarts the
 board and runs the module test_timer. A timer keeps its first mode and rate until
-a restart, so each case starts with one.
+a restart, so each case starts with one. A burst needs memory, which a driver gets
+only during the load: its case stores the setup, and restarts the board again.
 """
 
 import os
@@ -33,7 +34,7 @@ OUTPUTS = ("done", "status", "period_ticks", "period_ns", "levels", "edges", "ri
            "other", "bits", "period_min", "period_max", "period_mean", "refused", "received", "longest_us")
 
 # test_timer_action_t of test_timer.c
-PULL, PIN, CYCLIC, CHANGES, HOLD, BURST_EDGES, BURST_SAMPLES, LONGEST = range(8)
+PULL, PIN, CYCLIC, CHANGES, HOLD, BURST_EDGES, BURST_SAMPLES, LONGEST, STORE = range(9)
 # if_pwm_mode_t and if_gpio_edge_t of core/interface_types.h
 MODE_CYCLIC, MODE_BURST, MODE_CAPTURE = 0, 2, 3
 RISING, FALLING, BOTH = 0, 1, 2
@@ -56,11 +57,22 @@ class TimerTest(unittest.TestCase):
             self.skipTest("Board did not return after a restart")
         self.hardware = device.board() != "native"
         self.bursts = BURSTS[device.board()]
+        self.restart()
+
+    def restart(self):
         TimerTest.lost = True
         self.link = device.restart()
         TimerTest.lost = False
         self.addCleanup(self.link.close)
         self.module = driver_test.Module(self.link, "timer", OUTPUTS)
+
+    def set_up_burst(self, mode, rate, pulses):
+        """Restarts the board with the setup of a burst, which the runs of this case have to use."""
+        res = self.run_module(STORE, mode=mode, rate=rate, pulses=pulses)
+        self.assertEqual(res["status"], 0, "Setup not stored")
+        # Closes the link
+        self.doCleanups()
+        self.restart()
 
     def run_module(self, action, **params):
         values = {"action": action, "mode": MODE_CYCLIC, "rate": 50, "pulses": 0, "width": 0, "width2": 0, "pattern": 0,

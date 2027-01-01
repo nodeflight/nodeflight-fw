@@ -30,12 +30,14 @@
  *       <pattern> <tolerance> <edge> <time>
  */
 
+#include "core/config.h"
 #include "core/interface_types.h"
 #include "core/link.h"
 #include "core/module.h"
 #include "core/scheduler.h"
 #include "integration/rtos.h"
 #include "integration/rtos_time.h"
+#include "target/driver_test/burst_setup.h"
 #include "target/driver_test/call_time.h"
 #include "target/driver_test/pulse_check.h"
 #include "target/driver_test/test_timer_md.h"
@@ -81,7 +83,9 @@ typedef enum test_timer_action_e {
     /* Levels: the input at the end */
     TEST_TIMER_ACTION_BURST,
     TEST_TIMER_ACTION_BURST_SAMPLES,
-    TEST_TIMER_ACTION_LONGEST
+    TEST_TIMER_ACTION_LONGEST,
+    /* Stores the setup of a burst for the next start. The output is not set up */
+    TEST_TIMER_ACTION_STORE
 } test_timer_action_t;
 
 /* The bits of the output refused */
@@ -146,6 +150,10 @@ static void test_timer_task(void *storage);
 
 static void test_timer_edge_task(void *storage);
 
+static int test_timer_configure_burst(
+    test_timer_t *test,
+    const burst_setup_t *setup);
+
 MD_STORAGE(test_timer, test_timer_t);
 
 int test_timer_init(
@@ -156,6 +164,7 @@ int test_timer_init(
 {
     test_timer_t *test = storage;
     sc_t *sched = args[TEST_TIMER_ARG_SCHEDULE].sched;
+    burst_setup_t setup;
 
     test->pwm = IF_PWM(args[TEST_TIMER_ARG_PWM].iface);
     test->input = IF_GPIO(args[TEST_TIMER_ARG_INPUT].iface);
@@ -201,6 +210,10 @@ int test_timer_init(
         lk_request(args[TEST_TIMER_ARG_TOLERANCE].name, LK_TYPE_INT, (const void **) &test->tolerance) < 0 ||
         lk_request(args[TEST_TIMER_ARG_EDGE].name, LK_TYPE_INT, (const void **) &test->edge) < 0 ||
         lk_request(args[TEST_TIMER_ARG_TIME].name, LK_TYPE_INT, (const void **) &test->time) < 0) {
+        return -1;
+    }
+    if (burst_setup_take(&setup) && test_timer_configure_burst(test, &setup) != 0) {
+        cf_error("Cannot set up burst");
         return -1;
     }
     if (RTOS_TASK_MODULE(TEST_TIMER_EDGE, name, &test->edge_task, &test->edge_task_stack, test_timer_edge_task, test) <
@@ -253,35 +266,63 @@ static void test_timer_wait_periods(
     rtos_delay(rtos_ms_to_ticks((uint32_t) ((int64_t) test->period_ns * periods / 1000000)) + 2);
 }
 
+static burst_setup_t test_timer_get_setup(
+    const test_timer_t *test)
+{
+    return (burst_setup_t) {
+        .mode = (if_pwm_mode_t) *test->mode,
+        .rate = (uint32_t) *test->rate,
+        .pulses = (uint16_t) *test->pulses,
+    };
+}
+
+static int test_timer_configure_burst(
+    test_timer_t *test,
+    const burst_setup_t *setup)
+{
+    const if_pwm_burst_cf_t burst = {
+        .frequency_hz = setup->rate,
+        .pulses_count = setup->pulses,
+    };
+    if_pwm_cf_t config = {.mode = setup->mode};
+
+    if (setup->mode == PWM_MODE_BURST_CAPTURE) {
+        config.u.burst_capture.burst = burst;
+        config.u.burst_capture.widths_count = TEST_TIMER_PULSES_MAX;
+    } else if (setup->mode == PWM_MODE_BURST) {
+        config.u.burst = burst;
+    } else {
+        return -1;
+    }
+    if (if_pwm_configure(test->pwm, &config) != 0) {
+        return -1;
+    }
+    test->configured = true;
+    return 0;
+}
+
 static int test_timer_configure(
     test_timer_t *test)
 {
-    if_pwm_mode_t mode = (if_pwm_mode_t) *test->mode;
-    const if_pwm_burst_cf_t burst = {
-        .frequency_hz = (uint32_t) *test->rate,
-        .pulses_count = (uint16_t) *test->pulses,
-    };
-    if_pwm_cf_t config = {.mode = mode};
+    burst_setup_t setup = test_timer_get_setup(test);
 
     if (test->configured) {
         return 0;
     }
-    switch (mode) {
-    case PWM_MODE_CYCLIC:
-        config.u.cyclic.frequency_hz = (uint32_t) *test->rate;
-        config.u.cyclic.period_ticks_min = TEST_TIMER_PERIOD_TICKS_MIN;
-        break;
-    case PWM_MODE_BURST:
-        config.u.burst = burst;
-        break;
-    case PWM_MODE_BURST_CAPTURE:
-        config.u.burst_capture.burst = burst;
-        config.u.burst_capture.widths_count = TEST_TIMER_PULSES_MAX;
-        break;
-    default:
-        return -1;
+    if (setup.mode != PWM_MODE_CYCLIC) {
+        /* Without a stored setup. Only a timer without bursts is asked here, and refuses */
+        return test_timer_configure_burst(test, &setup);
     }
-    if (if_pwm_configure(test->pwm, &config) != 0) {
+    if (if_pwm_configure(
+            test->pwm,
+            &(const if_pwm_cf_t) {
+                .mode = PWM_MODE_CYCLIC,
+                .u.cyclic =
+                    {
+                        .frequency_hz = setup.rate,
+                        .period_ticks_min = TEST_TIMER_PERIOD_TICKS_MIN,
+                    },
+            }) != 0) {
         return -1;
     }
     test->configured = true;
@@ -594,6 +635,7 @@ static void test_timer_run(
     test_timer_t *test)
 {
     test_timer_action_t action = (test_timer_action_t) *test->action;
+    burst_setup_t setup;
     int i;
 
     test_timer_clear(test);
@@ -603,6 +645,11 @@ static void test_timer_run(
     }
     if (action == TEST_TIMER_ACTION_PIN) {
         test_timer_pin(test);
+        return;
+    }
+    if (action == TEST_TIMER_ACTION_STORE) {
+        setup = test_timer_get_setup(test);
+        test->status = burst_setup_store(&setup);
         return;
     }
 
@@ -622,6 +669,7 @@ static void test_timer_run(
     switch (action) {
     case TEST_TIMER_ACTION_PULL:
     case TEST_TIMER_ACTION_PIN:
+    case TEST_TIMER_ACTION_STORE:
         break;
     case TEST_TIMER_ACTION_CYCLIC:
         test_timer_cyclic(test);

@@ -25,6 +25,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import driver_test  # noqa: E402
 from timer_output import (BURST_EDGES, BURST_SAMPLES, LONGEST, MODE_BURST, MODE_CAPTURE, REFUSED_RECEIVE,  # noqa: E402
                           REFUSED_SECOND_SEND, TimerTest, level)
 
@@ -33,6 +34,18 @@ SHORT, LONG, PATTERN = 374, 748, 0b1101_0011_0010
 
 
 class BurstTest(TimerTest):
+    def set_up_burst(self, mode, rate, pulses):
+        super().set_up_burst(mode, rate, pulses)
+        self.log = driver_test.Log(self.link)
+        self.addCleanup(self.log.close)
+        self.addCleanup(self.check_log)
+
+    def check_log(self):
+        """Shows the log of the runs, without a refused request for memory."""
+        text = self.log.read()
+        print("".join(f"log: {line}\n" for line in text.splitlines()), end="", flush=True)
+        self.assertNotIn("[memory error]", text, "Request for memory after the load")
+
     def check_burst(self, res, count):
         self.assertEqual(res["status"], 0)
         self.assertEqual((res["pulses"], res["other"]), (count, 0), "(pulses, other widths)")
@@ -45,6 +58,7 @@ class BurstTest(TimerTest):
 
     def check_rate(self, rate, mode):
         """Ten bursts, without another call while they run: it would delay the first sample."""
+        self.set_up_burst(mode, rate, 12)
         for i in range(10):
             with self.subTest(burst=i):
                 res = self.send(rate, mode)
@@ -58,6 +72,7 @@ class BurstTest(TimerTest):
 
     def check_slow(self, mode, refused):
         """The widths to the delay of an interrupt. The calls during the burst are refused, and leave it whole."""
+        self.set_up_burst(mode, 5000, 16)
         res = self.run_module(BURST_EDGES, mode=mode, rate=5000, pulses=16, width=SHORT, width2=LONG,
                               pattern=PATTERN, time=20)
         self.check_burst(res, 16)
@@ -84,6 +99,7 @@ class BurstTest(TimerTest):
         self.check_rate(600000, MODE_CAPTURE)
 
     def check_longest_call(self, mode):
+        self.set_up_burst(mode, 600000, 16)
         res = self.run_module(LONGEST, mode=mode, rate=600000, pulses=16, width=SHORT, width2=LONG, pattern=PATTERN)
         self.assertEqual((res["status"], res["refused"]), (0, 0))
         self.check_longest(res)

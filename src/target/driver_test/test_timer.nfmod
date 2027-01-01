@@ -4,7 +4,7 @@ nodeflight-modules version=2
 module test_timer privileged=#true {
     doc "Sends pulses from a timer output to an input pin and measures them, for tools/board/timer_*_tests.py. Only in the driver tests, a test build. A run starts when the parameter `run` gets another number than the output `done`."
     arg pwm kind=peripheral type=pwm {
-        doc "Output under test. Set up in the first run that needs it, and kept until a restart."
+        doc "Output under test. Set up in the first run that needs it, or during the load for a burst that an action has stored before the restart. Kept until a restart."
     }
     arg input kind=peripheral type=gpio {
         doc "Input at the other end of the wire."
@@ -22,7 +22,7 @@ module test_timer privileged=#true {
         doc "What the run does, test_timer_action_t of test_timer.c."
     }
     arg mode kind=link type=int quantity="1" {
-        doc "Mode of the output, if_pwm_mode_t of core/interface_types.h, for the first run that sets it up."
+        doc "Mode of the output, if_pwm_mode_t of core/interface_types.h, for the first run that sets it up, or that stores the setup of a burst."
     }
     arg rate kind=link type=int quantity="1" {
         doc "Pulses per second, as `mode`."

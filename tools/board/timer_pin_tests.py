@@ -131,6 +131,8 @@ class CyclicTest(TimerTest):
 
     def test_burst_support(self):
         """A timer without bursts refuses them, with an error in the log."""
+        if self.bursts:
+            self.set_up_burst(MODE_BURST, 300000, 12)
         log = driver_test.Log(self.link)
         self.addCleanup(log.close)
         res = self.run_module(BURST_SAMPLES, mode=MODE_BURST, rate=300000, pulses=12, width=374, width2=748)
