@@ -253,6 +253,15 @@ class DataTests(TypeMapPatch, unittest.TestCase):
             hc.DmaOption("dma_tx", 2, 7, 4),
         })
 
+    def test_options_without_dma(self):
+        # The driver receives by interrupt: the streams of the data are no options of dma_rx
+        tmap = next(m for m in self.saved if m.ptype == "uart")
+        usart = dict(USART1, dma_channels=USART1["dma_channels"] + [
+            {"signal": "RX", "channel": "DMA2_CH2", "request": 4}])
+        peripheral = hc.data_chip({"P1": part([usart])}).peripherals["USART1"]
+        options = hc.DataInstance(tmap, peripheral, (("n", "1"),)).options()
+        self.assertEqual({o for o in options if isinstance(o, hc.DmaOption)}, {hc.DmaOption("dma_tx", 2, 7, 4)})
+
     def test_union_over_parts(self):
         small = part([USART1], port_pins=pins("a"))
         big = part([dict(USART1, pins=[{"pin": "PB6", "signal": "TX", "af": 7}])], port_pins=pins("ab"))

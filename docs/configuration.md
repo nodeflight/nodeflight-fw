@@ -16,7 +16,7 @@ A netlist has the suffix `.nfnet`. The device loads `/int/boot.nfnet` first, and
 
 ```
 begin boot 0.1
-per uart_st uart3 pin_d08 pin_d09 dma_1_3 dma_1_1
+per uart_st uart3 pin_d08 pin_d09 dma_1_3 dma_none
 mod - stdout uart_st
 end boot
 ```
@@ -317,7 +317,7 @@ inc /ext/nf/main.nfnet
 begin defaults 0.1
 
 # uart2 full duplex
-per uart2_full uart2 pin_d05 pin_d06 dma_1_6 dma_1_5
+per uart2_full uart2 pin_d05 pin_d06 dma_1_6 dma_none
 
 # uart2 reception only, for a receiver with one wire
 per uart2_rx uart2 pin_none pin_d06 dma_none dma_none

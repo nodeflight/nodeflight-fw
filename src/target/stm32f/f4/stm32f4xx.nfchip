@@ -43,9 +43,6 @@ family stm32f4xx memory=flash {
         pin_rx pin_b07 af=7
 
         dma_tx dma_2_7 channel=4
-
-        dma_rx dma_2_2 channel=4
-        dma_rx dma_2_5 channel=4
     }
     // F411: also PA15 TX and PB3 RX on AF7 (DS10314 rev 8, pages 48-49)
     uart uart1 USART1 0 variant=f411 {
@@ -63,11 +60,8 @@ family stm32f4xx memory=flash {
         pin_rx pin_b07 af=7
 
         dma_tx dma_2_7 channel=4
-
-        dma_rx dma_2_2 channel=4
-        dma_rx dma_2_5 channel=4
     }
-    uart uart2 USART2 1 variant=f405_f446 {
+    uart uart2 USART2 1 {
         pin_tx pin_none
         pin_rx pin_none
         dma_tx dma_none
@@ -80,26 +74,6 @@ family stm32f4xx memory=flash {
         pin_rx pin_d06 af=7
 
         dma_tx dma_1_6 channel=4
-
-        dma_rx dma_1_5 channel=4
-    }
-    // F411: also DMA1 stream 7 channel 6 for RX (RM0383 rev 4, table 27, page 171)
-    uart uart2 USART2 1 variant=f411 {
-        pin_tx pin_none
-        pin_rx pin_none
-        dma_tx dma_none
-        dma_rx dma_none
-
-        pin_tx pin_a02 af=7
-        pin_tx pin_d05 af=7
-
-        pin_rx pin_a03 af=7
-        pin_rx pin_d06 af=7
-
-        dma_tx dma_1_6 channel=4
-
-        dma_rx dma_1_5 channel=4
-        dma_rx dma_1_7 channel=6
     }
     uart uart3 USART3 2 variant=f405 {
         pin_tx pin_none
@@ -117,8 +91,6 @@ family stm32f4xx memory=flash {
 
         dma_tx dma_1_3 channel=4
         dma_tx dma_1_4 channel=7
-
-        dma_rx dma_1_1 channel=4
     }
     // F446: also PC5 RX on AF7 (DS10693 rev 11, page 60)
     uart uart3 USART3 2 variant=f446 {
@@ -138,8 +110,6 @@ family stm32f4xx memory=flash {
 
         dma_tx dma_1_3 channel=4
         dma_tx dma_1_4 channel=7
-
-        dma_rx dma_1_1 channel=4
     }
     uart uart4 UART4 3 {
         pin_tx pin_none
@@ -154,8 +124,6 @@ family stm32f4xx memory=flash {
         pin_rx pin_c11 af=8
 
         dma_tx dma_1_4 channel=4
-
-        dma_rx dma_1_2 channel=4
     }
     uart uart5 UART5 4 variant=f405 {
         pin_tx pin_none
@@ -168,8 +136,6 @@ family stm32f4xx memory=flash {
         pin_rx pin_d02 af=8
 
         dma_tx dma_1_7 channel=4
-
-        dma_rx dma_1_0 channel=4
     }
     // F446: also PE8 TX and PE7 RX on AF8 (DS10693 rev 11, page 62)
     uart uart5 UART5 4 variant=f446 {
@@ -185,8 +151,6 @@ family stm32f4xx memory=flash {
         pin_rx pin_e07 af=8
 
         dma_tx dma_1_7 channel=4
-
-        dma_rx dma_1_0 channel=4
     }
     uart uart6 USART6 5 variant=f405_f446 {
         pin_tx pin_none
@@ -202,9 +166,6 @@ family stm32f4xx memory=flash {
 
         dma_tx dma_2_6 channel=5
         dma_tx dma_2_7 channel=5
-
-        dma_rx dma_2_1 channel=5
-        dma_rx dma_2_2 channel=5
     }
     // F411: PA11 TX and PA12 RX on AF8, and no port G (DS10314 rev 8, page 48)
     uart uart6 USART6 5 variant=f411 {
@@ -221,9 +182,6 @@ family stm32f4xx memory=flash {
 
         dma_tx dma_2_6 channel=5
         dma_tx dma_2_7 channel=5
-
-        dma_rx dma_2_1 channel=5
-        dma_rx dma_2_2 channel=5
     }
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/management/usb, from 0.
     // No resources
@@ -753,7 +711,7 @@ chip stm32f405xg family=stm32f4xx {
     with pin h i members=2
     with dma 1 2
     with gpio a b c d e f g h i
-    with uart uart1=f405_f446 uart2=f405_f446 uart3=f405 uart4 uart5=f405 uart6=f405_f446
+    with uart uart1=f405_f446 uart2 uart3=f405 uart4 uart5=f405 uart6=f405_f446
     with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f405_f411 tim2_ch2=f405_f411 tim2_ch3 tim2_ch4=f405_f411
@@ -784,7 +742,7 @@ chip stm32f411xe family=stm32f4xx {
     with pin h members=2
     with dma 1 2
     with gpio a b c d e h
-    with uart uart1=f411 uart2=f411 uart6=f411
+    with uart uart1=f411 uart2 uart6=f411
     with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f405_f411 tim2_ch2=f405_f411 tim2_ch3 tim2_ch4=f405_f411
@@ -808,7 +766,7 @@ chip stm32f446xe family=stm32f4xx {
     with pin h members=2
     with dma 1 2
     with gpio a b c d e f g h
-    with uart uart1=f405_f446 uart2=f405_f446 uart3=f446 uart4 uart5=f446 uart6=f405_f446
+    with uart uart1=f405_f446 uart2 uart3=f446 uart4 uart5=f446 uart6=f405_f446
     with usb_vcp usb_vcp usb_vcp2
     with timer tim1_ch1 tim1_ch2 tim1_ch3 tim1_ch4
     with timer tim2_ch1=f446 tim2_ch2=f446 tim2_ch3 tim2_ch4=f446

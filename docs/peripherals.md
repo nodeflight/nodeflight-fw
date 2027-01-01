@@ -4,7 +4,7 @@ The names, resources and limits of the peripherals that a configuration uses. [P
 
 ## Resource slots
 
-A [`per` line](configuration.md#per) names one resource per slot, in the order of this table. An unused slot takes `pin_none` or `dma_none`, where the peripheral allows it.
+A [`per` line](configuration.md#per) names one resource per slot, in the order of this table. An unused slot takes `pin_none` or `dma_none`, where the peripheral allows it. The slot `dma_rx` of a `uart` takes `dma_none` only: the STM32 receives by interrupt.
 
 | Type | STM32 | nRF52840 | RP2350 |
 | ---- | ----- | -------- | ------ |

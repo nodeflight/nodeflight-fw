@@ -77,7 +77,6 @@ family stm32f7xx memory=flash {
         pin_tx pin_a09 af=7
         pin_rx pin_a10 af=7
         dma_tx dma_2_7 channel=4
-        dma_rx dma_2_2 channel=4
     }
     timer tim1_ch1 1 1 TIM1_UP_TIM10_IRQn {
         pin pin_none
@@ -439,7 +438,7 @@ A chip name stands for the parts of every package: `stm32f722xe` is `STM32F722?E
 
 | Type | Tag | Data peripheral | Arguments |
 | - | - | - | - |
-| `uart` | `uart{n}` | `USART{n}`, `UART{n}` | `pin_tx`, `dma_tx`: `TX`; `pin_rx`, `dma_rx`: `RX` |
+| `uart` | `uart{n}` | `USART{n}`, `UART{n}` | `pin_tx`, `dma_tx`: `TX`; `pin_rx`: `RX`; `dma_rx`: none, the driver receives by interrupt |
 | `spi` | `spi{n}` | `SPI{n}` | `pin_sck`: `SCK`; `pin_mosi`: `MOSI`; `pin_miso`: `MISO`; `dma_tx`: `TX`; `dma_rx`: `RX` |
 | `timer` | `tim{n}_ch{c}` | `TIM{n}` | `pin`: `CH{c}`, and `CH{c}N` as `complementary=#true`; `dma`: `CH{c}` |
 | `usb_vcp` | `usb_vcp` | `USB_OTG_FS` | none |

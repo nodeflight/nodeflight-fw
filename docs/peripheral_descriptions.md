@@ -39,7 +39,7 @@ peripheral uart type=serial {
         doc "DMA stream of transmission, or `dma_none` to transmit from the interrupt."
     }
     arg dma_rx kind=dma {
-        doc "DMA stream of reception. Reception uses the interrupt whichever stream is given; give `dma_none`."
+        doc "Always `dma_none`: reception uses the interrupt."
     }
 }
 ```

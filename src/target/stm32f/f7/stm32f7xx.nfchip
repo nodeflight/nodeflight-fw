@@ -40,9 +40,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_b07 af=7
 
         dma_tx dma_2_7 channel=4
-
-        dma_rx dma_2_2 channel=4
-        dma_rx dma_2_5 channel=4
     }
     // F76x: also PB14 and PB15 on AF4 (DS11532 rev 9, page 91)
     uart uart1 USART1 0 variant=f76x {
@@ -60,9 +57,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_b15 af=4
 
         dma_tx dma_2_7 channel=4
-
-        dma_rx dma_2_2 channel=4
-        dma_rx dma_2_5 channel=4
     }
     uart uart2 USART2 1 {
         pin_tx pin_none
@@ -77,8 +71,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_d06 af=7
 
         dma_tx dma_1_6 channel=4
-
-        dma_rx dma_1_5 channel=4
     }
     uart uart3 USART3 2 {
         pin_tx pin_none
@@ -96,8 +88,6 @@ family stm32f7xx memory=flash {
 
         dma_tx dma_1_3 channel=4
         dma_tx dma_1_4 channel=7
-
-        dma_rx dma_1_1 channel=4
     }
     // F72x: also PH13, PH14 and PI9 on AF8 (DS11853 rev 10, pages 97-98)
     uart uart4 UART4 3 variant=f72x {
@@ -116,8 +106,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_i09 af=8
 
         dma_tx dma_1_4 channel=4
-
-        dma_rx dma_1_2 channel=4
     }
     // F74x: no UART4 on PH13, PH14 or PI9 (DS10916 rev 5, pages 87-88)
     uart uart4 UART4 3 variant=f74x {
@@ -133,8 +121,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_c11 af=8
 
         dma_tx dma_1_4 channel=4
-
-        dma_rx dma_1_2 channel=4
     }
     // F76x: the pins of the F72x, and PA11, PA12 on AF6, PD0, PD1 on AF8 (DS11532 rev 9, pages 90, 93, 99-100)
     uart uart4 UART4 3 variant=f76x {
@@ -157,8 +143,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_i09 af=8
 
         dma_tx dma_1_4 channel=4
-
-        dma_rx dma_1_2 channel=4
     }
     uart uart5 UART5 4 variant=f72x_f74x {
         pin_tx pin_none
@@ -171,8 +155,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_d02 af=8
 
         dma_tx dma_1_7 channel=4
-
-        dma_rx dma_1_0 channel=4
     }
     // F76x: also PB5, PB6 on AF1, PB8, PB9 on AF7, PB12, PB13 on AF8 (DS11532 rev 9, pages 90-91)
     uart uart5 UART5 4 variant=f76x {
@@ -192,8 +174,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_d02 af=8
 
         dma_tx dma_1_7 channel=4
-
-        dma_rx dma_1_0 channel=4
     }
     uart uart6 USART6 5 {
         pin_tx pin_none
@@ -209,9 +189,6 @@ family stm32f7xx memory=flash {
 
         dma_tx dma_2_6 channel=5
         dma_tx dma_2_7 channel=5
-
-        dma_rx dma_2_1 channel=5
-        dma_rx dma_2_2 channel=5
     }
     uart uart7 UART7 6 variant=f72x_f74x {
         pin_tx pin_none
@@ -226,8 +203,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_f06 af=8
 
         dma_tx dma_1_1 channel=5
-
-        dma_rx dma_1_3 channel=5
     }
     // F76x: also PA8, PA15, PB3, PB4 on AF12 (DS11532 rev 9, pages 89-90)
     uart uart7 UART7 6 variant=f76x {
@@ -247,8 +222,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_f06 af=8
 
         dma_tx dma_1_1 channel=5
-
-        dma_rx dma_1_3 channel=5
     }
     uart uart8 UART8 7 {
         pin_tx pin_none
@@ -261,8 +234,6 @@ family stm32f7xx memory=flash {
         pin_rx pin_e00 af=8
 
         dma_tx dma_1_0 channel=5
-
-        dma_rx dma_1_6 channel=5
     }
 
     // usb_vcp <tag> <id>: USB_VCP_DEF(id) of usb_vcp.h, the instance of the CDC ACM port of src/management/usb, from 0.

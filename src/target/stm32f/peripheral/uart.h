@@ -70,15 +70,12 @@ struct uart_if_s {
         } ring;
     } tx;
 
-    /* RX common */
+    /* RX, by interrupt */
     rtos_task_t *rx_task;
     uint8_t *rx_buf;
     uint16_t rx_buf_size;
 
-    /* RX DMA mode (not implemented) */
-    const dma_stream_def_t *rx_dma;
-
-    /* RX IRQ mode; one slot stays free, so head == tail means empty only */
+    /* One slot stays free, so head == tail means empty only */
     volatile uint16_t rx_buf_head;
     volatile uint16_t rx_buf_tail; /* Volatile: the interrupt handler reads it for the free space */
     /* Bytes dropped on a full ring, and overruns of the receiver, each of one byte or more */

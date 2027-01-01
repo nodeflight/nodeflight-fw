@@ -286,7 +286,6 @@ int uart_configure(
 
     /* RX */
     if (rx_en) {
-        if_uart->rx_dma = dma_get(&rscs[UART_ARG_DMA_RX]);
         if_uart->rx_buf_head = 0;
         if_uart->rx_buf_tail = 0;
 

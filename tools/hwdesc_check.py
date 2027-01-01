@@ -93,7 +93,12 @@ class DmaArg:
     signal: str
 
 
-ArgMap = Union[PinArg, DmaArg]
+@dataclass(frozen=True)
+class NoDmaArg:
+    """A DMA argument that takes `dma_none` only, because the driver uses no DMA for it: the data gives it no option."""
+
+
+ArgMap = Union[PinArg, DmaArg, NoDmaArg]
 
 
 @dataclass(frozen=True)
@@ -117,7 +122,7 @@ TYPE_MAP: Tuple[TypeMap, ...] = (
         "pin_tx": PinArg(("TX",)),
         "pin_rx": PinArg(("RX",)),
         "dma_tx": DmaArg("TX"),
-        "dma_rx": DmaArg("RX"),
+        "dma_rx": NoDmaArg(),
     }),
     TypeMap("spi", tag="spi{n}", peripherals=("SPI{n}",), args={
         "pin_sck": PinArg(("SCK",)),
@@ -204,9 +209,10 @@ def validate_type_map(types: Mapping[str, hwdesc.PpType], used: Iterable[str]) -
                 raise CheckError(f"Missing map of arg {arg} of type {ptype} in TYPE_MAP")
             if arg not in args:
                 raise CheckError(f"Unknown arg {arg} of type {ptype} in TYPE_MAP")
-            expected = PinArg if args[arg] == "pin" else DmaArg
+            expected = (PinArg,) if args[arg] == "pin" else (DmaArg, NoDmaArg)
             if not isinstance(tmap.args[arg], expected):
-                raise CheckError(f"Invalid map of arg {arg} of type {ptype}, expected {expected.__name__}")
+                names = " or ".join(c.__name__ for c in expected)
+                raise CheckError(f"Invalid map of arg {arg} of type {ptype}, expected {names}")
 
 
 # ---------------------------------------------------------------------------
@@ -457,7 +463,7 @@ class DataInstance:
                 for pin in self.peripheral.pins:
                     if pin.signal in plain or pin.signal in compl:
                         out.add(PinOption(arg, pin.port, pin.number, pin.af, pin.signal in compl))
-            else:
+            elif isinstance(amap, DmaArg):
                 signal = amap.signal.format(**values)
                 for dma in self.peripheral.dmas:
                     if dma.signal == signal:
@@ -468,7 +474,10 @@ class DataInstance:
 def _signal_templates(tmap: TypeMap) -> List[str]:
     out: List[str] = []
     for amap in tmap.args.values():
-        out += list(amap.signals + amap.complementary) if isinstance(amap, PinArg) else [amap.signal]
+        if isinstance(amap, PinArg):
+            out += amap.signals + amap.complementary
+        elif isinstance(amap, DmaArg):
+            out.append(amap.signal)
     return out
 
 
