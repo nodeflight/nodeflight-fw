@@ -15,6 +15,8 @@
 let
     boards = ["fundamentals/filter", "system/monitoring",];
     computer = [
+        "common_targets/crsf",
+        "common_targets/fport",
         "fundamentals/arithmetic",
         "fundamentals/arming",
         "fundamentals/derivative",
