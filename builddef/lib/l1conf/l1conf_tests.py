@@ -109,6 +109,24 @@ esac
         self.make(self.boot, self.modules)
         self.assertEqual(self.read("::/modules/build.id"), OTHER_ID.encode() + b"\n")
 
+    def test_order_of_files(self):
+        """The image does not depend on the order in which the file system of the host returns the files."""
+        names = ["b.nfmod", "a.nfmod", "sub/z.nfmod", "sub/c.nfmod", "Z.nfmod"]
+        images = []
+        for directory, order in (("first", names), ("second", names[::-1])):
+            for name in order:
+                self.write(f"{directory}/modules/{name}", name)
+            self.assertEqual(self.make(self.boot, os.path.join(self.tmp, directory, "modules")), (0, ""))
+            images.append(self.read_image())
+        self.assertEqual(images[0], images[1])
+        listing = subprocess.run(["mdir", "-b", "-i", self.image, "::/modules", "::/modules/sub"],
+                                 capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(listing, [
+            "::/modules/Z.nfmod", "::/modules/a.nfmod", "::/modules/b.nfmod", "::/modules/build.id",
+            "::/modules/sub/", "::/modules/sub/c.nfmod", "::/modules/sub/z.nfmod",
+        ])
+        self.assertEqual(self.read("::/modules/sub/z.nfmod"), b"sub/z.nfmod")
+
     def test_without_modules(self):
         self.write_readelf("")
         self.assertEqual(self.make(self.boot), (0, ""))

@@ -110,6 +110,33 @@ clear_partition_entry() {
         dd of="$1" bs=1 seek=446 conv=notrunc status=none
 }
 
+# Copies the files and directories $3... into the directory $2 of the image $1,
+# the entries of each directory in the order of their names. mcopy -s takes them
+# in the order of the host's file system, which differs between builds. So it
+# copies only empty directories here: unlike mmd, it keeps their times.
+copy_sorted() {
+    local image=$1
+    local target=$2
+    shift 2
+    local path
+    for path in "$@"; do
+        if [ -d "$path" ]; then
+            local empty="$image.dir/$(basename "$path")"
+            mkdir -p "$empty"
+            touch -d "$FIXED_TIME" "$empty"
+            TZ=UTC mcopy -i "$image" -s -m "$empty" "$target"
+            rm -r "$image.dir"
+            (
+                shopt -s nullglob dotglob
+                LC_ALL=C
+                copy_sorted "$image" "$target$(basename "$path")/" "$path"/*
+            )
+        else
+            TZ=UTC mcopy -i "$image" -m "$path" "$target"
+        fi
+    done
+}
+
 cmd_image() {
     local image=$1
     local elf=$2
@@ -136,7 +163,7 @@ cmd_image() {
         local stage="$image.stage"
         rm -rf "$stage"
         mkdir -p "$stage"
-        trap 'rm -rf "$stage"' EXIT
+        trap 'rm -rf "$stage" "$image.tmp.dir"' EXIT
         local file
         for file in "$@"; do
             cp -R "$file" "$stage/"
@@ -148,7 +175,7 @@ cmd_image() {
         fi
         find "$stage" -exec touch -h -d "$FIXED_TIME" {} +
         for file in "$@"; do
-            TZ=UTC mcopy -i "$image.tmp" -s -m "$stage/$(basename "$file")" ::
+            copy_sorted "$image.tmp" ::/ "$stage/$(basename "$file")"
         done
         rm -rf "$stage"
     fi
