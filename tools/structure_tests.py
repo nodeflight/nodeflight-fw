@@ -322,6 +322,23 @@ def permit_findings(files):
     return found
 
 
+DRIVER_TESTS = "src/target/driver_test/"
+# By the start of the directory of the image. Servos are wired to these pins of the board for the tests: a driver test on
+# them moves the servos
+WIRED_PINS = {"nucleo-f722ze": {"pin_a00", "pin_b00"}}
+
+
+def wired_pin_findings(files):
+    """No image of the driver tests sets up a pin that has a device on the board for the tests."""
+    found = []
+    for path, text in sorted(files.items()):
+        for board, pins in WIRED_PINS.items():
+            if path.startswith(DRIVER_TESTS + board):
+                words = {word for line in text.splitlines() for word in line.partition("#")[0].split()}
+                found += [f"{path}: {pin}" for pin in sorted(words & pins)]
+    return found
+
+
 class StructureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -347,6 +364,12 @@ class StructureTest(unittest.TestCase):
             with self.subTest(text):
                 found = rule(*arguments)
                 self.assertTrue(found and all(text in line for line in found), found)
+
+    def test_wired_pins(self):
+        files = read_tree(DRIVER_TESTS, (".nfnet",))
+        path = DRIVER_TESTS + "nucleo-f722ze/boot.nfnet"
+        self.check(wired_pin_findings, [files],
+                   ([{**files, path: files[path] + "per x gpio_a00 pin_a00\n"}], "nucleo-f722ze/boot.nfnet: pin_a00"))
 
     # @verifies nffwcom-dev-2@1
     def test_devices(self):

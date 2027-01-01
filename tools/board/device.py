@@ -54,14 +54,19 @@ def _optional(name, text):
     return os.environ[name]
 
 
+def commit_text(identity):
+    """Returns the commit of a firmware in the form of NODEFLIGHT_COMMIT."""
+    text = identity["commit"].hex() if identity["flags"] & HAS_COMMIT else "unknown"
+    return text + ("-dirty" if identity["flags"] & IS_DIRTY else "")
+
+
 def connect():
     """Returns an nfcp_check.Link with an open session. Firmware of another commit is an error, as
     the result of the test would be for that one."""
     link = nfcp_check.Link(os.environ["NODEFLIGHT_PORT"])
     try:
         identity = nfcp_check.session_identity(link.open_session())
-        found = identity["commit"].hex() if identity["flags"] & HAS_COMMIT else "unknown"
-        found += "-dirty" if identity["flags"] & IS_DIRTY else ""
+        found = commit_text(identity)
         expected = os.environ["NODEFLIGHT_COMMIT"]
         if found != expected:
             raise nfcp_check.CheckError(f"Commit {found} on device, expected {expected}")

@@ -53,6 +53,13 @@ def work_tree_commit(root):
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def board_settings(board, commit, port, log_port, debug_port):
+    """Returns the variables of tools/board/device.py. A port that is None is left out."""
+    settings = {"NODEFLIGHT_BOARD": board, "NODEFLIGHT_COMMIT": commit, "NODEFLIGHT_PORT": port,
+                "NODEFLIGHT_LOG_PORT": log_port, "NODEFLIGHT_DEBUG_PORT": debug_port}
+    return {name: value for name, value in settings.items() if value is not None}
+
+
 def run_program(root, program, seconds, settings):
     """Runs a program of the repository `root`, writes its result, and returns it."""
     name = os.path.splitext(os.path.relpath(program, root))[0]
@@ -87,9 +94,7 @@ def main():
     commit = work_tree_commit(ROOT)
     if commit.endswith("-dirty") or commit == "unknown":
         print("[commit warning]: Uncommitted changes or no commit, results do not count for requirements", file=sys.stderr)
-    settings = {"NODEFLIGHT_BOARD": args.board, "NODEFLIGHT_COMMIT": commit, "NODEFLIGHT_PORT": args.port}
-    settings |= {name: port for name, port in (("NODEFLIGHT_LOG_PORT", args.log_port),
-                                               ("NODEFLIGHT_DEBUG_PORT", args.debug_port)) if port is not None}
+    settings = board_settings(args.board, commit, args.port, args.log_port, args.debug_port)
     failed = 0
     for program in args.program:
         print(f"RUN   {program}", flush=True)

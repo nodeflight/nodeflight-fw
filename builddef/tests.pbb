@@ -246,6 +246,23 @@ in
         ] ++ sim;
     },
     pytest {
+        tests = ["${repo}/tools/board_suite_tests.py"];
+        pythonpath = "${repo}/tools";
+        deps = [
+            "${repo}/tools/board_suite.py",
+            "${repo}/tools/board_flash.py",
+            "${repo}/tools/board_run.py",
+            "${repo}/tools/board/device.py",
+            "${repo}/tools/flash_nrf52.py",
+            "${repo}/tools/flash_openocd.py",
+            "${repo}/tools/flash_stm32.py",
+            "${repo}/tools/nfcp_check.py",
+            "${bl}/testlimit/testlimit.py",
+            "${bl}/testresult.py",
+            "${bl}/testrun/run.py",
+        ];
+    },
+    pytest {
         tests = ["${repo}/tools/board_load_tests.py"];
         pythonpath = "${repo}/tools";
         deps = [
