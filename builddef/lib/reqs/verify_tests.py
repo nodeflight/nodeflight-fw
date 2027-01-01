@@ -109,6 +109,16 @@ class TestState(unittest.TestCase):
         self.check("open", [case(2)], "nffw-sys-1")
         self.check("verified", [case(2, on="board")], "nffw-sys-1")
 
+    def test_simulation_counts_for_the_computer(self):
+        """And not the other way round."""
+        name = "nffwlib-low-1"
+        self.check("verified", [case(1, on="simulation")], name)
+        self.check("open", [case(1, "none", "simulation")], name)
+        self.check("failed", [case(1), case(1, "fail", "simulation")], name)
+        simulation = MASTER.replace("test on=computer\n    design", "test on=simulation\n    design")
+        self.check("verified", [case(1, on="simulation")], name, simulation)
+        self.check("open", [case(1)], name, simulation)
+
     def test_each_method_needs_evidence(self):
         both = MASTER.replace("test on=board", "test on=board\n    test on=computer")
         entry = result("nffw-sys-1", both, {"nffw-sys-1": [case(2, on="board")]})

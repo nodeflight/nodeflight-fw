@@ -52,6 +52,8 @@ RESULTS = ("pass", "none", "skip", "fail")
 # The reason in `missing` for each result that is no evidence
 UNPASSED = {"none": "not-run", "skip": "skipped", "fail": "failed"}
 ENVIRONMENTS = ("computer", "simulation", "board")
+# The environments whose tests count for a method. The simulation is the whole firmware as a program of the computer
+ACCEPTED = {"computer": ("computer", "simulation"), "simulation": ("simulation",), "board": ("board",)}
 
 
 @dataclass(frozen=True)
@@ -312,7 +314,7 @@ class Verifier:
 
     def _missing_test(self, entry: Entry, method: Node) -> List[Node]:
         on = method.props["on"]
-        tests = [e for e in self.evidence.get(entry.id, []) if e.where.on == on]
+        tests = [e for e in self.evidence.get(entry.id, []) if e.where.on in ACCEPTED[str(on)]]
         present = [e for e in tests if e.checked == entry.rev]
         if not present:
             return [_missing(method, "old-revision" if tests else "no-test")]

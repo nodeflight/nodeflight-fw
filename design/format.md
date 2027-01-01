@@ -96,7 +96,8 @@ flowchart RL
 
 | Method | Evidence |
 | ------ | -------- |
-| `test on=computer`, `test on=simulation` | Marked test case, run by the build |
+| `test on=computer` | Marked test case or scenario, run by the build. One in the simulation counts as well, as it is the whole firmware on the computer |
+| `test on=simulation` | Marked test case or scenario in the simulation, run by the build. A test of a single part, such as a unit test in C, does not count |
 | `test on=board` | Marked test case in Python, run by `tools/board_run.py`. It has to pass with each image that `builddef/board_tests.pbb` lists for its program, one for each board, with the commit of the build |
 | `analysis` | `analysis` item |
 | `inspection` | None. No result is stored, so the requirement stays open, and the report shows it as "open, by inspection only" |
