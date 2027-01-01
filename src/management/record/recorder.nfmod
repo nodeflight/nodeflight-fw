@@ -25,7 +25,7 @@ module recorder privileged=#true {
 
 module rec_f {
     doc "Adds a float to the samples of a recorder of the same stage, named as the link. The channels have the order of the lines."
-    arg recorder kind=string {
+    arg recorder kind=string instance=recorder {
         doc "Instance name of a `recorder` line before."
     }
     arg value kind=link type=float quantity="x" {
@@ -35,7 +35,7 @@ module rec_f {
 
 module rec_b {
     doc "Adds a bool to the samples of a recorder, as `rec_f`."
-    arg recorder kind=string {
+    arg recorder kind=string instance=recorder {
         doc "Instance name of a `recorder` line before."
     }
     arg value kind=link type=bool {
@@ -45,7 +45,7 @@ module rec_b {
 
 module rec_i {
     doc "Adds an int to the samples of a recorder, as `rec_f`."
-    arg recorder kind=string {
+    arg recorder kind=string instance=recorder {
         doc "Instance name of a `recorder` line before."
     }
     arg value kind=link type=int quantity="x" {

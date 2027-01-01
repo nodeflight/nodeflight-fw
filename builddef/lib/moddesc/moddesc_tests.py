@@ -374,6 +374,39 @@ class Descriptions(unittest.TestCase):
                         describe(text % f" {prop}")
                 self.assertIn(message, str(cm.exception))
 
+    def test_instance(self):
+        """The property of a string that names an instance of another module of the file, of version 2."""
+        text = ('module m {\n doc "M."\n}\nmodule part {\n doc "P."\n arg m kind=%s {\n doc "M."\n }\n}')
+        plain = moddesc.generate_source("m.nfmod", describe(text % "string"), "m_md.h")
+        modules = describe(text % "string instance=m")
+        self.assertEqual(modules[1].args[0].node.props["instance"], "m")
+        self.assertEqual(moddesc.generate_source("m.nfmod", modules, "m_md.h"), plain)
+        for header, arg, message in ((HEADER_1, "string instance=m", "Unknown property instance of arg"),
+                                     (None, "string instance=1", "Expected string for instance"),
+                                     (None, "string instance=n", "Invalid instance n, expected another module"),
+                                     (None, "string instance=part", "Invalid instance part, expected another module"),
+                                     (None, "string instance=m optional=#true", "Invalid optional beside instance"),
+                                     (None, "link type=int instance=m", "Unknown property instance of arg")):
+            with self.subTest(arg=arg, header=header):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    if header:
+                        moddesc.parse_description("t.nfmod", header + text % arg, UNITS)
+                    else:
+                        describe(text % arg)
+                self.assertIn(message, str(cm.exception))
+
+    def test_instance_order(self):
+        """A module that names an instance has no line that has to stand early."""
+        part = 'module %s {\n doc "P."\n arg m kind=string instance=%s {\n doc "M."\n }\n%s}\n'
+        schedule = ' arg s kind=scheduler dir=in {\n doc "S."\n }\n'
+        for text, message in ((part % ("part", "m", schedule), "Invalid dir=in in a module with instance"),
+                              (part % ("part", "m", "") + part % ("more", "part", ""),
+                               "Invalid instance part, a module with instance itself")):
+            with self.subTest(message=message):
+                with self.assertRaises(moddesc.ModdescError) as cm:
+                    describe('module m {\n doc "M."\n}\n' + text)
+                self.assertIn(message, str(cm.exception))
+
     def test_any_stage(self):
         """The property of an argument for a schedule with dir=in, of version 2, false without it."""
         text = 'module m {\n doc "M."\n arg s kind=%s {\n doc "S."\n }\n}'

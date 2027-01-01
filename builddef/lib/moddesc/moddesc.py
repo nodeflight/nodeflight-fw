@@ -59,7 +59,7 @@ from kdl import KdlError, Node, parse_kdl  # noqa: E402
 
 FORMAT_NAME = "nodeflight-modules"
 # Version 2 adds the link types arming and heartbeat, the size and the list of a link, the unit of a value, the
-# use of a peripheral, any_stage of a schedule, and class, warning, symbol and privileged of a module
+# use of a peripheral, any_stage of a schedule, instance of a string, and class, warning, symbol and privileged of a module
 FORMAT_VERSIONS = (1, 2)
 PP_FORMAT_NAME = "nodeflight-peripherals"
 PP_FORMAT_VERSIONS = (1,)
@@ -100,6 +100,8 @@ MODULE_NODES = {1: ("doc", "arg", "output"), 2: ("doc", "class", "warning", "sym
 CLASSES = ("dangerous",)
 # An argument that accepts a schedule of an earlier stage
 SCHEDULER_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("any_stage",)}
+# An argument that names an instance of another module
+STRING_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("instance",)}
 MODULE_PROPS: Dict[int, Tuple[str, ...]] = {1: (), 2: ("privileged",)}
 KINDS = ("peripheral", "scheduler", "link", "const", "string")
 
@@ -427,7 +429,11 @@ class _Validator:
                 self.error(node, "Invalid any_stage for dir=out")
             self.rate(node, type_name)
         elif kind == "string":
-            self.props(node, ("kind", "optional"), ())
+            self.props(node, ("kind", "optional") + STRING_PROPS[self.version], ())
+            if "instance" in node.props:
+                self.string_prop(node, "instance")
+                if optional:
+                    self.error(node, "Invalid optional beside instance")
             type_name = "-"
         else:
             extra = ("default",) if kind == "const" else (("downsample",) + SIZE_PROPS[self.version]
@@ -577,6 +583,20 @@ class _Validator:
             if module.name in names:
                 raise ModdescError(f"{self.path}:{module.line}", f"Duplicate module {module.name}")
             names.add(module.name)
+        # Host tools write the lines that name an instance after all others of the stage. A module that runs in a schedule
+        # would run later than its place says, and a line that names it could stand before it
+        naming = {module.name for module in modules if any("instance" in arg.node.props for arg in module.args)}
+        for module in modules:
+            for arg in module.args:
+                if module.name in naming and arg.node.props.get("dir") == "in":
+                    self.error(arg.node, "Invalid dir=in in a module with instance")
+                instance = arg.node.props.get("instance")
+                if instance is None:
+                    continue
+                if instance not in names or instance == module.name:
+                    self.error(arg.node, f"Invalid instance {instance}, expected another module of the file")
+                if instance in naming:
+                    self.error(arg.node, f"Invalid instance {instance}, a module with instance itself")
         return modules
 
     def unit(self, node: Node) -> Unit:
