@@ -28,6 +28,7 @@
 #include "core/test/test_fault.h"
 #include "integration/heap.h"
 #include "integration/rtos.h"
+#include "integration/sys_allocation.h"
 
 #include "greatest.h"
 
@@ -398,6 +399,109 @@ TEST scheduler_test_follow_values(
     PASS();
 }
 
+/* One schedule calculates until the source has given the signal for the other one */
+typedef struct {
+    sc_t *scheds[SYS_ALLOCATION_SC_PRIORITY_COUNT];
+    /* By priority */
+    int busy;
+    int started;
+    volatile bool is_busy;
+    volatile bool is_signalled;
+    volatile int started_runs;
+    /* The runs of the started schedule when the calculation goes on after the signal */
+    int runs_at_signal;
+} scheduler_test_pair_t;
+
+static scheduler_test_pair_t scheduler_test_pair;
+
+static void scheduler_test_pair_run(
+    void *storage)
+{
+    scheduler_test_pair_t *pair = &scheduler_test_pair;
+    const int priority = (int) (intptr_t) storage;
+
+    if (priority == pair->started) {
+        pair->started_runs++;
+    } else {
+        pair->is_busy = true;
+        /* Gives the processor to no other task, which has to take it */
+        while (!pair->is_signalled) {
+        }
+        pair->runs_at_signal = pair->started_runs;
+    }
+}
+
+/* In place of the interrupt of a source: above all schedules, and woken by the tick in the middle of a calculation */
+static void scheduler_test_source_task(
+    void *storage)
+{
+    scheduler_test_pair_t *pair = storage;
+    uint32_t value;
+
+    for (;;) {
+        rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, &value, RTOS_WAIT_FOREVER);
+        while (!pair->is_busy) {
+            rtos_delay(1);
+        }
+        sc_trigger(pair->scheds[pair->started]);
+        pair->is_signalled = true;
+    }
+}
+
+/**
+ * Each pair of priorities: a schedule that its source starts has finished before the running one goes on, only if its
+ * priority is higher. The order decides, and no time: a slow computer delays all of it
+ *
+ * @verifies nffwplt-sch-5@1
+ */
+TEST scheduler_test_interrupt(
+    void)
+{
+    static const char *const names[SYS_ALLOCATION_SC_PRIORITY_COUNT] = {"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"};
+    static RTOS_TASK_MEMORY(1024) memory;
+    scheduler_test_pair_t *pair = &scheduler_test_pair;
+    char reason[IDENTITY_REASON_SIZE];
+    rtos_task_t *source;
+    int i;
+
+    for (i = 0; i < SYS_ALLOCATION_SC_PRIORITY_COUNT; i++) {
+        pair->scheds[i] = sc_define(names[i], i);
+        ASSERT(pair->scheds[i] != NULL);
+        ASSERT_EQ(0, sc_configure_source(pair->scheds[i], 0.001f));
+        ASSERT_EQ(
+            0,
+            sc_register_client(
+                pair->scheds[i], scheduler_test_client_init, scheduler_test_pair_run, (void *) (intptr_t) i));
+    }
+    ASSERT_EQ(0, sc_start(reason));
+    rtos_task_create_system(
+        &source,
+        &memory.tcb,
+        memory.stack,
+        scheduler_test_source_task,
+        pair,
+        "source",
+        1024,
+        SYS_ALLOCATION_SENSOR_PRIORITY);
+
+    for (pair->busy = 0; pair->busy < SYS_ALLOCATION_SC_PRIORITY_COUNT; pair->busy++) {
+        for (pair->started = 0; pair->started < SYS_ALLOCATION_SC_PRIORITY_COUNT; pair->started++) {
+            if (pair->started == pair->busy) {
+                continue;
+            }
+            pair->is_busy = false;
+            pair->is_signalled = false;
+            pair->started_runs = 0;
+            rtos_task_notify(source, RTOS_NOTIFY_EVENT, 1);
+            /* Returns after both runs, as the test task is below all schedules */
+            sc_trigger(pair->scheds[pair->busy]);
+            ASSERT_EQ(pair->started > pair->busy ? 1 : 0, pair->runs_at_signal);
+            ASSERT_EQ(1, pair->started_runs);
+        }
+    }
+    PASS();
+}
+
 /* Triggers its schedule as often as the storage says, in the next run only */
 static void scheduler_test_busy_run(
     void *storage)
@@ -470,6 +574,7 @@ SUITE(scheduler_test_signals)
 {
     RUN_TEST(scheduler_test_late);
     RUN_TEST(scheduler_test_follow_values);
+    RUN_TEST(scheduler_test_interrupt);
 }
 
 /* Above the test task, so each runs until it waits */

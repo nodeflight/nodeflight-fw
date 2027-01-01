@@ -171,8 +171,7 @@ requirement sch-5 rev=1 {
     title "Higher priority interrupts"
     text "A schedule that its source starts shall interrupt each running schedule that has a lower priority in the configuration."
     allocated "nffwd-des-5@1"
-    test "Time from the signal to the first node of a fast schedule, while a slow one calculates." on=board
-    open "The permitted time from the signal to the first node is not defined."
+    test "One schedule calculates when the source of another one gives its signal, for each pair of priorities. The other one finishes before the calculation goes on only if its priority is higher. The time on a chip is part of the tests of nffw-exec-8." on=computer
 }
 requirement sch-6 rev=2 {
     title "Order of the other tasks"
