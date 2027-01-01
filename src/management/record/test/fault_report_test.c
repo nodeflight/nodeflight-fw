@@ -173,7 +173,7 @@ TEST fault_report_test_missing_disk(
     fault_monitor_report(fault_report_test_spi);
     fault_report_test_next();
     fault_report_test_next();
-    ASSERT_STR_EQ("[report error]: Cannot write /ext/fault, FR 3\n", fault_report_test_log);
+    ASSERT_STR_EQ("[report error]: Cannot write /ext/fault, error 10\n", fault_report_test_log);
 
     fault_report_test_log[0] = '\0';
     fault_report_test_missing = false;

@@ -33,8 +33,8 @@
  */
 #define SYS_ALLOCATION_TASK_MAIN "main", 880, 1
 #define SYS_ALLOCATION_TASK_LOG  "sys log", 128, 2
-/* The writer of the fault monitoring calls FatFs with an open file, as the recorder does */
-#define SYS_ALLOCATION_TASK_FAULT_MONITOR "sys fault", 768, 2
+/* The writer of the fault monitoring opens files, as the recorder does */
+#define SYS_ALLOCATION_TASK_FAULT_MONITOR "sys fault", 592, 2
 /* Above the log, below the tasks of the control loop */
 #define SYS_ALLOCATION_TASK_USB "sys usb", 256, 4
 /* The driver of a simulation (native only), below every other task but main: it runs once they all wait */
@@ -52,9 +52,9 @@
 #define SYS_ALLOCATION_MD_MONITOR "monitor", 256, 2
 /*
  * Above NFCP: tasks of one priority do not share time, so the reads of FILE CHECKSUM, one after the other, would keep
- * the volume from the recorder. Below every schedule. The stack holds an open file of 600 bytes beside FatFs
+ * the volume from the recorder. Below every schedule
  */
-#define SYS_ALLOCATION_MD_RECORDER "recorder", 768, 3
+#define SYS_ALLOCATION_MD_RECORDER "recorder", 592, 3
 #define SYS_ALLOCATION_MD_SDCARD   "sdcard", 256, 2
 #define SYS_ALLOCATION_MD_FPORT    "fport", 256, 7
 #define SYS_ALLOCATION_MD_CRSF     "crsf", 256, 7

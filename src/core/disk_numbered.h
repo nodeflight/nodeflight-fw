@@ -18,18 +18,14 @@
 
 #pragma once
 
-#include "core/disk_file.h"
-
-#include "ff.h"
+#include "core/file.h"
 
 #include <stdint.h>
 
 /*
- * A directory of numbered files, one more with each start or recording: `/<disk>/<dir>/00042<suffix>`. The functions
- * return a FatFs result, FR_EXIST once every number is in use.
+ * A directory of numbered files, one more with each start or recording: `/<disk>/<dir>/00042<suffix>`
  *
- * All but disk_numbered_init() access the disk: the caller holds it with disk_access_hold(), and is no task of a
- * schedule or above it.
+ * disk_numbered_make_dir() and disk_numbered_create() access the disk, as the functions of core/file.h.
  */
 
 /** Written by disk_numbered_init() */
@@ -38,6 +34,8 @@ typedef struct disk_numbered_s {
     char *path;
     uint32_t dir_len;
     const char *suffix;
+    /* For the search of the highest number */
+    file_dir_t *dir;
 } disk_numbered_t;
 
 /**
@@ -61,21 +59,15 @@ const char *disk_numbered_get_path(const disk_numbered_t *files);
 /**
  * Creates the directory if it is missing, and sets the path to it
  */
-FRESULT disk_numbered_make_dir(disk_numbered_t *files);
+file_status_t disk_numbered_make_dir(disk_numbered_t *files);
 
 /**
- * Finds the number after the highest in the directory, from 1, and creates a missing directory
+ * Creates the file with the number after the highest in the directory, from 1, and opens it with FILE_MODE_CREATE
  *
- * Apart from disk_numbered_create(), so that the search and the open file are not on the stack together.
+ * Creates a missing directory.
+ *
+ * @return FILE_EXISTS once every number is in use
  */
-FRESULT disk_numbered_next(
+file_status_t disk_numbered_create(
     disk_numbered_t *files,
-    uint32_t *next);
-
-/**
- * Creates the file with the first free number from number on, and opens it as disk_file_open() for writing
- */
-FRESULT disk_numbered_create(
-    disk_numbered_t *files,
-    uint32_t number,
-    disk_file_t *file);
+    file_t *file);

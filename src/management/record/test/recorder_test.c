@@ -30,7 +30,7 @@
 #include "core/capture.h"
 #include "core/config.h"
 #include "core/disk_access.h"
-#include "core/disk_file.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -95,6 +95,7 @@ static uint8_t recorder_test_data[TEST_DISK_SECTORS * FF_MAX_SS];
 
 static sc_t *recorder_test_sched;
 static disk_access_t *recorder_test_disk;
+static file_t *recorder_test_other;
 
 static float *recorder_test_x;
 static bool *recorder_test_b;
@@ -570,22 +571,22 @@ static enum greatest_test_res recorder_test_not_held(
 TEST recorder_test_write_error(
     void)
 {
-    disk_file_t file;
+    file_t *file = recorder_test_other;
 
     *recorder_test_run = true;
     recorder_test_trigger(10);
     recorder_test_write_mode = RECORDER_TEST_WRITE_FAIL;
     /* More than a chunk */
     recorder_test_trigger(1000);
-    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, FR 1\n", 1));
+    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, error 12\n", 1));
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
     recorder_test_trigger(500);
     CHECK_CALL(recorder_test_expect_log("", 0));
     CHECK_CALL(recorder_test_not_held());
     /* The empty file is gone, and a new one in its directory entry is not taken for it */
-    ASSERT_EQ(FR_OK, disk_file_open(&file, "/int/rec/00001.nfrec", FA_WRITE | FA_CREATE_ALWAYS));
-    ASSERT_EQ(FR_OK, disk_file_close(&file));
-    ASSERT_EQ(FR_OK, disk_file_remove("/int/rec/00001.nfrec", &file.fil));
+    ASSERT_EQ(FILE_OK, file_open(file, "/int/rec/00001.nfrec", FILE_MODE_REPLACE));
+    ASSERT_EQ(FILE_OK, file_close(file));
+    ASSERT_EQ(FILE_OK, file_remove("/int/rec/00001.nfrec"));
 
     *recorder_test_run = false;
     recorder_test_trigger(1);
@@ -672,21 +673,21 @@ TEST recorder_test_protected(
 {
     static const char path[] = "/int/rec/00001.nfrec";
     int32_t first = *recorder_test_n + 1;
-    disk_file_t file;
+    file_t *file = recorder_test_other;
 
     *recorder_test_run = true;
     recorder_test_trigger(300);
-    ASSERT_EQ(FR_LOCKED, disk_file_remove(path, &file.fil));
-    ASSERT_EQ(FR_LOCKED, disk_file_remove("/int/REC/00001.NFREC", &file.fil));
-    ASSERT_EQ(FR_LOCKED, disk_file_rename(path, "/int/rec/a.nfrec", false, &file.fil));
-    ASSERT_EQ(FR_LOCKED, disk_file_rename("/int/boot.nfnet", path, true, &file.fil));
-    ASSERT_EQ(FR_LOCKED, disk_file_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS));
+    ASSERT_EQ(FILE_BUSY, file_remove(path));
+    ASSERT_EQ(FILE_BUSY, file_remove("/int/REC/00001.NFREC"));
+    ASSERT_EQ(FILE_BUSY, file_rename(path, "/int/rec/a.nfrec", false));
+    ASSERT_EQ(FILE_BUSY, file_rename("/int/boot.nfnet", path, true));
+    ASSERT_EQ(FILE_BUSY, file_open(file, path, FILE_MODE_REPLACE));
     recorder_test_trigger(300);
     *recorder_test_run = false;
     recorder_test_trigger(1);
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 600 samples, 0 dropped\n", 1));
     CHECK_CALL(recorder_test_samples(path, 600, first));
-    ASSERT_EQ(FR_OK, disk_file_remove(path, &file.fil));
+    ASSERT_EQ(FILE_OK, file_remove(path));
     PASS();
 }
 
@@ -744,7 +745,7 @@ TEST recorder_test_always(
     for (i = 0; i < 500; i++) {
         sc_trigger(sched);
     }
-    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, FR 1\n", 1));
+    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, error 12\n", 1));
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
     for (i = 0; i < 500; i++) {
         sc_trigger(sched);
@@ -845,7 +846,7 @@ TEST recorder_test_degraded(
     /* Ends the recording */
     recorder_test_write_mode = RECORDER_TEST_WRITE_FAIL;
     sc_trigger(sched);
-    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, FR 1\n", 1));
+    CHECK_CALL(recorder_test_expect_log("[recorder error]: Cannot write /int/rec/00001.nfrec, error 12\n", 1));
     PASS();
 }
 
@@ -1017,6 +1018,7 @@ static bool recorder_test_start(
         return false;
     }
     recorder_test_disk = disk_access_get("int");
+    recorder_test_other = file_alloc();
     disk_access_allow_export(recorder_test_disk);
     log_register(&output, recorder_test_log_handler, NULL);
     if (test_disk_load(recorder_test_cfg, sizeof(recorder_test_cfg) - 1) != 0) {

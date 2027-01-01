@@ -41,7 +41,8 @@ int disk_numbered_init(
         return -1;
     }
     tfp_snprintf(files->path, size, "/%s/%s", disk, dir);
-    return 0;
+    files->dir = file_dir_alloc();
+    return (files->dir == NULL) ? -1 : 0;
 }
 
 const char *disk_numbered_get_path(
@@ -50,15 +51,15 @@ const char *disk_numbered_get_path(
     return files->path;
 }
 
-FRESULT disk_numbered_make_dir(
+file_status_t disk_numbered_make_dir(
     disk_numbered_t *files)
 {
-    FRESULT res;
+    file_status_t res;
 
     files->path[files->dir_len] = '\0';
-    res = f_mkdir(files->path);
+    res = file_make_dir(files->path);
     /* Another task can have created it */
-    return (res == FR_EXIST) ? FR_OK : res;
+    return (res == FILE_EXISTS) ? FILE_OK : res;
 }
 
 /**
@@ -85,43 +86,48 @@ static uint32_t disk_numbered_parse_name(
     return (*name == '\0') ? number : 0;
 }
 
-/* Not inlined, as its buffers would stay on the stack of the caller */
-__attribute__((noinline)) FRESULT disk_numbered_next(
+/**
+ * Finds the number after the highest in the directory, from 1, and sets the path to the directory
+ */
+static file_status_t disk_numbered_next(
     disk_numbered_t *files,
     uint32_t *next)
 {
+    /* A cut name has too many characters for a number and the suffix */
+    char name[32];
+    file_info_t info;
+    file_status_t res;
     uint32_t number;
-    FILINFO fno;
-    FRESULT res;
-    DIR dir;
 
     *next = 1;
     files->path[files->dir_len] = '\0';
-    res = f_opendir(&dir, files->path);
-    if (res == FR_NO_PATH) {
+    res = file_dir_open(files->dir, files->path);
+    if (res == FILE_NOT_FOUND) {
         return disk_numbered_make_dir(files);
     }
-    while (res == FR_OK) {
-        res = f_readdir(&dir, &fno);
-        if (res != FR_OK || fno.fname[0] == '\0') {
+    while (res == FILE_OK) {
+        res = file_dir_read(files->dir, name, sizeof(name), &info);
+        if (res != FILE_OK || name[0] == '\0') {
             break;
         }
-        number = disk_numbered_parse_name(files->suffix, fno.fname);
+        number = disk_numbered_parse_name(files->suffix, name);
         if (number >= *next) {
             *next = number + 1;
         }
     }
-    f_closedir(&dir);
     return res;
 }
 
-FRESULT disk_numbered_create(
+file_status_t disk_numbered_create(
     disk_numbered_t *files,
-    uint32_t number,
-    disk_file_t *file)
+    file_t *file)
 {
-    FRESULT res;
+    uint32_t number;
+    file_status_t res = disk_numbered_next(files, &number);
 
+    if (res != FILE_OK) {
+        return res;
+    }
     /* Another task can take the number after the search */
     for (; number <= DISK_NUMBERED_MAX; number++) {
         tfp_snprintf(
@@ -130,10 +136,10 @@ FRESULT disk_numbered_create(
             "/%05lu%s",
             (unsigned long) number,
             files->suffix);
-        res = disk_file_open(file, files->path, FA_WRITE | FA_CREATE_NEW);
-        if (res != FR_EXIST) {
+        res = file_open(file, files->path, FILE_MODE_CREATE);
+        if (res != FILE_EXISTS) {
             return res;
         }
     }
-    return FR_EXIST;
+    return FILE_EXISTS;
 }

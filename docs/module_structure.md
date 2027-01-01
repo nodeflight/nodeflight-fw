@@ -221,7 +221,7 @@ The compiler refuses to mix the [two clocks](system/time.md#two-clocks). A modul
 
 ### Files
 
-A module writes a file only between `disk_file_open()` and `disk_file_close()` (`src/core/disk_file.c`), and never in a task of a schedule or above. While the file is open, `disk_file_open()`, `disk_file_remove()` and `disk_file_rename()` refuse it with `FR_LOCKED`, and NFCP `FILE` answers `BUSY`.
+A module uses files through `src/core/file.h`, never in a task of a schedule or above, and not FatFs itself. Its init function allocates each file object that it opens later with `file_alloc()`. While a file is open for writing, the functions that would replace, remove or rename it return `FILE_BUSY`, and NFCP `FILE` answers `BUSY`.
 
 ### Fault handlers
 

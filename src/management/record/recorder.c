@@ -24,7 +24,7 @@
  * the samples.
  *
  * The task meets the conditions of sc_remove_tap(). It has no mutex of its own; the lock that FatFs has on a volume is
- * free between the calls of FatFs, and that of core/disk_file.h, which protects the file from the other writers,
+ * free between the calls of FatFs, and that of core/file.h, which protects the file from the other writers,
  * between the calls that open, close and remove it.
  */
 
@@ -33,8 +33,8 @@
 #include "core/capture.h"
 #include "core/config.h"
 #include "core/disk_access.h"
-#include "core/disk_file.h"
 #include "core/disk_numbered.h"
+#include "core/file.h"
 #include "core/identity.h"
 #include "core/link.h"
 #include "core/log.h"
@@ -46,7 +46,6 @@
 #include "integration/rtos.h"
 #include "lib/strops.h"
 
-#include "ff.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -61,7 +60,7 @@
  * cluster. A card can block for longer than the ring lasts, and does so more often with small writes: one that lost
  * a third of the samples at 192 kB/s with 2 KiB lost about 5 % with 16 KiB, and as many with 32 KiB
  */
-#define RECORDER_CHUNK (32 * FF_MAX_SS)
+#define RECORDER_CHUNK (32 * DISK_ACCESS_SECTOR_SIZE)
 
 /* Longest time that a loss of power takes from the file, beside the time of a write */
 #define RECORDER_SYNC_MS 1000
@@ -70,7 +69,7 @@
 #define RECORDER_SUFFIX ".nfrec"
 
 typedef struct recorder_s recorder_t;
-typedef struct recorder_file_s recorder_file_t;
+typedef struct recorder_part_s recorder_part_t;
 
 typedef enum recorder_state_s {
     /* The stage of the recorder has not started: takes channels */
@@ -103,6 +102,7 @@ struct recorder_s {
     /* Holds a chunk, and the part of the file that crosses its end */
     uint8_t *chunk;
     disk_numbered_t files;
+    file_t *file;
     /*
      * The client of the schedule leaves IDLE and RECORDING, and FAILED; the task leaves STOPPING, and RECORDING after
      * an error. The client interrupts the task, never the other way round, so only the task needs a critical section
@@ -116,9 +116,8 @@ struct recorder_s {
     } u;
 };
 
-/* The open file of a recording */
-struct recorder_file_s {
-    disk_file_t file;
+/* How far a recording has come: the part of the file in the chunk */
+struct recorder_part_s {
     /* Bytes in the chunk, and those of them that are written */
     uint32_t len;
     uint32_t done;
@@ -244,15 +243,16 @@ int recorder_init(
         disk_numbered_init(&rec->files, disk_access_get_name(dacc), RECORDER_DIR, RECORDER_SUFFIX) < 0) {
         return -1;
     }
+    rec->file = file_alloc();
+    if (rec->file == NULL) {
+        return -1;
+    }
 
     /*
      * Here, since a card can take longer to create it than the ring lasts, which drops samples of the first recording.
      * An error does not end the load: the start of a recording tries again, and logs it
      */
-    if (disk_access_hold(dacc)) {
-        disk_numbered_make_dir(&rec->files);
-        disk_access_release(dacc);
-    }
+    disk_numbered_make_dir(&rec->files);
 
     if (RTOS_TASK_MODULE(RECORDER, name, &rec->task, &rec->task_stack, recorder_task, rec) < 0) {
         return -1;
@@ -416,41 +416,37 @@ void recorder_sch_run(
     }
 }
 
-/*
- * Functions below run in the task of the recorder. A FatFs result reports an error of a recording: FR_DENIED a full
- * disk, also from disk_file_open(), FR_EXIST that every number is in use, and FR_LOCKED a disk that the USB host owns.
- */
+/* Functions below run in the task of the recorder */
 
 /**
  * Writes the chunk up to end; a full disk leaves a part of it in the file
  */
-static FRESULT recorder_write(
+static file_status_t recorder_write(
     recorder_t *rec,
-    recorder_file_t *file,
+    recorder_part_t *part,
     uint32_t end)
 {
-    UINT len = end - file->done;
-    UINT written;
-    FRESULT res = f_write(&file->file.fil, &rec->chunk[file->done], len, &written);
+    file_status_t res = file_write(rec->file, &rec->chunk[part->done], end - part->done);
 
-    file->done = end;
-    return (res == FR_OK && written != len) ? FR_DENIED : res;
+    part->done = end;
+    return res;
 }
 
-static FRESULT recorder_sync(
-    recorder_file_t *file)
+static file_status_t recorder_sync(
+    recorder_t *rec,
+    recorder_part_t *part)
 {
-    file->synced = rtos_tick_count();
-    return f_sync(&file->file.fil);
+    part->synced = rtos_tick_count();
+    return file_sync(rec->file);
 }
 
 /**
  * Returns the ticks until the next sync, 0 if it is due
  */
 static rtos_tick_t recorder_sync_left(
-    const recorder_file_t *file)
+    const recorder_part_t *part)
 {
-    rtos_tick_t elapsed = rtos_tick_count() - file->synced;
+    rtos_tick_t elapsed = rtos_tick_count() - part->synced;
     rtos_tick_t interval = rtos_ms_to_ticks(RECORDER_SYNC_MS);
 
     return (elapsed < interval) ? interval - elapsed : 0;
@@ -459,24 +455,24 @@ static rtos_tick_t recorder_sync_left(
 /**
  * Adds the size bytes behind the chunk to it, and writes it once full
  */
-static FRESULT recorder_put(
+static file_status_t recorder_put(
     recorder_t *rec,
-    recorder_file_t *file,
+    recorder_part_t *part,
     uint32_t size)
 {
-    FRESULT res;
+    file_status_t res;
 
-    file->len += size;
-    if (file->len < RECORDER_CHUNK) {
-        return FR_OK;
+    part->len += size;
+    if (part->len < RECORDER_CHUNK) {
+        return FILE_OK;
     }
-    res = recorder_write(rec, file, RECORDER_CHUNK);
-    file->len -= RECORDER_CHUNK;
-    file->done = 0;
-    memcpy(rec->chunk, &rec->chunk[RECORDER_CHUNK], file->len);
+    res = recorder_write(rec, part, RECORDER_CHUNK);
+    part->len -= RECORDER_CHUNK;
+    part->done = 0;
+    memcpy(rec->chunk, &rec->chunk[RECORDER_CHUNK], part->len);
     /* Here too: a ring that fills as fast as the disk writes never empties */
-    if (res == FR_OK && recorder_sync_left(file) == 0) {
-        res = recorder_sync(file);
+    if (res == FILE_OK && recorder_sync_left(part) == 0) {
+        res = recorder_sync(rec, part);
     }
     return res;
 }
@@ -527,101 +523,72 @@ static __attribute__((noinline)) uint32_t recorder_encode_channel(
 /**
  * Writes the channels and the samples up to the end of the recording
  */
-static FRESULT recorder_write_samples(
+static file_status_t recorder_write_samples(
     recorder_t *rec,
-    recorder_file_t *file)
+    recorder_part_t *part)
 {
     capture_run_t *run = &rec->u.recording.run;
     const uint8_t count = run->config.channel_count;
     const uint32_t sample_size = nfrec_sample_size(count);
     const capture_sample_t *sample;
-    FRESULT res = FR_OK;
+    file_status_t res = FILE_OK;
     bool stopping;
     uint8_t i;
 
-    for (i = 0; i < count && res == FR_OK; i++) {
-        res = recorder_put(rec, file, recorder_encode_channel(rec, &rec->chunk[file->len], i));
+    for (i = 0; i < count && res == FILE_OK; i++) {
+        res = recorder_put(rec, part, recorder_encode_channel(rec, &rec->chunk[part->len], i));
     }
-    while (res == FR_OK) {
+    while (res == FILE_OK) {
         /* Read before the ring, which gets no sample after the change */
         stopping = rec->state == RECORDER_STOPPING;
-        while (res == FR_OK && (sample = capture_peek(run)) != NULL) {
-            nfrec_encode_sample(&rec->chunk[file->len], sample, count);
+        while (res == FILE_OK && (sample = capture_peek(run)) != NULL) {
+            nfrec_encode_sample(&rec->chunk[part->len], sample, count);
             capture_release(run);
-            file->samples++;
-            res = recorder_put(rec, file, sample_size);
+            part->samples++;
+            res = recorder_put(rec, part, sample_size);
         }
-        if (res == FR_OK && (stopping || recorder_sync_left(file) == 0) && file->len > file->done) {
-            res = recorder_write(rec, file, file->len);
+        if (res == FILE_OK && (stopping || recorder_sync_left(part) == 0) && part->len > part->done) {
+            res = recorder_write(rec, part, part->len);
         }
         if (stopping) {
             break;
         }
-        if (res == FR_OK && recorder_sync_left(file) == 0) {
-            res = recorder_sync(file);
+        if (res == FILE_OK && recorder_sync_left(part) == 0) {
+            res = recorder_sync(rec, part);
         }
-        if (res == FR_OK) {
-            rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, recorder_sync_left(file));
+        if (res == FILE_OK) {
+            rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, recorder_sync_left(part));
         }
     }
     return res;
 }
 
 /**
- * Writes one file, from its creation to its close; the chunk holds the head_size bytes of the head
- *
- * Not inlined: the open file would stay on the stack during the search of the number.
+ * Records one file
  */
-static __attribute__((noinline)) FRESULT recorder_write_file(
-    recorder_t *rec,
-    uint32_t number,
-    uint32_t head_size,
-    uint32_t *samples)
-{
-    recorder_file_t file;
-    FRESULT close_res;
-    FRESULT res = disk_numbered_create(&rec->files, number, &file.file);
-    bool empty;
-
-    if (res != FR_OK) {
-        return res;
-    }
-    file.len = head_size;
-    file.done = 0;
-    file.samples = 0;
-    file.synced = rtos_tick_count();
-    res = recorder_write_samples(rec, &file);
-    empty = f_size(&file.file.fil) == 0;
-    close_res = disk_file_close(&file.file);
-    if (empty) {
-        /* A full disk would collect a file without a header at each start */
-        disk_file_remove(disk_numbered_get_path(&rec->files), &file.file.fil);
-    }
-    *samples = file.samples;
-    return (res == FR_OK) ? close_res : res;
-}
-
-/**
- * Records one file, and holds the disk meanwhile
- */
-static FRESULT recorder_record(
+static file_status_t recorder_record(
     recorder_t *rec,
     uint32_t *samples)
 {
     /* First, so that the parameter digest is that of the start */
-    uint32_t head_size = recorder_encode_head(rec);
-    uint32_t number;
-    FRESULT res;
+    recorder_part_t part = {.len = recorder_encode_head(rec)};
+    file_status_t close_res;
+    file_status_t res = disk_numbered_create(&rec->files, rec->file);
+    bool empty;
 
-    if (!disk_access_hold(rec->dacc)) {
-        return FR_LOCKED;
+    if (res != FILE_OK) {
+        return res;
     }
-    res = disk_numbered_next(&rec->files, &number);
-    if (res == FR_OK) {
-        res = recorder_write_file(rec, number, head_size, samples);
+    part.synced = rtos_tick_count();
+    res = recorder_write_samples(rec, &part);
+    empty = file_get_size(rec->file) == 0;
+    close_res = file_close(rec->file);
+    if (empty) {
+        /* A full disk would collect a file without a header at each start */
+        file_remove(disk_numbered_get_path(&rec->files));
     }
-    disk_access_release(rec->dacc);
-    return res;
+    *samples = part.samples;
+    return (res == FILE_OK) ? close_res : res;
 }
 
 /**
@@ -646,20 +613,20 @@ static uint32_t recorder_finish(
 
 static void recorder_log_error(
     const recorder_t *rec,
-    FRESULT res)
+    file_status_t res)
 {
     switch (res) {
-    case FR_LOCKED:
+    case FILE_EXPORTED:
         log_println("[recorder error]: Disk exported %s", disk_access_get_name(rec->dacc));
         break;
-    case FR_EXIST:
+    case FILE_EXISTS:
         log_println("[recorder error]: No number left %s", disk_numbered_get_path(&rec->files));
         break;
-    case FR_DENIED:
+    case FILE_FULL:
         log_println("[recorder error]: Disk full %s", disk_numbered_get_path(&rec->files));
         break;
     default:
-        log_println("[recorder error]: Cannot write %s, FR %d", disk_numbered_get_path(&rec->files), (int) res);
+        log_println("[recorder error]: Cannot write %s, error %d", disk_numbered_get_path(&rec->files), (int) res);
         break;
     }
 }
@@ -670,7 +637,7 @@ void recorder_task(
     recorder_t *rec = storage;
     uint32_t samples = 0;
     uint32_t due;
-    FRESULT res;
+    file_status_t res;
 
     for (;;) {
         rtos_task_notify_wait(RTOS_NOTIFY_EVENT, UINT32_MAX, NULL, RTOS_WAIT_FOREVER);
@@ -680,7 +647,7 @@ void recorder_task(
         }
         res = recorder_record(rec, &samples);
         due = recorder_finish(rec);
-        if (res == FR_OK) {
+        if (res == FILE_OK) {
             log_println(
                 "recorded %s: %lu samples, %lu dropped",
                 disk_numbered_get_path(&rec->files),
