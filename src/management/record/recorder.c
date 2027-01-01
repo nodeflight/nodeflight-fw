@@ -114,6 +114,8 @@ struct recorder_s {
         /* RECORDING, STOPPING */
         struct {
             capture_run_t run;
+            /* STOPPING, of the client: runs up to the next sample that the next recording misses, 1 while `run` is false */
+            uint32_t missed_left;
         } recording;
     } u;
 };
@@ -390,6 +392,18 @@ static void recorder_start(
     rec->state = RECORDER_RECORDING;
 }
 
+/**
+ * Counts a sample that the next recording would have if it had started at once
+ */
+static void recorder_miss(
+    recorder_t *rec)
+{
+    if (--rec->u.recording.missed_left == 0) {
+        rec->u.recording.missed_left = rec->decimation;
+        fault_monitor_report(rec->fault_lost);
+    }
+}
+
 void recorder_sch_run(
     void *storage)
 {
@@ -407,6 +421,7 @@ void recorder_sch_run(
     case RECORDER_RECORDING:
         if (!run) {
             capture_stop(&rec->u.recording.run);
+            rec->u.recording.missed_left = 1;
             rec->state = RECORDER_STOPPING;
             rtos_task_notify(rec->task, RTOS_NOTIFY_EVENT, 1);
         }
@@ -416,9 +431,15 @@ void recorder_sch_run(
             rec->state = RECORDER_IDLE;
         }
         break;
+    case RECORDER_STOPPING:
+        if (run) {
+            recorder_miss(rec);
+        } else {
+            rec->u.recording.missed_left = 1;
+        }
+        break;
     case RECORDER_LOADING:
     case RECORDER_EMPTY:
-    case RECORDER_STOPPING:
         break;
     }
 }

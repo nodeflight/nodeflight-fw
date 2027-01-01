@@ -20,7 +20,7 @@ The recorder reads `run` once per run of its schedule, after all modules. The pl
 | Changes to true | A new file starts with the sample of this run |
 | Changes to false | The sample of the previous run is the last one |
 | True for a single run | A file with one sample |
-| True again while the last file closes | The next file starts after that. A shorter true is lost |
+| True again while the last file closes | The next file starts after that. Each sample missed until then counts for the [fault](../configuration.md#faults) `recorder.lost`. A shorter true gives no file, and counts as well |
 | True before the end of the load | The recording starts at the end of the load |
 | `-` | Recording from the end of the load on, without an end |
 

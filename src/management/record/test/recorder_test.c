@@ -526,10 +526,12 @@ TEST recorder_test_overflow(
     PASS();
 }
 
-/* false and true again while the file is written: the next recording starts after it */
+/* false and true again while the file is written: the next recording starts after it, and the samples until then count as
+ * lost */
 TEST recorder_test_restart(
     void)
 {
+    uint32_t lost = fault_monitor_test_count("recorder.lost", "rec");
     int32_t second;
 
     *recorder_test_run = true;
@@ -537,8 +539,15 @@ TEST recorder_test_restart(
     recorder_test_trigger(5);
     *recorder_test_run = false;
     recorder_test_trigger(1);
+    ASSERT_EQ_FMT(lost, fault_monitor_test_count("recorder.lost", "rec"), "%u");
+    /* A true that ends before the file is closed is lost as a whole */
+    *recorder_test_run = true;
+    recorder_test_trigger(2);
+    *recorder_test_run = false;
+    recorder_test_trigger(4);
     *recorder_test_run = true;
     recorder_test_trigger(3);
+    ASSERT_EQ_FMT(lost + 5, fault_monitor_test_count("recorder.lost", "rec"), "%u");
     recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 5 samples, 0 dropped\n", 1));
     second = *recorder_test_n + 1;
@@ -547,6 +556,38 @@ TEST recorder_test_restart(
     recorder_test_trigger(1);
     CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00002.nfrec: 4 samples, 0 dropped\n", 1));
     CHECK_CALL(recorder_test_samples("/int/rec/00002.nfrec", 4, second));
+    ASSERT_EQ_FMT(lost + 5, fault_monitor_test_count("recorder.lost", "rec"), "%u");
+    PASS();
+}
+
+/* With a decimation, only the runs that would give a sample count as lost, from the first run on */
+TEST recorder_test_restart_decimation(
+    void)
+{
+    uint32_t lost = fault_monitor_test_count("recorder.lost", "wide");
+
+    *recorder_test_run_wide = true;
+    recorder_test_write_mode = RECORDER_TEST_WRITE_BLOCK;
+    recorder_test_trigger(5);
+    *recorder_test_run_wide = false;
+    recorder_test_trigger(1);
+    *recorder_test_run_wide = true;
+    recorder_test_trigger(1);
+    ASSERT_EQ_FMT(lost + 1, fault_monitor_test_count("recorder.lost", "wide"), "%u");
+    recorder_test_trigger(2);
+    ASSERT_EQ_FMT(lost + 1, fault_monitor_test_count("recorder.lost", "wide"), "%u");
+    recorder_test_trigger(4);
+    ASSERT_EQ_FMT(lost + 3, fault_monitor_test_count("recorder.lost", "wide"), "%u");
+    /* A new start of `run` begins a new count */
+    *recorder_test_run_wide = false;
+    recorder_test_trigger(1);
+    *recorder_test_run_wide = true;
+    recorder_test_trigger(1);
+    ASSERT_EQ_FMT(lost + 4, fault_monitor_test_count("recorder.lost", "wide"), "%u");
+    *recorder_test_run_wide = false;
+    recorder_test_trigger(1);
+    recorder_test_write_mode = RECORDER_TEST_WRITE_OK;
+    CHECK_CALL(recorder_test_expect_log("recorded /int/rec/00001.nfrec: 2 samples, 0 dropped\n", 1));
     PASS();
 }
 
@@ -1000,6 +1041,7 @@ SUITE(recorder_test_suite)
     RUN_TEST(recorder_test_numbers);
     RUN_TEST(recorder_test_overflow);
     RUN_TEST(recorder_test_restart);
+    RUN_TEST(recorder_test_restart_decimation);
     RUN_TEST(recorder_test_sync);
     RUN_TEST(recorder_test_write_error);
     RUN_TEST(recorder_test_full);
