@@ -29,7 +29,7 @@ use-case uc-2 rev=1 {
     actor "Integrator"
     goal "A fast control loop keeps its rate beside radio, recording and file transfer."
     serves "nffw-exec-7@1"
-    serves "nffw-exec-8@2"
+    serves "nffw-exec-8@3"
     serves "nffw-exec-9@2"
     serves "nffw-exec-10@1"
     serves "nffw-exec-11@1"
@@ -99,7 +99,7 @@ design des-4 rev=1 {
 design des-5 rev=1 {
     title "Priority follows urgency"
     text "Sensor drivers have the highest priority, then schedules, receivers, host access and storage, and diagnostics. A task with a higher priority interrupts the others at once. The integrator sets the order of the schedules."
-    meets "nffw-exec-8@2"
+    meets "nffw-exec-8@3"
     meets "nffw-exec-9@2"
     open "The permitted time with interrupts or task switches off, and the processor time for each part, are not defined. The longest times measured on an STM32F7 are 8 us with interrupts off and 14 us with task switches off. No test enforces them."
 }
@@ -460,7 +460,7 @@ use-case uc-14 rev=1 {
     title "Update the firmware"
     actor "Integrator"
     goal "The device runs a new firmware, also when it is built into a product."
-    serves "nffw-host-4@1"
+    serves "nffw-host-4@2"
 }
 ```
 
@@ -505,7 +505,7 @@ design des-28 rev=1 {
 design des-29 rev=1 {
     title "Boot loader of the chip"
     text "The firmware starts the boot loader that the manufacturer has put into the chip, and that one writes the new firmware. An interrupted update can therefore be repeated."
-    meets "nffw-host-4@1"
+    meets "nffw-host-4@2"
 }
 ```
 

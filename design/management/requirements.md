@@ -122,9 +122,9 @@ requirement ctl-1 rev=1 {
     allocated "nffwd-des-21@1"
     test "The device loads the changed file after the request." on=board
 }
-requirement ctl-2 rev=1 {
+requirement ctl-2 rev=2 {
     title "Update of the firmware"
-    text "NFCP shall start the boot loader of the chip when a host requests it, on each chip whose boot loader accepts a firmware over USB."
+    text "NFCP shall start the boot loader of the chip when a host requests it, on each supported chip whose boot loader accepts a firmware over USB."
     allocated "nffwd-des-29@1"
     test "A host updates the firmware without a button on the board." on=board
 }

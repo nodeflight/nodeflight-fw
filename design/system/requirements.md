@@ -93,6 +93,8 @@ requirement exec-6 rev=1 {
 
 A schedule runs a group of nodes at one rate. Sensors, control and communication need different rates, and the fast ones must not depend on the slow ones.
 
+The reference setup is an application in this repository that measures the processor. It has general nodes only and makes its own signals, so it needs no sensor and no output: sine signals, filters and arithmetic at 8 kHz, and integrals, derivatives and arithmetic at 2 kHz.
+
 ```kdl {nfreq}
 requirement exec-7 rev=1 {
     title "Schedules are asynchronous"
@@ -100,12 +102,12 @@ requirement exec-7 rev=1 {
     need "Schedules can be asynchronous to each other." from="nodeflight-fw#43sk"
     test "Two schedules have sources without a common rate. One source pauses, and the other schedule keeps its times." on=simulation
 }
-requirement exec-8 rev=2 {
+requirement exec-8 rev=3 {
     title "Rate of a control loop"
-    text "On an STM32F7, NodeFlight shall run the application of a quadcopter with 8 kHz for the sensor and 2 kHz for the control."
+    text "On an STM32F7, NodeFlight shall run the reference setup with one schedule at 8 kHz and one at 2 kHz, without a lost run."
     need "Fast enough for quad copters" from="README.md"
     need "8 kHz for the sensor and 2 kHz for control, on the STM32F7" from="nodeflight-fw#43sk"
-    test "Measured period and execution time of each schedule in an application with a gyroscope, filters, controllers and four motor outputs." on=board
+    test "Measured runs, period and execution time of each schedule in the reference setup: alone, and with live values, a recording, a file transfer and a full log beside it." on=board
 }
 requirement exec-9 rev=2 {
     title "Lower priority does not block"
@@ -370,9 +372,9 @@ requirement host-3 rev=1 {
     proposal "A host can see values of the application while it runs." from="nodeflight-fw#n7hb"
     test "A host selects outputs of a control loop, and shows them without a change of the application." on=board
 }
-requirement host-4 rev=1 {
+requirement host-4 rev=2 {
     title "Host updates the firmware"
-    text "A host shall be able to replace the firmware over USB, on each chip whose boot loader supports it."
+    text "A host shall be able to replace the firmware over USB, on each supported chip whose boot loader supports it."
     proposal "A host can update the firmware over USB, without a button on the board." from="nodeflight-fw#n7hb"
     test "A host updates a device in its normal operation." on=board
 }

@@ -2,7 +2,7 @@
 
 A target makes the firmware run on one family of chips. It has the start code, the drivers and the description of each chip, and it is the only part that accesses the registers of a chip. The native target runs the firmware on a computer.
 
-The requirements apply to each family. A family can lack a function, such as the frames for motors.
+The requirements apply to each supported chip, which is a chip with a board that is tested. Other chips are developed against the same requirements, without a report of their verification. A chip can lack a function, such as the frames for motors.
 
 ```kdl {nfreq}
 part targets in=nodeflight prefix=nffwtgt
@@ -33,11 +33,11 @@ flowchart LR
 ## Drivers
 
 ```kdl {nfreq}
-requirement drv-1 rev=1 {
+requirement drv-1 rev=2 {
     title "Same behaviour on each chip"
-    text "A driver shall behave as the interface in the Platform describes, for each function that the chip has."
+    text "On each supported chip, a driver shall behave as the interface in the Platform describes, for each function that the chip has."
     allocated "nffwd-des-23@1"
-    test "One test program for each type of peripheral, on a board of each family." on=board
+    test "One test program for each type of peripheral, on a board of each supported chip." on=board
 }
 requirement drv-2 rev=2 {
     title "Missing function is an error"
