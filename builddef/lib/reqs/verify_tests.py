@@ -43,6 +43,7 @@ master format=1
 part system prefix=nffw at="s.md:1"
 part system prefix=nffwd at="d.md:1"
 part library in=system prefix=nffwlib at="l.md:1"
+part library in=system prefix=nffwlibd at="e.md:1"
 part driver in=library prefix=nffwdrv at="r.md:1"
 unchecked "nftool-a-1@1" from=nffwd-des-1 link=meets at="d.md:9"
 requirement nffw-sys-1 rev=2 part=system at="s.md:2" {
@@ -57,12 +58,12 @@ requirement nffwlib-low-1 rev=1 part=library at="l.md:2" {
     text "B"
     allocated "nffwd-des-1@3"
     test on=computer
-    design "nffwd-des-2@1" meets=1 at="d.md:5" title="E"
+    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="E"
 }
 requirement nffwdrv-low-1 rev=1 part=driver at="r.md:2" {
     title "C"
     text "C"
-    allocated "nffwd-des-2@1"
+    allocated "nffwlibd-des-1@1"
     test on=computer
 }
 """
@@ -236,17 +237,48 @@ class TestCoverage(unittest.TestCase):
         self.assertEqual(coverage(verified), {"closed", "test", "passed"})
 
     def test_subsystem_needs_a_design(self):
-        no_design = MASTER.replace('    design "nffwd-des-2@1" meets=1 at="d.md:5" title="E"\n', "")
+        design = '    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="E"\n'
+        other = MASTER[MASTER.index("requirement nffwlib-low-1"):MASTER.index("requirement nffwdrv")]
+        no_design = MASTER.replace(design, "") + other.replace("low-1", "low-2")
         self.assertEqual(names(result("nffwlib-low-1", no_design), "gap"), ["nffwlib-low-1"])
         # The gap is also one of the requirement above
         self.assertEqual(names(result("nffw-sys-1", no_design), "gap"), ["nffwlib-low-1"])
+
+    def test_part_without_a_document_is_the_lowest_level(self):
+        design = '    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="E"\n'
+        without = MASTER.replace(design, "")
+        for master, parts in ((MASTER, []), (without, ["library"])):
+            with self.subTest(parts=parts):
+                self.assertEqual([n.args[0] for n in summary(master) if n.name == "no-design"], parts)
+                self.assertEqual(names(result("nffwlib-low-1", master), "gap"), [])
+                self.assertEqual(names(result("nffw-sys-1", master), "gap"), [])
+        # The steps do not claim a decision
+        self.assertEqual(coverage(result("nffwlib-low-1", without)), {"closed"})
+        # The other gaps stay
+        opened = without.replace('    allocated "nffwd-des-1@3"', '    open "Limit"\n    allocated "nffwd-des-1@3"')
+        entry = result("nffwlib-low-1", opened, {"nffwlib-low-1": [case(1)]})
+        self.assertEqual(entry.value("state"), "verified")
+        self.assertEqual([(n.args[0], n.props["reason"]) for n in entry.children("gap")],
+                         [("nffwlib-low-1", "open-point")])
+        self.assertEqual([(n.args[0], n.props["reason"]) for n in result("nffw-sys-1", opened).children("gap")],
+                         [("nffwlib-low-1", "lower")])
+        failed = result("nffwlib-low-1", without, {"nffwlib-low-1": [case(1, "fail")]})
+        self.assertEqual(failed.value("state"), "failed")
+
+    def test_first_decision_of_a_part_makes_the_others_gaps(self):
+        other = MASTER[MASTER.index("requirement nffwlib-low-1"):MASTER.index("requirement nffwdrv")]
+        design = '    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="E"\n'
+        other = other.replace("low-1", "low-2").replace(design, "")
+        entry = result("nffwlib-low-2", MASTER + other)
+        self.assertEqual([(n.args[0], n.props["reason"]) for n in entry.children("gap")],
+                         [("nffwlib-low-2", "no-decision")])
 
     def test_component_needs_no_design(self):
         self.assertEqual(names(result("nffwdrv-low-1"), "gap"), [])
 
     def test_gap_in_a_decision(self):
         opened = MASTER.replace('title="E"', 'title="E" { open "Limit"; }')
-        self.assertEqual(names(result("nffwlib-low-1", opened), "gap"), ["nffwd-des-2"])
+        self.assertEqual(names(result("nffwlib-low-1", opened), "gap"), ["nffwlibd-des-1"])
         self.assertEqual(names(result("nffw-sys-1", opened), "gap"), ["nffwlib-low-1"])
 
     def test_gap_reaches_the_top_over_two_levels(self):

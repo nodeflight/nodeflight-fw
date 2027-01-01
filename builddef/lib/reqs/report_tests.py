@@ -43,6 +43,7 @@ master format=1
 part product prefix=nffw at="s.md:1"
 part product prefix=nffwd at="d.md:1"
 part common-library in=product prefix=nffwlib at="l.md:1"
+part common-library in=product prefix=nffwlibd at="e.md:1"
 requirement nffw-sys-1 rev=2 part=product at="s.md:2" chapter="Start" {
     title "A <b>"
     text "Text & more"
@@ -65,7 +66,7 @@ requirement nffwlib-low-1 rev=1 part=common-library at="l.md:2" chapter="" {
         reason "Because"
     }
     test "Try" on=computer
-    design "nffwd-des-2@1" meets=1 at="d.md:5" title="Other"
+    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="Other"
 }
 assumption nffwd-asm-1 rev=1 part=product at="d.md:7" chapter="" {
     title "Assumed"
@@ -129,6 +130,25 @@ class TestPage(unittest.TestCase):
         self.assertIn("System, 2 requirements", text)
         library = text[text.index("Common library, 1 requirement<"):text.index('id="gaps"')]
         self.assertEqual(re.findall(r'class="num">(.*?)<', library), ["1 of 1"] * 4)
+
+    def test_part_without_a_design_document(self):
+        """Its steps of the design have no number, and one line names it. Nothing else is a gap."""
+        design = '    design "nffwlibd-des-1@1" meets=1 at="d.md:5" title="Other"\n'
+        evidence = {"nffwlib-low-1": [case(1)]}
+        without = page(MASTER.replace(design, ""), evidence)
+        library = without[without.index("Common library, 1 requirement<"):without.index('id="gaps"')]
+        self.assertEqual(re.findall(r'class="num[^>]*>(.*?)<', library), ["no design document"] * 2 + ["1 of 1"] * 2)
+        line = "△ Common library: no design document for its 1 requirement<"
+        self.assertEqual(without.count(line), 1)
+        self.assertNotIn("not finished", without)
+        self.assertNotIn("Common library: requirements without a design decision", without)
+        self.assertNotIn("Gap: no design decision", without)
+        # An open point is a gap of its own, and no missing decision
+        opened = page(MASTER.replace(design, '    open "Limit"\n'), evidence)
+        self.assertIn("△ not finished: gap in the design", self.summary_of(opened, "nffwlib-low-1"))
+        self.assertNotIn("Gap: no design decision", opened)
+
+        self.assertNotIn("no design document", page(evidence=evidence))
 
     def rows(self, text):
         table = re.search(r'<table class="overview">(.*?)</table>', text, re.DOTALL)[1]

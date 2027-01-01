@@ -199,7 +199,8 @@ Each item has a revision, and each link names the revision that it was checked a
 | Link to an old revision | The linking item is outdated |
 | Links that form a circle | Error, stops the build |
 | Tag that is nearly `{nfreq}`, a block of any kind without an end, or a tagged block inside another one | Error, stops the build |
-| Requirement of the system or a subsystem without a design that `meets` it, or an `open` in the requirement or its design | A gap in the coverage |
+| Requirement of a part with a design document, other than a component, without a design that `meets` it, or an `open` in the requirement or its design | A gap in the coverage |
+| System or subsystem without a design document | One line among the gaps, see [Lowest level](#lowest-level) |
 | Use case without `serves`, design without `meets` | Error, stops the build |
 | Text changed without a new revision | Listed in the comparison of two commits |
 
@@ -246,13 +247,13 @@ Its first line has the version of the format, and a line for each file with requ
 
 ### Verification summary
 
-The summary has everything of the master file, and the result for each requirement. No later tool calculates it again.
+The summary has everything of the master file, and the result for each requirement. No later tool calculates it again. Its first lines name each system or subsystem without a design document: `no-design platform`.
 
 | Addition | Content |
 | -------- | ------- |
 | `state` | `verified`, `failed`, `outdated`, `not-tested` or `open`, see below |
 | `coverage` | The five steps of the coverage, each true or false |
-| `gap` | What leaves the design undefined: the requirement itself, a decision with an `open`, or a lower requirement with a gap |
+| `gap` | What leaves the design undefined, with the `reason`: `no-decision` for the requirement itself, `open-point` for the requirement or a decision with an `open`, `lower` for a lower requirement with a gap |
 | `outdated` | A link to an old revision, from this requirement or from a decision for it |
 | `missing` | A verification method without passed evidence, with the `reason`, see below. A test on boards has one line for each `board` that it has not passed on, with the `earlier` run if all tests of the board that are missing had one with the same commit |
 | `evidence` | A test case, or all cases of a program with their number in `cases`, with its result, its environment and `board`, its place, and in `checked` the revision that it names |
@@ -286,7 +287,14 @@ The report starts with a table of the parts: how many requirements are verified,
 | `test` | A test or an analysis names the requirement, in any revision |
 | `passed` | The state is `verified` |
 
-A component is the lowest level, so a requirement on it has no gap when no decision meets it.
+#### Lowest level
+
+The code meets a requirement on the lowest level directly, and its tests show it. Such a requirement has no gap when no decision meets it. The lowest level is:
+
+- A component.
+- A system or a subsystem without a design document, which is a file of the part with at least one `design`.
+
+The report names each system or subsystem without a design document among the gaps, and shows "no design document" for the steps `design`, `closed` and `lower` in place of a number. With the first `design` of the part, all its requirements need a decision. An `open`, an old revision and a failed test count in the same way with and without a document.
 
 ### Test report
 
@@ -333,7 +341,7 @@ A failed test does not stop the target `requirements`, so that the report can sh
 
 | Node | Content |
 | ---- | ------- |
-| `part` | Number of requirements, and for each step of the coverage how many have reached it, `before` and `after` |
+| `part` | Number of requirements, and for each step of the coverage how many have reached it, `before` and `after`. A step of the design has no number for a version without a design document of the part |
 | `added`, `removed` | An item that only one version has |
 | `revised` | An item with a new revision |
 | `unrevised` | A requirement or an assumption whose text, owner, verification or reason changed without a new revision |

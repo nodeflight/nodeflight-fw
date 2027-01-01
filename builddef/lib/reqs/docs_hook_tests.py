@@ -84,6 +84,7 @@ requirement b-1 rev=1 {
     text "Shall too."
     derived "nffwd-des-1@1" { reason "Follows"; }
     test on=computer
+    open "Range"
 }
 ```
 """

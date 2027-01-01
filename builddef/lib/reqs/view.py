@@ -71,7 +71,12 @@ def step(entry: Entry, key: str) -> bool:
 
 
 def gaps_of(entry: Entry) -> List[str]:
-    return [str(n.args[0]) for n in entry.children("gap")]
+    """Returns what has a gap, each once: an entry can have two reasons."""
+    return list(dict.fromkeys(str(n.args[0]) for n in entry.children("gap")))
+
+
+def has_no_decision(entry: Entry) -> bool:
+    return any(n.props["reason"] == "no-decision" for n in entry.children("gap"))
 
 
 def where(node: Node) -> str:
@@ -106,6 +111,7 @@ class Summary:
 
     def __init__(self, nodes: List[Node]):
         self.commit = str(nodes[0].props["commit"])
+        self.without_design = [str(n.args[0]) for n in nodes if n.name == "no-design"]
         self.unchecked = [n for n in nodes if n.name == "unchecked"]
         self.entries = {e.id: e for e in entries_of(nodes)}
         self.requirements = [e for e in self.entries.values() if e.kind == "requirement"]
@@ -175,7 +181,7 @@ class Summary:
         for node in entry.children("open"):
             note(f"Open: {esc(node.args[0])}")
         others = [show(g) for g in gaps_of(entry) if g != entry.id]
-        if len(others) != len(gaps_of(entry)) and not step(entry, "design"):
+        if has_no_decision(entry):
             note("Gap: no design decision")
         if others:
             note(f"Gap in: {', '.join(others)}")

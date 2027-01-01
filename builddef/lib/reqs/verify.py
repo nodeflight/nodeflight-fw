@@ -168,6 +168,10 @@ def _worst(evidence: List[Evidence]) -> str:
     return max((e.result for e in evidence), key=RESULTS.index)
 
 
+def _gap(name: str, reason: str) -> Node:
+    return Node("gap", [name], {"reason": reason}, [], 0)
+
+
 def _missing(method: str, props: Dict[str, Value], reason: str) -> Node:
     return Node("missing", [method], {**props, "reason": reason}, [], 0)
 
@@ -199,6 +203,8 @@ class Verifier:
         self.parents = {str(n.args[0]): n.props.get("in") for n in self.nodes if n.name == "part"}
         # The present revision of each decision. A decision that meets nothing is an error of Collect
         self.decisions = dict(split_link(str(d.args[0])) for r in self.requirements for d in r.children("design"))
+        prefixes = {name.partition("-")[0] for name in self.decisions}
+        self.designed = {str(n.args[0]) for n in self.nodes if n.name == "part" and n.props["prefix"] in prefixes}
         self.below: Dict[str, List[Entry]] = defaultdict(list)
         for entry in self.requirements:
             for _, decision, rev in entry.sources():
@@ -206,10 +212,19 @@ class Verifier:
                     self.below[decision].append(entry)
         self.verified = self._find_verified()
 
+    def _is_component(self, part: str) -> bool:
+        parent = self.parents.get(part)
+        return parent is not None and (self.parents.get(str(parent)) is not None or parent not in self.parents)
+
+    def without_design(self) -> List[str]:
+        """Returns the system and the subsystems that have requirements and no design document."""
+        parts = dict.fromkeys(r.part for r in self.requirements)
+        return [p for p in parts if p not in self.designed and not self._is_component(p)]
+
     def needs_design(self, entry: Entry) -> bool:
-        """A component is the lowest level, and can fulfil a requirement without a decision."""
-        parent = self.parents.get(entry.part)
-        return parent is None or self.parents.get(str(parent)) is None and parent in self.parents
+        """The lowest level can fulfil a requirement without a decision: a component, and a part as
+        long as it has no design document."""
+        return entry.part in self.designed and not self._is_component(entry.part)
 
     def current_designs(self, entry: Entry) -> List[Node]:
         return [d for d in entry.children("design") if d.props["meets"] == entry.rev]
@@ -223,14 +238,14 @@ class Verifier:
                     found.setdefault(low.id, low)
         return list(found.values())
 
-    def gaps(self, entry: Entry) -> List[str]:
+    def gaps(self, entry: Entry) -> List[Node]:
         """Returns what leaves the design of the entry undefined: its identifier, or that of a
-        decision with an open point."""
+        decision with an open point, each with the reason."""
         designs = self.current_designs(entry)
-        own = [entry.id] if entry.children("open") or (not designs and self.needs_design(entry)) else []
-        return own + [
-            split_link(str(d.args[0]))[0] for d in designs if any(c.name == "open" for c in d.children)
-        ]
+        found = [(entry.id, "no-decision")] if not designs and self.needs_design(entry) else []
+        opened = [entry.id] if entry.children("open") else []
+        opened += [split_link(str(d.args[0]))[0] for d in designs if any(c.name == "open" for c in d.children)]
+        return [_gap(name, reason) for name, reason in found + [(name, "open-point") for name in opened]]
 
     def with_gap(self) -> Set[str]:
         """Returns the requirements with a gap of their own or in a requirement below."""
@@ -341,6 +356,7 @@ class Verifier:
     def summary(self, commit: str) -> List[Node]:
         with_gap = self.with_gap()
         nodes = [Node("summary", [], {"format": FORMAT, "commit": commit}, [], 0)]
+        nodes += [Node("no-design", [part], {}, [], 0) for part in self.without_design()]
         for node in self.nodes[1:]:
             if node.name == "requirement":
                 node = Node(node.name, node.args, node.props, node.children + self._result(Entry(node), with_gap), 0)
@@ -363,7 +379,8 @@ class Verifier:
         return [
             Node("state", [self.state(entry)], {}, [], 0),
             Node("coverage", [], coverage, [], 0),
-            *[Node("gap", [name], {}, [], 0) for name in gaps + [low.id for low in lower if low.id in with_gap]],
+            *gaps,
+            *[_gap(low.id, "lower") for low in lower if low.id in with_gap],
             *self.outdated(entry),
             *self.missing(entry, self.verified),
             *[e.node() for e in evidence],

@@ -38,6 +38,8 @@ from entries import FORMAT, Entry, FileError, read_nodes, split_link, write_node
 from kdl import KdlError, Node, Value  # noqa: E402
 from view import Summary  # noqa: E402
 
+# The steps that a part without a design document cannot have
+DESIGN_STEPS = ("design", "closed", "lower")
 STEPS = ("design", "closed", "lower", "test", "passed")
 # What decides the meaning of an entry. A title, the words of a need, and an open point can change without a new
 # revision
@@ -78,8 +80,12 @@ class Comparison:
                 continue
             steps = []
             for step in STEPS:
-                before, after = (sum(1 for r in own if r.children("coverage")[0].props[step]) for own in rows)
-                steps.append(Node("step", [step], {"before": before, "after": after}, [], 0))
+                numbers: Dict[str, Value] = {
+                    side: sum(1 for r in own if r.children("coverage")[0].props[step])
+                    for side, summary, own in zip(("before", "after"), (self.old, self.new), rows)
+                    if step not in DESIGN_STEPS or part not in summary.without_design
+                }
+                steps.append(Node("step", [step], numbers, [], 0))
             title = (self.new if part in self.new.parts else self.old).part_title(part)
             out.append(Node("part", [part], {"title": title, "before": len(rows[0]), "after": len(rows[1])}, steps, 0))
         return out

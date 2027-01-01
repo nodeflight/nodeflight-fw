@@ -40,6 +40,7 @@ from view import Summary  # noqa: E402
 MASTER = """\
 master format=1
 part product prefix=nffw at="s.md:1"
+part product prefix=nffwd at="d.md:1"
 part low in=product prefix=nffwl at="l.md:1"
 requirement nffw-a-1 rev=1 part=product at="s.md:2" chapter="" {
     title "First"
@@ -126,6 +127,20 @@ class TestComparison(unittest.TestCase):
         self.assertEqual((effect.props["before"], effect.props["after"]), ("verified", "outdated"))
         self.assertEqual([(c.name, c.args[0]) for c in effect.children],
                          [("lost", "design"), ("lost", "closed"), ("lost", "lower"), ("lost", "passed")])
+
+    def test_part_gets_a_design_document(self):
+        new = MASTER.replace("part low in=product prefix=nffwl ", 'part low in=product prefix=nffwld at="e.md:1"\n'
+                             "part low in=product prefix=nffwl ")
+        new += MASTER[MASTER.index("requirement nffwl"):].replace("b-1", "b-2").replace(
+            "    test on", '    design "nffwld-des-1@1" meets=1 at="e.md:2" title="Own"\n    test on')
+        nodes = compare(new)
+        steps = {s.args[0]: s.props for n in named(nodes, "part") if n.args[0] == "low" for s in n.children}
+        self.assertEqual(steps["design"], {"after": 1})
+        self.assertEqual(steps["closed"], {"after": 1})
+        self.assertEqual(steps["passed"], {"before": 0, "after": 0})
+        page = Report(summary(new), parse_kdl("c.kdl", format_nodes(nodes))).page()
+        self.assertIn('<td>Design decision</td><td class="num">no design document</td><td class="num">1 of 2</td><td></td>',
+                      page)
 
     def test_relinked(self):
         new = MASTER.replace('derived "nffwd-des-1@1"', 'derived "nffwd-des-2@1"')

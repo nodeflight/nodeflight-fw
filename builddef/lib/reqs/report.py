@@ -39,7 +39,7 @@ sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.dirname(_HERE))
 from entries import Entry, FileError, read_nodes, split_link, write_changed  # noqa: E402
 from kdl import KdlError, Node  # noqa: E402
-from view import STATES, Summary, code, count, esc, gaps_of, is_by_inspection, mark, step  # noqa: E402
+from view import STATES, Summary, code, count, esc, has_no_decision, is_by_inspection, mark, step  # noqa: E402
 
 # The steps of the coverage: name in the summary, title and condition
 STEPS = (
@@ -49,6 +49,10 @@ STEPS = (
     ("test", "Test exists", "A test or an analysis names it, also in an old revision"),
     ("passed", "Verified", "Each verification method has passed evidence for the present revision"),
 )
+
+# The steps that a part without a design document cannot have
+DESIGN_STEPS = ("design", "closed", "lower")
+NO_DESIGN = "no design document"
 
 # The columns of the overview: title and states. Each requirement is in one of them
 COLUMNS = (
@@ -163,6 +167,12 @@ An item with several items above it appears below each of them.</p>
                 # The parts below the subsystems have no requirements yet, so a 0 there is no gap
                 if key == "lower" and number == 0 and part not in self.summary.tops:
                     continue
+                if key in DESIGN_STEPS and part in self.summary.without_design:
+                    out.append(
+                        f'<tr><td class="name">{title}<small>{hint}</small></td>'
+                        f'<td class="num none" colspan="2">{NO_DESIGN}</td></tr>\n'
+                    )
+                    continue
                 width = 100 * number / len(own)
                 out.append(
                     f'<tr><td class="name">{title}<small>{hint}</small></td>'
@@ -177,14 +187,18 @@ An item with several items above it appears below each of them.</p>
         return "".join(out)
 
     def gaps(self) -> str:
-        out = []
+        out = [
+            f'<p class="open">△ {self.summary.part_title(part)}: {NO_DESIGN} for its '
+            f'{count(len(self.of_part(part)), "requirement")}</p>\n'
+            for part in self.summary.without_design
+        ]
         verified = [r for r in self.summary.requirements if r.value("state") == "verified" and r.children("gap")]
         out.append(self.listed("Verified requirements with a gap in the design or below", verified))
         inspected = [r for r in self.summary.requirements if is_by_inspection(r)]
         out.append(self.listed("Open requirements, by inspection only", inspected))
         for part in self.summary.parts:
-            missing = [r for r in self.of_part(part) if not step(r, "design") and r.id in gaps_of(r)]
-            if self.of_part(part):
+            missing = [r for r in self.of_part(part) if has_no_decision(r)]
+            if self.of_part(part) and part not in self.summary.without_design:
                 title = f"{self.summary.part_title(part)}: requirements without a design decision"
                 out.append(self.listed(title, missing))
         opened = [r for r in self.summary.requirements if r.children("open")]
@@ -242,13 +256,18 @@ An item with several items above it appears below each of them.</p>
             is_top = str(part.args[0]) in self.summary.tops
             steps = [s for s in part.children if is_top or s.args[0] != "lower" or _is_used(s)]
             for index, step_node in enumerate(steps):
-                before, after = int(step_node.props["before"]), int(step_node.props["after"])
-                change = _difference(after - before)
+                # A side is missing for a part without a design document
+                sides = [step_node.props.get(side) for side in ("before", "after")]
+                before, after = (
+                    NO_DESIGN if number is None else _share(int(number), int(part.props[side]))
+                    for side, number in zip(("before", "after"), sides)
+                )
+                change = "" if None in sides else _difference(int(sides[1]) - int(sides[0]))
                 first = f'<td rowspan="{len(steps)}">{esc(part.props["title"])}</td>' if index == 0 else ""
                 out.append(
                     f"<tr>{first}<td>{titles[str(step_node.args[0])]}</td>"
-                    f'<td class="num">{_share(before, int(part.props["before"]))}</td>'
-                    f'<td class="num">{_share(after, int(part.props["after"]))}</td><td>{change}</td></tr>\n'
+                    f'<td class="num">{before}</td>'
+                    f'<td class="num">{after}</td><td>{change}</td></tr>\n'
                 )
         out.append("</table>\n")
         out.append('<p class="note">The text of a design decision is not compared, only its revision.</p>\n')
@@ -344,7 +363,7 @@ An item with several items above it appears below each of them.</p>
 
 def _is_used(node: Node) -> bool:
     """A part without parts below has no lower requirements, so a 0 there is no gap."""
-    return bool(node.props["before"] or node.props["after"])
+    return bool(node.props.get("before") or node.props.get("after"))
 
 
 def _share(number: int, total: int) -> str:
