@@ -13,7 +13,7 @@ module motion_mpu6000 {
         doc "Interrupt pin of the sensor, active low."
     }
     arg schedule kind=scheduler dir=out rate=8000 {
-        doc "Schedule triggered after each sample. Nominal period 125 µs. Not triggered after a failed SPI transfer, or while the sensor does not answer as an MPU-6000. After 2 ms without an interrupt, the module starts the sensor again and the schedule stops for 0.4 s or more, so an `arming_gate` in it needs its whole sequence again. A reset of the sensor can cause one run on wrong values before the stop: with an MPU-6500, all outputs were 0, and they stay so until the sensor runs again."
+        doc "Schedule triggered after each sample. Nominal period 125 µs. The rate comes from the clock of the sensor, not of the processor, and is not measured: within 1 % at 25 °C, and up to 1 % more over temperature (data sheet). Not triggered after a failed SPI transfer, or while the sensor does not answer as an MPU-6000. After 2 ms without an interrupt, the module starts the sensor again and the schedule stops for 0.4 s or more, so an `arming_gate` in it needs its whole sequence again. A reset of the sensor can cause one run on wrong values before the stop: with an MPU-6500, all outputs were 0, and they stay so until the sensor runs again."
     }
     output gyro_x type=float quantity="angle/time" {
         doc "Angular rate about the x axis of the sensor."

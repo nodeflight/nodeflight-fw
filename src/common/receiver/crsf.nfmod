@@ -10,7 +10,7 @@ module crsf {
         doc "Schedule triggered by each channel frame and by the command Force Disarm, and every 100 ms without a channel frame. `-` triggers nothing."
     }
     arg frequency kind=const type=int quantity="1/time" min=1 {
-        doc "Nominal rate of the schedule in Hz, which sets its nominal period: the packet rate that the transmitter is set to. The module does not measure it."
+        doc "Nominal rate of the schedule in Hz, which sets its nominal period: the packet rate that the transmitter is set to. The real rate comes from the radio link and falls with each lost frame. The module does not measure it."
     }
     output ch1 type=float quantity="1" min=-1.0 max=1.0 {
         doc "Channel 1. Full travel of the transmitter gives -1 to 1, the center 0. Extended travel is clamped."

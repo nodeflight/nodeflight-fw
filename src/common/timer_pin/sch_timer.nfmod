@@ -10,6 +10,6 @@ module sch_timer {
         doc "Schedule triggered on each timer period."
     }
     arg frequency kind=const type=int quantity="1/time" min=1 {
-        doc "Rate of the schedule in Hz. The timer runs at the closest rate that it has, within 0.5 %, and the log shows it. A rate that the timer does not have stops the load. The nominal period of the schedule is that of the rate the timer runs at."
+        doc "Rate of the schedule in Hz. The timer runs at the closest rate that it has, within 0.5 %, and the log shows it. A rate that the timer does not have stops the load. The nominal period of the schedule is that of the rate the timer runs at. The timer runs from the clock of the processor, so the rate is as accurate as the crystal or clock input of the board, which the module does not know."
     }
 }

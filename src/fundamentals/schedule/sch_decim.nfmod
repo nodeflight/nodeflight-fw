@@ -2,7 +2,7 @@
 nodeflight-modules version=2
 
 module sch_decim {
-    doc "Triggers a schedule on every n-th run of another schedule. Its nominal period is that of the other schedule times `decimation_factor`."
+    doc "Triggers a schedule on every n-th run of another schedule. Its nominal period is that of the other schedule times `decimation_factor`, and its rate is as accurate as that of the other schedule."
     arg schedule_in kind=scheduler dir=in any_stage=#true {
         doc "Schedule whose runs are counted, also one of an earlier stage."
     }

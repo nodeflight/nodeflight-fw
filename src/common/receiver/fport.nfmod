@@ -7,7 +7,7 @@ module fport {
         doc "Serial port with the wire of the receiver on its RX pin, and `pin_none` for TX: a TX pin would drive the wire against the receiver."
     }
     arg schedule kind=scheduler dir=out optional=#true rate=111.1 {
-        doc "Schedule triggered by each control frame, and every 50 ms without one. Nominal period 9 ms. `-` triggers nothing."
+        doc "Schedule triggered by each control frame, and every 50 ms without one. Nominal period 9 ms. The receiver sets the real rate. Its accuracy is not known, and the module does not measure it. `-` triggers nothing."
     }
     output ch1 type=float quantity="1" min=-1.0 max=1.0 {
         doc "Channel 1. Full travel of the transmitter gives -1 to 1, the center 0. Extended travel is clamped."
