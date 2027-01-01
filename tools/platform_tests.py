@@ -201,11 +201,12 @@ class PlatformTest(fault_tests.FaultTest):
 
         self.parallel(fail, *((name, *case) for name, case in cases.items()))
 
+    # @verifies nffwmgt-file-2@2
     def test_transfer_loses_power(self):
         """The power ends at each sector that a transfer writes: the card has the former or the new application.
 
-        Not at the rename: FAT has none that replaces a file, so the former one is gone for some sectors. The new one is
-        complete then, under its temporary name. Therefore the test does not verify nffwmgt-file-2 (nodeflight-fw#44ak).
+        FAT has no rename that replaces a file, so the former one is gone for some sectors at the end. The new one is
+        complete then, under its temporary name, and a host renames it after the next start.
 
         The sectors before the end are complete here. A real card can lose more when its power ends in a write, such as
         data that was written before.
@@ -222,6 +223,7 @@ class PlatformTest(fault_tests.FaultTest):
         self.assertGreater(len(before), 4)
         self.assertEqual(set(renaming), {(None, new)})
 
+    # @verifies nffwmgt-file-2@2
     def test_transfer_loses_connection(self):
         """The connection ends after each request of a transfer: the former application stays until the rename."""
         disk = self.disk("link", COUNT)
@@ -266,12 +268,29 @@ class PlatformTest(fault_tests.FaultTest):
             return None
         except (OSError, nfcp_check.CheckError):
             process.wait(sim_tests.TIMEOUT)
-        return self.read_disk(disk, "nf/main.nfnet"), self.read_disk(disk, "nf/main.tmp")
+        files = self.read_disk(disk, "nf/main.nfnet"), self.read_disk(disk, "nf/main.tmp")
+        if files[0] is None:
+            self.finish(disk, f"again{number}")
+        return files
+
+    def finish(self, disk, name):
+        """The device starts without an application, a host finishes the transfer, and the next start has the new one."""
+        process, log = self.spawn(disk, name)
+        self.assertNotIn(": load: complete\n", log)
+        self.rename(self.link(self.path(name)))
+        self.stop(process)
+        self.assertEqual(self.read_disk(disk, "nf/main.nfnet"), SCALE.encode())
+        _, log = self.spawn(disk, name + "b")
+        self.assertIn(": load: complete\n", log)
 
     @staticmethod
     def deploy(link, text):
         """Replaces the application as docs/nfcp-specification.md asks for: a file of another name, then the rename."""
         nfcp_put.put(nfcp_check, link, text.encode(), "/ext/nf/main.tmp")
+        PlatformTest.rename(link)
+
+    @staticmethod
+    def rename(link):
         link.call(nfcp_check.FILE, nfcp_check.F_RENAME, b"\x01/ext/nf/main.tmp\0" + PROJECT.encode())
 
     @staticmethod

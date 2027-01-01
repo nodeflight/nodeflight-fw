@@ -85,14 +85,13 @@ requirement file-1 rev=1 {
     allocated "nffwd-des-21@1"
     test "Each operation on a writable and on a read-only storage." on=computer
 }
-requirement file-2 rev=1 {
+requirement file-2 rev=2 {
     title "Interrupted transfer"
-    text "A transfer that ends early shall leave the former application file unchanged."
+    text "A transfer that ends early shall leave the former application file unchanged. If it ends by a loss of power while the new file replaces the former one, the new file shall be complete under its temporary name, and a host shall be able to finish the transfer."
     derived "nffwd-des-21@1" {
-        reason "The device would otherwise have no application until the next successful transfer."
+        reason "The device would otherwise have no application until the next successful transfer. FAT has no rename that replaces a file, so a short gap remains, in which a host is connected."
     }
     test "End of the connection after each request of a transfer, and end of the power at each sector that it writes. It does not show what a real card does when it loses power during its own write, such as damage to data that was written before." on=computer
-    open "A loss of power at the rename leaves no application under its name (nodeflight-fw#44ak)."
 }
 requirement file-3 rev=1 {
     title "File in use is protected"
