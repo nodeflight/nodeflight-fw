@@ -264,6 +264,22 @@ static bool test_serial_receive(
 }
 
 /**
+ * Receives the bytes that wait in the port
+ *
+ * Ends after a full buffer: where a read takes longer than a byte, each one finds new data for as long as the other end
+ * sends, and the next write would wait for that.
+ */
+static void test_serial_receive_waiting(
+    test_serial_t *test,
+    bool delimiter)
+{
+    int32_t end = test->received + TEST_SERIAL_RX_BUF_SIZE;
+
+    while (test->received < end && test_serial_receive(test, delimiter, 0)) {
+    }
+}
+
+/**
  * Reads a full buffer, and measures the read
  */
 static void test_serial_receive_full(
@@ -339,7 +355,8 @@ static void test_serial_transfer(
     start = rtos_time_us();
     if (send) {
         while (test->sent < bytes && test_serial_send(test, bytes)) {
-            while (receive && !full && test_serial_receive(test, delimiter, 0)) {
+            if (receive && !full) {
+                test_serial_receive_waiting(test, delimiter);
             }
         }
         if_serial_tx_wait_done(test->port, rtos_ms_to_ticks(TEST_SERIAL_DRAIN_MS));
