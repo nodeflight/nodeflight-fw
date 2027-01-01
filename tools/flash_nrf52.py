@@ -23,6 +23,8 @@ PROBE_SERIAL selects the J-Link by its serial number when several are
 connected. Needs openocd 0.12 or later on PATH.
 
 Erases only the pages that the image writes, verifies the image and starts it.
+If the watchdog of the chip runs, it also erases the first page, and resets the
+chip by its pin: both stop the watchdog, which could reset the chip meanwhile.
 The UICR stays as it is: an image with data outside the flash is refused before
 OpenOCD starts. A chip with access port protection is refused before any access
 to its memory: the only way in is an erase of the whole chip, with the UICR.
@@ -67,6 +69,41 @@ if {$status != 1} { fail {[protection error]: Protected chip} }
 if {[catch {nrf52.cpu arp_examine}]} { fail {[debug error]: Cannot access core} }
 if {[catch {read_memory 0x10000100 32 1} part] || $part != 0x52840} {
     fail {[chip error]: Invalid chip, expected nRF52840}
+}
+"""
+
+# Only a reset by the pin, a power cycle or the watchdog itself stops the
+# watchdog (nRF52840 Product Specification v1.7, 5.3.6.8), and the firmware
+# starts it again before a halt after the pin. So the first page goes before. The
+# watchdog pauses while the core is halted, but the write and the verification
+# run code on the core.
+#
+# The pin is used here only: `reset halt` below is a software reset.
+STOP_WATCHDOG = """
+proc watchdog_runs {} { expr {[read_memory 0x40010400 32 1] != 0} }
+if {[catch {watchdog_runs} running]} { fail {[debug error]: Cannot read watchdog} }
+if {$running} {
+    echo {Watchdog runs: erasing first page, reset by pin}
+    if {[catch {
+        halt
+        nrf52.cpu arp_waitstate halted 1000
+    }]} { fail {[debug error]: Cannot halt core} }
+    if {[catch {flash erase_sector 0 0 0}]} { fail {[flash error]: Cannot erase first page} }
+    if {[catch {
+        reset_config srst_only srst_nogate
+        adapter assert srst
+        sleep 100
+        adapter deassert srst
+        sleep 100
+        reset_config none
+    }]} { fail {[debug error]: Cannot reset by pin, first page erased} }
+    # The core has no vector table now. Its lockup makes the first attempt fail
+    if {[catch {nrf52.cpu arp_examine}] && [catch {nrf52.cpu arp_examine}]} {
+        fail {[debug error]: Cannot access core, first page erased}
+    }
+    if {[catch {watchdog_runs} running] || $running} {
+        fail {[watchdog error]: Cannot stop watchdog, first page erased: press reset, flash again}
+    }
 }
 """
 
@@ -123,7 +160,7 @@ def openocd_args(serial: str, speed: int, commands: str) -> list[str]:
 def flash(path: str, serial: str, speed: int = 0) -> None:
     """Flashes the image, or raises FlashError."""
     path = tcl_path(path)
-    args = openocd_args(serial, speed, f"set image {{{path}}}\n{FLASH}")
+    args = openocd_args(serial, speed, f"set image {{{path}}}\n{STOP_WATCHDOG}{FLASH}")
     check_image(path, 0, FLASH_END)
     run_openocd(args, PROBE_ERRORS)
 

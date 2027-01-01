@@ -136,8 +136,17 @@ class FlashTest(unittest.TestCase):
             with self.subTest(output=output):
                 self.assertEqual(self.run_tool(image(0), output=output, code=1), error)
 
+    def test_watchdog(self):
+        """The first page goes before the reset by the pin, and the image is written only after the watchdog has stopped."""
+        self.run_tool(image(0))
+        text = "\n".join(self.arguments())
+        order = ["apreg 1 0x0c", "if {$running}", "        halt", "flash erase_sector 0 0 0", "adapter assert srst",
+                 "reset_config none", "[watchdog error]", "reset halt", "flash write_image"]
+        places = [text.index(part) for part in order]
+        self.assertEqual(places, sorted(places))
+
     def test_no_forbidden_command(self):
-        text = "\n".join(fn.openocd_args("", 0, fn.FLASH + fn.READ))
+        text = "\n".join(fn.openocd_args("", 0, fn.STOP_WATCHDOG + fn.FLASH + fn.READ))
         for word in ("mass_erase", "nrf52_recover", "0x10001"):
             self.assertNotIn(word, text)
         self.assertLess(text.index("apreg 1 0x0c"), text.index("arp_examine"))

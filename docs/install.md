@@ -202,7 +202,7 @@ An nRF52840 is flashed over a J-Link with OpenOCD, by `tools/flash_nrf52.py`. `P
 PROBE_SERIAL=<serial> ./tools/deploy.sh deployments/nrf52840-dk
 ```
 
-The script erases only the pages that the image writes, and leaves the UICR as it is. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
+The script erases only the pages that the image writes, and leaves the UICR as it is. If the watchdog of the firmware runs, the script also erases the first page and resets the chip by its pin, as nothing else stops the watchdog. If the J-Link has no connection to that pin, it ends with `[watchdog error]`: press reset, and start it again. It stops before any access to the memory of a chip with access port protection (`[protection error]: Protected chip`). Such a chip opens only with an erase of the whole flash and the UICR, which the script does not do.
 
 `tools/deploy.sh` refuses the RP2350, which has not run on hardware and takes UF2 files over USB: see [Raspberry Pi Pico 2](pico2.md#flashing).
 
