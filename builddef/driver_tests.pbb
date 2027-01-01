@@ -22,7 +22,7 @@ let
         (include (repo / "src" / "target" / "native" / "fault" / "report_fault.pbb") { lib; }),
     ];
 
-    app = |target directory board_files checks|
+    app = |target directory files board_files checks|
     let
         outdir = pb.lock (repo / "out" / "driver-tests" / directory);
     in
@@ -39,7 +39,7 @@ let
             outdir = outdir;
         },
         lib.lang.l1conf.mod {
-            files = [dir / directory / "boot.nfnet",] ++ board_files;
+            files = [dir / directory / "boot.nfnet",] ++ files ++ board_files;
             outdir = outdir;
         },
         lib.lang.catalog.mod {
@@ -50,7 +50,7 @@ let
         },
     ]);
 
-    chip = |target directory described|
+    chip = |target directory described files|
     let
         board_file = dir / described / "board.nfboard";
         checks = [board_check {
@@ -60,30 +60,40 @@ let
             target = target;
             deps = [dir / directory / "boot.nfnet",];
         },];
-        outputs = app target directory [board_file,] checks;
+        outputs = app target directory files [board_file,] checks;
     in
     checks ++ outputs.l1conf.hex ++ outputs.catalog.out;
 
-    # The directory, the target, the board, and the directory with the board.nfboard
-    boards = [
-        ("nucleo-f746zg", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg"),
-        ("nucleo-f746zg-interrupt", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg"),
-        ("nucleo-f746zg-load", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg-load"),
-        ("nucleo-f722ze", "stm32f722xe", "nucleo-f722ze", "nucleo-f722ze"),
-        ("nrf52840-dk", "nrf52840", "nrf52840-dk", "nrf52840-dk"),
-        ("nrf52840-dk-loop", "nrf52840", "nrf52840-dk", "nrf52840-dk"),
+    # The reference setup for the load, and what measures its jitter
+    interval_files = [
+        dir / "nucleo-f746zg-interval" / "setup.nfnet",
+        dir / "nucleo-f746zg-interval" / "measure.nfnet",
+        repo / "applications" / "reference_load" / "reference.nfnet",
+        repo / "applications" / "reference_load" / "around.nfnet",
     ];
 
-    native = app "native" "native" [] [];
+    # The directory, the target, the board, the directory with the board.nfboard, and
+    # the files of /int beside boot.nfnet
+    boards = [
+        ("nucleo-f746zg", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg", []),
+        ("nucleo-f746zg-interrupt", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg", []),
+        ("nucleo-f746zg-load", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg-load", []),
+        ("nucleo-f746zg-interval", "stm32f746xg", "nucleo-f746zg", "nucleo-f746zg-interval", interval_files),
+        ("nucleo-f722ze", "stm32f722xe", "nucleo-f722ze", "nucleo-f722ze", []),
+        ("nrf52840-dk", "nrf52840", "nrf52840-dk", "nrf52840-dk", []),
+        ("nrf52840-dk-loop", "nrf52840", "nrf52840-dk", "nrf52840-dk", []),
+    ];
+
+    native = app "native" "native" [] [] [];
 in
 {
-    boards = lib.tk.flatten [ |(directory, target, _, described)| chip target directory described for boards ];
+    boards = lib.tk.flatten [ |(directory, target, _, described, files)| chip target directory described files for boards ];
     image = |name|
     let
-        found = [ |entry| entry for boards if |(directory, _, _, _)| directory == name ];
+        found = [ |entry| entry for boards if |(directory, _, _, _, _)| directory == name ];
     in
     match found {
-        [(image, target, board, _)] => { image = image; target = target; board = board; };
+        [(image, target, board, _, _)] => { image = image; target = target; board = board; };
     };
     native = native.common.out ++ native.l1conf.img;
     tested = include (dir / "pulse_check.pbb") { lib; };

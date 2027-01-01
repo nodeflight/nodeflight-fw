@@ -250,6 +250,8 @@ The device loads the file at the next start: reset it with `nfcp_check.py --rese
 
 `tools/board/processor_load_tests.py` measures it in about 2 minutes, see [Tests on a board](#tests-on-a-board): alone, with live values, a recording, a file transfer and a full log beside it, with a reported fault in each run, and beside a task of lower priority that never pauses. It prints the runs, the largest period and the largest execution time of each schedule. It needs a card and the firmware `nucleo-f746zg-load` of the driver tests, which loads `/ext/nf/load.nfnet` in place of `main.nfnet`. The test writes about 2 MB to the card, and leaves `main.nfnet` as it is.
 
+`tools/board/interval_host_tests.py` measures the jitter of its 8 kHz schedule in about 2 minutes: the shortest and the longest time between two runs, at the place of a motor output. It needs the firmware `nucleo-f746zg-interval`, which has the setup in `/int`, and writes nothing to the card. `tools/board/interval_card_tests.py` does the same beside a recording of 10 s, which it removes again.
+
 To run the setup by hand, write the files to `/ext/nf/` of the board with `tools/nfcp_put.py` and reset the board. NFCP `STATE GET_SCHEDULE` and the log give the same figures.
 
 ## Native target

@@ -46,6 +46,16 @@
         writes_card = false;
     },
     {
+        name = "tools/board/interval_host_tests";
+        images = ["nucleo-f746zg-interval",];
+        writes_card = false;
+    },
+    {
+        name = "tools/board/interval_card_tests";
+        images = ["nucleo-f746zg-interval",];
+        writes_card = true;
+    },
+    {
         name = "tools/board/processor_load_tests";
         images = ["nucleo-f746zg-load",];
         writes_card = true;

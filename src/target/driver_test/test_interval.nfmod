@@ -1,0 +1,36 @@
+// Module descriptions of test_interval.c, see docs/module_description_format.md
+nodeflight-modules version=2
+
+module test_interval privileged=#true {
+    doc "Measures the time between the runs of a schedule, where its last module ends, for tools/board/interval_*_tests.py. Only in the driver tests, a test build. A measurement starts when the parameter `run` gets another number than the output `done`."
+    arg schedule kind=scheduler dir=in any_stage=#true {
+        doc "Schedule under test, also one of an earlier stage."
+    }
+    arg run kind=link type=int quantity="1" {
+        doc "Number of the measurement. The other parameters are read in each run."
+    }
+    arg count kind=link type=int quantity="1" {
+        doc "Intervals to measure."
+    }
+    arg limit kind=link type=int quantity="time" {
+        doc "Shorter intervals than this are counted, in µs."
+    }
+    output ready type=int quantity="1" {
+        doc "Number of the measurement that has started."
+    }
+    output done type=int quantity="1" {
+        doc "Number of the last measurement that has ended. The outputs below are those of the one that has started last."
+    }
+    output intervals type=int quantity="1" {
+        doc "Measured intervals."
+    }
+    output below type=int quantity="1" {
+        doc "Intervals shorter than `limit`."
+    }
+    output shortest type=int quantity="time" {
+        doc "Shortest interval in µs."
+    }
+    output longest type=int quantity="time" {
+        doc "Longest interval in µs."
+    }
+}

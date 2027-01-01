@@ -202,6 +202,10 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(status, 1, output)
         self.assertEqual(self.failed(output), {"test_hold_low"}, output)
 
+    def test_interval(self):
+        # The setup for the load
+        self.check_passed("interval_host_tests.py", 3, 2)
+
     def test_fault_count(self):
         text = ("0:01 [fault]: serial.lost uart3 x12\n0:11 [fault]: serial.lost uart3 x3\n"
                 "0:11 [fault]: serial.lost uart2 x5\n")

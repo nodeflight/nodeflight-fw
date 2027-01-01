@@ -1,0 +1,14 @@
+// Board metadata of the jitter measurement on the NUCLEO-F746ZG, see docs/board_metadata.md.
+// The name is that of the test bed, so an update between the two needs no
+// exception
+nodeflight-board version=1
+name "NUCLEO-F746ZG test bed"
+vendor "STMicroelectronics"
+target "stm32f746xg"
+
+nfcp "ser_usb"
+log "uart_st"
+log "usb_log"
+disk "int" kind="int"
+disk "ext" kind="sdcard"
+chain "/int/setup.nfnet"

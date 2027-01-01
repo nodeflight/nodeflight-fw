@@ -1,0 +1,10 @@
+# The measurement. Its outputs go to a monitor 100 times per second
+
+begin measure 0.1
+sch interval_sch 1
+mod - sch_decim reference_fast interval_sch 80
+var interval_run int 0
+var interval_count int 1 1 100000000
+var interval_limit int 0
+mod interval test_interval reference_fast @interval_run @interval_count @interval_limit
+end measure

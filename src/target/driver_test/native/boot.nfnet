@@ -105,3 +105,17 @@ mod timer test_timer timer_out timer_in timer_pin timer_sch @timer_run @timer_ac
 mod timer_mon monitor 18 4096
 
 end timer
+
+begin interval 0.1
+
+# The schedule that the module of the timer triggers about every 10 ms
+
+sch interval_sch 1
+mod - sch_decim timer_sch interval_sch 1
+var interval_run int 0
+var interval_count int 1 1 100000000
+var interval_limit int 0
+mod interval test_interval timer_sch @interval_run @interval_count @interval_limit
+mod interval_mon monitor 6 2048
+
+end interval

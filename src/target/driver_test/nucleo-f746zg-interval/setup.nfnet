@@ -1,0 +1,10 @@
+# The reference setup, with the measurement before the recording and the log: the
+# jitter at the place of a motor output
+
+begin timer 0.1
+per tim_reference tim3_ch1 pin_none dma_none
+end timer
+
+inc /int/reference.nfnet
+inc /int/measure.nfnet
+inc /int/around.nfnet

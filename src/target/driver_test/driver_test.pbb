@@ -1,14 +1,14 @@
 |{ cwd, include, ... } { lib, ... }|
 # The driver tests: a module for each type of peripheral, which transfers data on
-# a port for a script in tools/board/, and busy_task, which keeps the processor
-# busy. For a chip, they are an addition to its firmware. For the native target,
+# a port for a script in tools/board/, busy_task, which keeps the processor busy,
+# and test_interval, which measures the jitter of a schedule. For a chip, they are an addition to its firmware. For the native target,
 # they come with its own hardware description, which has the ports of native/, so
 # the scripts run without a board.
 lib.merge [
     (include "${cwd}/busy_task.pbb" { lib; }),
     (include "${cwd}/pulse_check.pbb" { lib; }),
-    (lib.lang.c.mod { src = ["${cwd}/test_serial.c", "${cwd}/test_spi.c", "${cwd}/test_timer.c",]; }),
-    (lib.lang.moddesc.mod { dir = cwd; src = ["test_serial.nfmod", "test_spi.nfmod", "test_timer.nfmod",]; }),
+    (lib.lang.c.mod { src = ["${cwd}/test_interval.c", "${cwd}/test_serial.c", "${cwd}/test_spi.c", "${cwd}/test_timer.c",]; }),
+    (lib.lang.moddesc.mod { dir = cwd; src = ["test_interval.nfmod", "test_serial.nfmod", "test_spi.nfmod", "test_timer.nfmod",]; }),
     (lib.gate (|self| self.config.arch == "native") (lib.merge [
         (lib.lang.c.mod { src = ["${cwd}/native/host_edge.c", "${cwd}/native/host_level.c", "${cwd}/native/host_pwm.c", "${cwd}/native/host_spi.c", "${cwd}/native/host_tty.c",]; }),
         (lib.lang.moddesc.mod { dir = "${cwd}/native"; peripherals = ["host_edge.nfperiph", "host_level.nfperiph", "host_pwm.nfperiph", "host_spi.nfperiph", "host_tty.nfperiph",]; }),
